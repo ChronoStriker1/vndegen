@@ -187,6 +187,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - Smile Game Builder maps are lit as on the PC, fixing Sacred's dark 雪山 and 王家の洞窟's battle walls (0.61.16).
 - False Myth 2 plays past the "Unwanted Deathmatch": Wolf move routes reach a character in a variable, rows named after another type's rows are found, and WAVs with a stray header size play (0.61.17).
 - Smile Game Builder battle models are lit like the map and take their textures' ambient colour, so Sacred's dragon girl is shaded as on the PC (0.61.18).
+- False Myth 2 plays into Chapter 1, to its first shop: a common event reading the running event's ID gets the map event that started it (0.61.19).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
