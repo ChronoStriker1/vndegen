@@ -391,7 +391,7 @@ bool Game::step(Thread &t) {
         }
 
         case 201: {  // move route
-            Actor *a = actorFor(cmd.arg(0), t);
+            Actor *a = actorFor(value(cmd.arg(0), t), t);
             if (a && cmd.route) {
                 a->route = cmd.route;
                 a->routeStep = 0;

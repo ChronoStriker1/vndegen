@@ -159,6 +159,18 @@ int main() {
         p.tap(wolf::KeyLeft);
         assert((p.at() == std::array<int, 2>{42, 38}));
     }
+    {
+        writeFile(root / "Save" / "SaveData06.sav", readFile(fs::path(saveDir) / "south-tower-menu-SaveData06.sav"));
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(6, &error));
+        p.run(300);
+        bool star = false;
+        for (const wolf::Character *c : p.game.characters())
+            if (c->x == 22 && c->y == 33 && c->graphic == "CharaChip/オブジェクト2.png" && c->direction == 9) star = true;
+        assert(star);
+    }
     fs::remove_all(root);
     std::puts("half steps: ok");
     return 0;
