@@ -643,8 +643,8 @@ void Game::setVariablePlus(Thread &t, const Command &c) {
             case 21: v = mouseY_; break;
             case 24: v = gameDat_.language(); break;
             case 14: {
-                const auto &call = t.stack.back();
-                v = call.mapEvent < 0 || call.map != map_ ? -1 : events_[call.mapEvent].data->id;
+                auto call = std::find_if(t.stack.rbegin(), t.stack.rend(), [](const Thread::Call &c) { return c.mapEvent >= 0; });
+                v = call == t.stack.rend() || call->map != map_ ? -1 : events_[call->mapEvent].data->id;
                 break;
             }
             case 15: v = map_ ? map_->width : 0; break;

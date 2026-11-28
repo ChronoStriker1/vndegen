@@ -258,8 +258,12 @@ whose battle (a magic tutorial against a 30,000 HP enemy) is won as the game tea
 (← magic) and a Break, Rest when the enemy steals the SP, then Death Scythe (↑ magic) charged over two turns, which
 hits for about 70,000. The story goes on from there through Nagi's Room, a save from its menu (which the PC loads at
 the same place), the night scene at the North Tower and back to Rouge's Room, whose "Prologue End" marker sits on
-the bed. Equipping a sword in Battle Prep works. Each part was compared with the game under Wine. Getting there
-needed, beyond the archives:
+the bed. The bed is reached up the stairs, left along the upper floor and down beside it. Sleeping there ends the
+Prologue, and Chapter 1 ("Calling out to their heart") plays on through the night scenes, the Event Hall, the South
+Tower, the Grand Temple Main Gate and the Student District tour: the Market, the Commercial Area, the Green Area, the
+School Store (the first shop) and the Cafeteria, to story step 60. A save from its menu in the Commercial Area loads
+on the PC at the same place. Equipping a sword in Battle Prep works. Each part was compared with the game under Wine.
+Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -293,6 +297,12 @@ needed, beyond the archives:
   loop over event IDs on the first missing one; the loop ran forever and the hero walked one step only.
 - The move command reads its character from a variable when it names one. Its dungeons move a barrier away once it
   opens.
+- The variable command's "other" value 14, the running event's ID, is the map event's that started the call chain when
+  a common event reads it. Its story events hide their own marker by reading it in a common event and moving that
+  character to 0,0. The value was -1 there, which moved the hero to the blank map 0 at the end of the Student District
+  events; a confirm press there then started that map's game-start event and set the story back to step 3. The PC
+  under Wine keeps the hero on the map and moves the map's event placement event (event 1) to 0,0, as VNDegen now does
+  (both saves after the Green Area event agree).
 - A move route's character can come from a variable, as the move command's can. Its placement common event moves
   the story markers through a variable; without it the "Unwanted Deathmatch" star was missing after a load, where the
   PC shows it.
@@ -381,11 +391,13 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play stops at the "Prologue End" marker on the bed in Rouge's Room, two story steps past the
-  "Unwanted Deathmatch": its bed area is walled off from the room on the PC too, and the way in wasn't found. No shop
-  has been reached. The party command's other specials (warping the party to the hero, sync, remembering graphics, the
-  caterpillar switch) aren't run. No point was reached where the party is transparent and the menu can save, so a save
-  with the hero hidden hasn't been compared with the PC.
+- False Myth 2: play has been checked to story step 60 in Chapter 1, the School Store after the Cafeteria. Buying in a
+  shop hasn't been tried: time stays stopped through step 60, and the School Store's shopkeeper event turns the player
+  away while it is. In a common event, self variables 1100000 to 1100009 and move routes for "this event" still reach
+  only a map event's own page, unlike the running event's ID; the game's start event writes 1100000 from a common event
+  and doesn't read it back. The party command's other specials (warping the party to the hero, sync, remembering
+  graphics, the caterpillar switch) aren't run. No point was reached where the party is transparent and the menu can
+  save, so a save with the hero hidden hasn't been compared with the PC.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole
