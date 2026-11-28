@@ -13,7 +13,6 @@
 static const float kDefaultPitch = -48.0f, kDefaultDistance = 3.5f, kDefaultFov = 70.0f;
 static const float kDistScale = 20.0f, kFovScale = 0.1f;
 static const float kEyePitchScale = 0.58f;
-static const float kFillK = 0.77f, kKeyK = 0.74f;
 static const int kShadowTexels = 12;
 static const float kSpriteForward = 0.235f;
 static const float kSkyGain = 1.09f;
@@ -454,21 +453,12 @@ static void light_setup(SG *g, View *v, float sun[3]) {
     sun[0] = cosf(p) * cosf(y);
     sun[1] = sinf(p);
     sun[2] = cosf(p) * sinf(y);
-    float a[3], s[3], ma[3], ms[3];
+    float a[3], s[3];
     for (int i = 0; i < 3; i++) {
-        float key = (float)m->colors[1 + i] / 255.0f, fill = (float)m->colors[5 + i] / 255.0f;
-        float col = l->sun ? (float)l->sunColor[i] / 255.0f : 0.0f;
-        a[i] = fill * kFillK;
-        s[i] = key * col * kKeyK;
-        ma[i] = fill;
-        ms[i] = key * col;
-        if (!l->sun) {
-            a[i] = fill * kFillK + key * kKeyK;
-            ma[i] = fill + key;
-        }
+        a[i] = (float)m->colors[5 + i] / 255.0f;
+        s[i] = (float)m->colors[1 + i] / 255.0f;
     }
     r3_light(&g->r3, a, s, sun);
-    sg_r3_light_models(&g->r3, ma, ms);
 }
 
 static bool game_camera(SG *g, float out[8]) {
@@ -636,12 +626,10 @@ void view_load(SG *g) {
     float mn[3] = {(float)-BORDER, -2.0f, (float)-BORDER}, mx[3] = {(float)(m->w + BORDER), 1.0f, (float)(m->h + BORDER)};
     for (int i = 0; i < v->chunkCount; i++)
         if (v->chunks[i].count) mx[1] = fmaxf(mx[1], v->chunks[i].max[1]), mn[1] = fminf(mn[1], v->chunks[i].min[1]);
-    if (v->look.sun) {
-        r3_shadow_begin(&g->r3, b.sun, mn, mx, kShadowTexels);
-        for (int i = 0; i < f->terrain.count; i++)
-            if (f->terrain.tris[i].flags & TF_CAST) r3_shadow_tri(&g->r3, &f->terrain.tris[i]);
-        r3_shadow_seal(&g->r3);
-    }
+    r3_shadow_begin(&g->r3, b.sun, mn, mx, kShadowTexels);
+    for (int i = 0; i < f->terrain.count; i++)
+        if (f->terrain.tris[i].flags & TF_CAST) r3_shadow_tri(&g->r3, &f->terrain.tris[i]);
+    r3_shadow_seal(&g->r3);
     if (v->look.sky == 0 && !v->sky[0]) {
         static const char *parts[3] = {"Sky noon - 01", "Cloud noon - 01", "Sun noon - 01"};
         for (int i = 0; i < 3; i++) {

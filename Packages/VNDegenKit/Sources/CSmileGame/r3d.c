@@ -8,6 +8,8 @@
 #define NEAR_Z 0.05f
 #define SHADOW_BIAS 0.08f
 
+static const float kHeightBase = 0.705f, kHeightSlope = 0.03f;
+
 static const u32 kXrayAlpha = 102;
 static const int kBandsPerThread = 4;
 
@@ -58,13 +60,6 @@ void r3_light(R3 *r, const float amb[3], const float sun[3], const float dir[3])
     }
 }
 
-void sg_r3_light_models(R3 *r, const float amb[3], const float sun[3]) {
-    for (int i = 0; i < 3; i++) {
-        r->x->modelAmb[i] = amb[i];
-        r->x->modelSun[i] = sun[i];
-    }
-}
-
 void r3_set_anim(R3 *r, float u) { r->x->animU = u; }
 
 void cam_update(Cam *c, int w, int h) {
@@ -84,14 +79,14 @@ void cam_update(Cam *c, int w, int h) {
 }
 
 typedef struct PV {
-    float x, y, z, u, v, s, lx, ly, lz;
+    float x, y, z, u, v, s, lx, ly, lz, wy;
 } PV;
 
 typedef struct Scr {
     float x, y, a[8];
 } Scr;
 
-enum { A_IZ, A_UZ, A_VZ, A_S, A_LX, A_LY, A_LZ };
+enum { A_IZ, A_UZ, A_VZ, A_S, A_LX, A_LY, A_LZ, A_WY };
 
 static inline u32 tex_fetch(const Image *tex, float u, float v) {
     float fu = u * (float)tex->w, fv = v * (float)tex->h;
@@ -261,7 +256,7 @@ void r3_flush(R3 *r) {
 static void submit(R3 *r, const Scr *a, const Scr *b, const Scr *c, const Tri *t, u8 mode, u8 flags, int na) {
     float sh = (t->v[0].shade + t->v[1].shade + t->v[2].shade) / 3.0f;
     float bias = SHADOW_BIAS;
-    if (na > 4 && sh > 0.01f) {
+    if ((flags & TF_SHADOW) && r->x->shadowOn && sh > 0.01f) {
         float tanA = sqrtf(fmaxf(0.0f, 1.0f - sh * sh)) / sh;
         bias += fminf(tanA, 8.0f) * 1.5f / r->x->shadow.scale;
     }
@@ -310,6 +305,7 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
     bool xray = flags & TF_XRAY;
     u8 markSerial = r->x->markSerial;
     bool lit = flags & TF_LIT;
+    bool height = lit && !cmd->model;
     const R3x *x3 = r->x;
     bool shadow = (flags & TF_SHADOW) && x3->shadowOn;
     float animU = (flags & TF_ANIM) ? x3->animU : 0;
@@ -347,7 +343,7 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
         float *zrow = r->zbuf + (size_t)y * (size_t)r->w;
         u8 *markRow = x3->mark + (size_t)y * (size_t)r->w;
         for (int x = xa; x <= xb; x++, at[0] += dx[0], at[1] += dx[1], at[2] += dx[2], at[3] += dx[3], at[4] += dx[4], at[5] += dx[5],
-                 at[6] += dx[6]) {
+                 at[6] += dx[6], at[7] += dx[7]) {
             float iz = at[A_IZ];
             if (xray) {
                 if (iz >= zrow[x] * 0.999f || markRow[x] == markSerial) continue;
@@ -366,6 +362,10 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
                 if (s < 0) s = 0;
                 if (shadow && s > 0) s *= soft_shadow(&x3->shadow, at[A_LX] * z, at[A_LY] * z, at[A_LZ] * z, cmd->bias);
                 float lr = ambR + sunR * s, lg = ambG + sunG * s, lb = ambB + sunB * s;
+                if (height) {
+                    float k = fminf(kHeightBase + kHeightSlope * at[A_WY] * z, 1.0f);
+                    lr *= k, lg *= k, lb *= k;
+                }
                 cr = clamp255((float)cr * lr);
                 cg = clamp255((float)cg * lg);
                 cb = clamp255((float)cb * lb);
@@ -429,6 +429,7 @@ static inline PV xform(const Cam *c, const Vert *v) {
     o.v = v->v;
     o.s = v->shade;
     o.lx = o.ly = o.lz = 0;
+    o.wy = v->y;
     return o;
 }
 
@@ -436,7 +437,7 @@ static inline PV lerp(const PV *a, const PV *b, float t) {
     PV o;
     const float *pa = &a->x, *pb = &b->x;
     float *po = &o.x;
-    for (int i = 0; i < 9; i++) po[i] = pa[i] + (pb[i] - pa[i]) * t;
+    for (int i = 0; i < 10; i++) po[i] = pa[i] + (pb[i] - pa[i]) * t;
     return o;
 }
 
@@ -452,7 +453,7 @@ static inline Scr project(const Cam *c, const PV *v) {
     s.a[A_LX] = v->lx * iz;
     s.a[A_LY] = v->ly * iz;
     s.a[A_LZ] = v->lz * iz;
-    s.a[7] = 0;
+    s.a[A_WY] = v->wy * iz;
     return s;
 }
 
@@ -489,7 +490,7 @@ void r3_tri_ex(R3 *r, const Cam *c, const Tri *t, u8 mode, u8 flags) {
     if (n < 3) return;
     Scr s[4];
     for (int i = 0; i < n; i++) s[i] = project(c, &out[i]);
-    int na = shadow ? 7 : 4;
+    int na = (flags & TF_LIT) && !t->model ? 8 : shadow ? 7 : 4;
     submit(r, &s[0], &s[1], &s[2], t, mode, flags, na);
     if (n == 4) submit(r, &s[0], &s[2], &s[3], t, mode, flags, na);
 }
