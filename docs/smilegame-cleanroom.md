@@ -1457,5 +1457,42 @@ the same save each time, then comparing the PC's frame with the runtime's at the
   the PC, 32 to 51 in the runtime). The PC rounds the outline of natural ground's cliffs; the runtime doesn't.
 - The dragon girl's battle model `res/character/3D/bluedragon/bluedragon.fbx` is a Phong material (diffuse factor
   0.8, specular 0.25, shininess 9.4, no ambient) with a light cyan texture. On the PC its lit side is a warm, slightly
-  pink white, which texture × light can't give, so the PC adds something the runtime doesn't draw, likely the
-  specular. Not settled.
+  pink white, which texture × light can't give. Settled in round 10 (X), below.
+
+## Character models' light (round 10, X)
+
+Measured on Sacred's PC player in the campfire battle from the same save, with one value of the dragon girl's model,
+texture or ambient map changed at a time in a copy of the package.
+
+- The FBX material's values don't count: specular factor 0 or 1, diffuse factor 0, diffuse colour black and ambient
+  colour red all left her as she was. Her texture replaced by plain red drew her red, with green and blue at 2 to 4.
+- Every character model's texture comes with a 32 × 32 `<texture>_ambient.png` (71 in Sacred, 66 in Colette, all
+  under `character/3D`), laid out like the texture's UV atlas in blocks of one colour. The dragon girl's is one colour,
+  (14, 3, 3). The PC adds it to the texture before lighting, and the sum isn't clamped: with her texture grey 200 and
+  the map at 0 the shaded side was 147, 136, 122 (200 × the field's fill 188, 174, 156), with the map at 100 it was
+  221, 205, 184 (300 × fill), and grey 100 with the map at 60 gave 118, 109, 98 where the map at 0 gave 74, 68, 61.
+  Black removed the pink from her lit side and grey 128 washed her to white. The same map raised on the leader
+  (`c_023a`) brightened her on the field, so the field uses it too.
+- Battle models are lit like map models: the field's fill plus its key × N·L, shaded side at the fill. The runtime
+  drew them unlit, which with her near-white texture left her flat and pale.
+
+The runtime samples the ambient map at each triangle's UV centre (the maps are blocks of one colour) and adds it to
+the texel before the light, and lights battle models with the field's model light.
+
+### How often a state lands
+
+Measured on Colette's PC player in the North Tower's 3F mandrake fight (round 6's save beside the mandrakes), with
+every hero defending and マンドラゴラＬＶ03's actions changed in a copy of the package: first all five to
+パニックボイスLV02 (hit 78, confusion), then one of five, the others charge, so that many turns had a single cast.
+Colette's player does show the action bar in these fights (`<hero>は身を守っている……`, `<hero>は混乱している`, the
+skill's name, `<hero>は混乱から回復した！`), and at the command phase a confused hero has a `?` balloon over it. Each
+hit shows the damage (3 for a defending hero, 7 otherwise) and each miss `ミス`.
+
+- In the five single-cast turns, 12 of the 16 hero-casts hit (heroes already confused or down left out), and all 12
+  heroes hit were confused, by their balloon at the next command phase, a confused action or a recovery message in the
+  turn. None of the four that showed `ミス` was. A state lands on every hit with no roll of its own, as the runtime has
+  it; the heroes' equipment has no confusion resistance here, so how resistance enters isn't measured.
+- With three casts a turn every hero ended the turn confused in all four turns.
+- Recovery: a confused hero recovered right after its own (confused) action in some turns (ダーク, メイリ) and kept
+  the state in others (サキュバス twice); heroes confused after they had acted recovered at the end of the turn in some
+  turns. The runtime's recovery when the fighter's own turn comes wasn't changed.

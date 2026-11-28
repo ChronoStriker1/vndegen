@@ -47,6 +47,25 @@ static Image *find_texture(SG *g, const char *modelPath, const char *file) {
     return im;
 }
 
+static Image *find_ambient(SG *g, const char *modelPath, const char *file) {
+    char name[512];
+    snprintf(name, sizeof name, "%s", file);
+    char *dot = strrchr(name, '.');
+    if (!dot || (size_t)(dot - name) + 13 > sizeof name) return NULL;
+    strcpy(dot, "_ambient.png");
+    return find_texture(g, modelPath, name);
+}
+
+static void ambient_add(const Image *amb, const Tri *t, u8 out[3]) {
+    float u = (t->v[0].u + t->v[1].u + t->v[2].u) / 3.0f, v = (t->v[0].v + t->v[1].v + t->v[2].v) / 3.0f;
+    u -= floorf(u), v -= floorf(v);
+    int x = (int)(u * (float)amb->w), y = (int)(v * (float)amb->h);
+    if (x >= amb->w) x = amb->w - 1;
+    if (y >= amb->h) y = amb->h - 1;
+    u32 c = amb->px[(size_t)y * (size_t)amb->w + (size_t)x];
+    out[0] = (u8)(c & 255), out[1] = (u8)(c >> 8 & 255), out[2] = (u8)(c >> 16 & 255);
+}
+
 static ufbx_scene *load_scene(SG *g, const char *path) {
     size_t size = 0;
     u8 *data = pack_read(&g->data.pack, path, &size);
@@ -152,11 +171,14 @@ Model *model_load(SG *g, const char *path) {
     rig->dir = sg_strdup(dir);
     size_t nm = scene->materials.count;
     m->textures = sg_alloc(sizeof(Image *) * (nm + 1));
+    Image **ambient = sg_alloc(sizeof(Image *) * (nm + 1));
     for (size_t i = 0; i < nm; i++) {
         ufbx_material *mat = scene->materials.data[i];
         ufbx_texture *tex = mat->fbx.diffuse_color.texture;
         if (!tex && mat->textures.count) tex = mat->textures.data[0].texture;
-        m->textures[i] = tex ? find_texture(g, path, tex->relative_filename.length ? tex->relative_filename.data : tex->filename.data) : NULL;
+        const char *file = tex ? (tex->relative_filename.length ? tex->relative_filename.data : tex->filename.data) : NULL;
+        m->textures[i] = file ? find_texture(g, path, file) : NULL;
+        ambient[i] = m->textures[i] ? find_ambient(g, path, file) : NULL;
     }
     m->textureCount = (int)nm;
     m->modulate = sg_alloc(nm + 1);
@@ -225,8 +247,10 @@ Model *model_load(SG *g, const char *path) {
                 mat = node->materials.data[0];
             }
             Tri base = {.alphaTest = true, .model = 1};
+            const Image *amb = NULL;
             for (size_t k = 0; k < nm && mat; k++)
                 if (scene->materials.data[k] == mat) {
+                    amb = info[k].mode == TRI_MODULATE || info[k].mode == TRI_ADD ? NULL : ambient[k];
                     base.tex = m->textures[k];
                     base.mode = info[k].mode;
                     base.flags = info[k].flags;
@@ -256,6 +280,7 @@ Model *model_load(SG *g, const char *path) {
                     rig->nrm[ti * 9 + c * 3] = (float)n.x, rig->nrm[ti * 9 + c * 3 + 1] = (float)n.y, rig->nrm[ti * 9 + c * 3 + 2] = (float)n.z;
                     tri.v[c] = (Vert){(float)wp.x, (float)wp.y, (float)wp.z, (float)uv.x, 1.0f - (float)uv.y, 1.0f};
                 }
+                if (amb) ambient_add(amb, &tri, tri.add);
                 if (mesh->vertex_color.exists) {
                     float rgb[3] = {0, 0, 0};
                     for (int c = 0; c < 3; c++) {
@@ -272,6 +297,8 @@ Model *model_load(SG *g, const char *path) {
         }
     }
     free(info);
+    for (size_t i = 0; i < nm; i++) img_free(ambient[i]);
+    free(ambient);
     rig->outN = sg_alloc(sizeof(float) * 9 * (size_t)(m->mesh.count + 1));
     memcpy(rig->outN, rig->nrm, sizeof(float) * 9 * (size_t)m->mesh.count);
     rig->animated = rig->boneCount > 0 || rig->clipCount > 0;

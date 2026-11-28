@@ -73,8 +73,9 @@ Both games use the same data format.
 - The title screen: picture, overlay, the three items as a column or a row, the cursor. New game, Continue (lit when
   a save exists, and where the cursor starts; it opens the save page over the darkened title to load a slot) and
   Config.
-- Maps: chip terrain in 3D with the map's light colour, map objects and event graphics from FBX, 2D character sheets
-  drawn upright, the player walking cell by cell (stairs let it change height), talking to the event in front.
+- Maps: chip terrain in 3D with the map's light colour, map objects and event graphics from FBX (character models
+  with their texture's ambient map, lit the same way on the map and in battle), 2D character sheets drawn upright,
+  the player walking cell by cell (stairs let it change height), talking to the event in front.
   Events face their sheet's direction, wander or walk toward the player at their sheet's speed and frequency, and a
   chaser whose trigger is 4 starts its event when it reaches the player (Colette's world-map monsters).
 - Events: sheets chosen by every condition kind the games use; talk, touch, event-touch, autorun, repeating and
@@ -344,6 +345,8 @@ were taken with the gamepad shown.
 - `sgtest_V`: battle light and skills against the PC: skill damage and heals as measured, ドラゴンサンダー's 124 in a
   battle, the campfire battle's snow in the field's light with ロイ's knight, and 王家の洞窟's encounter as dark as the
   PC's.
+- `sgtest_X`: a character model's ambient map added to its texture before the light, at the PC's measured values,
+  and the dragon girl's map read onto every triangle of her model.
 - `sgtest_I`: the field against the PC: sheet facing, turn, step and place codes, random variables, the encounter
   switch, learned skills and pictures in saves (byte for byte against PC saves), the help bar after a load, caption
   fades per player version and Colette's opening music.
@@ -353,19 +356,17 @@ were taken with the gamepad shown.
 - Colette's post-game is hard at the levels the story leaves the party (16 to 21 here): VNDegen and the PC both lost
   裸のドラコ's battle with plain attacks, and VNDegen won it with skills. Leaving the tower by a gate and resting keeps
   the lap, as the tower's adventurer says.
-- The odds that a state lands are inferred: マンドラゴラ's パニックボイスLV02 confuses most of the party at once in
-  VNDegen. Its damage now matches the PC's (3 % of each hero's maximum HP: 6 or 7), and the PC
-  showed ダーク's recovery from confusion after every action of the turn, where VNDegen recovers a fighter when its
-  own turn comes. Colette's player shows no action bar for these turns, so the casts and the confusions couldn't be
-  counted from captures.
+- Recovery from confusion differs: the PC lets a confused hero recover right after its own action or at the end of
+  the turn, where VNDegen recovers a fighter when its own turn comes. A state lands on every hit of a skill that
+  carries it, on the PC as in VNDegen (measured with パニックボイスLV02).
 - In battles with three or four heroes the PC draws the first two a little larger than the camera alone would; the
   runtime stands them a cell forward, which puts their feet where the PC's are.
 - Particle effects are drawn from their emitter settings; the PC's flame is a little narrower and redder, and sparks
   that the PC attaches to the scene (rain, snow) haven't been compared.
 - Effects play their sheet's cells in order; the keyframe timeline inside each effect (positions, scales, screen
   flashes) is not read. The camera does not push towards the acting fighter as the PC's does.
-- Escape chance, defend and charge, the chance that a state lands and the recovery from sleep, paralysis, confusion
-  and charm are inferred (see `docs/smilegame-cleanroom.md`). Skill damage and heals follow the rule measured on both
+- Escape chance, defend and charge, the chance that a state lands through equipment that resists it, and the
+  recovery from sleep, paralysis, confusion and charm are inferred (see `docs/smilegame-cleanroom.md`). Skill damage and heals follow the rule measured on both
   PC players: the skill's power plus its share of the target's maximum HP.
 - Normal and critical monster hits follow the PC's measured means at attack 260 and 350 within a few points. The
   spread looks like the runtime's: ロイ without armour took 71 or 72 in round 7's nine hits but 75, 76 and 78 in
@@ -374,10 +375,6 @@ were taken with the gamepad shown.
   not a measured rule.
 - The PC draws the edges of natural ground's cliffs (雪山, the `Cave` battle background) with a rounded, uneven outline
   where the runtime draws straight cell edges.
-- In the campfire battle the PC shades the dragon girl's model where the runtime draws it flat and pale. Her model
-  (`bluedragon.fbx`, the game's own) is a Phong material with a 0.25 specular and no ambient, where the sample
-  characters are Lambert materials with an ambient of 0.5; the runtime reads neither, and how the PC uses them wasn't
-  measured.
 - A random encounter brings one to one, two or five of a monster, picked uniformly; the PC brings a lone small
   monster somewhat more often, and stands a group of four or five in two rows where the runtime uses one.
 - Effects (27) play their picture sheet's cells in order over the effect's length; the PC composes layered,
