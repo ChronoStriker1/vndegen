@@ -186,6 +186,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - Smile Game Builder battles take the map's light, ロイ shows in Sacred's battles, and skill damage and heals follow the PC's rule (0.61.15).
 - Smile Game Builder maps are lit as on the PC, fixing Sacred's dark 雪山 and 王家の洞窟's battle walls (0.61.16).
 - False Myth 2 plays past the "Unwanted Deathmatch": Wolf move routes reach a character in a variable, rows named after another type's rows are found, and WAVs with a stray header size play (0.61.17).
+- Smile Game Builder battle models are lit like the map and take their textures' ambient colour, so Sacred's dragon girl is shaded as on the PC (0.61.18).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
@@ -193,7 +194,7 @@ New bugs get a GitHub issue and a line here.
 - Audit: every issue is closed. #164's part 3 was closed as won't-fix on 2026-11-16, since it needs the RPG Maker editors' help files.
 - From the new test games (0.56.2): #190's checks were done in 0.58.1, and restoring Wolf pictures from saves in 0.58.2. #187 was fixed in 0.57.2; #188 and #189 needed no change (Tenioha's bar opens with a tap on its strip, and Wolf's save screen takes keys only on the PC too).
 - From the regression sweep of 2026-11-23: #193 was fixed in 0.59.14. #194 and #195 needed no change: Project Hadal's black panels are its empty Load screen, and Fallen Kunoichi waited on an animation that MZ plays only while its page has focus, which a test run in the background didn't have. #196 and #197, web games' links, were fixed in 0.59.15.
-- #205: Sacred's status page speed, dark maps' background and post-game damage were fixed in 0.61.13, and skill damage in 0.61.15; the spread of normal hits needed no change. 雪山's light and 王家の洞窟's battle walls were fixed in 0.61.16. Open: how often status ailments land and the dragon girl's shading.
+- #205: Sacred's status page speed, dark maps' background and post-game damage were fixed in 0.61.13, skill damage in 0.61.15, 雪山's light and 王家の洞窟's battle walls in 0.61.16, and the dragon girl's shading in 0.61.18. The spread of normal hits and how often status ailments land needed no change.
 - #207: Sacred's campfire battle, fixed in 0.61.15.
 
 ## In progress
