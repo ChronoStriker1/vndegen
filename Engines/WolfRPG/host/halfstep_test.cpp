@@ -170,6 +170,17 @@ int main() {
         for (const wolf::Character *c : p.game.characters())
             if (c->x == 22 && c->y == 33 && c->graphic == "CharaChip/オブジェクト2.png" && c->direction == 9) star = true;
         assert(star);
+        p.run(260, wolf::KeyLeft);
+        p.run(15, wolf::KeyUp);
+        p.run(30);
+        p.run(40, wolf::KeyLeft);
+        p.run(20);
+        p.run(6, wolf::KeyConfirm);
+        p.run(230);
+        assert(p.game.mapId() == 28);
+        assert(p.game.debugVariable(1105005400) == 0 && p.game.debugVariable(1105002800) == 1);
+        p.run(4500, wolf::KeyCancel);
+        assert(p.game.debugVariable(1105005400) == 1 && p.game.debugVariable(1105002800) == 0);
     }
     fs::remove_all(root);
     std::puts("half steps: ok");

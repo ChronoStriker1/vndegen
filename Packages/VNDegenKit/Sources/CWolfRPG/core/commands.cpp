@@ -44,13 +44,19 @@ void Game::databaseCommand(Thread &t, const Command &c) {
     };
     // A row's name is the one the project file gives it, or by the type's setting its first string field, or the name
     // of the same row in the type before (the manual's database command page and wolf-rpg-formats' data_id_method).
-    auto rowName = [&db](int typeIndex, int r) {
-        const DatabaseType &rt = db.types[typeIndex];
-        if (rt.idMethod == 1) {
-            for (size_t f = 0; f < rt.fieldKinds.size(); f++)
-                if (rt.isString(f)) return r < int(rt.rows.size()) && rt.slot(f) < rt.rows[r].strings.size() ? rt.rows[r].strings[rt.slot(f)] : std::string();
+    auto rowName = [&db, this](int typeIndex, int r) {
+        const Database *names = &db;
+        const DatabaseType *rt = &db.types[typeIndex];
+        if (rt->idMethod / 10000 == 2 && rt->idMethod % 10000 < udb_.types.size()) {
+            names = &udb_;
+            typeIndex = int(rt->idMethod % 10000);
+            rt = &udb_.types[typeIndex];
         }
-        const DatabaseType &named = rt.idMethod == 2 && typeIndex > 0 ? db.types[typeIndex - 1] : rt;
+        if (rt->idMethod == 1) {
+            for (size_t f = 0; f < rt->fieldKinds.size(); f++)
+                if (rt->isString(f)) return r < int(rt->rows.size()) && rt->slot(f) < rt->rows[r].strings.size() ? rt->rows[r].strings[rt->slot(f)] : std::string();
+        }
+        const DatabaseType &named = rt->idMethod == 2 && typeIndex > 0 ? names->types[typeIndex - 1] : *rt;
         return r < int(named.dataNames.size()) ? named.dataNames[r] : std::string();
     };
     auto findRow = [&](int typeIndex, const std::string &n) {
