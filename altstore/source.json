@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.17",
+          "buildVersion": "3935",
+          "date": "2026-11-28T20:25:16Z",
+          "localizedDescription": "False Myth 2 plays past the \"Unwanted Deathmatch\".\n\n## Downloads\n\n- `VNDegen-0.61.17-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.17.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.17-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Wolf RPG Editor:** move routes now reach a character named in a variable. After a save was loaded, some of False Myth 2's story markers were missing, among them the red star of the \"Unwanted Deathmatch\".\n- **Wolf RPG Editor:** database rows that take their names from another database type can be found by name. In False Myth 2's \"Unwanted Deathmatch\", Nagi kept the wrong magic, so the battle couldn't be won the way the game teaches. It now plays as on the PC, and the story goes on past it.\n- **Wolf RPG Editor:** WAV sound effects with a stray size in their format header now play. Six of False Myth 2's sound effects were silent, among them a battle swing.\n- **False Myth 2:** the stutter every few seconds (#206) came from a heavily loaded Mac. On a quiet Mac the dungeon holds 60 fps.\n\n## Known limits\n\n- **False Myth 2:** play has been checked two story steps past the \"Unwanted Deathmatch\", as far as the bed in Rouge's Room. No shop has been reached yet.\n- **False Myth 2:** its battles still show a frame of about 50 ms now and then.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- False Myth 2 on the iPad simulator.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.17/VNDegen-0.61.17.ipa",
+          "size": 133278733,
+          "sha256": "2b67a314bf361901d1483625885234ac40c3c6d0e202a0d433ebc492d76eecea",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.16",
           "buildVersion": "3924",
           "date": "2026-11-28T20:01:06Z",
