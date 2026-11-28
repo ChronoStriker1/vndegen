@@ -157,9 +157,23 @@ struct WavDecoder : Decoder {
 
     ~WavDecoder() override { if (ok) drwav_uninit(&wav); }
 
+    static void clearPcmExtensionSize(std::vector<uint8_t> &b) {
+        auto u32 = [&b](size_t i) { return uint32_t(b[i] | b[i + 1] << 8 | b[i + 2] << 16 | uint32_t(b[i + 3]) << 24); };
+        if (b.size() < 12 || std::memcmp(b.data(), "RIFF", 4) != 0 || std::memcmp(b.data() + 8, "WAVE", 4) != 0) return;
+        for (size_t i = 12; i + 8 <= b.size();) {
+            uint32_t size = u32(i + 4);
+            if (std::memcmp(b.data() + i, "fmt ", 4) == 0) {
+                if (size == 18 && i + 26 <= b.size() && b[i + 8] == 1 && b[i + 9] == 0) b[i + 24] = b[i + 25] = 0;
+                return;
+            }
+            i += 8 + size_t(size) + (size & 1);
+        }
+    }
+
     static std::unique_ptr<Decoder> open(std::vector<uint8_t> data) {
         auto d = std::make_unique<WavDecoder>();
         d->bytes = std::move(data);
+        clearPcmExtensionSize(d->bytes);
         if (!(d->ok = drwav_init_memory(&d->wav, d->bytes.data(), d->bytes.size(), nullptr))) return nullptr;
         if (d->wav.channels == 0 || d->wav.sampleRate == 0) return nullptr;
         d->channels = std::min(int(d->wav.channels), 2);
