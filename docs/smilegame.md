@@ -372,9 +372,6 @@ were taken with the gamepad shown.
   round 8's, where the runtime draws 70 to 77, though アリア at defence 360 took up to 49 where the runtime stops at 47.
   A critical hit at defence 169 was 160 on the PC and 166 to 184 in the runtime. How a hero's level enters is a fit,
   not a measured rule.
-- Sacred's 雪山 has its sun on with a black sun colour. The PC still lights it with a strong key light (sunlit snow
-  107, 123, 180 at (30, 12)) where the runtime, which multiplies the key by the sun colour, draws 55, 50, 79, so the
-  map is darker in VNDegen. The rule for a black sun colour wasn't pinned down: a white one gives 83, 95, 140.
 - In 王家の洞窟's encounters the PC draws the `Cave` background's walls as grey cobbles where the runtime draws them
   brown, and in the campfire battle the PC shades the dragon girl's model where the runtime draws it flat and pale.
 - A random encounter brings one to one, two or five of a monster, picked uniformly; the PC brings a lone small
@@ -401,7 +398,7 @@ were taken with the gamepad shown.
   it where the PC shows sky. Mode 3's target point matches the
   PC's opening scene only roughly.
 - Background value 1 (Sacred's field) draws black; the PC never shows it in play.
-- The PC darkens wall feet slightly more. Map objects with lights stay in their unlit motion until an event changes
+- Map objects with lights stay in their unlit motion until an event changes
   them; scrolling textures (`uscrollspeed`, the noon clouds) and particle effects are not drawn.
 - Sacred's castle courtyard averages about 13 ms a frame on the Linux VM, with its 99th percentile (about 19 ms) over
   16.7 ms while other work runs; in the app on Apple silicon it holds 60 (above).
@@ -424,8 +421,8 @@ were taken with the gamepad shown.
 - Sacred's dragon tower base (about 108,000 triangles in view) takes 12 to 19 ms a frame in the runtime on Apple
   silicon under load and fell below 60 frames a second while other builds ran; not measured on a quiet machine.
 - The PC pulses the cursor row of a choice window about once a second; the runtime draws it steady, as in the menus.
-- Under a noon sky with the sun off (Sacred's マウンティ) the PC draws the map's edge faces darker than the runtime does,
-  and Sacred's lava darker; snow, rain and the save points' sparkles are particle effects and aren't drawn.
+- Liquids were not measured on their own: 雪山's sea is about 10 % brighter than the PC's, and Sacred's lava was darker
+  on the PC before round 9's light change and wasn't compared after it. Snow, rain and the save points' sparkles are particle effects and aren't drawn.
 - A ramp or stair cell's character height is kept as a whole level in play and written 0.6 higher in a save, as the
   PC writes it; the PC's height while walking up a ramp wasn't compared frame by frame.
 - The game's own button guide in its menu shows Xbox B (red) deciding and A (green) cancelling; VNDegen's RPG Maker

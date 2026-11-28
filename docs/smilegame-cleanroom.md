@@ -269,7 +269,7 @@ After the chip list:
 | | `uint8` |
 | outside chip | GUID: the chip drawn around the map |
 | outside height | `int32` |
-| sun | `int32` 1 on |
+| sun | `int32` 0 to 6; 0 off. Sacred's values go with their sun colours (1 white, 2 orange, 4 grey, 5 purple, 6 near black, 3 black or dark blue); it changes the sky and what shows past the map's edge, not the light |
 | sun pitch, yaw | `float` each, radians; both games use -1.2 and -0.7 |
 | sun colour | three `int32` |
 | | 4 bytes, `uint8` |
@@ -308,9 +308,10 @@ treads seen from above, the next 48 the risers, and the last 48 the side of the 
 
 ### Light
 
-The two map colours are a key and a fill. Measured on lit and shadowed floor, wall fronts and grass in both games,
-a texel shows as texture × (0.77 × fill + 0.74 × key × sun colour × N·L), with N·L zero in the sun's shadow. The PC
-darkens the foot of walls a little more than this (it looks like ambient occlusion); the runtime doesn't.
+The two map colours are a key and a fill. Chip terrain shows as texture × h × (fill + key × N·L), with N·L zero in the
+sun's shadow, and map objects and 3D characters as texture × (fill + key × N·L). h = 0.705 + 0.03 × y, at most 1, where
+y is the surface's height in cells, so low ground and the foot of walls are darker. Neither the sun field nor the sun
+colour changes the light, and every map has the sun's direction and shadows. See round 9 below.
 
 ### Models and motions
 
@@ -935,8 +936,8 @@ positions and graphics below were read from saves the PC wrote at each spot; the
 
 ### Drawing
 
-- Map objects and 3D characters are lit by the map's fill colour plus its key colour times N·L, without the 0.77 and
-  0.74 that terrain takes: Sacred's town pavement measured 222,181,116 on the PC, 174,140,88 before and 221,180,115
+- Map objects and 3D characters are lit by the map's fill colour plus its key colour times N·L, without the height
+  factor that terrain takes: Sacred's town pavement measured 222,181,116 on the PC, 174,140,88 before and 221,180,115
   after; its castle statues, beds and chests, and Colette's castle and trees, match the PC the same way.
 - Maps with the sun off show no sky and nothing past the map's edge: the PC draws black around the royal cave and
   Colette's dungeon cell, where the runtime drew the noon sky and the outside sea chip.
@@ -1433,3 +1434,21 @@ Two more fights from round 7's save with both heroes unarmoured (アリア 255 a
 from the HP list after each action: the dragon girl's normal hits took 75, 78 and 76 from ロイ and 73, 74 and 69 from
 アリア, with two misses. With round 7's nine hits of 71 or 72, ロイ's range at defence 245 is 71 to 78, about ±5 % of
 the mean, which the runtime's factor of 0.94 to 1.04 already covers; the spread was left as it is.
+
+## Light on the map (round 9, W)
+
+Measured on Sacred's PC player under Wine by changing one map's values in a copy of the game's package and loading
+the same save each time, then comparing the PC's frame with the runtime's at the same pixels.
+
+- 雪山 (sun field 3, sun colour 0, 0, 0, key 45, 71, 96, fill 82, 73, 114): with the key at 0 the sunlit snow was
+  0.97 × texture × fill, with the fill at 0 it was 0.90 × texture × key, and the two add up to the PC's 107, 123, 181.
+  Setting the sun field to 0 or 1, or the sun colour to white, left sunlit ground as it was.
+- The town (white sun) given 雪山's colours lit its grass as fill + key, unscaled by the sun colour. The town with
+  the sun field at 0 kept its sun direction and shadows.
+- The town flattened to one height y, fill only: grass at 0.737 × fill at y 1, 0.794 at 3, 0.855 at 5, 0.915 at 7,
+  0.977 at 9 and 1.006 at 12 and 15; key only: 0.793 at 3 and 0.971 at 9 of key × N·L. Its houses and other map
+  objects stayed at fill × 1.0 at every height.
+- From the games' own saves, the median ratio of the PC's frame to the runtime's went from 2.05 to 1.00 on 雪山, 1.28
+  to 1.00 on 呪われた地, 1.38 to 1.00 on 魔王城入り口, 1.16 to 1.00 in 王家の洞窟, 1.13 to 1.01 in the last dungeon, 1.10
+  to 1.01 in the dragon tower and 1.05 to 1.00 in the town and Colette's throne room.
+
