@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.16",
+          "buildVersion": "3924",
+          "date": "2026-11-28T20:01:06Z",
+          "localizedDescription": "Smile Game Builder maps are lit as on the PC.\n\n## Downloads\n\n- `VNDegen-0.61.16-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.16.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.16-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Smile Game Builder:** maps are lit as on the PC. Sacred's 雪山, 呪われた地, demon castle entrance and last dungeon are no longer too dark. Every map shows the sun's shadows, and low ground and the foot of walls are a little darker, as on the PC (#205).\n- **Sacred:** the walls behind 王家の洞窟's battles are grey stone as on the PC (#205).\n\n## Known limits\n\n- **Smile Game Builder:** natural cliff edges are drawn straight along the map's cells, where the PC rounds them, for example on Sacred's 雪山 and in 王家の洞窟.\n- **Sacred:** the dragon girl's model is drawn flatter and paler than on the PC.\n- **Smile Game Builder:** how often a status ailment lands still isn't measured on the PC (#205).\n- **Smile Game Builder:** 雪山's sea is a little brighter than on the PC.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- Frame times on the Mac and iPad. Maps without the sun now draw shadows, which costs about as much as a sunlit map.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.16/VNDegen-0.61.16.ipa",
+          "size": 133271024,
+          "sha256": "275f235ea7806df17b15b7efacc1747bd5a0aa9096270e01706a6bbc6670f994",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.15",
           "buildVersion": "3919",
           "date": "2026-11-28T11:49:43Z",
