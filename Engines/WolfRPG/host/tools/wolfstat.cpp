@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
             auto db = parseDatabase(readFile(basic / (n + ".project")), readFile(basic / (n + ".dat")), g.encoding);
             int ti = 0;
             for (auto &t : db.types) {
-                std::printf("type %d \"%s\" %zu rows:", ti++, t.name.c_str(), t.rows.size());
+                std::printf("type %d \"%s\" id %u %zu rows:", ti++, t.name.c_str(), t.idMethod, t.rows.size());
                 for (size_t f = 0; f < t.fieldNames.size(); f++) std::printf(" [%zu %s]", f, t.fieldNames[f].c_str());
                 std::printf("\n");
                 if (argc > 4 && std::atoi(argv[4]) == ti - 1) {
