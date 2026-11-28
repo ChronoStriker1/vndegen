@@ -258,12 +258,14 @@ whose battle (a magic tutorial against a 30,000 HP enemy) is won as the game tea
 (← magic) and a Break, Rest when the enemy steals the SP, then Death Scythe (↑ magic) charged over two turns, which
 hits for about 70,000. The story goes on from there through Nagi's Room, a save from its menu (which the PC loads at
 the same place), the night scene at the North Tower and back to Rouge's Room, whose "Prologue End" marker sits on
-the bed. The bed is reached up the stairs, left along the upper floor and down beside it. Sleeping there ends the
-Prologue, and Chapter 1 ("Calling out to their heart") plays on through the night scenes, the Event Hall, the South
-Tower, the Grand Temple Main Gate and the Student District tour: the Market, the Commercial Area, the Green Area, the
-School Store (the first shop) and the Cafeteria, to story step 60. A save from its menu in the Commercial Area loads
-on the PC at the same place. Equipping a sword in Battle Prep works. Each part was compared with the game under Wine.
-Getting there needed, beyond the archives:
+the bed. Equipping a sword in Battle Prep works. Each part was compared with the game under Wine. On the host,
+Chapter 1 ("Calling out to their heart") follows: the bed is reached up the stairs, left along the upper floor and
+down beside it, and sleeping there ends the Prologue. The story goes on through the night scenes, the Event Hall, the
+South Tower, the Grand Temple Main Gate and the Student District tour (the Market, the Commercial Area, the Green
+Area, the School Store and the Cafeteria), then Mana's Request at the Main Gate, after which time runs again (story
+step 70). Mana's shop in the School Store then sells equipment for AP: three Longswords took AP from 990 to 90 and
+show in its junk shop's list. Of Chapter 1, the PC was compared at the Commercial Area, where it loads a save from
+the menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -391,13 +393,12 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 60 in Chapter 1, the School Store after the Cafeteria. Buying in a
-  shop hasn't been tried: time stays stopped through step 60, and the School Store's shopkeeper event turns the player
-  away while it is. In a common event, self variables 1100000 to 1100009 and move routes for "this event" still reach
-  only a map event's own page, unlike the running event's ID; the game's start event writes 1100000 from a common event
-  and doesn't read it back. The party command's other specials (warping the party to the hero, sync, remembering
-  graphics, the caterpillar switch) aren't run. No point was reached where the party is transparent and the menu can
-  save, so a save with the hero hidden hasn't been compared with the PC.
+- False Myth 2: play has been checked to story step 70 in Chapter 1, after Mana's Request, and its first shop's buying
+  in the host only; the shop hasn't been compared with the PC. In a common event, self variables 1100000 to 1100009 and
+  move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
+  event writes 1100000 from a common event and doesn't read it back. The party command's other specials (warping the
+  party to the hero, sync, remembering graphics, the caterpillar switch) aren't run. No point was reached where the
+  party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole
