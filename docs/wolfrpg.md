@@ -254,10 +254,12 @@ the story after it and the South Tower, where the menu's Battle Prep, Training, 
 from its menu loads at the same place after a restart, and the PC under Wine loads it there too. On the Linux host it
 plays on from there by the in-game map's objectives: to the North Tower through the East Tower and its corridors, the
 scene on the North Tower's second floor, back to the South Tower and the "Unwanted Deathmatch" event on its bridge,
-whose battle (a magic tutorial against a 30,000 HP enemy) runs with its turns, enemy actions, magic selection and
-retries; equipping a sword in Battle Prep works. That battle wasn't won with scripted input, so the story after it
-hasn't been played. Each part was compared
-with the game under Wine. Getting there needed, beyond the archives:
+whose battle (a magic tutorial against a 30,000 HP enemy) is won as the game teaches it: Flying Thunder Spear: Ruin
+(← magic) and a Break, Rest when the enemy steals the SP, then Death Scythe (↑ magic) charged over two turns, which
+hits for about 70,000. The story goes on from there through Nagi's Room, a save from its menu (which the PC loads at
+the same place), the night scene at the North Tower and back to Rouge's Room, whose "Prologue End" marker sits on
+the bed. Equipping a sword in Battle Prep works. Each part was compared with the game under Wine. Getting there
+needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -291,12 +293,24 @@ with the game under Wine. Getting there needed, beyond the archives:
   loop over event IDs on the first missing one; the loop ran forever and the hero walked one step only.
 - The move command reads its character from a variable when it names one. Its dungeons move a barrier away once it
   opens.
+- A move route's character can come from a variable, as the move command's can. Its placement common event moves
+  the story markers through a variable; without it the "Unwanted Deathmatch" star was missing after a load, where the
+  PC shows it.
+- A database type whose ID setting is 20000 plus a number takes its row names from that user database type. The
+  database command finds rows by name there: the Deathmatch sets Nagi's magic learned and unlearned by skill name in
+  such a type, and without it her magic wheel offered Death Scythe (cast 400) instead of Flying Thunder Spear: Ruin
+  (cast 50), as the PC does at the same point. The first turn then plays as on the PC: ↑+Z and ↑+X take the casting
+  gauge to 102 to 108%, a third ↑ to its 150% cap, and the cast leaves the Balance Gauge nearly empty.
+- A PCM WAV whose 18-byte fmt chunk gives a nonzero extension size (six of its sound effects, among them a battle swing,
+  give 40 or 137) plays, as on the PC; dr_wav read past the chunk and gave up.
 - The choice window measures as on the PC: 10 and 11 pixels from its edge to the cursor, the text 6 pixels into the
   cursor, rows the base size plus Game.dat's choice spacing (settings byte 12) apart.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
-shot, save, load, pics, sys, state), which makes long play-throughs against the PC practical.
+shot, save, load, pics, sys, state, var, chars, tp), which makes long play-throughs against the PC practical. A save
+it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
+black map loading one; saves meant for the PC are made from the game's menu.
 
 ## Known limits
 
@@ -367,8 +381,9 @@ shot, save, load, pics, sys, state), which makes long play-throughs against the 
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: the story past the "Unwanted Deathmatch" battle at the South Tower hasn't been played in VNDegen, and no
-  shop has been reached. The party command's other specials (warping the party to the hero, sync, remembering graphics, the
+- False Myth 2: play stops at the "Prologue End" marker on the bed in Rouge's Room, two story steps past the
+  "Unwanted Deathmatch": its bed area is walled off from the room on the PC too, and the way in wasn't found. No shop
+  has been reached. The party command's other specials (warping the party to the hero, sync, remembering graphics, the
   caterpillar switch) aren't run. No point was reached where the party is transparent and the menu can save, so a save
   with the hero hidden hasn't been compared with the PC.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
