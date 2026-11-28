@@ -1452,3 +1452,10 @@ the same save each time, then comparing the PC's frame with the runtime's at the
   to 1.00 on 呪われた地, 1.38 to 1.00 on 魔王城入り口, 1.16 to 1.00 in 王家の洞窟, 1.13 to 1.01 in the last dungeon, 1.10
   to 1.01 in the dragon tower and 1.05 to 1.00 in the town and Colette's throne room.
 
+- 王家の洞窟's encounter on `Cave`: the walls were light brown because the runtime lit sun-off maps evenly; with the
+  sun's N·L and the height factor they take the PC's dark grey-brown cobble colour (wall faces 26 to 54 in red on
+  the PC, 32 to 51 in the runtime). The PC rounds the outline of natural ground's cliffs; the runtime doesn't.
+- The dragon girl's battle model `res/character/3D/bluedragon/bluedragon.fbx` is a Phong material (diffuse factor
+  0.8, specular 0.25, shininess 9.4, no ambient) with a light cyan texture. On the PC its lit side is a warm, slightly
+  pink white, which texture × light can't give, so the PC adds something the runtime doesn't draw, likely the
+  specular. Not settled.

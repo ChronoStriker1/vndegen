@@ -372,8 +372,12 @@ were taken with the gamepad shown.
   round 8's, where the runtime draws 70 to 77, though アリア at defence 360 took up to 49 where the runtime stops at 47.
   A critical hit at defence 169 was 160 on the PC and 166 to 184 in the runtime. How a hero's level enters is a fit,
   not a measured rule.
-- In 王家の洞窟's encounters the PC draws the `Cave` background's walls as grey cobbles where the runtime draws them
-  brown, and in the campfire battle the PC shades the dragon girl's model where the runtime draws it flat and pale.
+- The PC draws the edges of natural ground's cliffs (雪山, the `Cave` battle background) with a rounded, uneven outline
+  where the runtime draws straight cell edges.
+- In the campfire battle the PC shades the dragon girl's model where the runtime draws it flat and pale. Her model
+  (`bluedragon.fbx`, the game's own) is a Phong material with a 0.25 specular and no ambient, where the sample
+  characters are Lambert materials with an ambient of 0.5; the runtime reads neither, and how the PC uses them wasn't
+  measured.
 - A random encounter brings one to one, two or five of a monster, picked uniformly; the PC brings a lone small
   monster somewhat more often, and stands a group of four or five in two rows where the runtime uses one.
 - Effects (27) play their picture sheet's cells in order over the effect's length; the PC composes layered,
