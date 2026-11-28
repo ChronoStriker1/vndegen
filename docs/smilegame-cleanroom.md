@@ -1478,3 +1478,21 @@ texture or ambient map changed at a time in a copy of the package.
 
 The runtime samples the ambient map at each triangle's UV centre (the maps are blocks of one colour) and adds it to
 the texel before the light, and lights battle models with the field's model light.
+
+### How often a state lands
+
+Measured on Colette's PC player in the North Tower's 3F mandrake fight (round 6's save beside the mandrakes), with
+every hero defending and マンドラゴラＬＶ03's actions changed in a copy of the package: first all five to
+パニックボイスLV02 (hit 78, confusion), then one of five, the others charge, so that many turns had a single cast.
+Colette's player does show the action bar in these fights (`<hero>は身を守っている……`, `<hero>は混乱している`, the
+skill's name, `<hero>は混乱から回復した！`), and at the command phase a confused hero has a `?` balloon over it. Each
+hit shows the damage (3 for a defending hero, 7 otherwise) and each miss `ミス`.
+
+- In the five single-cast turns, 12 of the 16 hero-casts hit (heroes already confused or down left out), and all 12
+  heroes hit were confused, by their balloon at the next command phase, a confused action or a recovery message in the
+  turn. None of the four that showed `ミス` was. A state lands on every hit with no roll of its own, as the runtime has
+  it; the heroes' equipment has no confusion resistance here, so how resistance enters isn't measured.
+- With three casts a turn every hero ended the turn confused in all four turns.
+- Recovery: a confused hero recovered right after its own (confused) action in some turns (ダーク, メイリ) and kept
+  the state in others (サキュバス twice); heroes confused after they had acted recovered at the end of the turn in some
+  turns. The runtime's recovery when the fighter's own turn comes wasn't changed.
