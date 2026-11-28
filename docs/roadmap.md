@@ -185,6 +185,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - False Myth 2 past the South Tower to its "Unwanted Deathmatch" battle, with loads resetting the hero's walk-through (0.61.14).
 - Smile Game Builder battles take the map's light, ロイ shows in Sacred's battles, and skill damage and heals follow the PC's rule (0.61.15).
 - Smile Game Builder maps are lit as on the PC, fixing Sacred's dark 雪山 and 王家の洞窟's battle walls (0.61.16).
+- False Myth 2 plays past the "Unwanted Deathmatch": Wolf move routes reach a character in a variable, rows named after another type's rows are found, and WAVs with a stray header size play (0.61.17).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
@@ -194,7 +195,6 @@ New bugs get a GitHub issue and a line here.
 - From the regression sweep of 2026-11-23: #193 was fixed in 0.59.14. #194 and #195 needed no change: Project Hadal's black panels are its empty Load screen, and Fallen Kunoichi waited on an animation that MZ plays only while its page has focus, which a test run in the background didn't have. #196 and #197, web games' links, were fixed in 0.59.15.
 - #205: Sacred's status page speed, dark maps' background and post-game damage were fixed in 0.61.13, and skill damage in 0.61.15; the spread of normal hits needed no change. 雪山's light and 王家の洞窟's battle walls were fixed in 0.61.16. Open: how often status ailments land and the dragon girl's shading.
 - #207: Sacred's campfire battle, fixed in 0.61.15.
-- #206: half-tile movement was fixed in 0.61.12. False Myth 2 stutters for a moment every few seconds while drawing its pictures (found 2026-11-27).
 
 ## In progress
 Each item is work on its own branch, not merged into `dev`. New engine plugins are built and checked on Linux first, then on the iPad simulator.
