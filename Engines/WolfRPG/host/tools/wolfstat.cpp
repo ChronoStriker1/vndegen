@@ -21,7 +21,15 @@ static void dump(const Commands &cmds) {
         std::printf("%*s%d", c.indent * 2, "", c.code);
         for (auto a : c.args) std::printf(" %d", a);
         for (auto &s : c.strings) std::printf(" \"%s\"", s.c_str());
-        if (c.route) std::printf(" [route %zu steps flags %d]", c.route->steps.size(), c.route->flags);
+        if (c.route) {
+            std::printf(" [route %zu steps flags %d:", c.route->steps.size(), c.route->flags);
+            for (auto &st : c.route->steps) {
+                std::printf(" %d(", st.id);
+                for (auto v : st.args) std::printf("%d,", v);
+                std::printf(")");
+            }
+            std::printf("]");
+        }
         std::printf("\n");
     }
 }
@@ -54,7 +62,7 @@ int main(int argc, char **argv) {
             for (auto &ev : m.events) {
                 std::printf("event %d \"%s\" at %d,%d\n", ev.id, ev.name.c_str(), ev.x, ev.y);
                 for (auto &pg : ev.pages) {
-                    std::printf(" page trigger %d graphic \"%s\" chip %d range %d,%d conds", pg.trigger, pg.graphic.c_str(), pg.chip, pg.rangeX, pg.rangeY);
+                    std::printf(" page flags %d trigger %d graphic \"%s\" chip %d range %d,%d conds", int(pg.flags), pg.trigger, pg.graphic.c_str(), pg.chip, pg.rangeX, pg.rangeY);
                     for (int i = 0; i < 4; i++) std::printf(" [%d %d %d]", pg.condOps[i], pg.condVars[i], pg.condValues[i]);
                     std::printf("\n");
                     dump(pg.commands);

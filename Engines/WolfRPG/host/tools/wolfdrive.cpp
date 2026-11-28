@@ -170,6 +170,9 @@ int main(int argc, char **argv) {
         } else if (cmd == "hero") {
             const Actor &a = game.debugHero();
             std::printf("hero through %d visible %d opacity %d graphic \"%s\" transparent %d speed %d fixed %d route %d unit %d square %d\n", a.through, a.chara.visible, a.chara.opacity, a.chara.graphic.c_str(), game.debugTransparent(), a.speed, a.fixedDirection, a.route != nullptr, a.unit, a.square);
+        } else if (cmd == "chars") {
+            for (auto *c : game.characters())
+                std::printf("char %.1f,%.1f dir %d chip %d vis %d op %d \"%s\"\n", c->x, c->y, c->direction, c->chip, c->visible, c->opacity, c->graphic.c_str());
         } else if (cmd == "unsupported") {
             for (auto [code, n] : game.unsupported()) std::printf("unsupported command %d x%d\n", code, n);
         } else if (cmd == "slow") {
