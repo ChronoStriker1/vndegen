@@ -391,10 +391,9 @@ black map loading one; saves meant for the PC are made from the game's menu.
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole
   step from a half position, which the PC refuses (a False Myth 2 save edited to whole steps at 47,45 can turn but not
   walk), isn't refused, and a character's box is checked only where its step ends.
-- False Myth 2's dungeons and battles still hitch for a moment every few seconds in the Mac app on the build Mac. A
-  step that takes 100 to 300 ms there uses only 8 to 13 ms of the main thread's CPU time, as a normal step does, so the
-  thread is waiting rather than working: the mini ran at load 15 to 21 from other threads' compilers during every
-  measurement, with the app in the background behind a locked screen (`docs/frame-rate.md`). A Mac at rest wasn't
-  available to measure.
+- False Myth 2's dungeons and battles hitch for 100 to 300 ms every few seconds in the Mac app only on a busy Mac: on
+  the build Mac at load 15 to 21 the main thread waited for a core in those steps. On the same Mac at rest (load under
+  5) its dungeon held 60 fps with no step over 33 ms, and its battles 59.5 to 60 with an occasional step of about
+  50 ms (`docs/frame-rate.md`).
 - Game.dat's language byte is read only as English (5) or Japanese; the other languages' values aren't known.
 - Of the effect command's map effects only the zoom is drawn; the library uses no other.
