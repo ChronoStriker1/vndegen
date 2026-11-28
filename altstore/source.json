@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.18",
+          "buildVersion": "3941",
+          "date": "2026-11-28T22:18:21Z",
+          "localizedDescription": "Smile Game Builder lights its battle models as on the PC.\n\n## Downloads\n\n- `VNDegen-0.61.18-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.18.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.18-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Smile Game Builder:** 3D monsters and heroes in battle are lit like the map, and character models take their texture's ambient colour, as on the PC. Sacred's dragon girl at the campfire now has the PC's pink-white lit side and cyan shade instead of a flat, pale look (#205).\n\n## Known limits\n\n- **Smile Game Builder:** a confused hero recovers when its own turn comes. The PC sometimes lets one recover right after its action or at the end of the turn. How often a status ailment lands matches the PC: on every hit (#205).\n- **Smile Game Builder:** natural cliff edges are drawn straight along the map's cells, where the PC rounds them, for example on Sacred's 雪山 and in 王家の洞窟.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- Frame times in battle. Lighting battle models adds a little drawing work there.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.18/VNDegen-0.61.18.ipa",
+          "size": 133281382,
+          "sha256": "5add695f5f8b48f2b8d05f95720f3fec9878b5e405651099b2be89a97ffca349",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.17",
           "buildVersion": "3935",
           "date": "2026-11-28T20:25:16Z",
