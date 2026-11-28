@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.19",
+          "buildVersion": "3947",
+          "date": "2026-11-28T22:36:35Z",
+          "localizedDescription": "False Myth 2 plays through the end of the Prologue into Chapter 1, to its first shop.\n\n## Downloads\n\n- `VNDegen-0.61.19-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.19.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.19-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Wolf RPG Editor:** a common event that reads the running event's ID now gets the map event that started it, as on the PC. In False Myth 2's Chapter 1, the Student District tour left Rouge on an empty map, and pressing confirm there restarted the story from the beginning.\n\n## Known limits\n\n- **False Myth 2:** play has been checked to Mana's Request in Chapter 1, where the School Store's shop opens.\n- **Wolf RPG Editor:** inside a common event, \"this event's\" self variables and move routes still work only when it runs from a map event's own page.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- False Myth 2 in the Mac app and the simulators past the Prologue; it was played in the Linux test host.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.19/VNDegen-0.61.19.ipa",
+          "size": 133281010,
+          "sha256": "7d6d392dfc5aa7903b6608ee7b62b069cc8d20e98b157fc4ba64364d8685582c",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.18",
           "buildVersion": "3941",
           "date": "2026-11-28T22:18:21Z",
