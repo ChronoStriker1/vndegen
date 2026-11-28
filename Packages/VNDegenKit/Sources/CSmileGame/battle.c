@@ -1581,6 +1581,8 @@ static void draw_model(SG *g, const Cam *cam, Model *m, float x, float y, float 
         model_pose(m, motion, seconds);
     }
     const Mesh *mesh = model_mesh(m);
+    const float *nrm = model_normals(m);
+    const float *sun = g->r3.x->sunDir;
     float cs = cosf(angle), sn = sinf(angle);
     for (int i = 0; i < mesh->count; i++) {
         Tri t = mesh->tris[i];
@@ -1589,8 +1591,15 @@ static void draw_model(SG *g, const Cam *cam, Model *m, float x, float y, float 
             t.v[k].x = x + vx * cs - vz * sn;
             t.v[k].z = z + vx * sn + vz * cs;
             t.v[k].y = y + t.v[k].y * scale;
+            if (nrm) {
+                const float *n = nrm + i * 9 + k * 3;
+                float nx = n[0] * cs - n[2] * sn, nz = n[0] * sn + n[2] * cs;
+                float d = -(nx * sun[0] + n[1] * sun[1] + nz * sun[2]);
+                t.v[k].shade = d > 0 ? d : 0;
+            }
         }
-        r3_tri(&g->r3, cam, &t);
+        if (!t.mode && t.modulate) t.mode = TRI_MODULATE;
+        r3_tri_ex(&g->r3, cam, &t, t.mode, t.mode == TRI_OPAQUE ? (u8)(t.flags | TF_LIT) : t.flags);
     }
 }
 

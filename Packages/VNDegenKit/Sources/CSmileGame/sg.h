@@ -307,6 +307,7 @@ typedef struct Tri {
     u8 flags;
     u8 model;
     u16 color[4];
+    u8 add[3];
 } Tri;
 
 typedef struct Cam {
