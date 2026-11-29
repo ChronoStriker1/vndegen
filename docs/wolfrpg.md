@@ -320,10 +320,16 @@ the menu at the same place, and at the Green Area's event. Getting there needed,
   give 40 or 137) plays, as on the PC; dr_wav read past the chunk and gave up.
 - The choice window measures as on the PC: 10 and 11 pixels from its edge to the cursor, the text 6 pixels into the
   cursor, rows the base size plus Game.dat's choice spacing (settings byte 12) apart.
+- A line of text is as tall as the largest size a `\f` code sets on it, also one that comes after its last character,
+  and the next line starts at the size in force at the line break. Characters smaller than their line sit at its
+  bottom. Its equipment card ends each line with `\f[25]` and sets `\space[-10]`, which puts a card's two effect lines
+  of 19-pixel text 21 pixels apart on the PC; VNDegen drew them 9 apart, one over the other. Changing that code to
+  `\f[19]` in the PC's own data gave 9 there too, and a `\f[40]` before the first line's text moved that line down 21
+  and left 15 to the next (`Engines/WolfRPG/host/text_lines_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
-shot, save, load, pics, sys, state, var, chars, tp), which makes long play-throughs against the PC practical. A save
+shot, save, load, pics, pic, sys, state, var, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
 black map loading one; saves meant for the PC are made from the game's menu.
 
