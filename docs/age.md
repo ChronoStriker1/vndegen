@@ -9,7 +9,7 @@ MIT licensed like the rest of the app. `docs/age-cleanroom.md` lists where each 
 
 | Game | Engine build | Notes |
 |---|---|---|
-| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, saves made and loaded inside that map, and its clear through the quest's scripted fight. Then Chapter 1: its workshop and city events, a fourth ally and her attack and healing skills, the Arena's Rank E fight to its stage clear and prize, the mine's Training Ground map to its clear (portals sealed, a locked door opened with Lockpick), the Lake Shisetika stages (Western Shore, a gathering map left through the field's Withdraw; Southern Shore, a battle with a neutral unit, lost twice to its Game Over and then cleared), Chapter 1 recipes and furniture crafted, the workshop's rank conditions, and the Manor's promotion into Chapter 2. Then the start of Chapter 2: its first events and the Forest of Souls map Polluted Upstream to its clear. Saves made at the hub and inside those maps load in a fresh process, and Chapter 1 and Chapter 2 saves go both ways with the original |
+| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, saves made and loaded inside that map, and its clear through the quest's scripted fight. Then Chapter 1: its workshop and city events, a fourth ally and her attack and healing skills, the Arena's Rank E fight to its stage clear and prize, the mine's Training Ground map to its clear (portals sealed, a locked door opened with Lockpick), the Lake Shisetika stages (Western Shore, a gathering map left through the field's Withdraw; Southern Shore, a battle with a neutral unit, lost twice to its Game Over and then cleared), Chapter 1 recipes and furniture crafted, the workshop's rank conditions, and the Manor's promotion into Chapter 2. Then Chapter 2: its events, the Forest of Souls map Polluted Upstream to its clear, a unit withdrawn in the mine's Bat Tunnel map and placed again from the Deploy screen, the Arena's Rank D fight, the store and workshop expansions, a batch of new recipes and weapons, a second Enhance purchase, the free maps Mountain in the Sky and Hidden Volcano Path, and the Manor's promotion into Chapter 3. Then the start of Chapter 3: its opening events, the Yuma Lake map Lake Passage and its hidden paths, played without a clear, the Ancient Ruins free map, the Deadbeat Dungeon map to its clear by turn count, a weapon equipped, a store clerk assigned, shelves stocked and settled, and a quest that ran out. Saves made at the hub and inside those maps load in a fresh process (on Lake Passage the map's tile state after a load matched the state before the save, cell for cell), and Chapter 1 and Chapter 2 saves go both ways with the original |
 
 The game is 1024x576.
 
@@ -96,18 +96,26 @@ screen opens, whatever the save folder holds, so a crash there says nothing abou
 - Kamidori was played by hand through its Prologue chapter, two battle maps, one craft and one shop. Three headless
   runs of random clicks, keys and wheel turns (`Engines/AGE/host`), about 18,000 inputs from the workshop and the
   Woodland map, went through the same screens, the battle map's fights and menus, saving and the title, and back.
-  Later scripted runs went on through the Prologue's remaining workshop and city events and the Sunlit Clearing
-  map, played to its turn limit and then cleared, through Chapter 1 (its events, the Arena's Rank E fight, the
-  mine's Training Ground map to its clear, the two Lake Shisetika stages, crafting and the promotion) and into
-  Chapter 2 as far as the clear of its first map, Polluted Upstream. None of them met a missing opcode or a script
-  problem. Those runs keep long maps short by setting monsters' HP to 1 and topping up the allies' HP from outside
-  the game; the scripts, skills, cut-ins, rewards and transitions run as written. Sunlit Clearing is won by its
-  quest, not by its tiles: the lead unit claims the map's three gathering points, one of them in a hidden room, a
-  unit finds the scene in the middle room, and the round script then starts the scripted fight that clears the
-  stage. The run set one of those three claim counters by hand after the other two were claimed in play. The rest
-  of Chapter 2 and the later chapters, their battle maps and skills, the mine's other maps, the Arena's other
-  ranks, placing a unit again after a withdrawal in mid battle, and the endings weren't reached; their opcodes run
-  the paths the tested scenes confirmed or, where no scene reached them, follow the notes in `age-cleanroom.md`.
+  Later scripted runs went on through the Prologue's remaining workshop and city events and the Sunlit Clearing map,
+  played to its turn limit and then cleared, through Chapter 1 (its events, the Arena's Rank E fight, the mine's
+  Training Ground map to its clear, the two Lake Shisetika stages, crafting and the promotion), through Chapter 2
+  (Polluted Upstream, the Bat Tunnel map with a withdrawal and a redeployment, the Arena's Rank D fight, two free
+  maps, the workshop's expansions and the promotion) and into Chapter 3 (its opening events, Lake Passage, the Ancient
+  Ruins map, the Deadbeat Dungeon map to its clear, the store's shelves and settlements). None of them met a missing
+  opcode or a script problem. Those runs keep long maps short by setting monsters' HP to 1 and topping up the allies'
+  HP from outside the game; the scripts, skills, cut-ins, rewards and transitions run as written. Sunlit Clearing is
+  won by its quest, not by its tiles: the lead unit claims the map's three gathering points, one of them in a hidden
+  room, a unit finds the scene in the middle room, and the round script then starts the scripted fight that clears the
+  stage. The run set one of those three claim counters by hand after the other two were claimed in play. Bat Tunnel's
+  clear came from that shortcut: its boss was set to 1 HP like the other monsters, which meets the map's victory
+  condition, and three tries against the boss at full strength were lost, one of them through the fall of the home
+  base to the Game Over and the title. Lake Passage was not cleared in four runs of up to 40 turns: fifteen of its
+  tiles are hidden paths that only the lead unit is offered, one a turn, the monsters there are well above this
+  party's level, and the map needs levels and a route planned around both. No item sold in four settlements; the
+  settlement script's own odds are a few percent per visitor with the clerk that was set. The rest of Chapter 3 and
+  the later chapters, their battle maps and skills, the mine's remaining maps, the Arena's ranks above D, and the
+  endings weren't reached; their opcodes run the paths the tested scenes confirmed or, where no scene reached them,
+  follow the notes in `age-cleanroom.md`.
 - The menu bar, the AGERC dialogs (version, settings, exit) and the developer menus are not there.
 - Text is drawn with the shared substitute fonts through stb_truetype, so glyph shapes and some advances differ
   slightly from Windows GDI's.
@@ -124,9 +132,14 @@ plays a game in an SDL window.
 first sampled, and a drawn frame samples every object, so a run that never drew took many times longer to leave a
 battle than the app does. Kamidori's menus compute the item under the pointer only when the pointer has moved, so a
 script moves the pointer (`move:`) before a `click:` at a place it already clicked. On the battle map a click on the
-active unit's own tile stands it by at once when Standby is its only command; the Standby and Withdraw menu opens
-only where there is a second command, as on the home base, so a script checks for the menu before it sends the
-menu's click. A locked door opens the same way, through an Open and Cancel menu, for a unit with Lockpick. A map
-can hold neutral units (the unit's side is its own value, apart from allies and monsters); losing one can be a
-scripted defeat, so a script that weakens monsters leaves them alone. A script that rewrites a unit's HP does it
-only while the map is idle: written during a fight, the HP bar never reaches its target and the fight doesn't end.
+active unit's own tile stands it by at once when Standby is its only command; the Standby and Withdraw menu opens only
+where there is a second command, as on the home base, so a script checks for the menu before it sends the menu's
+click. A locked door opens the same way, through an Open and Cancel menu, for a unit with Lockpick. A map can hold
+neutral units (the unit's side is its own value, apart from allies and monsters); losing one can be a scripted defeat,
+so a script that weakens monsters leaves them alone. A script that rewrites a unit's HP does it only while the map is
+idle: written during a fight, the HP bar never reaches its target and the fight doesn't end. The game brings HP back
+down to the unit's maximum when the round turns over, so a value above the maximum doesn't last. In the one map where
+a withdrawn unit was placed again, the Deploy button did nothing in the turn the unit left, and on the next turn it
+showed the deploy tiles around the home base. Some doors are opened from the tile itself, through a Standby and Open
+menu. On the world map a click selects a place and moves the view to it, and a second click at the middle of the
+screen opens it, so the place a script clicked before is somewhere else on the next visit.
