@@ -189,6 +189,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - Smile Game Builder battle models are lit like the map and take their textures' ambient colour, so Sacred's dragon girl is shaded as on the PC (0.61.18).
 - False Myth 2 plays into Chapter 1, to its first shop: a common event reading the running event's ID gets the map event that started it (0.61.19).
 - Codebase audit batch: flat touch-control fills without per-frame live blur, audio engine queue safety, SaveSync path confinement and dangling-symlink checks, APFS case-spelling and O(1) lookups, CAB and Zip64 import guards, faster Wolf RPG / ANIM / SystemAoi / Smile Game Builder rendering and memory fixes, Wolf RPG half-tile hero-vs-character collision, and shared native artifact caching for builds (0.61.20).
+- False Myth 2 plays through Chapter 1's Old Sewer and its boss, with party followers and follow distance saved both ways, mixed-size text line height, and stray breaks ignored; Kamidori Alchemy Meister keeps save slot titles in `SAVE.DAT` after a force-quit or crash (0.61.21).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
