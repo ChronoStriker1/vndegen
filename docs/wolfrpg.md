@@ -281,9 +281,18 @@ same place on the PC. Chapter 1 then plays to its end on the host: "Energetic Sy
 Sylphina called in Romario's place (step 83), the Staff Meeting night in Rouge's Room (step 100), the events there
 and in the Green Area up to "Amda's Grudge" (step 104), Sebas's shop, the Courtyard's side events, walking between
 the towers through their doors, and the two nights that end the chapter. Chapter 2 ("For My Beloved...") starts at
-story step 200; a save from its menu there loads at the same place on the PC, as the one at step 83 does. The
-Courtyard's fishing opens and runs (bait, the gauge, hits); it wasn't won or compared with the PC. Chapter 2's
-first main event waits for Sylphina's love level 1, which wasn't reached. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+story step 200; a save from its menu there loads at the same place on the PC, as the one at step 83 does. Chapter 2
+then plays on the host to story step 243. Fishing at the Courtyard pond works: the cast, the hit, a confirm press
+while the gauge's marker is in its centre zone, the catch and Sylphina's love experience, which takes her to love
+level 1 for "Catch the Thief!" at the Main Gate and, with bait from the Market's stall after the Fishing
+Association event, to level 2 for "Classroom Hijack!?". The story goes on through the events and night scenes
+up to "Where the Path Leads" (step 221), the second main dungeon, the Rotting Sea (four floors with roaming enemies, an exploration point, the scenes on its
+story markers, a third party member and its boss), the Sanctuary's events and the chapter's boss there (a
+three-member battle and then a second one with other characters, both won after the game's retry and help
+choices), "Let's Go Home!", the infirmary's scene and "Interview Invitation!" in Rouge's Room. A save from its menu
+at step 243 loads at the same place on the PC. None of this needed a change to the runtime. The next main event,
+"Gather at Night", waits for Sylphina's love level 3. The fishing gauge and the bait stall weren't compared with
+the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
 menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
@@ -452,7 +461,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 200, the start of Chapter 2. Its messages type about half
+- False Myth 2: play has been checked to story step 243, after Chapter 2's boss. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
