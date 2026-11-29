@@ -4,24 +4,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 platform=${1:?mac or ios-sim}
+vpx_sources() {
+  cat "$0"
+  (cd Engines/Shared/third_party/libvpx && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256)
+}
 if [ "$platform" = bundle ]; then
+  . "$root/scripts/lib/artifact-cache.sh"
   product="$root/Packages/VNDegenKit/build/VPX.xcframework"
-  stamp=$(cat "$0" Engines/Shared/third_party/libvpx/CHANGELOG | shasum -a 256 | cut -c1-16)
-  [ "$(cat "$product/.stamp" 2>/dev/null)" = "$stamp" ] && exit 0
-  for slice in mac mac-x86 ios ios-sim sim-x86; do "$0" "$slice" library; done
-  mkdir -p build/alpha/{universal-mac,universal-sim}
-  lipo -create build/alpha/{mac,mac-x86}/vpx/libvpx.a -output build/alpha/universal-mac/libvpx.a
-  lipo -create build/alpha/{ios-sim,sim-x86}/vpx/libvpx.a -output build/alpha/universal-sim/libvpx.a
-  headers="$root/build/alpha/headers"
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$headers"
-  mkdir -p "$headers/vpx"
-  cp Engines/Shared/third_party/libvpx/vpx/*.h "$headers/vpx/"
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$product"
-  xcodebuild -create-xcframework -output "$product" \
-    -library "$root/build/alpha/ios/vpx/libvpx.a" -headers "$headers" \
-    -library "$root/build/alpha/universal-sim/libvpx.a" -headers "$headers" \
-    -library "$root/build/alpha/universal-mac/libvpx.a" -headers "$headers" >/dev/null
-  echo "$stamp" > "$product/.stamp"
+  key=$(vpx_sources | artifact_key)
+  if artifact_current "$product/.stamp" "$key"; then exit 0; fi
+  artifact_begin vpx "$key"
+  if [ -n "$artifact_stage" ]; then
+    for slice in mac mac-x86 ios ios-sim; do "$0" "$slice" library; done
+    mkdir -p build/alpha/universal-mac
+    lipo -create build/alpha/{mac,mac-x86}/vpx/libvpx.a -output build/alpha/universal-mac/libvpx.a
+    headers="$root/build/alpha/headers"
+    python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$headers"
+    mkdir -p "$headers/vpx"
+    cp Engines/Shared/third_party/libvpx/vpx/*.h "$headers/vpx/"
+    xcodebuild -create-xcframework -output "$artifact_stage/outputs/VPX.xcframework" \
+      -library "$root/build/alpha/ios/vpx/libvpx.a" -headers "$headers" \
+      -library "$root/build/alpha/ios-sim/vpx/libvpx.a" -headers "$headers" \
+      -library "$root/build/alpha/universal-mac/libvpx.a" -headers "$headers" >/dev/null
+    artifact_commit vpx "$key"
+  fi
+  artifact_materialize vpx "$key" "$product/.stamp" "" "VPX.xcframework=$product"
   exit 0
 fi
 arch=arm64
@@ -30,14 +37,17 @@ case "$platform" in
   mac-x86) sdk=macosx; arch=x86_64; target=x86_64-apple-macos15.0 ;;
   ios) sdk=iphoneos; target=arm64-apple-ios18.0 ;;
   ios-sim) sdk=iphonesimulator; target=arm64-apple-ios18.0-simulator ;;
-  sim-x86) sdk=iphonesimulator; arch=x86_64; target=x86_64-apple-ios18.0-simulator ;;
   *) exit 2 ;;
 esac
 out="$root/build/alpha/$platform"
-mkdir -p "$out/vpx"
 sdkroot=$(xcrun --sdk "$sdk" --show-sdk-path)
 cc=$(xcrun --sdk "$sdk" --find clang)
 cxx=$(xcrun --sdk "$sdk" --find clang++)
+recipe=$( { vpx_sources; echo "$target"; xcrun --sdk "$sdk" --show-sdk-version; "$cc" --version | sed -n 1p; } | shasum -a 256 | cut -c1-16)
+if [ "$(cat "$out/vpx.recipe" 2>/dev/null)" != "$recipe" ]; then
+  rm -rf "$out/vpx" "$out/vpx.recipe"
+fi
+mkdir -p "$out/vpx"
 vpx_target=arm64-darwin24-gcc
 [ "$arch" != x86_64 ] || vpx_target=generic-gnu
 if [ ! -f "$out/vpx/Makefile" ]; then
@@ -51,8 +61,9 @@ if [ ! -f "$out/vpx/Makefile" ]; then
     --disable-avx --disable-avx2 --disable-avx512 \
     --extra-cflags="-O2 -Wno-overriding-option -target $target -isysroot $sdkroot" \
     --extra-cxxflags="-O2 -Wno-overriding-option -target $target -isysroot $sdkroot")
+  echo "$recipe" > "$out/vpx.recipe"
 fi
-make -s -C "$out/vpx" -j4 libvpx.a
+make -s -C "$out/vpx" -j"$(sysctl -n hw.ncpu)" libvpx.a
 [ "${2:-}" = library ] && exit 0
 lib="$root/Engines/Shared/third_party/libwebm"
 opus="$root/Engines/Shared/third_party/opus"

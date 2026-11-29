@@ -15,6 +15,7 @@ set -Eeuo pipefail
 trap 'echo "godot-engine.sh: failed at line $LINENO" >&2' ERR
 dest=${1:?destination folder, such as build/godot}
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 src="$root/Engines/Godot"
 api="$root/Packages/VNDegenKit/Sources/CGodot/include"
 cache=${VNDEGEN_GODOT_CACHE:-$HOME/Library/Caches/VNDegen/godot}
@@ -29,27 +30,21 @@ scons_version=4.10.1
 
 mkdir -p "$dest" "$cache"
 dest=$(cd "$dest" && pwd)
-stamp=$( (cat "$0" "$api/vngd.h" "$root/Engines/Shared/vnfont.c" "$root/Engines/Shared/vnfont.h" "$root/Engines/Shared/casepath.c" "$root/Engines/Shared/casepath.h"; echo "$slices $majors"; cd "$src" && find . -path ./test-host -prune -o -type f ! -name "*.o" -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) | shasum -a 256 | cut -c1-16)
-if [ "$(cat "$dest/.vndegen-engine" 2>/dev/null)" = "$stamp" ]; then
-  echo "Godot engines are up to date in $dest"
-  exit 0
-fi
+outputs=("$dest/.vndegen-licenses" "$dest/licenses")
+for major in $majors; do outputs+=("$dest/.vndegen-godot$major" "$dest/Godot$major.xcframework"); done
+if artifact_ready "${outputs[@]}"; then exit 0; fi
 start=$(date +%s)
 
 # Each build folder gets its own work folder in the cache, so builds of different branches never rebuild each other's
 # objects or wait on each other. The Godot sources and SCons stay shared. One build per work folder holds this lock; a
 # lock whose build has ended is taken over.
 work="$cache/work/$(basename "$root")"
-mkdir -p "$cache/work"
-lock="$work.lock"
-until mkdir "$lock" 2>/dev/null; do
-  holder=$(cat "$lock/pid" 2>/dev/null || true)
-  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$lock"; continue; fi
-  echo "Waiting for another Godot build in this folder${holder:+ (pid $holder)}"
-  sleep 15
-done
-echo $$ > "$lock/pid"
-trap 'rm -rf "$lock"' EXIT
+lock_work() {
+  mkdir -p "$cache/work"
+  if [ -d "$work.lock" ]; then rm -rf "$work.lock"; fi
+  exec 6>"$work.lock"
+  lockf 6
+}
 
 # fetch <repo> <commit> <folder>: a clean checkout of one commit, kept in the cache.
 fetch() {
@@ -88,7 +83,10 @@ scons="$venv/bin/scons"
 # prepare <major> <commit>: the patched sources in $work/godot<major>. They are made fresh, then copied over the
 # sources the builds use by content, so unchanged files keep their times and SCons rebuilds only what changed.
 prepare() {
-  local major=$1 commit=$2
+  local major=$1 commit=$2 patched
+  patched=$( (echo "$commit"; find "$src/$major/patches" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) | shasum -a 256 | cut -c1-16)
+  if [ "$(cat "$work/godot$major/.vndegen-patched" 2>/dev/null)" = "$patched" ]; then return; fi
+  rm -f "$work/godot$major/.vndegen-patched"
   fetch "$godot_repo" "$commit" "$cache/src/godot-$commit"
   rm -rf "$work/fresh" && mkdir -p "$work/fresh" "$work/godot$major"
   rsync -a --exclude .git "$cache/src/godot-$commit/" "$work/fresh/godot/"
@@ -99,6 +97,7 @@ prepare() {
   # SCons generates are excluded, so they stay.
   rsync -a --checksum --delete --exclude bin --exclude '*.o' --exclude '*.a' --exclude '.sconsign*' --exclude '*.gen.*' "$work/fresh/godot/" "$work/godot$major/"
   rm -rf "$work/fresh"
+  echo "$patched" > "$work/godot$major/.vndegen-patched"
 }
 
 # MetalANGLE, OpenGL ES on Metal, which the app already embeds for Ren'Py. Godot 3 draws through it on iPhone and
@@ -149,7 +148,7 @@ link_framework() {
     binary="$framework/$name"
     resources="$framework"
   fi
-  sed -n 's/^VNGD_API [^(]* \**\(vngd_[a-z_]*\)(.*/_\1/p' "$api/vngd.h" > "$work/exports.txt"
+  sed -n 's/^VNGD_API [^(]* \**\(vngd_[a-z0-9_]*\)(.*/_\1/p' "$api/vngd.h" > "$work/exports.txt"
   local frameworks=(Foundation CoreFoundation CoreGraphics CoreText CoreServices QuartzCore Metal IOSurface
     AudioToolbox AVFoundation CoreAudio CoreMedia CoreVideo GameController Security SystemConfiguration ImageIO
     UniformTypeIdentifiers)
@@ -191,6 +190,7 @@ link_framework() {
 # library flag, so the restart support that the flag turns on is turned on by hand there.
 godot4() {
   prepare 4 "$godot4_commit"
+  local libraries library
   local common=(target=template_release disable_path_overrides=no sdl=no graphite=no vulkan=no opengl3=no accesskit=no
     module_openxr_enabled=no module_mono_enabled=no module_camera_enabled=no module_webxr_enabled=no
     module_mobile_vr_enabled=no debug_symbols=no)
@@ -205,9 +205,11 @@ godot4() {
       mac)
         build 4 mac "${common[@]}" platform=macos arch=arm64 library_type=static_library
         # The macOS build leaves Godot in one library per part. VNDegen's module holds vngd.h's functions.
+        libraries=()
+        while IFS= read -r -d '' library; do libraries+=("$library"); done < <(
+          find "$work/godot4/bin/obj" -name '*.macos.template_release.arm64.a' ! -name 'libmodule_vndegen.*' -print0)
         link_framework 4 mac "$work/godot4/bin/obj/modules/libmodule_vndegen.macos.template_release.arm64.a" \
-          "$work/godot4/bin/libgodot.macos.template_release.arm64.a" \
-          $(find "$work/godot4/bin/obj" -name '*.macos.template_release.arm64.a' ! -name 'libmodule_vndegen.*') ;;
+          "$work/godot4/bin/libgodot.macos.template_release.arm64.a" "${libraries[@]}" ;;
       *) echo "unknown slice $slice" >&2; exit 2 ;;
     esac
   done
@@ -220,7 +222,7 @@ godot3() {
   prepare 3 "$godot3_commit"
   local common=(target=release tools=no debug_symbols=no module_mono_enabled=no module_camera_enabled=no
     module_mobile_vr_enabled=no module_webxr_enabled=no module_upnp_enabled=no)
-  local suffix
+  local suffix libraries library
   for slice in $slices; do
     case "$slice" in
       ios-sim)
@@ -234,25 +236,64 @@ godot3() {
         suffix=osx.opt.arm64 ;;
       *) echo "unknown slice $slice" >&2; exit 2 ;;
     esac
-    link_framework 3 "$slice" "" \
-      $(cd "$work/godot3" && find . -name "*.$suffix.a" ! -path './platform/iphone/*' ! -path './platform/osx/*' ! -path './bin/*' | sed "s|^\.|$work/godot3|")
+    libraries=()
+    while IFS= read -r -d '' library; do libraries+=("$library"); done < <(
+      find "$work/godot3" -name "*.$suffix.a" ! -path "$work/godot3/platform/iphone/*" ! -path "$work/godot3/platform/osx/*" \
+        ! -path "$work/godot3/bin/*" -print0)
+    link_framework 3 "$slice" "" "${libraries[@]}"
   done
 }
 
-for major in $majors; do "godot$major"; done
+major_key() {
+  local major=$1 commit=godot${1}_commit slice
+  (
+    cat "$0" "$api/vngd.h" "$root/Engines/Shared/vnfont.c" "$root/Engines/Shared/vnfont.h" "$root/Engines/Shared/casepath.c" "$root/Engines/Shared/casepath.h"
+    echo "$slices $major ${!commit} $scons_version"
+    for slice in $slices; do
+      case "$slice" in
+        ios | ios-sim) (cd "$(angle_framework "$slice")/MetalANGLE.framework/Headers" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) ;;
+      esac
+    done
+    cd "$src"
+    { find . -maxdepth 1 -type f ! -name '*.md' -print0; find "./$major" -type f ! -name '*.o' -print0; } | LC_ALL=C sort -z | xargs -0 shasum -a 256
+  ) | artifact_key
+}
 
-for major in $majors; do
-  rm -rf "$dest/Godot$major.xcframework"
-  args=()
+build_major() {
+  local stage=$1 args=() slice
+  lock_work
+  "godot$major"
   for slice in $slices; do args+=(-framework "$work/framework-$major-$slice/Godot$major.framework"); done
-  xcodebuild -create-xcframework "${args[@]}" -output "$dest/Godot$major.xcframework" >/dev/null
-done
+  xcodebuild -create-xcframework "${args[@]}" -output "$stage/outputs/Godot$major.xcframework" >/dev/null
+  cp "$work/godot$major/LICENSE.txt" "$stage/licenses/Godot.txt"
+  cp "$work/godot$major/COPYRIGHT.txt" "$stage/licenses/Godot $major third-party notices.txt"
+  exec 6>&-
+}
 
 # The notices of the majors built. Both versions' LICENSE.txt is Godot's MIT license.
-rm -rf "$dest/licenses" && mkdir -p "$dest/licenses"
+write_licenses() {
+  rm -rf "$dest/licenses.stage.$$" && mkdir -p "$dest/licenses.stage.$$"
+  for major in $majors; do cp "$dest/.licenses/$major"/* "$dest/licenses.stage.$$/"; done
+  rm -rf "$dest/licenses" && mv "$dest/licenses.stage.$$" "$dest/licenses"
+}
+
+keys=
 for major in $majors; do
-  cp "$work/godot$major/LICENSE.txt" "$dest/licenses/Godot.txt"
-  cp "$work/godot$major/COPYRIGHT.txt" "$dest/licenses/Godot $major third-party notices.txt"
+  key=$(major_key "$major")
+  keys="$keys $key"
+  if artifact_current "$dest/.vndegen-godot$major" "$key" "$dest/Godot$major.xcframework" "$dest/.licenses/$major"; then continue; fi
+  artifact_begin "godot$major" "$key"
+  if [ -n "$artifact_stage" ]; then
+    build_major "$artifact_stage"
+    artifact_commit "godot$major" "$key"
+  fi
+  artifact_materialize "godot$major" "$key" "$dest/.vndegen-godot$major" "$dest/.licenses/$major" \
+    "Godot$major.xcframework=$dest/Godot$major.xcframework"
 done
-echo "$stamp" > "$dest/.vndegen-engine"
-echo "Godot engines built in $dest in $(($(date +%s) - start)) s"
+if artifact_current "$dest/.vndegen-licenses" "$keys" "$dest/licenses"; then
+  echo "Godot engines are up to date in $dest"
+  exit 0
+fi
+write_licenses
+echo "$keys" > "$dest/.vndegen-licenses"
+echo "Godot engines ready in $dest in $(($(date +%s) - start)) s"

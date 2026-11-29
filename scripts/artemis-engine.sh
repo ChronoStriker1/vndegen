@@ -13,29 +13,54 @@ toolchain=1.99.1
 targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-apple-darwin)
 dest=${1:?destination folder, such as build/artemis}
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 src="$root/Engines/Artemis/art3m1s-core"
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
+if artifact_ready "$dest/.vndegen-engine" "$dest/ios" "$dest/licenses"; then exit 0; fi
 header="$root/Packages/VNDegenKit/Sources/CArtemis/include/art3m1s_api.h"
-ios_target=$(sed -n 's/^ *iOS: *"\([0-9.]*\)".*/\1/p' "$root/project.yml" | head -1)
-mac_target=$(sed -n 's/^ *macOS: *"\([0-9.]*\)".*/\1/p' "$root/project.yml" | head -1)
+ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
+mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-stamp=$( (cat "$0"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
+key=$( (cat "$0" "$header"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
   find art3m1s-core licenses \( -path art3m1s-core/target -o -path art3m1s-core/tests \) -prune -o -type f -print0 |
-  LC_ALL=C sort -z | xargs -0 shasum -a 256; shasum -a 256 "$header") | shasum -a 256 | cut -c1-16)
-if [ "$(cat "$dest/.vndegen-engine" 2>/dev/null)" = "$stamp" ]; then
+  LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
+outputs=("$dest/ios" "$dest/licenses")
+if artifact_current "$dest/.vndegen-engine" "$key" "${outputs[@]}"; then
   echo "Artemis engine is up to date in $dest"
+  exit 0
+fi
+artifact_begin artemis "$key"
+if [ -z "$artifact_stage" ]; then
+  artifact_materialize artemis "$key" "$dest/.vndegen-engine" "$dest/licenses" "ios=$dest/ios"
+  echo "Artemis engine copied from the artifact cache into $dest"
   exit 0
 fi
 
 # rustup comes from Homebrew on these Macs; its cargo, not Homebrew's own, honours the pinned toolchain.
 PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 command -v rustup >/dev/null || { echo "error: install rustup (brew install rustup)" >&2; exit 1; }
-rustup toolchain list | grep -q "^$toolchain" || rustup toolchain install "$toolchain" --profile minimal
-installed=$(rustup +"$toolchain" target list --installed)
-for target in "${targets[@]}"; do
-  grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
-done
+rust_installed() {
+  local installed target
+  installed=$(rustup toolchain list)
+  grep -q "^$toolchain" <<<"$installed" || return 1
+  installed=$(rustup +"$toolchain" target list --installed)
+  for target in "${targets[@]}"; do
+    grep -qx "$target" <<<"$installed" || return 1
+  done
+}
+if ! rust_installed; then
+  mkdir -p "$HOME/Library/Caches/VNDegen"
+  exec 8>"$HOME/Library/Caches/VNDegen/rustup.lock"
+  lockf 8
+  installed=$(rustup toolchain list)
+  grep -q "^$toolchain" <<<"$installed" || rustup toolchain install "$toolchain" --profile minimal
+  installed=$(rustup +"$toolchain" target list --installed)
+  for target in "${targets[@]}"; do
+    grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
+  done
+  exec 8>&-
+fi
 
 start=$(date +%s)
 work="$dest/.build"
@@ -50,7 +75,7 @@ for target in "${targets[@]}"; do
     rm -rf "$work/target/$target"
     echo "${env[0]}" > "$work/$target.deployment"
   fi
-  (cd "$src" && env "${env[@]}" CARGO_TARGET_DIR="$work/target" rustup run "$toolchain" cargo rustc --release --lib \
+  (cd "$src" && env "${env[@]}" CARGO_TARGET_DIR="$work/target" rustup run "$toolchain" cargo rustc --release --locked --lib \
     --crate-type staticlib --target "$target" --no-default-features --features metal-backend)
 done
 
@@ -59,20 +84,19 @@ mkdir -p "$work/mac-universal" "$work/include"
 lipo -create "$work/target/aarch64-apple-darwin/release/$lib" "$work/target/x86_64-apple-darwin/release/$lib" \
   -output "$work/mac-universal/$lib"
 cp -p "$header" "$work/include/"
-rm -rf "$dest/ios" "$dest/licenses"
-mkdir -p "$dest/ios" "$dest/licenses"
+mkdir -p "$artifact_stage/outputs/ios"
 xcodebuild -create-xcframework \
   -library "$work/target/aarch64-apple-ios/release/$lib" -headers "$work/include" \
   -library "$work/target/aarch64-apple-ios-sim/release/$lib" -headers "$work/include" \
   -library "$work/mac-universal/$lib" -headers "$work/include" \
-  -output "$dest/ios/Art3m1s.xcframework" >/dev/null
+  -output "$artifact_stage/outputs/ios/Art3m1s.xcframework" >/dev/null
 
 # Notices: each crate in the iOS build with its own license files, or, when a crate ships none, its license's text
 # from Engines/Artemis/licenses under a header naming it; then the C and C++ libraries shaderc and spirv-cross build in.
-(cd "$src" && rustup run "$toolchain" cargo metadata --format-version 1 >"$work/metadata.json")
-(cd "$src" && rustup run "$toolchain" cargo tree --target aarch64-apple-ios --no-default-features --features metal-backend \
+(cd "$src" && rustup run "$toolchain" cargo metadata --locked --format-version 1 >"$work/metadata.json")
+(cd "$src" && rustup run "$toolchain" cargo tree --locked --target aarch64-apple-ios --no-default-features --features metal-backend \
   -e normal,build --prefix none --format '{p}' >"$work/crates.txt")
-python3 - "$src" "$root/Engines/Artemis/licenses" "$work" "$dest/licenses" <<'PY'
+python3 - "$src" "$root/Engines/Artemis/licenses" "$work" "$artifact_stage/licenses" <<'PY'
 import json, os, re, shutil, sys
 src, texts, work, out = sys.argv[1:]
 meta = json.load(open(os.path.join(work, "metadata.json")))
@@ -95,7 +119,7 @@ for line in open(os.path.join(work, "crates.txt")):
     folder = os.path.dirname(package["manifest_path"])
     files = sorted(f for f in os.listdir(folder) if license_file.match(f) and os.path.isfile(os.path.join(folder, f)))
     title = f"{package['name']} {package['version']}"
-    if folder == src or (folder.startswith(src) and not files):
+    if folder == src or (folder.startswith(src + os.sep) and not files):
         continue  # art3m1s-core and its own crates, under its license above
     header = f"{title}, {package.get('repository') or package.get('homepage') or 'crates.io'}\n"
     if files:
@@ -129,5 +153,6 @@ write("Artemis - SPIRV-Cross", open(os.path.join(cross, "LICENSE")).read() + "".
     "\n\n" + open(os.path.join(cross, "LICENSES", f)).read() for f in extra))
 print(f"{len(os.listdir(out))} notices")
 PY
-echo "$stamp" > "$dest/.vndegen-engine"
+artifact_commit artemis "$key"
+artifact_materialize artemis "$key" "$dest/.vndegen-engine" "$dest/licenses" "ios=$dest/ios"
 echo "Artemis engine built in $dest in $(($(date +%s) - start)) s"

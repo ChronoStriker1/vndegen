@@ -13,31 +13,55 @@ toolchain=1.99.1
 targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-apple-darwin)
 dest=${1:?destination folder, such as build/siglus}
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 engines="$root/Engines/Siglus"
 src="$engines/siglus_rs"
 header="$root/Packages/VNDegenKit/Sources/CSiglus/include/vnsiglus.h"
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
-ios_target=$(sed -n 's/^ *iOS: *"\([0-9.]*\)".*/\1/p' "$root/project.yml" | head -1)
-mac_target=$(sed -n 's/^ *macOS: *"\([0-9.]*\)".*/\1/p' "$root/project.yml" | head -1)
-version=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9.]*\)".*/\1/p' "$root/project.yml" | head -1)
+if artifact_ready "$dest/.vndegen-engine" "$dest/VNSiglus.xcframework" "$dest/licenses"; then exit 0; fi
+ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
+mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-stamp=$( (cat "$0"; echo "$ios_target $mac_target $version"; cd "$engines" &&
+key=$( (cat "$0" "$header"; echo "$ios_target $mac_target"; cd "$engines" &&
   find siglus_rs vnsiglus wmv_stub licenses -name target -prune -o -type f -print0 |
-  LC_ALL=C sort -z | xargs -0 shasum -a 256; shasum -a 256 "$header") | shasum -a 256 | cut -c1-16)
-if [ "$(cat "$dest/.vndegen-engine" 2>/dev/null)" = "$stamp" ]; then
+  LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
+outputs=("$dest/VNSiglus.xcframework" "$dest/licenses")
+if artifact_current "$dest/.vndegen-engine" "$key" "${outputs[@]}"; then
   echo "SiglusEngine and RealLive engine is up to date in $dest"
+  exit 0
+fi
+artifact_begin siglus "$key"
+if [ -z "$artifact_stage" ]; then
+  artifact_materialize siglus "$key" "$dest/.vndegen-engine" "$dest/licenses" "VNSiglus.xcframework=$dest/VNSiglus.xcframework"
+  echo "SiglusEngine and RealLive engine copied from the artifact cache into $dest"
   exit 0
 fi
 
 # rustup comes from Homebrew on these Macs; its cargo, not Homebrew's own, honours the pinned toolchain.
 PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 command -v rustup >/dev/null || { echo "error: install rustup (brew install rustup)" >&2; exit 1; }
-rustup toolchain list | grep -q "^$toolchain" || rustup toolchain install "$toolchain" --profile minimal
-installed=$(rustup +"$toolchain" target list --installed)
-for target in "${targets[@]}"; do
-  grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
-done
+rust_installed() {
+  local installed target
+  installed=$(rustup toolchain list)
+  grep -q "^$toolchain" <<<"$installed" || return 1
+  installed=$(rustup +"$toolchain" target list --installed)
+  for target in "${targets[@]}"; do
+    grep -qx "$target" <<<"$installed" || return 1
+  done
+}
+if ! rust_installed; then
+  mkdir -p "$HOME/Library/Caches/VNDegen"
+  exec 8>"$HOME/Library/Caches/VNDegen/rustup.lock"
+  lockf 8
+  installed=$(rustup toolchain list)
+  grep -q "^$toolchain" <<<"$installed" || rustup toolchain install "$toolchain" --profile minimal
+  installed=$(rustup +"$toolchain" target list --installed)
+  for target in "${targets[@]}"; do
+    grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
+  done
+  exec 8>&-
+fi
 
 start=$(date +%s)
 work="$dest/.build"
@@ -74,7 +98,7 @@ plist() {
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleName</key><string>VNSiglus</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleSupportedPlatforms</key><array><string>$platform</string></array>
 $minimum
@@ -104,11 +128,9 @@ plist MacOSX > "$framework/Versions/A/Resources/Info.plist"
 ln -s A "$framework/Versions/Current"
 for link in VNSiglus Headers Resources; do ln -s "Versions/Current/$link" "$framework/$link"; done
 
-rm -rf "$dest/VNSiglus.xcframework" "$dest/licenses"
-mkdir -p "$dest/licenses"
 xcodebuild -create-xcframework -framework "$frameworks/aarch64-apple-ios/VNSiglus.framework" \
   -framework "$frameworks/aarch64-apple-ios-sim/VNSiglus.framework" -framework "$framework" \
-  -output "$dest/VNSiglus.xcframework" >/dev/null
+  -output "$artifact_stage/outputs/VNSiglus.xcframework" >/dev/null
 
 # Notices: siglus_rs's license, then each crate in the iOS build with its own license files, or, when a crate ships
 # none, its license's text from Engines/Siglus/licenses under a header naming it. siglus_rs's own crates are under its
@@ -116,7 +138,7 @@ xcodebuild -create-xcframework -framework "$frameworks/aarch64-apple-ios/VNSiglu
 (cd "$src" && rustup run "$toolchain" cargo metadata --locked --format-version 1 >"$work/metadata.json")
 (cd "$src" && rustup run "$toolchain" cargo tree --locked -p vnsiglus --target aarch64-apple-ios -e normal,build \
   --prefix none --format '{p}' >"$work/crates.txt")
-python3 - "$engines" "$work" "$dest/licenses" <<'PY'
+python3 - "$engines" "$work" "$artifact_stage/licenses" <<'PY'
 import json, os, re, sys
 engines, work, out = sys.argv[1:]
 src = os.path.join(engines, "siglus_rs")
@@ -164,5 +186,6 @@ if missing:
     sys.exit("error: no license text for " + ", ".join(missing))
 print(f"{len(os.listdir(out))} notices")
 PY
-echo "$stamp" > "$dest/.vndegen-engine"
+artifact_commit siglus "$key"
+artifact_materialize siglus "$key" "$dest/.vndegen-engine" "$dest/licenses" "VNSiglus.xcframework=$dest/VNSiglus.xcframework"
 echo "SiglusEngine and RealLive engine built in $dest in $(($(date +%s) - start)) s"

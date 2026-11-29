@@ -11,6 +11,7 @@ set -euo pipefail
 out=${1:?output folder}
 platform=${2:-apple}
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
@@ -20,29 +21,48 @@ url=https://cache.ruby-lang.org/pub/ruby/3.4/ruby-$version.tar.gz
 patches=("$root"/Engines/RGSSRuntime/patches/ruby-*.patch)
 jobs=${VNDEGEN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 
-stamp=$( { echo "$version"; cat "$0" "${patches[@]}"; } | shasum -a 256 | cut -c1-16)-$platform
+texts=("$root"/Engines/RGSSRuntime/licenses/*.txt)
+ruby_notice="Ruby (RGSS game scripts).txt"
+inputs() { echo "$version"; cat "$0" "${patches[@]}"; }
 case "$platform" in
-  apple) product=$root/Packages/VNDegenKit/build/RGSSRuby.xcframework ;;
-  linux) product=$out/linux ;;
+  apple)
+    product=$root/Packages/VNDegenKit/build/RGSSRuby.xcframework
+    cache=${VNDEGEN_RGSS_CACHE:-$HOME/Library/Caches/VNDegen/rgss}
+    recipe=$(inputs | artifact_key) ;;
+  linux)
+    product=$out/linux
+    cache=${VNDEGEN_RGSS_CACHE:-$HOME/.cache/vndegen/rgss}
+    recipe=$(inputs | shasum -a 256 | cut -c1-16) ;;
   *) echo "unknown platform $platform" >&2; exit 2 ;;
 esac
+stamp=$( { echo "$recipe"; cat "${texts[@]}"; } | shasum -a 256 | cut -c1-16)-$platform
 work=$out/ruby-work
-ruby_notice="$work/Ruby (RGSS game scripts).txt"
-# The notices are written afresh on every run: Ruby's, kept from its build, and the runtime's own third-party ones.
-rm -rf "$out/licenses" && mkdir -p "$out/licenses"
-cp "$root"/Engines/RGSSRuntime/licenses/*.txt "$out/licenses/"
-[ -f "$ruby_notice" ] && cp "$ruby_notice" "$out/licenses/"
-if [ "$(cat "$product/.vndegen-runtime" 2>/dev/null)" = "$stamp" ] && [ -f "$ruby_notice" ]; then
+if [ "$platform" = apple ]; then
+  if artifact_current "$product/.vndegen-runtime" "$stamp" "$out/licenses/$ruby_notice"; then
+    echo "Ruby is up to date in $product"
+    exit 0
+  fi
+  artifact_begin rgss "$stamp"
+  if [ -z "$artifact_stage" ]; then
+    artifact_materialize rgss "$stamp" "$product/.vndegen-runtime" "$out/licenses" "RGSSRuby.xcframework=$product"
+    echo "Ruby copied from the artifact cache into $product"
+    exit 0
+  fi
+elif [ "$(cat "$product/.vndegen-runtime" 2>/dev/null)" = "$stamp" ] && [ -f "$out/licenses/$ruby_notice" ]; then
   echo "Ruby is up to date in $product"
   exit 0
 fi
 
-mkdir -p "$work"
-tarball=$work/ruby-$version.tar.gz
+mkdir -p "$work" "$cache"
+tarball=$cache/ruby-$version.tar.gz
+exec 8>"$tarball.lock"
+if command -v lockf >/dev/null; then lockf 8; else flock 8; fi
 if ! echo "$sha256  $tarball" | shasum -a 256 -c >/dev/null 2>&1; then
-  curl -fsSL "$url" -o "$tarball"
-  echo "$sha256  $tarball" | shasum -a 256 -c >/dev/null
+  curl -fsSL "$url" -o "$tarball.part"
+  echo "$sha256  $tarball.part" | shasum -a 256 -c >/dev/null
+  mv "$tarball.part" "$tarball"
 fi
+exec 8>&-
 
 # A fresh, patched source tree for each slice, since configure writes into the tree.
 unpack() {
@@ -64,13 +84,14 @@ slice() {
   local name=$1; shift
   local dir=$work/$name
   # A slice already built with the same stamp and arguments stays.
-  local recipe="$stamp $*"
-  if [ -f "$dir/out/libruby.a" ] && [ "$(cat "$dir/.vndegen-slice" 2>/dev/null)" = "$recipe" ]; then return; fi
+  local made="$recipe $*" statics
+  if [ -f "$dir/out/libruby.a" ] && [ "$(cat "$dir/.vndegen-slice" 2>/dev/null)" = "$made" ]; then return; fi
   unpack "$dir"
   (cd "$dir" && ./configure "${options[@]}" "$@" >configure.log 2>&1) || { tail -n 30 "$dir/configure.log"; exit 1; }
   (cd "$dir" && make -j"$jobs" >make.log 2>&1) || { tail -n 40 "$dir/make.log"; exit 1; }
   # libruby-static.a carries stand-ins for the encoding and extension tables, which the real ones replace.
-  cp "$(ls "$dir"/libruby*-static.a | head -n 1)" "$dir/libruby-core.a"
+  statics=("$dir"/libruby*-static.a)
+  cp "${statics[0]}" "$dir/libruby-core.a"
   ar d "$dir/libruby-core.a" dmyext.o dmyenc.o 2>/dev/null || true
   mkdir -p "$dir/out"
   local parts=("$dir/libruby-core.a" "$dir/enc/libenc.a" "$dir/enc/libtrans.a" "$dir/ext/zlib/zlib.a"
@@ -97,11 +118,13 @@ slice() {
   rm -rf "$dir/headers" && mkdir -p "$dir/headers"
   cp -R "$dir/include/ruby.h" "$dir/include/ruby" "$dir/headers/"
   cp "$dir"/.ext/include/*/ruby/config.h "$dir/headers/ruby/config.h"
-  echo "$recipe" > "$dir/.vndegen-slice"
+  echo "$made" > "$dir/.vndegen-slice"
 }
 
 write_licenses() {
-  local src=$1
+  local src=$1 folder=$2
+  mkdir -p "$folder"
+  cp "${texts[@]}" "$folder/"
   {
     echo "Ruby $version, the interpreter that runs RPG Maker XP, VX and VX Ace games' scripts."
     echo "Source: $url"
@@ -112,8 +135,7 @@ write_licenses() {
     echo
     echo "---- LEGAL ----"
     cat "$src/LEGAL"
-  } >"$ruby_notice"
-  cp "$ruby_notice" "$out/licenses/"
+  } >"$folder/$ruby_notice"
 }
 
 case "$platform" in
@@ -123,7 +145,10 @@ case "$platform" in
     mkdir -p "$product/lib"
     cp "$work/linux/out/libruby.a" "$product/lib/"
     cp -R "$work/linux/headers" "$product/"
-    write_licenses "$work/linux"
+    rm -rf "$out/licenses.stage.$$"
+    write_licenses "$work/linux" "$out/licenses.stage.$$"
+    rm -rf "$out/licenses" && mv "$out/licenses.stage.$$" "$out/licenses"
+    echo "$stamp" > "$product/.vndegen-runtime"
     ;;
   apple)
     # Cross builds need a Ruby of the same version to run their build tools, so one is built for this Mac first.
@@ -132,8 +157,9 @@ case "$platform" in
       unpack "$work/host-src"
       # Only the build tools run on it, so it leaves out extensions that need libraries the Mac may lack.
       (cd "$work/host-src" && ./configure --prefix="$host" --disable-install-doc --disable-yjit \
-        --with-out-ext=openssl,psych,fiddle,readline,dbm,gdbm,win32ole >configure.log 2>&1 \
-        && make -j"$jobs" >make.log 2>&1 && make install >install.log 2>&1) || { tail -n 40 "$work/host-src/make.log"; exit 1; }
+        --with-out-ext=openssl,psych,fiddle,readline,dbm,gdbm,win32ole >configure.log 2>&1) || { tail -n 30 "$work/host-src/configure.log"; exit 1; }
+      (cd "$work/host-src" && make -j"$jobs" >make.log 2>&1) || { tail -n 40 "$work/host-src/make.log"; exit 1; }
+      (cd "$work/host-src" && make install >install.log 2>&1) || { tail -n 40 "$work/host-src/install.log"; exit 1; }
     fi
     base=(--with-baseruby="$host/bin/ruby")
     sdk() { xcrun --sdk "$1" --show-sdk-path; }
@@ -158,13 +184,13 @@ case "$platform" in
       CPPFLAGS="-I$work/ios-shim" "${ios_cache[@]}"
     mkdir -p "$work/mac/out"
     lipo -create "$work/mac-arm64/out/libruby.a" "$work/mac-x86_64/out/libruby.a" -output "$work/mac/out/libruby.a"
-    rm -rf "$product"
-    xcodebuild -create-xcframework -output "$product" \
+    xcodebuild -create-xcframework -output "$artifact_stage/outputs/RGSSRuby.xcframework" \
       -library "$work/ios-arm64/out/libruby.a" -headers "$work/ios-arm64/headers" \
       -library "$work/sim-arm64/out/libruby.a" -headers "$work/sim-arm64/headers" \
       -library "$work/mac/out/libruby.a" -headers "$work/mac-arm64/headers" >/dev/null
-    write_licenses "$work/mac-arm64"
+    write_licenses "$work/mac-arm64" "$artifact_stage/licenses"
+    artifact_commit rgss "$stamp"
+    artifact_materialize rgss "$stamp" "$product/.vndegen-runtime" "$out/licenses" "RGSSRuby.xcframework=$product"
     ;;
 esac
-echo "$stamp" > "$product/.vndegen-runtime"
 echo "Ruby $version -> $product"

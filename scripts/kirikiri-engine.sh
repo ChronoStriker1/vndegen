@@ -21,6 +21,7 @@ case "$harness" in
   *) echo "unknown build $harness, expected restart or restart-asan" >&2; exit 2 ;;
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 src="$root/Engines/KiriKiri"
 cache=${VNDEGEN_KIRIKIRI_CACHE:-$HOME/Library/Caches/VNDegen}
 vcpkg="$cache/vcpkg"
@@ -28,11 +29,20 @@ baseline=$(sed -n 's/.*"builtin-baseline": *"\([0-9a-f]*\)".*/\1/p' "$src/vcpkg.
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
 
-# Engines/Shared counts by its C and C++ sources only, so its fonts changing rebuilds nothing.
-stamp=$( (cat "$0" "$root/Packages/VNDegenKit/Sources/CKiriKiri/include/vnkk.h"; cd "$root/Engines" && { find KiriKiri -path KiriKiri/test-host -prune -o -type f -print0; find Shared -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -print0; } | LC_ALL=C sort -z | xargs -0 shasum -a 256) | shasum -a 256 | cut -c1-16)
-if [ -z "$harness" ] && [ "$(cat "$dest/.vndegen-engine" 2>/dev/null)" = "$stamp" ]; then
-  echo "KiriKiri engine is up to date in $dest"
-  exit 0
+outputs=("$dest/ios" "$dest/mac" "$dest/licenses")
+if [ -z "$harness" ]; then
+  if artifact_ready "$dest/.vndegen-engine" "${outputs[@]}"; then exit 0; fi
+  key=$( (cat "$0" "$root/Packages/VNDegenKit/Sources/CKiriKiri/include/vnkk.h"; cd "$root/Engines" && { find KiriKiri -path KiriKiri/test-host -prune -o -type f -print0; printf '%s\0' Shared/casepath.c Shared/casepath.h Shared/vnfont.c Shared/vnfont.h Shared/vnffmovie.cpp Shared/vnffmovie.h; } | LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
+  if artifact_current "$dest/.vndegen-engine" "$key" "${outputs[@]}"; then
+    echo "KiriKiri engine is up to date in $dest"
+    exit 0
+  fi
+  artifact_begin kirikiri "$key"
+  if [ -z "$artifact_stage" ]; then
+    artifact_materialize kirikiri "$key" "$dest/.vndegen-engine" "$dest/licenses" "ios=$dest/ios" "mac=$dest/mac"
+    echo "KiriKiri engine copied from the artifact cache into $dest"
+    exit 0
+  fi
 fi
 
 mkdir -p "$cache"
@@ -46,6 +56,20 @@ if [ ! -x "$vcpkg/vcpkg" ]; then
 fi
 git -C "$vcpkg" cat-file -e "$baseline^{commit}" 2>/dev/null || git -C "$vcpkg" fetch --quiet origin
 exec 9>&-
+
+font="$cache/kirikiri-downloads/DroidSansFallback.ttf"
+font_url=$(sed -n 's|^ *\(https://.*/DroidSansFallback\.ttf\)$|\1|p' "$src/CMakeLists.txt")
+font_sum=$(sed -n 's/^ *EXPECTED_HASH SHA256=\([0-9a-f]*\))$/\1/p' "$src/CMakeLists.txt")
+[ -n "$font_url" ] && [ -n "$font_sum" ] || { echo "error: no DroidSansFallback.ttf download in $src/CMakeLists.txt" >&2; exit 1; }
+mkdir -p "$cache/kirikiri-downloads"
+exec 8>"$font.lock"
+lockf 8
+if ! echo "$font_sum  $font" | shasum -a 256 -c --status 2>/dev/null; then
+  curl -fsSL "$font_url" -o "$font.part"
+  echo "$font_sum  $font.part" | shasum -a 256 -c --status || { echo "error: DroidSansFallback.ttf checksum mismatch" >&2; exit 1; }
+  mv "$font.part" "$font"
+fi
+exec 8>&-
 
 work="$dest/.build"
 configure_and_build() { # <name> <triplet> <targets> [cmake args...]
@@ -86,18 +110,19 @@ for framework in KiriKiri FFmpeg; do
     -output "$work/mac-universal/$framework.framework/Versions/A/$framework"
 done
 
-rm -rf "$dest/mac" "$dest/ios" "$dest/licenses"
-mkdir -p "$dest/mac/Res" "$dest/ios" "$dest/licenses"
-cp -p "$src/krkrsdl3/LICENSE" "$dest/licenses/KiriKiri - krkrsdl3.txt"
-cp -p "$src/AOSP-LICENSE.txt" "$dest/licenses/KiriKiri - Android Open Source Project.txt"
+staged="$artifact_stage/outputs"
+mkdir -p "$staged/mac/Res" "$staged/ios"
+cp -p "$src/krkrsdl3/LICENSE" "$artifact_stage/licenses/KiriKiri - krkrsdl3.txt"
+cp -p "$src/AOSP-LICENSE.txt" "$artifact_stage/licenses/KiriKiri - Android Open Source Project.txt"
 for copyright in "$work/ios/vcpkg_installed/arm64-ios/share"/*/copyright; do
-  cp -p "$copyright" "$dest/licenses/KiriKiri - $(basename "$(dirname "$copyright")").txt"
+  cp -p "$copyright" "$artifact_stage/licenses/KiriKiri - $(basename "$(dirname "$copyright")").txt"
 done
-cp -p "$work/mac/KiriKiriHelper" "$dest/mac/"
-cp -p "$work/mac/Res/DroidSansFallback.ttf" "$dest/mac/Res/"
+cp -p "$work/mac/KiriKiriHelper" "$staged/mac/"
+cp -p "$work/mac/Res/DroidSansFallback.ttf" "$staged/mac/Res/"
 for framework in KiriKiri FFmpeg; do
   xcodebuild -create-xcframework -framework "$work/ios/$framework.framework" -framework "$work/ios-sim/$framework.framework" \
-    -framework "$work/mac-universal/$framework.framework" -output "$dest/ios/$framework.xcframework" >/dev/null
+    -framework "$work/mac-universal/$framework.framework" -output "$staged/ios/$framework.xcframework" >/dev/null
 done
-echo "$stamp" > "$dest/.vndegen-engine"
+artifact_commit kirikiri "$key"
+artifact_materialize kirikiri "$key" "$dest/.vndegen-engine" "$dest/licenses" "ios=$dest/ios" "mac=$dest/mac"
 echo "KiriKiri engine built in $dest in $(($(date +%s) - start)) s"
