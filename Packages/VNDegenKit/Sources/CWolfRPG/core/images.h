@@ -5,8 +5,8 @@
 #include "files.h"
 
 #include <functional>
-#include <map>
 #include <string>
+#include <unordered_map>
 
 namespace wolf {
 
@@ -27,11 +27,11 @@ private:
         size_t bytes = 0;
         uint64_t used = 0;
     };
-    void evict(const std::string &keep);
+    void evict();
 
     const GameFiles &files_;
     std::function<void(const std::string &)> log_;
-    std::map<std::string, Entry> images_;
+    std::unordered_map<std::string, Entry> images_;
     size_t bytes_ = 0;
     uint64_t clock_ = 0;
 };

@@ -39,10 +39,10 @@ void MapRenderer::drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int
     int tile = game_.tileSize();
     if (value <= 0) return;
     if (value < 100000) {
-        BitmapPtr base = images_.get(ts.baseFile);
-        if (base->empty()) return;
-        int cols = std::max(1, base->w / tile);
-        canvas.draw(*base, {value % cols * tile, value / cols * tile, tile, tile},
+        if (!base_) base_ = images_.get(ts.baseFile);
+        if (base_->empty()) return;
+        int cols = std::max(1, base_->w / tile);
+        canvas.draw(*base_, {value % cols * tile, value / cols * tile, tile, tile},
                     {float(x), float(y), float(tile), float(tile)}, o);
         return;
     }
@@ -50,8 +50,9 @@ void MapRenderer::drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int
     // picks the variant for one quarter, in the order top left, top right, bottom left, bottom right, and the
     // quarter comes from the same corner of that variant.
     int id = value / 100000;
-    if (id < 2 || size_t(id - 2) >= ts.autotileFiles.size()) return;
-    BitmapPtr img = images_.get(ts.autotileFiles[id - 2]);
+    if (id < 2 || size_t(id - 2) >= autotiles_.size()) return;
+    BitmapPtr &img = autotiles_[id - 2];
+    if (!img) img = images_.get(ts.autotileFiles[id - 2]);
     if (img->empty()) return;
     int frames = std::max(1, img->w / tile);
     int frame = int(game_.frameCount() / kAutotileFrameTicks % uint64_t(frames));
@@ -120,6 +121,8 @@ void MapRenderer::draw(Canvas &canvas) {
     const Map *map = game_.map();
     if (!map || map->tileset < 0 || size_t(map->tileset) >= game_.tilesets().size()) return;
     const Tileset &ts = game_.tilesets()[map->tileset];
+    base_.reset();
+    autotiles_.assign(ts.autotileFiles.size(), nullptr);
     int tile = game_.tileSize();
     int camX = int(std::floor(game_.cameraX())), camY = int(std::floor(game_.cameraY()));
     int x0 = std::max(0, floorDiv(camX, tile)), y0 = std::max(0, floorDiv(camY, tile));

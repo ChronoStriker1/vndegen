@@ -6,6 +6,7 @@
 #include "images.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace wolf {
 
@@ -22,6 +23,8 @@ private:
 
     ImageCache &images_;
     const Game &game_;
+    BitmapPtr base_;
+    std::vector<BitmapPtr> autotiles_;
 };
 
 }  // namespace wolf

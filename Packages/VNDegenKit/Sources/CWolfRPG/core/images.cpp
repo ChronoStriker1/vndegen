@@ -23,15 +23,15 @@ BitmapPtr ImageCache::get(const std::string &path) {
     size_t size = img->px.size();
     images_[path] = {img, size, ++clock_};
     bytes_ += size;
-    if (bytes_ > kBudget) evict(path);
+    if (bytes_ > kBudget) evict();
     return img;
 }
 
-void ImageCache::evict(const std::string &keep) {
+void ImageCache::evict() {
     while (bytes_ > kBudget) {
         auto oldest = images_.end();
         for (auto it = images_.begin(); it != images_.end(); ++it) {
-            if (it->second.bytes == 0 || it->first == keep) continue;
+            if (it->second.bytes == 0 || it->second.bitmap.use_count() > 1) continue;
             if (oldest == images_.end() || it->second.used < oldest->second.used) oldest = it;
         }
         if (oldest == images_.end()) return;
