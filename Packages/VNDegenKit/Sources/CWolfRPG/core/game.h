@@ -316,6 +316,7 @@ public:
         writeVar(id, value, t);
     }
     bool debugTransparent() const { return partyTransparent_; }
+    std::string debugThreads() const;
     const std::vector<Tileset> &tilesets() const { return tilesets_; }
     std::vector<const Character *> characters() const;
     // The top left of the screen on the map, in pixels.

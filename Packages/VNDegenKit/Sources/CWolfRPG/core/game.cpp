@@ -960,6 +960,22 @@ void Game::updateCamera() {
     cameraY_ = mapH <= screenHeight() ? (mapH - screenHeight()) / 2 : std::clamp(y, 0.0, mapH - screenHeight());
 }
 
+std::string Game::debugThreads() const {
+    std::string out;
+    auto add = [&](const char *kind, const Thread &t) {
+        if (t.done()) return;
+        out += kind;
+        for (auto &call : t.stack)
+            out += format(" %s%d@%zu", call.commonEvent >= 0 ? "ce" : "ev", call.commonEvent >= 0 ? call.commonEvent : call.mapEvent,
+                          call.pc);
+        out += format(" wait %d message %d choice %d text %d route %d\n", t.wait, t.waitingMessage, t.waitingChoice, t.waitingText,
+                      t.waitingRoute != nullptr);
+    };
+    for (auto &t : threads_) add("run", t);
+    for (auto &t : parallel_) add("parallel", t);
+    return out;
+}
+
 bool Game::debugTeleport(int mapId, int x, int y) {
     hero_.placeAt(x, y);
     if (!loadMap(mapId)) return false;
