@@ -9,7 +9,7 @@ MIT licensed like the rest of the app. `docs/age-cleanroom.md` lists where each 
 
 | Game | Engine build | Notes |
 |---|---|---|
-| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, and saves made and loaded inside that map |
+| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, saves made and loaded inside that map, and its clear through the quest's scripted fight. Then the start of Chapter 1: its first workshop and city events, a fourth ally, the Arena's Rank E fight to its stage clear and prize, the mine's Training Ground map (played, not cleared), and saves made at the hub and inside the mine and loaded in a fresh process |
 
 The game is 1024x576.
 
@@ -90,11 +90,15 @@ original.
 - Kamidori was played by hand through its Prologue chapter, two battle maps, one craft and one shop. Three headless
   runs of random clicks, keys and wheel turns (`Engines/AGE/host`), about 18,000 inputs from the workshop and the
   Woodland map, went through the same screens, the battle map's fights and menus, saving and the title, and back.
-  A later scripted run went on through the Prologue's remaining workshop and city events into the Sunlit Clearing
-  map and played it to its turn limit twice without a missing opcode or a script problem, but did not clear it, so
-  the game's title for the save slots still read Prologue. Chapter 1 and later chapters, their battle maps and
-  skills, the Arena's fights (the first needs three units), the mine's maps and the endings weren't reached; their
-  opcodes run the paths the tested scenes confirmed or, where no scene reached them, follow the notes in
+  Later scripted runs went on through the Prologue's remaining workshop and city events and the Sunlit Clearing
+  map, played to its turn limit and then cleared, into Chapter 1: its first events, the Arena's Rank E fight to its
+  stage clear, and 32 turns of the mine's Training Ground map, which ran out its turn limit uncleared. None of them
+  met a missing opcode or a script problem. Sunlit Clearing is won by its quest, not by its tiles: the lead unit
+  claims the map's three gathering points, one of them in a hidden room, a unit finds the scene in the middle room,
+  and the round script then starts the scripted fight that clears the stage. The run set one of those three claim
+  counters by hand after the other two were claimed in play. The rest of Chapter 1 and the later chapters, their
+  battle maps and skills, a cleared mine map, the Arena's other ranks and the endings weren't reached; their opcodes
+  run the paths the tested scenes confirmed or, where no scene reached them, follow the notes in
   `age-cleanroom.md`.
 - The menu bar, the AGERC dialogs (version, settings, exit) and the developer menus are not there.
 - Text is drawn with the shared substitute fonts through stb_truetype, so glyph shapes and some advances differ
@@ -111,4 +115,7 @@ plays a game in an SDL window.
 `agrun` draws every frame it steps, as the app does. The animation wait starts an object's clock when the object is
 first sampled, and a drawn frame samples every object, so a run that never drew took many times longer to leave a
 battle than the app does. Kamidori's menus compute the item under the pointer only when the pointer has moved, so a
-script moves the pointer (`move:`) before a `click:` at a place it already clicked.
+script moves the pointer (`move:`) before a `click:` at a place it already clicked. On the battle map a click on the
+active unit's own tile stands it by at once when Standby is its only command; the Standby and Withdraw menu opens
+only where there is a second command, as on the home base, so a script checks for the menu before it sends the
+menu's click.
