@@ -7,9 +7,11 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "third_party/vnvideo_libs.h"
 
@@ -27,7 +29,7 @@ enum {
 
 typedef enum { FORMAT_MPEG, FORMAT_OGG } format_t;
 
-enum { MP3_BUFFER = 16 * 1024 };
+enum { MP3_LOW = 8 * 1024, MP3_PACKET_MAX = 64 * 1024, MP3_BUFFER = MP3_LOW + MP3_PACKET_MAX };
 
 typedef struct mp3_state {
     struct vnvideo *video;
@@ -98,12 +100,13 @@ struct vnvideo {
     // Nothing is handed out until the frame ring first fills, the picture stream ends, the sound buffer is half full,
     // or decoding ends, so playback starts with frames in hand, even when the decoder starts slowly while the engine
     // loads a screen.
-    int started;
+    atomic_int started;
 
     // Sound ring of interleaved floats.
     float *audio;
-    size_t audio_capacity, audio_read, audio_fill;
-    uint64_t audio_frames_out;
+    size_t audio_capacity;
+    _Atomic size_t audio_head, audio_tail;
+    _Atomic uint64_t audio_frames_out;
 };
 
 // MARK: Reading
@@ -205,10 +208,17 @@ static uint8_t *free_slot(vnvideo *v) {
     return slot;
 }
 
+static size_t audio_fill(vnvideo *v) {
+    return atomic_load(&v->audio_tail) - atomic_load(&v->audio_head);
+}
+
+static int ready(vnvideo *v);
+
 static void push_frame(vnvideo *v, double due) {
     pthread_mutex_lock(&v->lock);
     v->due[(v->head + v->count) % FRAME_SLOTS] = due;
     v->count++;
+    ready(v);
     pthread_mutex_unlock(&v->lock);
 }
 
@@ -216,6 +226,7 @@ static void end_video(vnvideo *v) {
     v->video_time = INFINITY;
     pthread_mutex_lock(&v->lock);
     v->video_ended = 1;
+    ready(v);
     pthread_cond_broadcast(&v->wake);
     pthread_mutex_unlock(&v->lock);
 }
@@ -223,16 +234,30 @@ static void end_video(vnvideo *v) {
 // Queues interleaved samples, waiting for room. Returns 0 when the movie is closing.
 static int push_audio(vnvideo *v, const float *samples, size_t frames) {
     size_t channels = (size_t)v->info.audio_channels, total = frames * channels;
+    size_t tail = atomic_load(&v->audio_tail);
     pthread_mutex_lock(&v->lock);
-    while (!v->stop && v->audio_capacity - v->audio_fill < total) pthread_cond_wait(&v->wake, &v->lock);
-    if (v->stop) {
-        pthread_mutex_unlock(&v->lock);
-        return 0;
+    while (!v->stop && v->audio_capacity - (tail - atomic_load(&v->audio_head)) < total) {
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_nsec += 5000000;
+        if (until.tv_nsec >= 1000000000) {
+            until.tv_nsec -= 1000000000;
+            until.tv_sec++;
+        }
+        pthread_cond_timedwait(&v->wake, &v->lock, &until);
     }
-    size_t write = (v->audio_read + v->audio_fill) % v->audio_capacity;
-    for (size_t i = 0; i < total; i++) v->audio[(write + i) % v->audio_capacity] = samples[i];
-    v->audio_fill += total;
+    int stop = v->stop;
     pthread_mutex_unlock(&v->lock);
+    if (stop) return 0;
+    size_t at = tail % v->audio_capacity, first = v->audio_capacity - at < total ? v->audio_capacity - at : total;
+    memcpy(v->audio + at, samples, first * sizeof(float));
+    memcpy(v->audio, samples + first, (total - first) * sizeof(float));
+    atomic_store(&v->audio_tail, tail + total);
+    if (!atomic_load(&v->started)) {
+        pthread_mutex_lock(&v->lock);
+        ready(v);
+        pthread_mutex_unlock(&v->lock);
+    }
     v->audio_frames_decoded += frames;
     v->audio_time = (double)v->audio_frames_decoded / v->info.audio_rate - v->base;
     return 1;
@@ -260,7 +285,7 @@ static int pad_sound(vnvideo *v) {
 // MARK: MPEG-1
 
 static int mp3_fill(mp3_state *m) {
-    while (!m->ended && m->length < MP3_BUFFER / 2) {
+    while (!m->ended && m->length < MP3_LOW) {
         plm_packet_t *packet = plm_demux_decode(m->demux);
         if (!packet) {
             m->ended = 1;
@@ -348,6 +373,7 @@ static int mpeg_open(vnvideo *v, int elementary) {
         plm_set_audio_enabled(v->plm, 0);
         if (v->plm->audio_decoder) plm_audio_destroy(v->plm->audio_decoder);
         v->plm->audio_decoder = NULL;
+        v->plm->audio_buffer = NULL;
     }
     // The system header's stream counts. plm_probe, which scans packets instead, misses the video stream behind a
     // callback buffer.
@@ -364,7 +390,7 @@ static int mpeg_open(vnvideo *v, int elementary) {
     } else if (!v->mp3) {
         plm_set_audio_enabled(v->plm, 0);
     }
-    return v->info.width > 0 && v->info.height > 0;
+    return v->info.width > 0 && v->info.height > 0 && v->info.fps > 0;
 }
 
 // Decodes the next frame or block of sound, whichever is due first. Returns 0 at the end of the stream.
@@ -650,6 +676,7 @@ static void *decode_thread(void *argument) {
     pthread_mutex_lock(&v->lock);
     v->end_time = v->base + v->pass_end;
     v->done = 1;
+    ready(v);
     pthread_cond_broadcast(&v->wake);
     pthread_mutex_unlock(&v->lock);
     return NULL;
@@ -733,10 +760,10 @@ void vnvideo_get_info(const vnvideo *video, vnvideo_info *info) {
 
 // Whether playback may start. The caller holds the lock.
 static int ready(vnvideo *v) {
-    if (!v->started && (v->count == FRAME_SLOTS || v->done || v->video_ended ||
-                        (v->audio_capacity && v->audio_fill * 2 >= v->audio_capacity)))
-        v->started = 1;
-    return v->started;
+    if (!atomic_load(&v->started) && (v->count == FRAME_SLOTS || v->done || v->video_ended ||
+                                      (v->audio_capacity && audio_fill(v) * 2 >= v->audio_capacity)))
+        atomic_store(&v->started, 1);
+    return atomic_load(&v->started);
 }
 
 const uint8_t *vnvideo_frame(vnvideo *v, double time, int *changed) {
@@ -761,32 +788,27 @@ const uint8_t *vnvideo_frame(vnvideo *v, double time, int *changed) {
 }
 
 size_t vnvideo_read_audio(vnvideo *v, float *out, size_t frames) {
-    if (!v->info.audio_rate) return 0;
+    if (!v->info.audio_rate || !atomic_load(&v->started)) return 0;
     size_t channels = (size_t)v->info.audio_channels;
-    pthread_mutex_lock(&v->lock);
-    size_t available = ready(v) ? v->audio_fill / channels : 0;
+    size_t head = atomic_load(&v->audio_head), available = (atomic_load(&v->audio_tail) - head) / channels;
     if (frames > available) frames = available;
-    size_t total = frames * channels;
-    for (size_t i = 0; i < total; i++) out[i] = v->audio[(v->audio_read + i) % v->audio_capacity];
-    v->audio_read = (v->audio_read + total) % v->audio_capacity;
-    v->audio_fill -= total;
-    v->audio_frames_out += frames;
-    if (frames) pthread_cond_broadcast(&v->wake);
-    pthread_mutex_unlock(&v->lock);
+    size_t total = frames * channels, at = head % v->audio_capacity;
+    size_t first = v->audio_capacity - at < total ? v->audio_capacity - at : total;
+    memcpy(out, v->audio + at, first * sizeof(float));
+    memcpy(out + first, v->audio, (total - first) * sizeof(float));
+    atomic_store(&v->audio_head, head + total);
+    atomic_fetch_add(&v->audio_frames_out, frames);
     return frames;
 }
 
 double vnvideo_audio_time(vnvideo *v) {
     if (!v->info.audio_rate) return 0;
-    pthread_mutex_lock(&v->lock);
-    double time = (double)v->audio_frames_out / v->info.audio_rate;
-    pthread_mutex_unlock(&v->lock);
-    return time;
+    return (double)atomic_load(&v->audio_frames_out) / v->info.audio_rate;
 }
 
 int vnvideo_ended(vnvideo *v, double time) {
     pthread_mutex_lock(&v->lock);
-    int ended = v->done && v->count == 0 && v->audio_fill == 0 && time >= v->end_time;
+    int ended = v->done && v->count == 0 && audio_fill(v) == 0 && time >= v->end_time;
     pthread_mutex_unlock(&v->lock);
     return ended;
 }

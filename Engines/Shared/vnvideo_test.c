@@ -121,6 +121,48 @@ static int write_rate_zero_copy(const char *from, char *path, size_t path_size) 
     return ok && patched;
 }
 
+static int write_big_mp3_copy(const char *from, char *path, size_t path_size, int repeats) {
+    FILE *in = fopen(from, "rb");
+    if (!in) return 0;
+    static uint8_t data[1 << 16], kept[1 << 16], sound[1 << 16], header[16];
+    size_t size = fread(data, 1, sizeof data, in), kept_size = 0, sound_size = 0, header_size = 0;
+    fclose(in);
+    for (size_t i = 0; i + 6 <= size && !memcmp(data + i, "\0\0\1", 3);) {
+        size_t length = data[i + 3] == 0xBA ? 12 : 6 + ((size_t)data[i + 4] << 8 | data[i + 5]);
+        if (i + length > size) break;
+        if (data[i + 3] != 0xC0) {
+            memcpy(kept + kept_size, data + i, length);
+            kept_size += length;
+        } else {
+            size_t at = i + 6;
+            while (at < i + length && data[at] == 0xFF) at++;
+            if ((data[at] & 0xC0) == 0x40) at += 2;
+            at += (data[at] & 0xF0) == 0x20 ? 5 : (data[at] & 0xF0) == 0x30 ? 10 : 1;
+            if (!header_size && at - (i + 6) <= sizeof header) {
+                header_size = at - (i + 6);
+                memcpy(header, data + i + 6, header_size);
+            }
+            memcpy(sound + sound_size, data + at, i + length - at);
+            sound_size += i + length - at;
+        }
+        i += length;
+    }
+    size_t packet = header_size + sound_size * (size_t)repeats;
+    if (!header_size || !sound_size || packet > 0xFFFF) return 0;
+    const char *dir = getenv("TMPDIR");
+    snprintf(path, path_size, "%s/vnvideo-bigmp3-XXXXXX", dir && *dir ? dir : "/tmp");
+    int fd = mkstemp(path);
+    if (fd < 0) return 0;
+    FILE *out = fdopen(fd, "wb");
+    if (!out) return 0;
+    uint8_t start[6] = {0, 0, 1, 0xC0, (uint8_t)(packet >> 8), (uint8_t)packet};
+    int ok = fwrite(kept, 1, kept_size, out) == kept_size && fwrite(start, 1, 6, out) == 6 &&
+             fwrite(header, 1, header_size, out) == header_size;
+    for (int i = 0; ok && i < repeats; i++) ok = fwrite(sound, 1, sound_size, out) == sound_size;
+    fclose(out);
+    return ok && packet > 32 * 1024;
+}
+
 static int near(int value, int expected) {
     return abs(value - expected) <= 8;
 }
@@ -170,6 +212,11 @@ static void builtin(const char *dir) {
     snprintf(path, sizeof path, "%s/red-tone-mp3.mpg", dir);
     check(play(path, 1, 2.5, &r, &info), "looping MPEG-1 with MP3 opens");
     check(r.frames >= 60 && r.sound > 0.08, "looping MPEG-1 with MP3 runs on with sound");
+    char big_mp3[1024];
+    check(write_big_mp3_copy(path, big_mp3, sizeof big_mp3, 5), "MPEG-1 copy with one 40 KiB MP3 packet written");
+    check(play(big_mp3, 0, 20, &r, &info), "MPEG-1 with one 40 KiB MP3 packet opens");
+    check(r.ended && r.sound > 0.08 && r.seconds >= 4.5 && r.seconds < 5.6, "a 40 KiB MP3 packet plays all 5 s of its sound");
+    unlink(big_mp3);
 
     snprintf(path, sizeof path, "%s/red-tone.ogv", dir);
     check(play(path, 0, 10, &r, &info), "Theora with Opus opens");
