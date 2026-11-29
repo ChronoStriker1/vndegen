@@ -20,3 +20,49 @@ nonisolated public enum MacKeyCodes {
         0x3B: 224, 0x38: 225, 0x3A: 226, 0x37: 227, 0x3E: 228, 0x3C: 229, 0x3D: 230, 0x36: 231, // modifiers, left then right
     ]
 }
+
+#if os(macOS)
+import IOKit.hidsystem
+
+nonisolated extension MacKeyCodes {
+    public static func heldModifiers(_ held: Set<UInt16>, after keyCode: UInt16, flags: UInt) -> Set<UInt16> {
+        var next = held.filter { modifierIsDown($0, flags: flags) ?? true }
+        guard modifiers[keyCode] != nil else { return next }
+        if modifierIsDown(keyCode, flags: flags) ?? !held.contains(keyCode) {
+            next.insert(keyCode)
+        } else {
+            next.remove(keyCode)
+        }
+        return next
+    }
+
+    static func modifierIsDown(_ keyCode: UInt16, flags: UInt) -> Bool? {
+        guard let modifier = modifiers[keyCode], flags & modifier.either != 0 else { return false }
+        guard flags & modifier.sides != 0 else { return nil }
+        return flags & modifier.side != 0
+    }
+
+    nonisolated private struct Modifier {
+        let side: UInt
+        let sides: UInt
+        let either: UInt
+
+        init(_ side: Int32, _ other: Int32, _ either: Int32) {
+            self.side = UInt(side)
+            sides = UInt(side | other)
+            self.either = UInt(either)
+        }
+    }
+
+    private static let modifiers: [UInt16: Modifier] = [
+        0x3B: Modifier(NX_DEVICELCTLKEYMASK, NX_DEVICERCTLKEYMASK, NX_CONTROLMASK),
+        0x3E: Modifier(NX_DEVICERCTLKEYMASK, NX_DEVICELCTLKEYMASK, NX_CONTROLMASK),
+        0x38: Modifier(NX_DEVICELSHIFTKEYMASK, NX_DEVICERSHIFTKEYMASK, NX_SHIFTMASK),
+        0x3C: Modifier(NX_DEVICERSHIFTKEYMASK, NX_DEVICELSHIFTKEYMASK, NX_SHIFTMASK),
+        0x3A: Modifier(NX_DEVICELALTKEYMASK, NX_DEVICERALTKEYMASK, NX_ALTERNATEMASK),
+        0x3D: Modifier(NX_DEVICERALTKEYMASK, NX_DEVICELALTKEYMASK, NX_ALTERNATEMASK),
+        0x37: Modifier(NX_DEVICELCMDKEYMASK, NX_DEVICERCMDKEYMASK, NX_COMMANDMASK),
+        0x36: Modifier(NX_DEVICERCMDKEYMASK, NX_DEVICELCMDKEYMASK, NX_COMMANDMASK),
+    ]
+}
+#endif

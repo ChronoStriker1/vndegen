@@ -42,6 +42,7 @@ public final class FrameView: FrameHostBaseView {
         super.init(frame: .zero)
         #if canImport(AppKit) && !canImport(UIKit)
         wantsLayer = true
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: nil)
         #endif
         setUpMetal()
         #if canImport(UIKit)
@@ -297,10 +298,25 @@ public final class FrameView: FrameHostBaseView {
     private var heldModifiers: Set<UInt16> = []
 
     override public func flagsChanged(with event: NSEvent) {
-        guard let usage = MacKeyCodes.hidUsage(event.keyCode), usage != 57 else { return }  // not Caps Lock
-        let pressed = heldModifiers.insert(event.keyCode).inserted
-        if !pressed { heldModifiers.remove(event.keyCode) }
-        onKey?(usage, pressed, nil)
+        holdModifiers(MacKeyCodes.heldModifiers(heldModifiers, after: event.keyCode, flags: event.modifierFlags.rawValue))
+    }
+
+    private func holdModifiers(_ held: Set<UInt16>) {
+        let changed = heldModifiers.symmetricDifference(held)
+        heldModifiers = held
+        for keyCode in changed.sorted() {
+            if let usage = MacKeyCodes.hidUsage(keyCode) { onKey?(usage, held.contains(keyCode), nil) }
+        }
+    }
+
+    override public func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { holdModifiers([]) }
+        return resigned
+    }
+
+    @objc private func windowResignedKey(_ note: Notification) {
+        if let window, note.object as? NSWindow === window { holdModifiers([]) }
     }
 
     private func pointer(_ phase: PointerEvent.Phase, _ event: NSEvent, _ button: PointerEvent.Button) {
