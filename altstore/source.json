@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.23",
+          "buildVersion": "4020",
+          "date": "2026-11-29T10:39:18Z",
+          "localizedDescription": "Wolf RPG Editor fixes for False Myth 2's casino minigames and Chapter 3 progression into Chapter 4, plus Kamidori Alchemy Meister verified through Chapter 2 into Chapter 3.\n\n## Downloads\n\n- `VNDegen-0.61.23-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.23.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.23-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Wolf RPG Editor (False Myth 2):** confirm events with a touch range now count half tiles from the spot in front of the hero, matching the PC so the casino game counters (\"Aim for it! Miracle 7!\" and \"Find them! Oni Rabibo!\") open properly.\n- **Wolf RPG Editor:** a picture's run-once pattern animation now stops on its last pattern instead of snapping back to its first, so the curtain in \"Find them! Oni Rabibo!\" opens and stays open.\n\n## Tested further\n\n- **False Myth 2:** played through the end of Chapter 2, all three casino games (dice, cups, race), all five floors of Chapter 3's Ancient Research Lab Ruins, and Chapter 3's two-battle boss to the start of Chapter 4 (story step 400), with PC save loading verified at steps 300, 323, and 400 and Mac app save/load verified at step 323.\n- **Kamidori Alchemy Meister:** verified mid-battle Withdraw and Redeploy, cleared Chapter 2 (Bat Tunnel, Arena Rank D, Store/Workshop 3, crafting, Enhance, free maps, promotion) into Chapter 3 (append-pack scenes, Deadbeat Dungeon clear, Lake Passage hidden paths with cell-for-cell tile-grid save/load fidelity), with no engine fixes needed.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- False Myth 2's Chapter 3 dungeon/boss in the Mac app (played in the Linux host; step 323 save/load was checked in the Mac app).",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.23/VNDegen-0.61.23.ipa",
+          "size": 133200801,
+          "sha256": "da8da8ac0a5c9b329952304837ec5b93d4373af7cc070e13045dee7159162312",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.22",
           "buildVersion": "4010",
           "date": "2026-11-29T08:02:43Z",
