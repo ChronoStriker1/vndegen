@@ -165,20 +165,33 @@ public actor AlphaVideoCache {
     }
 }
 
-private actor AlphaVideoConverter {
+nonisolated private struct AlphaVideoConverter: Sendable {
+    private let queue = DispatchQueue(label: "com.chronostriker1.vndegen.alpha-video", qos: .userInitiated)
+
     func convert(_ source: Int32, to cached: URL, name: String, cancellation: AlphaVideoCancellation, log: Logger,
                  cache: AlphaVideoCache) async throws {
         try Task.checkCancellation()
-        guard !FileManager.default.fileExists(atPath: cached.path) else { return }
         let partial = cached.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".part")
         defer { try? FileManager.default.removeItem(at: partial) }
+        let converted = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
+            queue.async {
+                continuation.resume(with: Result {
+                    try Self.convert(source, to: partial, unless: cached, name: name, cancellation: cancellation, log: log)
+                })
+            }
+        }
+        if converted { try await cache.store(partial, as: cached) }
+    }
+
+    private static func convert(_ source: Int32, to partial: URL, unless cached: URL, name: String,
+                                cancellation: AlphaVideoCancellation, log: Logger) throws -> Bool {
+        guard !FileManager.default.fileExists(atPath: cached.path) else { return false }
         var result = vnalpha_result()
         var error = [CChar](repeating: 0, count: 512)
         let status = vnalpha_convert(source, partial.path, cancellation.native, &result, &error, Int32(error.count))
         let detail = status == 0 ? "complete" : String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         log.notice("alpha video \(name, privacy: .public): clip \(result.duration) s, conversion \(result.seconds) s, process peak \(result.peak_bytes / 1048576) MiB, \(detail, privacy: .public)")
         guard status == 0 else { throw CocoaError(.fileReadCorruptFile) }
-        try Task.checkCancellation()
-        try await cache.store(partial, as: cached)
+        return true
     }
 }
