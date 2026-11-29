@@ -82,7 +82,9 @@ nonisolated public struct Cabinet: Sendable, Equatable {
             var name: [UInt8] = []
             var at = cursor + 16
             while true {
-                let chunk = try bytes(at, min(256, Int(size - at)))
+                guard at < size else { throw .damaged("the cabinet is cut short") }
+                let chunk = try bytes(at, Int(min(256, size - at)))
+                guard !chunk.isEmpty else { throw .damaged("the cabinet is cut short") }
                 if let end = chunk.firstIndex(of: 0) {
                     name += chunk[..<end]
                     break

@@ -120,7 +120,8 @@ public final class SaveSyncService {
     /// The last restore, undo, backup, or server read started. Each new one waits for it, so two never touch the same
     /// folders at once.
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
-    @ObservationIgnored private var mirroredMappings: [String: (date: Date?, size: Int?, mapping: LudusaviMapping)] = [:]
+    private var mirroredMappings: [String: MirroredMapping] = [:]
+    @ObservationIgnored private var mirrorReads: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var timeouts = Timeouts()
     /// The time new backups are named after. Tests set it.
     @ObservationIgnored var clock: @Sendable () -> Date = { .now }
@@ -148,7 +149,8 @@ public final class SaveSyncService {
         self.library = library
         let directory = library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)
         self.directory = directory
-        settings = (try? JSONDecoder().decode(Settings.self, from: Data(contentsOf: directory.appendingPathComponent("settings.json")))) ?? Settings()
+        let stored = try? Data(contentsOf: directory.appendingPathComponent("settings.json"))
+        settings = stored.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
         self.configRetention = configRetention
         self.connector = connector ?? Self.serverConnector(directory: directory)
         manifestStore = manifest.map { ManifestStore(source: $0, directory: library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)) }
@@ -157,12 +159,22 @@ public final class SaveSyncService {
             // records, as when the user forgets a server.
             OldSSHKey.delete(in: directory)
             settings.synced = [:]
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent("Store", isDirectory: true))
+            discardMirror()
             settings.migrating = false
         }
         if settings.server != nil { connection = .connected }
-        saveSettings()
+        if stored.flatMap(Self.json) != (try? JSONEncoder().encode(settings)).flatMap(Self.json) { saveSettings() }
+        Task.detached(priority: .utility) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in names where name.hasPrefix(Self.discardedMirror) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+            }
+        }
         loadIndexFromMirror()
+    }
+
+    private static func json(_ data: Data) -> NSObject? {
+        try? JSONSerialization.jsonObject(with: data) as? NSObject
     }
 
     /// The share in `SaveServer`, with the password kept apart: in the Keychain on iPhone and iPad, in a file only this
@@ -236,6 +248,20 @@ public final class SaveSyncService {
 
     private var mirror: URL { directory.appendingPathComponent("Store", isDirectory: true) }
 
+    private nonisolated static let discardedMirror = "Store-discarded-"
+
+    private func discardMirror() {
+        mirroredMappings = [:]
+        let aside = directory.appendingPathComponent(Self.discardedMirror + UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.moveItem(at: mirror, to: aside)
+        } catch {
+            try? FileManager.default.removeItem(at: mirror)
+            return
+        }
+        Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: aside) }
+    }
+
     // MARK: Server
 
     /// The share's password as kept on this device. Nil for a guest login or when none is kept.
@@ -272,7 +298,7 @@ public final class SaveSyncService {
         if old.map(Self.store) != Self.store(server) {
             indexLoad?.cancel()
             settings.synced = [:]
-            try? FileManager.default.removeItem(at: mirror)
+            discardMirror()
             storeGames = [:]
         }
         saveSettings()
@@ -287,7 +313,7 @@ public final class SaveSyncService {
         saveSettings()
         indexLoad?.cancel()
         if let kind = forgotten?.remote.kind { try? ServerPassword.save(nil, for: kind, in: directory) }
-        try? FileManager.default.removeItem(at: mirror)
+        discardMirror()
         storeGames = [:]
         foundGames = nil
         connection = .notSetUp
@@ -329,6 +355,7 @@ public final class SaveSyncService {
         do {
             try await refreshIndex(server)
             connection = .connected
+            for folder in Array(mirroredMappings.keys) { await readMirroredMapping(folder) }
         } catch {
             connection = .failed(error.localizedDescription)
         }
@@ -427,10 +454,12 @@ public final class SaveSyncService {
     /// The game's backups on the server, oldest first. Reads the game's mapping.yaml from the server.
     public func backups(for id: GameID) async throws -> [BackupSummary] {
         guard let server = settings.server, let match = await loadedMatch(for: id) else { return [] }
-        return try await withStore(server) { store in
+        let summaries = try await withStore(server) { store in
             try await store.refreshGame(match.folder)
             return (try? store.local.mapping(match.folder).summaries) ?? []
         }
+        await readMirroredMapping(match.folder)
+        return summaries
     }
 
     /// What restoring `backup` would change here. Reads only VNDegen's copy of the mapping, so call `backups` first.
@@ -458,6 +487,7 @@ public final class SaveSyncService {
             return (report, SyncRecord(folder: match.folder, latest: latest, saves: try LudusaviStore.localHashes(locations, registry: registry)))
         }
         record(synced, for: id)
+        await readMirroredMapping(match.folder)
         log.info("restored \(report.restored.count) saves of \(id.rawValue) from \(report.backup)")
         return report
     }
@@ -547,6 +577,7 @@ public final class SaveSyncService {
         }
         record(synced, for: id)
         if !match.inStore { storeGames[match.folder] = match.title }
+        await readMirroredMapping(match.folder)
         log.info("backed up \(id.rawValue): \(report.backup ?? "already current")")
         return report
     }
@@ -594,6 +625,7 @@ public final class SaveSyncService {
             return (SyncCheck(status: status, revision: revision), nil)
         }
         if let inSync { record(inSync, for: id) }
+        await readMirroredMapping(match.folder)
         return check
     }
 
@@ -651,15 +683,36 @@ public final class SaveSyncService {
     }
 
     private func mirroredMapping(_ folder: String) -> LudusaviMapping? {
-        let url = mirror.appendingPathComponent(folder).appendingPathComponent(LudusaviStore.mappingFile)
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
-        guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
-        if let cached = mirroredMappings[folder], cached.date == values.contentModificationDate, cached.size == values.fileSize {
-            return cached.mapping
+        if mirrorReads[folder] == nil {
+            mirrorReads[folder] = Task {
+                await readMirroredMapping(folder)
+                mirrorReads[folder] = nil
+            }
         }
-        guard let mapping = try? LudusaviStore(root: mirror).mapping(folder) else { return nil }
-        mirroredMappings[folder] = (values.contentModificationDate, values.fileSize, mapping)
-        return mapping
+        return mirroredMappings[folder]?.mapping
+    }
+
+    private func readMirroredMapping(_ folder: String) async {
+        let known = mirroredMappings[folder], mirror = mirror
+        let read = await Task.detached(priority: .userInitiated) { MirroredMapping.read(folder, in: mirror, known: known) }.value
+        let current = mirroredMappings[folder]
+        if read?.date != current?.date || read?.size != current?.size || (read == nil) != (current == nil) {
+            mirroredMappings[folder] = read
+        }
+    }
+
+    private struct MirroredMapping: Sendable {
+        var date: Date?
+        var size: Int?
+        var mapping: LudusaviMapping?
+
+        static func read(_ folder: String, in mirror: URL, known: MirroredMapping?) -> MirroredMapping? {
+            let store = LudusaviStore(root: mirror)
+            guard let url = try? store.gameDirectory(folder).appendingPathComponent(LudusaviStore.mappingFile),
+                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { return nil }
+            if let known, known.date == values.contentModificationDate, known.size == values.fileSize { return known }
+            return MirroredMapping(date: values.contentModificationDate, size: values.fileSize, mapping: try? store.mapping(folder))
+        }
     }
 
     /// The manifest's save rules for the game's Ludusavi title.

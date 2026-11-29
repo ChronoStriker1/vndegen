@@ -30,6 +30,7 @@ private func waitForImport(_ importer: ArchiveImporter) async throws {
         try #require(ContinuousClock.now < deadline, "import finished in time")
         try await Task.sleep(for: .milliseconds(10))
     }
+    await importer.cleanedUp()
 }
 
 private func le32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
@@ -153,4 +154,32 @@ private func contents(of folder: URL) throws -> [String: Data] {
     try lzxCabinet.prefix(lzxCabinet.count - 40).write(to: url)
     let cabinet = try Cabinet(url, at: 0)
     #expect(throws: EnigmaPack.Failure.self) { try cabinet.extract(from: url) { _, _ in } }
+}
+
+private func le16(_ value: UInt16) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+
+private func cabinetHeader(nameBytes: Data) -> Data {
+    var cabinet = Data("MSCF".utf8) + Data(count: 12)
+    cabinet += le32(44) + Data(count: 6)
+    cabinet += le16(1) + le16(1) + le16(0) + Data(count: 4)
+    cabinet += le32(0) + le16(0) + le16(0)
+    cabinet += le32(5) + le32(0) + le16(0) + Data(count: 6)
+    return cabinet + nameBytes
+}
+
+@Test(.timeLimit(.minutes(1)), arguments: [0, 3, 256, 600])
+func aCabinetCutShortInsideAFileNameIsDamagedNotAHang(nameLength: Int) throws {
+    let folder = try scratch()
+    let url = folder.appendingPathComponent("name-\(nameLength).cab")
+    try cabinetHeader(nameBytes: Data(repeating: 0x61, count: nameLength)).write(to: url)
+    #expect(throws: EnigmaPack.Failure.damaged("the cabinet is cut short")) { try Cabinet(url, at: 0) }
+}
+
+@Test(.timeLimit(.minutes(1))) func aCabinetWhoseFileNameEndsStillLists() throws {
+    let folder = try scratch()
+    let url = folder.appendingPathComponent("named.cab")
+    try cabinetHeader(nameBytes: Data("dir\\a.txt".utf8) + Data([0])).write(to: url)
+    let cabinet = try Cabinet(url, at: 0)
+    #expect(cabinet.files.map(\.path) == ["dir/a.txt"])
+    #expect(cabinet.files.first?.size == 5)
 }

@@ -199,3 +199,47 @@ private func addGame(_ name: String, files: [String], to paths: LibraryPaths) th
     #expect(all == ControlMethod.allCases)
     #expect(Set(ControlMethod.allCases.map(\.rawValue)).count == ControlMethod.allCases.count)
 }
+
+@Test @MainActor func artworkIsReadableAtOnceAndReplacesTheOldFile() async throws {
+    let paths = try makeTempLibrary()
+    try addGame("Mystery", files: ["data.bin"], to: paths)
+    let library = LibraryStore(paths: paths, engines: [])
+    await library.refresh()
+    let id = GameID("Mystery")
+
+    try library.setArtwork(Data([1, 2, 3]), fileExtension: "png", slot: .capsule, for: id)
+    let first = try #require(library.artworkURL(.capsule, for: id))
+    #expect(try Data(contentsOf: first) == Data([1, 2, 3]))
+
+    try library.setArtwork(Data([4, 5]), fileExtension: "jpg", slot: .capsule, for: id)
+    try library.setArtwork(Data([6]), fileExtension: "jpg", slot: .capsule, for: id)
+    try library.setArtwork(Data([9, 9]), fileExtension: "png", slot: .hero, for: id)
+    let latest = try #require(library.artworkURL(.capsule, for: id))
+    #expect(latest != first && latest.pathExtension == "jpg")
+    #expect(try Data(contentsOf: latest) == Data([6]))
+    await library.flush()
+    let hero = try #require(library.artworkURL(.hero, for: id))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: paths.artworkDirectory(for: id).path).sorted()
+        == [latest.lastPathComponent, hero.lastPathComponent].sorted())
+
+    try library.setArtwork(Data([7]), fileExtension: "png", slot: .capsule, for: GameID("Nobody"))
+    await library.flush()
+    #expect(library.artworkURL(.capsule, for: GameID("Nobody")) == nil)
+    #expect(!FileManager.default.fileExists(atPath: paths.artworkDirectory(for: GameID("Nobody")).path))
+}
+
+@Test @MainActor func artworkThatCannotBeWrittenLeavesTheOldArtworkInPlace() async throws {
+    let paths = try makeTempLibrary()
+    try addGame("Mystery", files: ["data.bin"], to: paths)
+    let library = LibraryStore(paths: paths, engines: [])
+    await library.refresh()
+    let id = GameID("Mystery")
+    try library.setArtwork(Data([1]), fileExtension: "png", slot: .capsule, for: id)
+    let kept = try #require(library.artworkURL(.capsule, for: id))
+
+    try library.setArtwork(Data([2]), fileExtension: "png/..", slot: .capsule, for: id)
+    await library.flush()
+    for _ in 0..<200 where library.artworkURL(.capsule, for: id) != kept { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(library.artworkURL(.capsule, for: id) == kept)
+    #expect(try Data(contentsOf: kept) == Data([1]))
+}

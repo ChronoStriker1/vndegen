@@ -14,7 +14,7 @@ nonisolated public enum FileCase {
     public static func entry(_ name: String, in directory: String) -> String? {
         var info = stat()
         if lstat(directory + "/" + name, &info) == 0 { return name }
-        return listing(directory)?.first { $0.caseInsensitiveCompare(name) == .orderedSame }
+        return listing(directory)?.folded[fold(name)]
     }
 
     /// `relative`, a path with forward slashes below `directory`, with each part that exists in another case spelled
@@ -31,39 +31,57 @@ nonisolated public enum FileCase {
         return URL(fileURLWithPath: path)
     }
 
-    /// `relative` as `resolve` spells it, still relative to `directory`.
     public static func spelling(of relative: String, in directory: URL) -> String {
-        let base = directory.path
-        let resolved = resolve(relative, in: directory).path
-        return resolved.hasPrefix(base + "/") ? String(resolved.dropFirst(base.count + 1)) : relative
+        var path = directory.path
+        var parts = relative.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        for index in parts.indices {
+            guard let actual = onDisk(parts[index], in: path) else { break }
+            parts[index] = actual
+            path += "/" + actual
+        }
+        return parts.joined(separator: "/")
+    }
+
+    private static func onDisk(_ name: String, in directory: String) -> String? {
+        if let listing = listing(directory) {
+            if let index = listing.names.firstIndex(of: name) { return listing.names[index] }
+            if let match = listing.folded[fold(name)] { return match }
+        }
+        var info = stat()
+        return lstat(directory + "/" + name, &info) == 0 ? name : nil
+    }
+
+    private static func fold(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
     }
 
     private struct Listing {
         var device: dev_t
         var inode: ino_t
         var modified: timespec
-        var names: [String]
+        var names: Set<String>
+        var folded: [String: String]
     }
 
     /// Games touch a few hundred folders at most. The cache starts over when it holds more.
     private static let limit = 512
     private static let listings = Mutex<[String: Listing]>([:])
 
-    /// The folder's entries in sorted order, from the cache while the folder is unchanged. Nil when it can't be listed.
-    private static func listing(_ directory: String) -> [String]? {
+    private static func listing(_ directory: String) -> Listing? {
         var info = stat()
         guard stat(directory, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
         let cached = listings.withLock { $0[directory] }
         if let cached, cached.device == info.st_dev, cached.inode == info.st_ino,
            cached.modified.tv_sec == info.st_mtimespec.tv_sec, cached.modified.tv_nsec == info.st_mtimespec.tv_nsec {
-            return cached.names
+            return cached
         }
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return nil }
-        let listing = Listing(device: info.st_dev, inode: info.st_ino, modified: info.st_mtimespec, names: names.sorted())
+        let listing = Listing(device: info.st_dev, inode: info.st_ino, modified: info.st_mtimespec, names: Set(names),
+                              folded: Dictionary(names.map { (fold($0), $0) }, uniquingKeysWith: { min($0, $1) }))
         listings.withLock {
             if $0.count >= limit { $0.removeAll(keepingCapacity: true) }
             $0[directory] = listing
         }
-        return listing.names
+        return listing
     }
 }

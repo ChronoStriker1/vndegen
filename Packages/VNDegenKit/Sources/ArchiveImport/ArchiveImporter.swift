@@ -41,7 +41,9 @@ public final class ArchiveImporter {
     /// finished folder moves into place without a copy. Only `gamesRoot`'s staging folder is cleaned of what a crash
     /// left: another library folder can be shared, such as on a server, and another device's import may be staging
     /// there.
-    public var destination: URL
+    public var destination: URL {
+        didSet { if destination != oldValue { listDestination() } }
+    }
     public private(set) var step: Step = .choosing {
         didSet { keepAwake(step == .extracting) }
     }
@@ -82,6 +84,9 @@ public final class ArchiveImporter {
     private var password: String?
     private var task: Task<Void, Never>?
     private var started: ContinuousClock.Instant?
+    private var existingFolders: [String] = []
+    private var destinationListing: Task<Void, Never>?
+    private var cleanup: Task<Void, Never>?
     #if os(macOS)
     private var awakeActivity: NSObjectProtocol?
     #endif
@@ -93,19 +98,44 @@ public final class ArchiveImporter {
     public init(gamesRoot: URL) {
         self.gamesRoot = gamesRoot
         destination = gamesRoot
-        Self.removeLeftovers(in: stagingParent)
+        removeLeftovers(in: stagingParent)
+        listDestination()
     }
 
     private var stagingParent: URL { destination.appendingPathComponent(".importing", isDirectory: true) }
 
-    private static func removeLeftovers(in stagingParent: URL) {
-        let leftovers = (try? FileManager.default.contentsOfDirectory(at: stagingParent, includingPropertiesForKeys: nil)) ?? []
-        for url in leftovers where !liveStagings.contains(url.standardizedFileURL) {
-            try? FileManager.default.removeItem(at: url)
+    private func removeLeftovers(in stagingParent: URL) {
+        let previous = cleanup
+        cleanup = Task {
+            await previous?.value
+            let leftovers = await Self.contents(of: stagingParent)
+            await Self.remove(leftovers.filter { !Self.liveStagings.contains($0.standardizedFileURL) })
         }
     }
 
-    public var folderNameProblem: String? { GameFolderName.problem(with: folderName, in: destination) }
+    private func removeInBackground(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let previous = cleanup
+        cleanup = Task {
+            await previous?.value
+            await Self.remove(urls)
+        }
+    }
+
+    func cleanedUp() async {
+        await cleanup?.value
+    }
+
+    private func listDestination() {
+        let destination = destination
+        destinationListing?.cancel()
+        destinationListing = Task {
+            let names = await Self.contents(of: destination).map(\.lastPathComponent)
+            if !Task.isCancelled, self.destination == destination { existingFolders = names }
+        }
+    }
+
+    public var folderNameProblem: String? { GameFolderName.problem(with: folderName, among: existingFolders, in: destination) }
 
     /// Deletes the copies the system made for VNDegen among `urls`, for files from a drop or Open in VNDegen that
     /// nothing imports.
@@ -141,7 +171,9 @@ public final class ArchiveImporter {
         let names = urls.map(\.lastPathComponent)
         importLog.notice("Chose \(urls.count) files \(names, privacy: .public), security-scoped access granted for \(selection.scopedCount)")
         do {
+            listDestination()
             let (source, contents, identities) = try await selection.read { try await Self.open(urls) }
+            await destinationListing?.value
             // Sibling volumes found next to the picked file need the same protection from Inbox cleanup.
             selection.hold(source.volumes)
             guard self.selection === selection else {
@@ -323,8 +355,8 @@ public final class ArchiveImporter {
                     finish(root)
                 }
             } catch {
-                try? FileManager.default.removeItem(at: staging)
                 Self.liveStagings.remove(staging)
+                removeInBackground([staging])
                 guard self.selection === selection else { return }
                 task = nil
                 unpackRoot = nil
@@ -345,6 +377,7 @@ public final class ArchiveImporter {
 
     private func finish(_ root: URL) {
         let name = folderName.trimmingCharacters(in: .whitespaces)
+        listDestination()
         do {
             // Checked again because another import or the Files app may have taken the name meanwhile.
             if let problem = GameFolderName.problem(with: name, in: destination) { throw ImportFailure(message: problem) }
@@ -387,10 +420,8 @@ public final class ArchiveImporter {
     }
 
     private func discardStagings() {
-        for staging in stagings {
-            try? FileManager.default.removeItem(at: staging)
-            Self.liveStagings.remove(staging)
-        }
+        for staging in stagings { Self.liveStagings.remove(staging) }
+        removeInBackground(stagings)
         stagings = []
     }
 
@@ -427,6 +458,16 @@ public final class ArchiveImporter {
         return try source.coordinatedRead { granted in
             (granted, try ArchiveExtractor.list(granted), granted.volumes.map(FileIdentity.init(of:)))
         }
+    }
+
+    @concurrent
+    private static func contents(of folder: URL) async -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    @concurrent
+    private static func remove(_ urls: [URL]) async {
+        for url in urls { try? FileManager.default.removeItem(at: url) }
     }
 
     @concurrent

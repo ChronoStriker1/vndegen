@@ -294,11 +294,14 @@ nonisolated struct InstallerName: Equatable {
 nonisolated enum GameFolderName {
     /// The reason the name can't be used in `gamesRoot`, or nil when it can.
     static func problem(with name: String, in gamesRoot: URL) -> String? {
+        problem(with: name, among: (try? FileManager.default.contentsOfDirectory(atPath: gamesRoot.path)) ?? [], in: gamesRoot)
+    }
+
+    static func problem(with name: String, among existing: [String], in gamesRoot: URL) -> String? {
         let name = name.trimmingCharacters(in: .whitespaces)
         if name.isEmpty { return "Enter a folder name." }
         if name.contains("/") || name.contains(":") { return "A folder name can't contain / or :." }
         if name.hasPrefix(".") { return "A folder name can't start with a period." }
-        let existing = (try? FileManager.default.contentsOfDirectory(atPath: gamesRoot.path)) ?? []
         // Compared without case because the default APFS volume treats "Game" and "game" as one folder.
         if existing.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
             return "\(gamesRoot.lastPathComponent) already has a folder named \"\(name)\". Choose another name."
