@@ -209,6 +209,32 @@ private func text(of response: FileResponse) async throws -> String {
     #expect(try await text(of: folder.serve(path: "/movies\\..\\js\\main.js")) == "0123456789")
 }
 
+@Test func requestsNeverClimbAboveTheWebRoot() async throws {
+    let fm = FileManager.default
+    let root = try temporaryGame()
+    defer { try? fm.removeItem(at: root) }
+    try fm.createDirectory(at: root.appendingPathComponent("www/js"), withIntermediateDirectories: true)
+    try Data("page".utf8).write(to: root.appendingPathComponent("www/index.html"))
+    try Data("core".utf8).write(to: root.appendingPathComponent("www/js/core.js"))
+    try Data("secret".utf8).write(to: root.appendingPathComponent("secret.txt"))
+    let folder = GameFolder(root: root, webRoot: "www")
+
+    #expect(GameFolder.confine(servedPath: "/js/../index.html") == "index.html")
+    #expect(GameFolder.confine(servedPath: "/js\\..\\index.html") == "index.html")
+    #expect(GameFolder.confine(servedPath: "/../secret.txt") == nil)
+    #expect(GameFolder.confine(servedPath: "/..\\secret.txt") == nil)
+    #expect(GameFolder.confine(servedPath: "/js/../../www/index.html") == nil)
+
+    #expect(try await text(of: folder.serve(path: "/js/../index.html")) == "page")
+    #expect(try await text(of: folder.serve(path: "/js\\..\\js\\core.js")) == "core")
+    for path in ["/../secret.txt", "/..\\secret.txt", "/js/../../secret.txt", "/js\\..\\..\\secret.txt", "/../www/index.html",
+                 "/..\\www\\index.html", "/../js/main.js", "/./../index.html"] {
+        #expect(folder.resolve(servedPath: path) == nil, "\(path)")
+        #expect(folder.serve(path: path).status == 404, "\(path)")
+        #expect(folder.read(servedPath: path, limit: 16) == nil, "\(path)")
+    }
+}
+
 @Test func mountedAppFoldersAndEmbeddedFilesAreServed() async throws {
     let root = try temporaryGame()
     let app = try temporaryGame()

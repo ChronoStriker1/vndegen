@@ -82,8 +82,25 @@ nonisolated public struct GameFolder: Sendable {
 
     /// Maps the path of a `vndegen://game/...` request to disk. Nil when it escapes the web root.
     public func resolve(servedPath: String) -> URL? {
-        let path = servedPath.isEmpty || servedPath == "/" ? "/index.html" : servedPath
-        return resolve(virtualPath: virtualWebRoot + (path.hasPrefix("/") ? path : "/" + path))
+        guard let relative = Self.confine(servedPath: servedPath) else { return nil }
+        return resolve(virtualPath: relative.isEmpty ? virtualWebRoot : "\(virtualWebRoot)/\(relative)")
+    }
+
+    static func confine(servedPath: String) -> String? {
+        guard !servedPath.isEmpty, servedPath != "/" else { return "index.html" }
+        var parts: [Substring] = []
+        for part in servedPath.split(whereSeparator: { $0 == "/" || $0 == "\\" }) {
+            switch part {
+            case ".":
+                continue
+            case "..":
+                guard !parts.isEmpty else { return nil }
+                parts.removeLast()
+            default:
+                parts.append(part)
+            }
+        }
+        return parts.joined(separator: "/")
     }
 
     /// Normalizes `.` and `..` lexically and returns the path relative to the virtual root. Nil when the path is not
@@ -304,9 +321,8 @@ nonisolated extension GameFolder {
                   slice.offset <= UInt64(size), slice.length <= size - Int64(slice.offset) else { return nil }
             return (handle, slice.offset, slice.length, url.lastPathComponent)
         }
-        if let archive, let relative = Self.confine(virtualWebRoot + (path.hasPrefix("/") ? path : "/" + path)),
-           relative.lowercased().hasPrefix(webRoot.lowercased() + "/") {
-            let inner = String(relative.dropFirst(webRoot.count + 1))
+        if let archive {
+            guard let inner = Self.confine(servedPath: path), !inner.isEmpty else { return nil }
             switch archive.member(inner) {
             case let .packed(offset, size):
                 guard let handle = try? archiveHandle() else { return nil }

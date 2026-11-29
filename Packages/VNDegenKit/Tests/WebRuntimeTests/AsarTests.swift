@@ -87,6 +87,25 @@ private func text(_ response: FileResponse) async throws -> String {
     #expect(folder.read(servedPath: "/tyrano/plugins/kag/kag.js", limit: 30) == Data("tyrano.plugin.kag={version:520".utf8))
 }
 
+@Test func anArchiveWebRootNeverServesTheDiskAroundIt() async throws {
+    let root = try electronGame()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let resources = root.appendingPathComponent("resources")
+    try Data("beside".utf8).write(to: resources.appendingPathComponent("beside.txt"))
+    try Data("above".utf8).write(to: root.appendingPathComponent("above.txt"))
+    try Data("loose".utf8).write(to: resources.appendingPathComponent("app.asar.unpacked/loose.txt"))
+    let folder = GameFolder(root: root, webRoot: "resources/app.asar")
+
+    #expect(try await text(folder.serve(path: "/data/../index.html")) == "<html>asar</html>")
+    #expect(try await text(folder.serve(path: "/data\\video\\..\\scenario\\first.ks")) == "[cm]\nHello")
+    for path in ["/../beside.txt", "/..\\beside.txt", "/../../above.txt", "/..\\..\\above.txt", "/data/../../beside.txt",
+                 "/../app.asar", "/..\\app.asar", "/../app.asar.unpacked/loose.txt", "/..\\app.asar.unpacked\\data\\video\\op.webm",
+                 "/.", "/data/..", "/loose.txt"] {
+        #expect(folder.serve(path: path).status == 404, "\(path)")
+        #expect(folder.read(servedPath: path, limit: 16) == nil, "\(path)")
+    }
+}
+
 @Test func aCorruptArchiveServesNothing() throws {
     let root = try electronGame()
     defer { try? FileManager.default.removeItem(at: root) }
