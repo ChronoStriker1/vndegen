@@ -16,6 +16,8 @@
 #include <iterator>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 // The decoders are compiled into this file only. dr_mp3 and dr_wav are static, and stb_vorbis's functions take names
@@ -56,6 +58,8 @@ namespace wolf {
 
 namespace {
 
+using Bytes = std::vector<uint8_t>;
+
 // A file decoded a piece at a time. Positions count frames at the file's own rate. MIDI renders at the output rate
 // and counts song time in frames of that rate.
 struct Decoder {
@@ -73,18 +77,19 @@ struct Decoder {
 };
 
 struct OggDecoder : Decoder {
-    std::vector<uint8_t> bytes;
+    std::shared_ptr<const Bytes> bytes;
     stb_vorbis *v = nullptr;
 
     ~OggDecoder() override { if (v) stb_vorbis_close(v); }
 
-    static std::unique_ptr<Decoder> open(std::vector<uint8_t> data) {
+    static std::unique_ptr<Decoder> open(std::shared_ptr<const Bytes> data) {
         auto d = std::make_unique<OggDecoder>();
         d->bytes = std::move(data);
         int error = 0;
-        d->v = stb_vorbis_open_memory(d->bytes.data(), int(d->bytes.size()), &error, nullptr);
+        d->v = stb_vorbis_open_memory(d->bytes->data(), int(d->bytes->size()), &error, nullptr);
         if (!d->v) return nullptr;
         stb_vorbis_info info = stb_vorbis_get_info(d->v);
+        if (info.channels < 1 || info.sample_rate == 0) return nullptr;
         d->channels = std::min(info.channels, 2);
         d->rate = int(info.sample_rate);
         if (unsigned n = stb_vorbis_stream_length_in_samples(d->v)) d->length = n;
@@ -119,16 +124,17 @@ struct OggDecoder : Decoder {
 };
 
 struct Mp3Decoder : Decoder {
-    std::vector<uint8_t> bytes;
+    std::shared_ptr<const Bytes> bytes;
     drmp3 mp3{};
     bool ok = false;
 
     ~Mp3Decoder() override { if (ok) drmp3_uninit(&mp3); }
 
-    static std::unique_ptr<Decoder> open(std::vector<uint8_t> data) {
+    static std::unique_ptr<Decoder> open(std::shared_ptr<const Bytes> data) {
         auto d = std::make_unique<Mp3Decoder>();
         d->bytes = std::move(data);
-        if (!(d->ok = drmp3_init_memory(&d->mp3, d->bytes.data(), d->bytes.size(), nullptr))) return nullptr;
+        if (!(d->ok = drmp3_init_memory(&d->mp3, d->bytes->data(), d->bytes->size(), nullptr))) return nullptr;
+        if (d->mp3.channels < 1 || d->mp3.channels > 2 || d->mp3.sampleRate == 0) return nullptr;
         d->channels = int(d->mp3.channels);
         d->rate = int(d->mp3.sampleRate);
         // Known from a Xing or LAME header; without one the length is found on reaching the end.
@@ -150,7 +156,7 @@ struct Mp3Decoder : Decoder {
 };
 
 struct WavDecoder : Decoder {
-    std::vector<uint8_t> bytes;
+    std::shared_ptr<const Bytes> bytes;
     drwav wav{};
     bool ok = false;
     std::vector<float> wide;  // for files with more than two channels
@@ -170,11 +176,10 @@ struct WavDecoder : Decoder {
         }
     }
 
-    static std::unique_ptr<Decoder> open(std::vector<uint8_t> data) {
+    static std::unique_ptr<Decoder> open(std::shared_ptr<const Bytes> data) {
         auto d = std::make_unique<WavDecoder>();
         d->bytes = std::move(data);
-        clearPcmExtensionSize(d->bytes);
-        if (!(d->ok = drwav_init_memory(&d->wav, d->bytes.data(), d->bytes.size(), nullptr))) return nullptr;
+        if (!(d->ok = drwav_init_memory(&d->wav, d->bytes->data(), d->bytes->size(), nullptr))) return nullptr;
         if (d->wav.channels == 0 || d->wav.sampleRate == 0) return nullptr;
         d->channels = std::min(int(d->wav.channels), 2);
         d->rate = int(d->wav.sampleRate);
@@ -232,7 +237,7 @@ struct MidiDecoder : Decoder {
 };
 
 // `keyShift` transposes every channel but the drums by that many semitones.
-std::unique_ptr<Decoder> openMidi(std::vector<uint8_t> bytes, SoundFont &sf, int rate, int keyShift,
+std::unique_ptr<Decoder> openMidi(const std::vector<uint8_t> &bytes, SoundFont &sf, int rate, int keyShift,
                                   const std::function<void(const std::string &)> &log) {
     vnmidi_font *font = nullptr;
     {
@@ -270,11 +275,12 @@ std::unique_ptr<Decoder> openMidi(std::vector<uint8_t> bytes, SoundFont &sf, int
 
 bool isMidi(const std::vector<uint8_t> &b) { return b.size() >= 4 && std::memcmp(b.data(), "MThd", 4) == 0; }
 
-std::unique_ptr<Decoder> openSampled(std::vector<uint8_t> bytes) {
-    if (bytes.size() >= 4 && std::memcmp(bytes.data(), "OggS", 4) == 0) return OggDecoder::open(std::move(bytes));
+std::unique_ptr<Decoder> openSampled(std::shared_ptr<const Bytes> data) {
+    const Bytes &bytes = *data;
+    if (bytes.size() >= 4 && std::memcmp(bytes.data(), "OggS", 4) == 0) return OggDecoder::open(std::move(data));
     if (bytes.size() >= 12 && (std::memcmp(bytes.data(), "RIFF", 4) == 0 || std::memcmp(bytes.data(), "RIFX", 4) == 0))
-        return WavDecoder::open(std::move(bytes));
-    return Mp3Decoder::open(std::move(bytes));
+        return WavDecoder::open(std::move(data));
+    return Mp3Decoder::open(std::move(data));
 }
 
 std::string pathKey(const std::string &path) {
@@ -284,9 +290,9 @@ std::string pathKey(const std::string &path) {
 }
 
 constexpr int chunkFrames = 1024;
+constexpr size_t kMaxMixing = 128, kMaxWaiting = 64;
+constexpr size_t kEffectBudget = size_t(32) << 20;
 
-// One playing file. The decoding thread owns the decoder and writes the ring; the audio thread reads it. The mixer
-// state is read and written under Impl::mutex.
 struct Source {
     SoundKind kind;
     std::string path, key;
@@ -311,9 +317,13 @@ struct Source {
     std::mutex markMutex;
     std::deque<Mark> marks;
 
+    std::atomic<float> volume{1};
+    std::atomic<double> step{1};
+    std::atomic<int64_t> stop{-1};
+
     // Mixer state.
-    double phase = 0, step = 1;
-    float volume = 1, env = 1, envTarget = 1, envStep = 0, gain = 0;
+    double phase = 0;
+    float env = 1, envTarget = 1, envStep = 0, gain = 0;
     bool stopping = false, started = false;
     int64_t delay = 0;  // output frames before it starts
 };
@@ -340,14 +350,24 @@ struct Audio::Impl {
     SoundFont font;
     int fps = 60;
 
-    std::mutex mutex;  // sources, music, master, paused, and the sources' mixer state
-    std::vector<std::shared_ptr<Source>> sources;
+    std::mutex mutex;
+    std::vector<std::shared_ptr<Source>> live;
     std::shared_ptr<Source> music[2];
-    float master[3] = {1, 1, 1};
-    bool paused = false;
-    // Sources the mixer has dropped, freed by the decoding thread. Its capacity always covers every source, so the
-    // mixer never allocates.
-    std::vector<std::shared_ptr<Source>> finished;
+    std::atomic<float> master[3]{1.0f, 1.0f, 1.0f};
+    std::atomic<bool> paused{false};
+
+    std::mutex handoff;
+    std::vector<std::shared_ptr<Source>> waiting, finished;
+
+    std::vector<std::shared_ptr<Source>> sources, retired;
+
+    struct Effect {
+        std::shared_ptr<const Bytes> bytes;
+        uint64_t used = 0;
+    };
+    std::unordered_map<std::string, Effect> effects;
+    size_t effectBytes = 0;
+    uint64_t effectClock = 0;
 
     std::vector<std::shared_ptr<Source>> snapshot, dropped;  // the decoding thread's
     std::thread worker;
@@ -358,18 +378,45 @@ struct Audio::Impl {
     Impl(const GameFiles &f, int r, Audio::Log l)
         : files(f), log(l ? std::move(l) : [](const std::string &) {}), rate(r), gainSlew(200.0f / r) {
         if (const char *env = std::getenv("WOLF_SOUNDFONT")) font.path = env;
+        waiting.reserve(kMaxWaiting + 8);
+        for (auto *list : {&sources, &retired, &finished, &dropped}) list->reserve(kMaxMixing);
     }
 
     int framesOf(int gameFrames) const { return int(int64_t(std::max(0, gameFrames)) * rate / fps); }
 
-    std::shared_ptr<Source> open(SoundKind kind, const std::string &path, int keyShift) {
-        auto bytes = files.read(path);
-        if (!bytes) {
+    std::shared_ptr<const Bytes> load(SoundKind kind, const std::string &path, const std::string &key) {
+        if (kind == SoundKind::SE) {
+            if (auto it = effects.find(key); it != effects.end()) {
+                it->second.used = ++effectClock;
+                return it->second.bytes;
+            }
+        }
+        auto data = files.read(path);
+        if (!data) {
             log("audio: missing " + path);
             return nullptr;
         }
+        WavDecoder::clearPcmExtensionSize(*data);
+        auto bytes = std::make_shared<const Bytes>(std::move(*data));
+        if (kind != SoundKind::SE || bytes->size() > kEffectBudget / 4) return bytes;
+        effects[key] = {bytes, ++effectClock};
+        effectBytes += bytes->size();
+        while (effectBytes > kEffectBudget) {
+            auto oldest = effects.end();
+            for (auto it = effects.begin(); it != effects.end(); ++it)
+                if (it->second.bytes != bytes && (oldest == effects.end() || it->second.used < oldest->second.used)) oldest = it;
+            if (oldest == effects.end()) break;
+            effectBytes -= oldest->second.bytes->size();
+            effects.erase(oldest);
+        }
+        return bytes;
+    }
+
+    std::shared_ptr<Source> open(SoundKind kind, const std::string &path, std::string key, int keyShift) {
+        auto bytes = load(kind, path, key);
+        if (!bytes) return nullptr;
         bool midi = isMidi(*bytes);
-        auto dec = midi ? openMidi(std::move(*bytes), font, rate, keyShift, log) : openSampled(std::move(*bytes));
+        auto dec = midi ? openMidi(*bytes, font, rate, keyShift, log) : openSampled(std::move(bytes));
         if (!dec) {
             if (!midi) log("audio: can't decode " + path);
             else if (font.font) log("audio: can't play " + path);
@@ -378,7 +425,7 @@ struct Audio::Impl {
         auto s = std::make_shared<Source>();
         s->kind = kind;
         s->path = path;
-        s->key = pathKey(path);
+        s->key = std::move(key);
         s->tempoNative = midi;
         s->dec = std::move(dec);
         s->capacity = uint64_t((kind == SoundKind::SE ? 0.5 : 2.0) * s->dec->rate) + chunkFrames * 2;
@@ -386,8 +433,7 @@ struct Audio::Impl {
         return s;
     }
 
-    // Fades `s` out over `frames` output frames and then drops it. Called with `mutex` held.
-    void fadeOut(Source &s, int frames) {
+    void fadeOut(Source &s, int64_t frames) {
         s.stopping = true;
         s.envTarget = 0;
         if (frames <= 0 || !s.started) s.env = 0;
@@ -400,10 +446,50 @@ struct Audio::Impl {
         else s.step = double(s.dec->rate) * r / rate;
     }
 
-    // Adds a playing source. Called with `mutex` held.
+    void takeDead(std::vector<std::shared_ptr<Source>> &into) {
+        auto dead = std::stable_partition(live.begin(), live.end(), [](auto &p) { return !p->dead.load(); });
+        into.insert(into.end(), std::make_move_iterator(dead), std::make_move_iterator(live.end()));
+        live.erase(dead, live.end());
+    }
+
     void add(std::shared_ptr<Source> s) {
-        sources.push_back(std::move(s));
-        finished.reserve(sources.size() + finished.size());
+        std::vector<std::shared_ptr<Source>> gone;
+        {
+            std::lock_guard lock(mutex);
+            takeDead(gone);
+            live.push_back(s);
+        }
+        {
+            std::lock_guard lock(handoff);
+            if (waiting.size() >= kMaxWaiting) {
+                auto oldest = std::find_if(waiting.begin(), waiting.end(), [](auto &p) { return p->kind == SoundKind::SE; });
+                if (oldest != waiting.end()) {
+                    (*oldest)->dead = true;
+                    gone.push_back(std::move(*oldest));
+                    waiting.erase(oldest);
+                }
+            }
+            waiting.push_back(std::move(s));
+        }
+        notify();
+    }
+
+    void retire(const std::shared_ptr<Source> &s, int64_t fadeFrames) {
+        {
+            std::lock_guard lock(handoff);
+            if (auto it = std::find(waiting.begin(), waiting.end(), s); it != waiting.end()) {
+                s->dead = true;
+                waiting.erase(it);
+                return;
+            }
+        }
+        s->stop.store(std::max<int64_t>(0, fadeFrames));
+    }
+
+    std::shared_ptr<Source> current(int channel) {
+        auto &cur = music[channel];
+        if (cur && cur->dead.load()) cur = nullptr;
+        return cur;
     }
 
     void notify() {
@@ -414,11 +500,13 @@ struct Audio::Impl {
     // Decodes ahead for every source until its ring is full, and frees finished ones.
     void pump() {
         {
-            // Copied into buffers that keep their capacity, so the audio thread rarely waits on an allocation.
+            std::lock_guard lock(handoff);
+            dropped.swap(finished);
+        }
+        {
             std::lock_guard lock(mutex);
-            snapshot.assign(sources.begin(), sources.end());
-            dropped.assign(std::make_move_iterator(finished.begin()), std::make_move_iterator(finished.end()));
-            finished.clear();
+            takeDead(dropped);
+            snapshot.assign(live.begin(), live.end());
         }
         dropped.clear();
         for (auto &s : snapshot)
@@ -484,21 +572,28 @@ struct Audio::Impl {
 
     void mix(float *out, int frames) {
         std::fill_n(out, size_t(frames) * 2, 0.0f);
-        // The audio thread never waits for the game thread: while the game holds the lock, as when it adds a sound
-        // and its lists grow, this block stays silent rather than late.
-        std::unique_lock lock(mutex, std::try_to_lock);
-        if (!lock.owns_lock() || paused) return;
-        for (auto &sp : sources) mixOne(*sp, out, frames);
+        if (std::unique_lock lock(handoff, std::try_to_lock); lock.owns_lock()) {
+            size_t take = std::min(waiting.size(), sources.capacity() - sources.size());
+            std::move(waiting.begin(), waiting.begin() + take, std::back_inserter(sources));
+            waiting.erase(waiting.begin(), waiting.begin() + take);
+            if (finished.empty()) finished.swap(retired);
+        }
+        if (paused.load(std::memory_order_relaxed)) return;
+        const float levels[3] = {master[0].load(std::memory_order_relaxed), master[1].load(std::memory_order_relaxed),
+                                 master[2].load(std::memory_order_relaxed)};
+        for (auto &sp : sources) {
+            Source &s = *sp;
+            if (int64_t fade = s.stop.load(std::memory_order_relaxed); fade >= 0 && !s.stopping) fadeOut(s, fade);
+            mixOne(s, out, frames, levels[int(s.kind)]);
+        }
         for (int i = 0; i < frames * 2; i++) out[i] = softClip(out[i]);
         for (size_t i = 0; i < sources.size();) {
             Source &s = *sources[i];
             bool gone = (s.stopping && s.env <= 0 && s.gain <= 0) ||
                         (s.ended && s.written.load(std::memory_order_acquire) - s.consumed.load() < 2);
-            if (gone) {
+            if (gone && retired.size() < retired.capacity()) {
                 s.dead = true;
-                for (auto &m : music)
-                    if (m == sources[i]) m = nullptr;
-                finished.push_back(std::move(sources[i]));
+                retired.push_back(std::move(sources[i]));
                 sources.erase(sources.begin() + i);
             } else {
                 i++;
@@ -506,7 +601,9 @@ struct Audio::Impl {
         }
     }
 
-    void mixOne(Source &s, float *out, int frames) {
+    void mixOne(Source &s, float *out, int frames, float level) {
+        const float volume = s.volume.load(std::memory_order_relaxed);
+        const double step = s.step.load(std::memory_order_relaxed);
         int i = 0;
         if (s.delay > 0) {
             int skip = int(std::min<int64_t>(s.delay, frames));
@@ -521,7 +618,7 @@ struct Audio::Impl {
                 s.env = s.env < s.envTarget ? std::min(s.envTarget, s.env + s.envStep)
                                             : std::max(s.envTarget, s.env - s.envStep);
             }
-            float target = s.volume * s.env * master[int(s.kind)];
+            float target = volume * s.env * level;
             if (!s.started) {
                 s.gain = target;
                 s.started = true;
@@ -532,7 +629,7 @@ struct Audio::Impl {
             float t = float(s.phase);
             out[i * 2] += (a[0] + (b[0] - a[0]) * t) * s.gain;
             out[i * 2 + 1] += (a[1] + (b[1] - a[1]) * t) * s.gain;
-            s.phase += s.step;
+            s.phase += step;
             auto whole = uint64_t(s.phase);
             r += whole;
             s.phase -= double(whole);
@@ -547,7 +644,7 @@ struct Audio::Impl {
         std::shared_ptr<Source> s;
         {
             std::lock_guard lock(mutex);
-            s = music[int(channel)];
+            s = current(int(channel));
         }
         if (!s) return 0;
         uint64_t c = s->consumed.load(std::memory_order_acquire);
@@ -593,16 +690,17 @@ void Audio::setFrameRate(int fps) { impl_->fps = std::max(1, fps); }
 
 bool Audio::playMusic(SoundKind channel, const std::string &path, const MusicParams &p, bool restart) {
     int ch = int(channel);
+    std::string key = pathKey(path);
     {
         std::lock_guard lock(impl_->mutex);
-        auto &cur = impl_->music[ch];
-        if (cur && !restart && cur->key == pathKey(path)) {
+        auto cur = impl_->current(ch);
+        if (cur && !restart && cur->key == key) {
             cur->volume = percentGain(p.volume);
             impl_->setRate(*cur, p.frequency);
             return true;
         }
     }
-    auto s = impl_->open(channel, path, p.loopStartMs);
+    auto s = impl_->open(channel, path, std::move(key), p.loopStartMs);
     if (s) {
         Decoder &d = *s->dec;
         auto toFrames = [&](int ms) { return int64_t(std::max(0, ms)) * d.rate / 1000; };
@@ -624,67 +722,58 @@ bool Audio::playMusic(SoundKind channel, const std::string &path, const MusicPar
             s->started = true;
         }
     }
+    std::shared_ptr<Source> old;
     {
         std::lock_guard lock(impl_->mutex);
-        auto &cur = impl_->music[ch];
-        if (cur) impl_->fadeOut(*cur, 0);
-        cur = s;
-        if (s) impl_->add(s);
+        old = std::exchange(impl_->music[ch], s);
     }
-    impl_->notify();
+    if (old) impl_->retire(old, 0);
+    if (s) impl_->add(s);
     return s != nullptr;
 }
 
 void Audio::stopMusic(SoundKind channel, int fadeFrames) {
-    std::lock_guard lock(impl_->mutex);
-    auto &cur = impl_->music[int(channel)];
-    if (!cur) return;
-    impl_->fadeOut(*cur, impl_->framesOf(fadeFrames));
-    cur = nullptr;
+    std::shared_ptr<Source> old;
+    {
+        std::lock_guard lock(impl_->mutex);
+        old = std::exchange(impl_->music[int(channel)], nullptr);
+    }
+    if (old) impl_->retire(old, impl_->framesOf(fadeFrames));
 }
 
 std::string Audio::musicPath(SoundKind channel) const {
     std::lock_guard lock(impl_->mutex);
-    auto &cur = impl_->music[int(channel)];
+    auto cur = impl_->current(int(channel));
     return cur ? cur->path : std::string();
 }
 
 int Audio::musicPositionMs(SoundKind channel) const { return impl_->positionMs(channel); }
 
 bool Audio::playSE(const std::string &path, int volume, int frequency, int delayFrames) {
-    auto s = impl_->open(SoundKind::SE, path, 0);
+    auto s = impl_->open(SoundKind::SE, path, pathKey(path), 0);
     if (!s) return false;
     s->volume = percentGain(volume);
     impl_->setRate(*s, frequency);
     s->delay = impl_->framesOf(delayFrames);
-    {
-        std::lock_guard lock(impl_->mutex);
-        impl_->add(s);
-    }
-    impl_->notify();
+    impl_->add(std::move(s));
     return true;
 }
 
 void Audio::stopAllSE() {
-    std::lock_guard lock(impl_->mutex);
-    for (auto &s : impl_->sources)
-        if (s->kind == SoundKind::SE) impl_->fadeOut(*s, 0);
+    std::vector<std::shared_ptr<Source>> effects;
+    {
+        std::lock_guard lock(impl_->mutex);
+        for (auto &s : impl_->live)
+            if (s->kind == SoundKind::SE && !s->dead.load()) effects.push_back(s);
+    }
+    for (auto &s : effects) impl_->retire(s, 0);
 }
 
-void Audio::setMasterVolume(SoundKind kind, float volume) {
-    std::lock_guard lock(impl_->mutex);
-    impl_->master[int(kind)] = std::clamp(volume, 0.0f, 1.0f);
-}
+void Audio::setMasterVolume(SoundKind kind, float volume) { impl_->master[int(kind)] = std::clamp(volume, 0.0f, 1.0f); }
 
-void Audio::pause() {
-    std::lock_guard lock(impl_->mutex);
-    impl_->paused = true;
-}
+void Audio::pause() { impl_->paused = true; }
 
-void Audio::resume() {
-    std::lock_guard lock(impl_->mutex);
-    impl_->paused = false;
-}
+void Audio::resume() { impl_->paused = false; }
 
 void Audio::render(float *out, int frames) {
     for (; frames > 0; frames -= chunkFrames, out += chunkFrames * 2) {
