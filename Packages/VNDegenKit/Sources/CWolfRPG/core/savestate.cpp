@@ -525,9 +525,9 @@ SaveFile Game::snapshot() {
         SaveCharacter &c = f.party.members[i];
         c.id = -3 - int32_t(i);
         fill(c, party_[i]);
-        c.hidden = party_[i].chara.graphic.empty() || !party_[i].chara.visible;
+        c.hidden = 1;
     }
-    if (f.party.trail.size() < 100) f.party.trail.resize(100);
+    f.party.trail.assign(heroTrail_.begin(), heroTrail_.end());
 
     f.pictures = {};
     if (f.version == kVersion22 || f.version == kVersion35) {
@@ -818,6 +818,9 @@ void Game::applySave(const SaveFile &s) {
         place(party_[i], s.party.members[i]);
         options(party_[i]);
     }
+    heroTrail_.fill(0);
+    for (size_t i = 0; i < heroTrail_.size() && i < s.party.trail.size(); i++) heroTrail_[i] = s.party.trail[i];
+    partyFollows_ = true;
 
     // The map: its events take their pages from the variables restored above, then their saved positions.
     if (!loadMap(s.map.mapId)) log(format("save: cannot load map %d", s.map.mapId));

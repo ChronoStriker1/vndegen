@@ -61,9 +61,9 @@ int Game::framesPerStep(const Actor &a) const {
 std::vector<const Character *> Game::characters() const {
     std::vector<const Character *> out;
     if (!partyTransparent_) {
+        for (auto p = party_.rbegin(); p != party_.rend(); ++p)
+            if (p->chara.visible && !p->chara.graphic.empty()) out.push_back(&p->chara);
         out.push_back(&hero_.chara);
-        for (auto &p : party_)
-            if (p.chara.visible && !p.chara.graphic.empty()) out.push_back(&p.chara);
     }
     for (auto &e : events_)
         if (e.actor.chara.visible) out.push_back(&e.actor.chara);
@@ -206,6 +206,12 @@ void Game::turn(Actor &a, int dir) {
 bool Game::step(Actor &a, int dir) {
     turn(a, dir);
     if (!canMove(a, dir)) return false;
+    startStep(a, dir);
+    if (&a == &hero_) leadParty(dir);
+    return true;
+}
+
+void Game::startStep(Actor &a, int dir) {
     int unit = halfSteps() ? a.unit : 2;
     a.fromX = a.px / 2.0;
     a.fromY = a.py / 2.0;
@@ -213,7 +219,28 @@ bool Game::step(Actor &a, int dir) {
     a.py += dirY(dir) * unit;
     a.moveFrame = 0;
     a.moveFrames = framesPerStep(a);
-    return true;
+}
+
+void Game::leadParty(int dir) {
+    std::copy_backward(heroTrail_.begin(), heroTrail_.end() - 1, heroTrail_.end());
+    heroTrail_[0] = dir;
+    if (!partyFollows_) return;
+    size_t gap = size_t(std::max(0, systemNumber(37)));
+    for (size_t i = 0; i < party_.size(); i++) {
+        size_t back = gap * (i + 1);
+        int past = back < heroTrail_.size() ? heroTrail_[back] : 0;
+        if (!past) continue;
+        Actor &member = party_[i];
+        member.speed = hero_.speed;
+        member.unit = hero_.unit;
+        turn(member, past);
+        startStep(member, past);
+    }
+}
+
+void Game::gatherParty() {
+    for (auto &p : party_) p.placeHalf(hero_.px, hero_.py);
+    heroTrail_.fill(0);
 }
 
 void Game::runRoute(Actor &a, bool isHero) {

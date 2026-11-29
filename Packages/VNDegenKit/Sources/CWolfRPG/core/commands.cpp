@@ -963,8 +963,11 @@ void Game::partyCommand(Thread &t, const Command &c) {
             switch ((flags & 0xF0) >> 4) {
                 case 0: std::erase(members, std::string()); break;
                 case 1: members.assign(1, ""); break;
+                case 2: gatherParty(); break;
                 case 5: partyTransparent_ = true; break;
                 case 6: partyTransparent_ = false; break;
+                case 9: partyFollows_ = true; break;
+                case 10: partyFollows_ = false; break;
                 default: break;
             }
             break;

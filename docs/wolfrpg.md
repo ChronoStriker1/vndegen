@@ -326,10 +326,20 @@ the menu at the same place, and at the Green Area's event. Getting there needed,
   of 19-pixel text 21 pixels apart on the PC; VNDegen drew them 9 apart, one over the other. Changing that code to
   `\f[19]` in the PC's own data gave 9 there too, and a `\f[40]` before the first line's text moved that line down 21
   and left 15 to the next (`Engines/WolfRPG/host/text_lines_test.cpp`).
+- Party members follow the hero, as the manual's party page describes: each repeats the step the hero took a number
+  of steps before, system variable 37 steps per member (2 in a new game, as the manual gives; the game sets 3). They
+  walk at the hero's speed, pass through everything, and the hero draws over a member on the same spot. The hero's
+  last 100 steps go into saves as the PC writes them. After Chapter 1's boss the C key calls a heroine to walk
+  along, and she stood still where she appeared. A PC save made after walking with her and one VNDegen made after
+  the same steps agree on every member's place and on the trail, and `halfstep_test` walks on from the PC's save to
+  the places its next save gives. Writing system variable 37 puts the members on the hero and clears the trail:
+  the game writes 0 and then 3 there when a heroine joins, and on the PC she then stands on the hero wherever the
+  empty slot had trailed to. That it is this write and not the party command that moves her is inferred. The party
+  command's specials 2 (members to the hero), 9 and 10 (following on and off) run.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
-shot, save, load, pics, pic, sys, state, var, chars, tp), which makes long play-throughs against the PC practical. A save
+shot, save, load, pics, pic, sys, state, var, set, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
 black map loading one; saves meant for the PC are made from the game's menu.
 
@@ -405,8 +415,9 @@ black map loading one; saves meant for the PC are made from the game's menu.
 - False Myth 2: play has been checked to story step 70 in Chapter 1, after Mana's Request, and its first shop's buying
   in the host only; the shop hasn't been compared with the PC. In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
-  event writes 1100000 from a common event and doesn't read it back. The party command's other specials (warping the
-  party to the hero, sync, remembering graphics, the caterpillar switch) aren't run. No point was reached where the
+  event writes 1100000 from a common event and doesn't read it back. The party command's other specials (sync, remembering
+  graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
+  compared with the PC: no library game shows one. No point was reached where the
   party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for

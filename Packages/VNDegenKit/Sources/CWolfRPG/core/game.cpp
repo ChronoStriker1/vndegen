@@ -99,7 +99,10 @@ bool Game::startNewGame(std::string *error) {
     // known; -1 keeps the text of a game that never sets them where the runtime always put it, not at the top left.
     system_[1] = system_[2] = -1;
     system_[100] = system_[101] = system_[102] = 100;
+    system_[37] = 2;
     partyTransparent_ = false;
+    partyFollows_ = true;
+    heroTrail_.fill(0);
     strings_.assign(std::max<size_t>(rows(SysStringVarNames), 100), "");
     systemStrings_.assign(std::max<size_t>(rows(SysSystemStrings), 100), "");
     int maxCommon = 0;
@@ -394,6 +397,7 @@ void Game::writeVar(int32_t id, int32_t v, const Thread &t) {
         size_t i = id - 9000000;
         if (i >= system_.size()) system_.resize(i + 1);
         system_[i] = v;
+        if (i == 37) gatherParty();
         return;
     }
     if (int32_t *s = selfSlot(id, t)) {

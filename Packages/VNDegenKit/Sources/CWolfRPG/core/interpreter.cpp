@@ -376,7 +376,7 @@ bool Game::step(Thread &t) {
             }
             if (target == -1) {
                 hero_.placeHalf(x, y);
-                for (auto &p : party_) p.placeHalf(x, y);
+                gatherParty();
                 if (mapId >= 0 && mapId != mapId_) {
                     loadMap(mapId);
                     updateCamera();
