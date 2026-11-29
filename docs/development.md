@@ -27,7 +27,7 @@ scripts/build.sh ipa       # unsigned build/VNDegen.ipa
 
 ### License notices
 
-Each bundled runtime writes the license notices of the code it links into `build/<runtime>/licenses/`: `scripts/rclone-runtime.sh` for rclone and its Go modules, `scripts/renpy-runtime.sh` for Ren'Py and its libraries, and `scripts/app-licenses.sh` for code built into the app itself. `scripts/build.sh` stops an app build when one of them wrote none. Where the texts come from is in `scripts/licenses/README.md`.
+Each bundled runtime writes the license notices of the code it links into `build/<runtime>/licenses/` (Ren'Py writes `build/renpy/licenses-mac/` and `build/renpy/licenses-ios/`): `scripts/rclone-runtime.sh` for rclone and its Go modules, `scripts/renpy-runtime.sh` for Ren'Py and its libraries, and `scripts/app-licenses.sh` for code built into the app itself. `scripts/build.sh` stops an app build when one of them wrote none. Where the texts come from is in `scripts/licenses/README.md`.
 
 ### Building from another machine
 
