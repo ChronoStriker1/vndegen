@@ -10,6 +10,14 @@
 
 namespace wolf {
 
+struct ShadowRects {
+    RectI source;
+    int x = 0, y = 0;
+};
+
+ShadowRects shadowRects(int imageW, int imageH, bool eight, int patterns, int direction, int pattern, int tile, int tileX,
+                        int tileY);
+
 class MapRenderer {
 public:
     MapRenderer(ImageCache &images, const Game &game);
@@ -19,6 +27,7 @@ private:
     // Tile values: 0 is empty, 1 to 99999 index the tileset's base image, and 100000 or more are autotiles.
     void drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int x, int y, const DrawOptions &o = {});
     void drawCharacter(Canvas &canvas, const Tileset &ts, const Character &c, int camX, int camY);
+    void drawShadow(Canvas &canvas, const Character &c, int camX, int camY);
     uint32_t tileFlags(const Tileset &ts, int32_t value) const;
 
     ImageCache &images_;

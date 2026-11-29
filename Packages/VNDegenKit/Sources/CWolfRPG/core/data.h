@@ -76,6 +76,7 @@ struct GameDat {
     int language() const { return settings.size() > 17 && settings[17] == 5 ? 2 : 1; }
     bool halfSteps() const { return settings.size() > 9 && settings[9] == 0; }
     bool squareHitbox() const { return settings.size() > 8 && settings[8] != 0; }
+    bool characterShadows() const { return settings.size() > 5 && settings[5] != 0; }
 };
 
 constexpr int kMaxDatabaseRows = 100000;

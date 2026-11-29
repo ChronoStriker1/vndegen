@@ -337,7 +337,27 @@ before the boss, at 440 and at 501 load at the same place on the PC, whose load 
 level, AP and play time as VNDegen's; a save at 510 was made too. From the save at 440 a short X press during a
 scene closes the one message showing and the scene goes on, the same on both. The magic wheel draws each magic's
 cast number over its English name ("Explod120 Flame Array") on the PC as well. None of this needed a change to
-the runtime. Saves from
+the runtime. Chapter 5 then plays to its end on the host, and Chapter 6 ("The Greeting Line Is...", story step 600)
+after it, to the start of Chapter 7 ("A Desperate Defense Battle", step 700): "Brother and Sister", "Together with
+Mana!", "Operation: Little Sister!" with Memel called (the call list's fourth entry), "Shrik's Oddity", "Setup
+Preparations", "A Sudden Handshake Event?", the fifth main dungeon (Harvest Forest, six floors, its sign in the
+Grand Plaza), the chapter's boss (one battle of 3,000 HP, won in six turns at party level 8), "Connected Lives",
+"Romario's Heart", "Unreachable Heart", "Emergency Meeting Yet Again", "Massimo's Sorrow", "About the Order", both
+parts of "Nagi's Insanity" and the nights that end the chapter; then of Chapter 6 "Nagi & Levi & Rabi", "Nightmare
+Returns", "Memel's Determination", "Out of Energy", "Massimo's Ruins", "Returned to the Sanctuary", "Preparation
+for Rescue", the sixth main dungeon (the Mind World, six floors, its sign in the Sanctuary), the chapter's boss
+(2,500 HP at party level 9, which ordinary hits barely scratch: won without a loss by the game's Assassination, a
+Stun from Rouge's ↓ skill while a Mark shows on the enemy, which took 500 HP, and by two Breaks), "Answering the
+Call", "Hospitalized Nagi", "Jealous Rouge", "A Decision Made", "Midnight Escape", the side events those wait for
+and the nights between them. Memel's love levels 1 to 6 and Lillie's 5 and 6, which events wait for, were set
+through a variable one short of each level before one real catch at the pond, as before, with bait bought at the
+Market's stall. In battle the C key's Support Action swaps a back member in, which cancels one enemy card and gives
+1 SP. A scripted turn has to wait until the magic wheel shows before it holds a direction: a skill pressed while the
+enemy's turn still plays goes to the wheel instead, which is what the notes above took for a dropped first press.
+Saves from the menu at steps 535 and 700 load at the same place on the PC, whose load list shows the same chapter,
+party level, AP and play time. From those saves the PC also draws the bait stall's prices over the bait names
+("Normal Bai300 AP") and lets a long map name run off the left of its plate ("epest Part of the Forest of
+Bounty"), as VNDegen does. One difference showed there, the character shadows in the list below. Saves from
 the menu at step 300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the
 Mac app loads the second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall
 weren't compared with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
@@ -451,6 +471,18 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   closed curtain, which then covered the cups for the whole game. On the PC from the same save the curtain opens
   and the cups show (`Engines/WolfRPG/host/auto_pattern_test.cpp`). Stopping an animation early with the effect
   command hasn't been compared.
+- Characters have shadows when Game.dat's settings byte 5 is 1, the game settings' character shadow switch. An event
+  page names its shadow graphic by number, a row of system database type 9, and system variable 36 gives the hero's
+  and the party's (87 to 91 one per member, -1 for the hero's), as the manual's event page, system database and
+  system variable pages say; an event drawn as a map chip has none, and a shadow stays on the ground under a lifted
+  character. A shadow image is cut like a character image without standing frames (10 by 4 cells in this game), and
+  its cell is drawn where the character's own would be at height 0, right before the character. False Myth 2 gives
+  people a soft dark ellipse (cells of 72 by 96) and its story markers a pale ring (40 by 60), and VNDegen drew
+  neither. From the same save the PC shows the ring under the Chapter 5 boss marker from x 754 to 796 and from y 490,
+  and VNDegen now from 754 to 797 and from 490, with the hero's ellipse at the feet on both. With byte 5 set to 0 in
+  the PC's own Game.dat neither shadow shows there. Inferred: the cell picked by direction and pattern (every cell
+  of both images is the same) and a shadow fading with its character's opacity (no faded character was compared)
+  (`Engines/WolfRPG/host/shadow_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,

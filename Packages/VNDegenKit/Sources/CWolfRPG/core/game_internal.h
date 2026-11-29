@@ -15,6 +15,7 @@ enum SysType {
     SysSystemStrings = 5,
     SysSystemVarNames = 6,
     SysPositions = 7,
+    SysShadows = 9,
     SysWindows = 10,
     SysTextColors = 12,
     SysNormalVarNames = 14,

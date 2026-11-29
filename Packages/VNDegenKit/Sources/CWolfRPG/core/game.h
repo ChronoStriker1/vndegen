@@ -347,6 +347,7 @@ public:
     std::string systemString(int i) const;
     int32_t systemNumber(int i) const;
     std::array<uint8_t, 3> textColor(int i) const;
+    std::string shadowGraphic(const Character &c) const;
     uint64_t frameCount() const { return frame_; }
     const ShakeState &shake() const { return shake_; }
     // The effect command's map zoom: the rate in percent and the screen point it zooms around. The map, its
