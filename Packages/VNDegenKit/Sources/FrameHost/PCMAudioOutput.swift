@@ -1,6 +1,5 @@
 @preconcurrency import AVFoundation
 import OSLog
-import Synchronization
 
 nonisolated let frameHostLog = Logger(subsystem: "com.chronostriker1.vndegen", category: "framehost")
 
@@ -13,7 +12,8 @@ nonisolated public final class PCMAudioOutput: @unchecked Sendable {
 
     let engine = AVAudioEngine()
     private let source: AVAudioSourceNode
-    private let state = Mutex(State.idle)
+    let queue = DispatchQueue(label: "com.chronostriker1.vndegen.pcm-audio", qos: .userInitiated)
+    private var state = State.idle
     private var observers: [any NSObjectProtocol] = []
 
     private enum State {
@@ -39,22 +39,27 @@ nonisolated public final class PCMAudioOutput: @unchecked Sendable {
         engine.connect(source, to: engine.mainMixerNode, format: format)
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            self?.restartIfPlaying()
+            self?.restartSoon()
         })
         #if os(iOS)
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-            if type == .ended { self?.restartIfPlaying() }
+            if type == .ended { self?.restartSoon() }
         })
         #endif
     }
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+        engine.stop()
+    }
+
+    private func restartSoon() {
+        queue.async { [weak self] in self?.restartIfPlaying() }
     }
 
     private func restartIfPlaying() {
-        guard state.withLock({ $0 == .playing }), !engine.isRunning else { return }
+        guard state == .playing, !engine.isRunning else { return }
         do {
             try engine.start()
         } catch {
@@ -63,32 +68,42 @@ nonisolated public final class PCMAudioOutput: @unchecked Sendable {
     }
 
     public func start() {
-        do {
-            #if os(iOS)
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-            try AVAudioSession.sharedInstance().setActive(true)
-            #endif
-            try engine.start()
-            state.withLock { $0 = .playing }
-        } catch {
-            frameHostLog.error("audio did not start: \(error.localizedDescription, privacy: .public)")
+        queue.sync {
+            guard state != .stopped else { return }
+            do {
+                #if os(iOS)
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try AVAudioSession.sharedInstance().setActive(true)
+                #endif
+                try engine.start()
+                state = .playing
+            } catch {
+                frameHostLog.error("audio did not start: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
     public func pause() {
-        state.withLock { if $0 == .playing { $0 = .paused } }
-        engine.pause()
+        queue.sync {
+            if state == .playing { state = .paused }
+            engine.pause()
+        }
     }
 
     public func resume() {
-        state.withLock { if $0 != .stopped { $0 = .playing } }
-        guard !engine.isRunning else { return }
-        try? engine.start()
+        queue.sync {
+            guard state != .stopped else { return }
+            state = .playing
+            guard !engine.isRunning else { return }
+            try? engine.start()
+        }
     }
 
     public func stop() {
-        state.withLock { $0 = .stopped }
-        engine.stop()
+        queue.sync {
+            state = .stopped
+            engine.stop()
+        }
     }
 }
 
