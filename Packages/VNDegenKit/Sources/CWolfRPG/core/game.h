@@ -281,6 +281,11 @@ struct MapEventState {
 int firstAutorun(const std::deque<MapEventState> &events);
 void editParty(std::vector<std::string> &members, int exec, int position, const std::string &graphic);
 bool inTouchRange(int heroX, int heroY, int eventX, int eventY, int rangeX, int rangeY);
+bool inConfirmRange(int heroX, int heroY, int dir, int eventX, int eventY, int rangeX, int rangeY);
+struct TouchHit {
+    bool on = false, front = false;
+};
+int touchedEvent(const std::vector<TouchHit> &hits);
 
 class Game {
 public:

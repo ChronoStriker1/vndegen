@@ -113,10 +113,10 @@ counter's tiles stop it. Up to 0.61.19 VNDegen used the hero's whole tile there,
 a tile lower under her. Events placed half a tile up or
 left (page options 0x40 and 0x80) start there on entering the map. A player touch event starts when the hero's
 position is within its touch range of the event's own, counted in half tiles each way: a range of 0 needs the same
-position. Walking into a wall with the event's area ahead also starts it. For confirm and event touch the ranges
-still count whole tiles, with the hero inside the range from side to side for confirm and any overlap for event
-touch; a confirm press goes through the events in id order and starts the first one the hero stands in or, for one
-that blocks the way, faces. The half-tile rules were found by walking False Myth 2's hero under Wine into the
+position. Walking into a wall with the event's area ahead also starts it. A confirm event with a range starts
+when the half tile in front of the hero is within that range of its position, in half tiles too. For event touch
+the ranges still count whole tiles, with any overlap. A confirm press starts an event with a range first, then the
+first event in id order that the hero stands in or, for one that blocks the way, faces. The half-tile rules were found by walking False Myth 2's hero under Wine into the
 Sanctuary's partly blocked tiles and its door and reading the position from a save: it stops at
 the same half tiles in VNDegen (`Engines/WolfRPG/host/halfstep_test.cpp`, with the game and its saves). Whole-tile
 games give the same states and frames as before over the same scripted play (Milky Quest, Drain Dungeon, Journey of
@@ -385,6 +385,18 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   bottom, so the South Tower's way out reached the spot where the hero arrives from the Main Gate, and the first
   step there in any direction sent the hero back outside (`Engines/WolfRPG/host/touch_range_test.cpp`, and
   `halfstep_test` with a PC save below the north door).
+- A confirm event with a touch range starts when the half tile in front of the hero is within that range of the
+  event's own position, counted in half tiles each way, as player touch counts them from the hero's position. The
+  casino's game attendants are such events with no image: "Aim for it! Miracle 7!" at 46,28 and "Find them! Oni
+  Rabibo!" at 41,51, both with a range of 1 by 1. On the PC, with each position read from the game or a PC save,
+  the first opens from 46,30 and 47,30 facing up, not from 48,30 facing up (the man standing there answers), nor
+  from 47,30 facing left or 48,30 facing right; the second opens from 41,50 and 41,49 facing down, not from 41,48
+  facing down or 40,50 facing left. VNDegen counted these ranges in whole tiles around the hero whatever the
+  facing, and went through the events in order, so at 46,30 it started the dealer drawn on the attendant's spot, an
+  earlier event with nothing to say, and the dice game couldn't be opened. Events with a range now come before
+  the one in front (`Engines/WolfRPG/host/touch_range_test.cpp`); that order is inferred, since on the PC the dealer
+  behind the counter isn't reached at all. The bed, the pond and the dungeon signs open from the same spots as
+  before.
 - A pattern animation that runs once (the effect command's type 0x80) leaves the picture on its last pattern. The
   casino's "Find them! Oni Rabibo!" game closes a curtain with one such animation and opens it with another, 10
   patterns of 640 by 480; VNDegen went back to the picture's own pattern 1 when the animation ended, the
@@ -475,9 +487,10 @@ black map loading one; saves meant for the PC are made from the game's menu.
   graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
   compared with the PC: no library game shows one. No point was reached where the
   party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
-- In half-tile games the touch ranges of confirm events still count whole tiles, which hasn't been compared with
-  the PC half tile by half tile (False Myth 2's bed and dungeon boards have such ranges and open from where a player
-  stands to use them), and a range on an event touch page hasn't been compared either: no library game has one.
+- In half-tile games a confirm event with no range starts from wider than on the PC: VNDegen tries the hero's
+  whole tile moved half a tile ahead, and the PC seems to try only what the hero would walk into. In False Myth 2's
+  casino a man at 49,29 answers from 48,30 facing up on both, and facing right in VNDegen only. A range on an event
+  touch page hasn't been compared with the PC: no library game has one.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole

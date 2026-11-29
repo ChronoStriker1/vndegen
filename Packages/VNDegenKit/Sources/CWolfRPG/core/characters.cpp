@@ -147,35 +147,52 @@ bool inTouchRange(int heroX, int heroY, int eventX, int eventY, int rangeX, int 
     return std::abs(heroX - eventX) <= rangeX && std::abs(heroY - eventY) <= rangeY;
 }
 
+bool inConfirmRange(int heroX, int heroY, int dir, int eventX, int eventY, int rangeX, int rangeY) {
+    return inTouchRange(heroX + dirX(dir), heroY + dirY(dir), eventX, eventY, rangeX, rangeY);
+}
+
 bool Game::eventSolid(const MapEventState &e) const {
     const Actor &a = e.actor;
     if (!a.through && (!a.chara.graphic.empty() || a.chara.chip >= 0)) return true;
     return boxBlocked(a, a.px, a.py);
 }
 
+int touchedEvent(const std::vector<TouchHit> &hits) {
+    for (size_t i = 0; i < hits.size(); i++)
+        if (hits[i].on) return int(i);
+    for (size_t i = 0; i < hits.size(); i++)
+        if (hits[i].front) return int(i);
+    return -1;
+}
+
 bool Game::touchHalf(int trigger, int dir, int reach, bool onTop, bool startIt) {
     int here[4], ahead[4];
     actorBox(hero_, hero_.px, hero_.py, here);
     actorBox(hero_, hero_.px + dirX(dir) * reach, hero_.py + dirY(dir) * reach, ahead);
+    std::vector<TouchHit> hits(events_.size());
     for (size_t i = 0; i < events_.size(); i++) {
         auto &e = events_[i];
         if (e.page < 0) continue;
         const MapPage &pg = e.data->pages[e.page];
         if (pg.trigger != trigger || pg.commands.size() <= 1) continue;
+        if (trigger == 0 && (pg.rangeX || pg.rangeY)) {
+            hits[i].on = onTop && inConfirmRange(hero_.px, hero_.py, dir, e.actor.px, e.actor.py, pg.rangeX, pg.rangeY);
+            continue;
+        }
         int area[4];
         eventArea(e, area, trigger == 3 ? 1 : 2);
-        bool on = onTop && (trigger == 3 ? inTouchRange(hero_.px, hero_.py, e.actor.px, e.actor.py, pg.rangeX, pg.rangeY)
-                                         : overlaps(here, area) && (trigger == 4 || (here[0] >= area[0] && here[2] <= area[2])));
-        bool front = reach && overlaps(ahead, area) && eventSolid(e);
-        if (!on && !front) continue;
-        if (startIt) {
-            Thread t;
-            startPage(int(i), t);
-            threads_.push_back(std::move(t));
-        }
-        return true;
+        hits[i].on = onTop && (trigger == 3 ? inTouchRange(hero_.px, hero_.py, e.actor.px, e.actor.py, pg.rangeX, pg.rangeY)
+                                            : overlaps(here, area) && (trigger == 4 || (here[0] >= area[0] && here[2] <= area[2])));
+        hits[i].front = reach && overlaps(ahead, area) && eventSolid(e);
     }
-    return false;
+    int hit = touchedEvent(hits);
+    if (hit < 0) return false;
+    if (startIt) {
+        Thread t;
+        startPage(hit, t);
+        threads_.push_back(std::move(t));
+    }
+    return true;
 }
 
 void Game::placeEventsOnEntry() {
