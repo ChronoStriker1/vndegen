@@ -9,11 +9,13 @@ import datetime
 import hashlib
 import json
 import pathlib
+import re
 import sys
 
 REPO = "ChronoStriker1/vndegen"
 RAW = f"https://raw.githubusercontent.com/{REPO}/main"
-SOURCE = pathlib.Path(__file__).resolve().parent.parent / "altstore" / "source.json"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "altstore" / "source.json"
 
 DESCRIPTION = (
     "VNDegen runs visual novel and RPG Maker games natively. Copy a game's folder into the Games folder in the Files app, "
@@ -64,6 +66,18 @@ def skeleton():
     }
 
 
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ios_target():
+    return re.search(r'^\s*iOS:\s*"([0-9.]+)"', (ROOT / "project.yml").read_text(), re.MULTILINE).group(1)
+
+
 def main():
     version, build, ipa, notes = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
     source = json.loads(SOURCE.read_text()) if SOURCE.exists() else skeleton()
@@ -76,8 +90,8 @@ def main():
         "localizedDescription": notes.read_text().strip(),
         "downloadURL": f"https://github.com/{REPO}/releases/download/v{version}/{ipa.name}",
         "size": ipa.stat().st_size,
-        "sha256": hashlib.sha256(ipa.read_bytes()).hexdigest(),
-        "minOSVersion": "18.0",
+        "sha256": sha256(ipa),
+        "minOSVersion": ios_target(),
     })
     SOURCE.parent.mkdir(exist_ok=True)
     SOURCE.write_text(json.dumps(source, indent=2, ensure_ascii=False) + "\n")

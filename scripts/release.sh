@@ -16,23 +16,24 @@ git fetch -q origin main
 scripts/check-public.sh
 
 # The repo carries the released version, so a build from source reports it too.
-if ! grep -q "MARKETING_VERSION: \"$version\"" project.yml; then
+if ! grep -qF "MARKETING_VERSION: \"$version\"" project.yml; then
   sed -i.bak -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$version\"/" project.yml && rm -f project.yml.bak
   git commit -q -m "Set version to $version" project.yml
   git push -q origin main
 fi
 
 build_number=$(git rev-list --count HEAD)
-host=${VNDEGEN_MAC:-$(cat ~/.config/vndegen/mac-host 2>/dev/null)}
+host=${VNDEGEN_MAC:-$(cat ~/.config/vndegen/mac-host 2>/dev/null || true)}
 [ -n "$host" ] || { echo "set VNDEGEN_MAC or write the Mac's hostname to ~/.config/vndegen/mac-host" >&2; exit 2; }
 remote_dir="Projects/vndegen/build/${VNDEGEN_REMOTE_NAME:-$(basename "$root")}"
 scripts/remote.sh scripts/build.sh release "$version" "$build_number"
 
 out="build/release/$version"
 rm -rf "$out" && mkdir -p "$out"
-scp -q "chronostriker1@$host:$remote_dir/build/release/*" "$out/"
+scp -q -o BatchMode=yes "${VNDEGEN_MAC_USER:-chronostriker1}@$host:$remote_dir/build/release/*" "$out/"
 scripts/lgpl-sources.sh "$version" "$out"
-(cd "$out" && sha256sum -- * > SHA256SUMS)
+if command -v sha256sum >/dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
+(cd "$out" && "${sha256[@]}" -- * > SHA256SUMS)
 
 git tag -a "v$version" -m "VNDegen $version"
 git push -q origin "v$version"
@@ -43,5 +44,11 @@ python3 -I scripts/altstore-source.py "$version" "$build_number" "$out/VNDegen-$
 git add altstore/source.json
 git commit -q -m "List $version in the AltStore source"
 git push -q origin main
-find build/release -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | head -n -2 | while read -r old; do rm -rf -- "build/release/$old"; done
+python3 -I -c '
+import pathlib, re, shutil
+folders = [path for path in pathlib.Path("build/release").iterdir() if path.is_dir() and not path.is_symlink()]
+folders.sort(key=lambda path: [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", path.name)])
+for old in folders[:-2]:
+    shutil.rmtree(old)
+'
 echo "Released $version. Merge main back into dev: git checkout dev && git merge main"

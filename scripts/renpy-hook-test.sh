@@ -15,11 +15,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/renpy-runtime.sh build/renpy >&2
 work=$(mktemp -d)
+if [ "${1:-}" != --keep ]; then
+  trap 'scripts/case-volume.sh detach "$work/case" 2>/dev/null || true; rm -rf "$work"' EXIT
+fi
 scripts/case-volume.sh attach "$work/case.sparseimage" "$work/case"
 if [ "${1:-}" = --keep ]; then
   echo "output in $work, on a disk image mounted at $work/case"
-else
-  trap 'scripts/case-volume.sh detach "$work/case"; rm -rf "$work"' EXIT
 fi
 
 base="$work/case/game"
@@ -97,7 +98,7 @@ for runtime in 8 7; do
   pid=$!
 
   for _ in $(seq 120); do [ -f "$probe/ready.png" ] || ! kill -0 "$pid" 2>/dev/null && break; sleep 0.5; done
-  [ -f "$probe/ready.png" ] || { fail "the game did not reach its first line"; kill -KILL "$pid" 2>/dev/null; continue; }
+  [ -f "$probe/ready.png" ] || { fail "the game did not reach its first line"; kill -KILL "$pid" 2>/dev/null || true; continue; }
   touch "$work/signal-$runtime"
   # Apple's /bin/bash compares times in whole seconds with -nt, so the quit waits for the next second. Otherwise data
   # written in the same second as the signal file would count as not written.
@@ -106,7 +107,7 @@ for runtime in 8 7; do
   for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
   if kill -0 "$pid" 2>/dev/null; then
     fail "still running 10 seconds after SIGTERM"
-    kill -KILL "$pid"
+    kill -KILL "$pid" 2>/dev/null || true
   fi
   status=0
   wait "$pid" || status=$?

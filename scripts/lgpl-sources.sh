@@ -18,21 +18,39 @@ sources=(
   "ffmpeg-n8.1.2.tar.gz|9fd092511605bbebafe095ea6d38d9e40f34d12f7386e1258372df8be0576eb7|https://github.com/ffmpeg/ffmpeg/archive/n8.1.2.tar.gz|FFmpeg 8.1.2, in the KiriKiri engine's FFmpeg.framework, as vcpkg fetches it"
 )
 
+if command -v sha256sum >/dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
+
+archive() {
+  python3 -I - "$@" <<'PY'
+import os, sys, tarfile
+out, mode, base, path = sys.argv[1:]
+def owned_by_root(info):
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    return info
+with tarfile.open(out, mode, format=tarfile.GNU_FORMAT) as tar:
+    tar.add(os.path.join(base, path), arcname=path, filter=owned_by_root)
+PY
+}
+
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/lgpl-sources.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 folder="VNDegen-$version-LGPL-sources"
 mkdir -p "$cache" "$work/$folder" "$out"
 
+exec 9>"$cache/.lock"
+if command -v flock >/dev/null; then flock 9; else lockf 9; fi
 for entry in "${sources[@]}"; do
   IFS='|' read -r file sum url _ <<<"$entry"
-  if ! echo "$sum  $cache/$file" | sha256sum -c --status >/dev/null 2>&1; then
+  if ! echo "$sum  $cache/$file" | "${sha256[@]}" -c --status >/dev/null 2>&1; then
     curl -fsSL "$url" -o "$cache/$file.part"
-    echo "$sum  $cache/$file.part" | sha256sum -c --status || { echo "$file checksum mismatch" >&2; exit 1; }
+    echo "$sum  $cache/$file.part" | "${sha256[@]}" -c --status || { echo "$file checksum mismatch" >&2; exit 1; }
     mv "$cache/$file.part" "$cache/$file"
   fi
   cp "$cache/$file" "$work/$folder/"
 done
+exec 9>&-
 
 git -C "$work" init -q renpy
 git -C "$work/renpy" fetch -q --depth 1 --filter=blob:none https://github.com/renpy/renpy "refs/tags/$renpy_tag"
@@ -40,7 +58,7 @@ git -C "$work/renpy" fetch -q --depth 1 --filter=blob:none https://github.com/re
 git -C "$work/renpy" archive --format=tar --prefix="renpy-$renpy_tag-pygame/" "$renpy_commit" src/pygame renpy/pygame |
   gzip -n > "$work/$folder/renpy-$renpy_tag-pygame.tar.gz"
 
-tar -C "$root" -czf "$work/$folder/vndegen-ffmpeg-port.tar.gz" --owner=0 --group=0 --sort=name Engines/KiriKiri/ports/ffmpeg
+archive "$work/$folder/vndegen-ffmpeg-port.tar.gz" w:gz "$root" Engines/KiriKiri/ports/ffmpeg
 
 {
   echo "Source code of the GNU LGPL libraries in VNDegen $version"
@@ -67,5 +85,5 @@ tar -C "$root" -czf "$work/$folder/vndegen-ffmpeg-port.tar.gz" --owner=0 --group
   echo "  SHA-256 $renios_sum"
 } > "$work/$folder/README.txt"
 
-tar -C "$work" -cf "$out/$folder.tar" --owner=0 --group=0 --sort=name "$folder"
+archive "$out/$folder.tar" w "$work" "$folder"
 ls -l "$out/$folder.tar"

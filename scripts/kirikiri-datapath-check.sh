@@ -40,7 +40,10 @@ EOF
   while kill -0 $pid 2>/dev/null && [ "$(date +%s)" -le "$deadline" ]; do sleep 0.1; done
   if kill -0 $pid 2>/dev/null; then
     echo "fail $1: the game did not quit in 20 s"
-    kill -TERM $pid
+    kill -TERM $pid 2>/dev/null || true
+    deadline=$(($(date +%s) + 5))
+    while kill -0 $pid 2>/dev/null && [ "$(date +%s)" -le "$deadline" ]; do sleep 0.1; done
+    kill -KILL $pid 2>/dev/null || true
     failed=1
   fi
   wait $pid || true

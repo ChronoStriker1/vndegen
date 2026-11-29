@@ -21,5 +21,5 @@ writeFileSync(process.argv[2], await WASMAudioDecoderCommon.inflateDynEncodeStri
 JS
 out="$root/Packages/VNDegenKit/Sources/WebRuntime/Resources/vorbis.wasm"
 node extract.mjs "$out"
-sha256sum "$out"
+if command -v sha256sum >/dev/null; then sha256sum "$out"; else shasum -a 256 "$out"; fi
 echo "Update the version and SHA-256 in Packages/VNDegenKit/Sources/WebRuntime/vorbis.wasm.LICENSE."

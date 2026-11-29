@@ -5,7 +5,9 @@
 #   scripts/renpy-compat.sh <games folder> [--runtime 7|8] [--timeout 45] [--out <folder>]
 # --runtime forces one runtime for every game, to see which games the other one would also run.
 set -euo pipefail
+games=${1:?games folder}
+shift
 cd "$(dirname "$0")/.."
 scripts/renpy-runtime.sh build/renpy >&2
 swift build --package-path Packages/VNDegenKit --product RenPyCompat -q >&2
-"$(swift build --package-path Packages/VNDegenKit --show-bin-path)/RenPyCompat" "${1:?games folder}" --runtimes build/renpy "${@:2}"
+"$(swift build --package-path Packages/VNDegenKit --show-bin-path)/RenPyCompat" "$games" --runtimes build/renpy ${1+"$@"}
