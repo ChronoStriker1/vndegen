@@ -220,6 +220,18 @@ std::array<uint8_t, 3> Game::textColor(int i) const {
             uint8_t(dbNumber(sdb_, SysTextColors, i, 2))};
 }
 
+std::string Game::shadowGraphic(const Character &c) const {
+    if (!gameDat_.characterShadows() || c.graphic.empty()) return {};
+    int number = c.shadow;
+    if (&c == &hero_.chara) number = systemNumber(36);
+    for (size_t i = 0; i < party_.size(); i++) {
+        if (&c != &party_[i].chara) continue;
+        number = systemNumber(87 + int(i));
+        if (number < 0) number = systemNumber(36);
+    }
+    return number < 0 ? std::string() : dbString(sdb_, SysShadows, number, 0);
+}
+
 int32_t *Game::selfSlot(int32_t id, const Thread &t) {
     if (id >= 15000000 && id < 16000000) {
         int ce = (id - 15000000) / 100;

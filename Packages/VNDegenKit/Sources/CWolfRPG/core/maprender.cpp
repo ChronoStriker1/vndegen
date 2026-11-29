@@ -117,6 +117,36 @@ void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Charact
                 {float(tx + (tile - cellW) / 2), float(ty + tile - cellH), float(cellW), float(cellH)}, o);
 }
 
+ShadowRects shadowRects(int imageW, int imageH, bool eight, int patterns, int direction, int pattern, int tile, int tileX,
+                        int tileY) {
+    static constexpr int eightRows[10] = {0, 0, 0, 1, 1, 0, 2, 2, 3, 3};
+    static constexpr int fourRows[10] = {0, 1, 0, 2, 1, 0, 2, 1, 3, 2};
+    int d = direction >= 1 && direction <= 9 ? direction : 2;
+    bool diagonal = d == 1 || d == 3 || d == 7 || d == 9;
+    int cellW = imageW / (eight ? patterns * 2 : patterns), cellH = imageH / 4;
+    int col = std::clamp(pattern, 0, patterns - 1) + (eight && diagonal ? patterns : 0);
+    int row = eight ? eightRows[d] : fourRows[d];
+    return {{col * cellW, row * cellH, cellW, cellH}, tileX + (tile - cellW) / 2, tileY + tile - cellH};
+}
+
+void MapRenderer::drawShadow(Canvas &canvas, const Character &c, int camX, int camY) {
+    if (c.opacity <= 0) return;
+    std::string file = game_.shadowGraphic(c);
+    if (file.empty()) return;
+    BitmapPtr img = images_.get(file);
+    if (img->empty()) return;
+    const auto &settings = game_.gameDat().settings;
+    bool eight = settings.size() > 1 && settings[1] == 8;
+    int patterns = settings.size() > 7 && settings[7] == 5 ? 5 : 3;
+    int tile = game_.tileSize();
+    ShadowRects r = shadowRects(img->w, img->h, eight, patterns, c.direction, c.pattern, tile,
+                                int(std::lround(c.x * tile)) - camX, int(std::lround(c.y * tile)) - camY);
+    if (r.source.w <= 0 || r.source.h <= 0) return;
+    DrawOptions o;
+    o.opacity = float(std::min(c.opacity, 255)) / 255;
+    canvas.draw(*img, r.source, {float(r.x), float(r.y), float(r.source.w), float(r.source.h)}, o);
+}
+
 void MapRenderer::draw(Canvas &canvas) {
     const Map *map = game_.map();
     if (!map || map->tileset < 0 || size_t(map->tileset) >= game_.tilesets().size()) return;
@@ -166,11 +196,18 @@ void MapRenderer::draw(Canvas &canvas) {
     }
     std::stable_sort(sprites.begin(), sprites.end(), [](const Sprite &a, const Sprite &b) { return a.feet < b.feet; });
     for (auto &s : sprites) {
-        if (s.chara) drawCharacter(canvas, ts, *s.chara, camX, camY);
-        else drawTile(canvas, ts, s.value, s.x, s.y);
+        if (s.chara) {
+            drawShadow(canvas, *s.chara, camX, camY);
+            drawCharacter(canvas, ts, *s.chara, camX, camY);
+        } else {
+            drawTile(canvas, ts, s.value, s.x, s.y);
+        }
     }
     for (auto &t : above) drawTile(canvas, ts, t.value, t.x, t.y);
-    for (const Character *c : top) drawCharacter(canvas, ts, *c, camX, camY);
+    for (const Character *c : top) {
+        drawShadow(canvas, *c, camX, camY);
+        drawCharacter(canvas, ts, *c, camX, camY);
+    }
 }
 
 }  // namespace wolf
