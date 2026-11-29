@@ -17,7 +17,7 @@ public struct LudusaviStore: Sendable {
     static let registryFiles = ["registry.reg", "registry.yaml"]
 
     public func mapping(_ folder: String) throws -> LudusaviMapping {
-        let url = root.appendingPathComponent(folder).appendingPathComponent(Self.mappingFile)
+        let url = try gameDirectory(folder).appendingPathComponent(Self.mappingFile)
         let text: String
         do {
             text = try String(contentsOf: url, encoding: .utf8)
@@ -25,6 +25,24 @@ public struct LudusaviStore: Sendable {
             throw SaveSyncError.unreadable(url.path)
         }
         return try LudusaviMapping(yaml: text)
+    }
+
+    func gameDirectory(_ folder: String) throws -> URL {
+        guard LudusaviMapping.isFolderName(folder) else { throw SaveSyncError.unsupportedPath(folder) }
+        return root.appendingPathComponent(folder, isDirectory: true)
+    }
+
+    static func confined(_ relative: String, in gameDir: URL) throws -> URL {
+        let url = gameDir.appendingPathComponent(relative)
+        do { try requireInside(gameDir, url) } catch { throw SaveSyncError.outsideBackupFolder(url.path) }
+        return url
+    }
+
+    static func registryFile(_ name: String, of backup: String, in gameDir: URL) throws -> URL {
+        guard backup == "." || LudusaviMapping.isFolderName(backup) else {
+            throw SaveSyncError.outsideBackupFolder(gameDir.appendingPathComponent(backup).path)
+        }
+        return try confined(backup == "." ? name : "\(backup)/\(name)", in: gameDir)
     }
 
     // MARK: Restore
@@ -35,7 +53,7 @@ public struct LudusaviStore: Sendable {
     public func restore(folder: String, backup: String?, locations: [SaveLocation], registry: RegistrySave? = nil,
                         snapshot: URL) throws -> RestoreReport {
         let mapping = try mapping(folder)
-        let gameDir = root.appendingPathComponent(folder, isDirectory: true)
+        let gameDir = try gameDirectory(folder)
         let values = registry.flatMap { Self.backupRegistryValues(mapping, backup: backup, save: $0, in: gameDir) }
         let plan = try Self.restorePlan(mapping, backup: backup, locations: locations, registry: values)
 
@@ -43,7 +61,7 @@ public struct LudusaviStore: Sendable {
         for item in plan.items {
             if item.stored.backup.hasSuffix(".zip") { throw SaveSyncError.zipBackup(item.stored.backup) }
             guard let stored = mapping.storedPath(of: item.path, in: item.stored.backup) else { throw SaveSyncError.unsupportedPath(item.path) }
-            let source = gameDir.appendingPathComponent(stored)
+            let source = try Self.confined(stored, in: gameDir)
             let target = locations[item.location].directory.appendingPathComponent(item.relative)
             try Self.requireInside(locations[item.location].directory, target)
             let data: Data
@@ -139,7 +157,7 @@ public struct LudusaviStore: Sendable {
     /// What restoring `backup` would change, without changing anything.
     public func preview(folder: String, backup: String?, locations: [SaveLocation], registry: RegistrySave? = nil) throws -> RestorePreview {
         let mapping = try mapping(folder)
-        let gameDir = root.appendingPathComponent(folder, isDirectory: true)
+        let gameDir = try gameDirectory(folder)
         let values = registry.flatMap { Self.backupRegistryValues(mapping, backup: backup, save: $0, in: gameDir) }
         let plan = try Self.restorePlan(mapping, backup: backup, locations: locations, registry: values)
         let local = try Self.localHashes(locations, registry: registry)
@@ -180,7 +198,7 @@ public struct LudusaviStore: Sendable {
     /// `localHashes` when the device already has exactly what the backup holds.
     func latestHashes(folder: String, locations: [SaveLocation], registry: RegistrySave? = nil) throws -> (backup: String, hashes: [String: String])? {
         let mapping = try mapping(folder)
-        let gameDir = root.appendingPathComponent(folder, isDirectory: true)
+        let gameDir = try gameDirectory(folder)
         let values = registry.flatMap { Self.backupRegistryValues(mapping, backup: nil, save: $0, in: gameDir) }
         guard let latest = mapping.summaries.last,
               let plan = try? Self.restorePlan(mapping, backup: nil, locations: locations, registry: values) else { return nil }
@@ -317,7 +335,7 @@ public struct LudusaviStore: Sendable {
         guard !local.isEmpty || localRegistry != nil else { throw SaveSyncError.noLocalSaves }
 
         let folder = folder ?? LudusaviMapping.escapeFolderName(title)
-        let gameDir = root.appendingPathComponent(folder, isDirectory: true)
+        let gameDir = try gameDirectory(folder)
         let mappingURL = gameDir.appendingPathComponent(Self.mappingFile)
         let original = try Self.textIfPresent(mappingURL)
         var mapping = try original.map(LudusaviMapping.init(yaml:)) ?? LudusaviMapping(name: title)
@@ -401,7 +419,7 @@ public struct LudusaviStore: Sendable {
                 guard let drive = LudusaviMapping.splitDrive(path)?.0 else { throw SaveSyncError.unsupportedPath(path) }
                 if !mapping.drives.values.contains(drive) { mapping.drives[LudusaviMapping.driveFolderName(drive)] = drive }
                 guard let relative = mapping.storedPath(of: path, in: name) else { throw SaveSyncError.unsupportedPath(path) }
-                let target = gameDir.appendingPathComponent(relative)
+                let target = try Self.confined(relative, in: gameDir)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 switch source {
                 case let .local(url, _):
@@ -409,7 +427,7 @@ public struct LudusaviStore: Sendable {
                 case let .stored(stored):
                     if stored.backup.hasSuffix(".zip") { throw SaveSyncError.zipBackup(stored.backup) }
                     guard let from = mapping.storedPath(of: path, in: stored.backup) else { throw SaveSyncError.unsupportedPath(path) }
-                    try fm.copyItem(at: gameDir.appendingPathComponent(from), to: target)
+                    try fm.copyItem(at: Self.confined(from, in: gameDir), to: target)
                 }
                 let written = try Data(contentsOf: target)
                 guard Self.sha1(written) == source.entry.hash else { throw SaveSyncError.hashMismatch(target.path) }
@@ -432,7 +450,9 @@ public struct LudusaviStore: Sendable {
             try? fm.removeItem(at: backupDir)
             throw error
         }
-        for folder in pruned { try? fm.removeItem(at: gameDir.appendingPathComponent(folder)) }
+        for folder in pruned where LudusaviMapping.isFolderName(folder) {
+            if let url = try? Self.confined(folder, in: gameDir) { try? fm.removeItem(at: url) }
+        }
         return BackupReport(backup: name, isDifferential: differential, filesWritten: copies.count, paths: paths.origin, pruned: pruned,
                             saves: saves)
     }
@@ -461,8 +481,10 @@ public struct LudusaviStore: Sendable {
         guard let hash else { return nil }
         // Ludusavi looks inside a zip backup. VNDegen can't, so it takes the registry to be there.
         if backup.hasSuffix(".zip") { return StoredRegistry(hash: hash, backup: backup, files: []) }
+        let files = registryFiles.filter { name in
+            (try? registryFile(name, of: backup, in: gameDir)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        }
         let folder = backup == "." ? gameDir : gameDir.appendingPathComponent(backup, isDirectory: true)
-        let files = registryFiles.filter { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
         guard files.contains(where: { readable($0, in: folder) }) else { return nil }
         return StoredRegistry(hash: hash, backup: backup, files: files)
     }
@@ -485,9 +507,8 @@ public struct LudusaviStore: Sendable {
     /// between versions.
     private static func copyRegistry(_ registry: StoredRegistry, in gameDir: URL, to backupDir: URL) throws {
         if registry.backup.hasSuffix(".zip") { throw SaveSyncError.zipBackup(registry.backup) }
-        let folder = registry.backup == "." ? gameDir : gameDir.appendingPathComponent(registry.backup, isDirectory: true)
         for name in registry.files {
-            try FileManager.default.copyItem(at: folder.appendingPathComponent(name), to: backupDir.appendingPathComponent(name))
+            try FileManager.default.copyItem(at: registryFile(name, of: registry.backup, in: gameDir), to: backupDir.appendingPathComponent(name))
         }
     }
 
@@ -529,6 +550,7 @@ public struct LudusaviStore: Sendable {
     /// here, so two backups never share one, and a failed backup removes only its own. The device suffix does the same
     /// for folders on the server that another device is still sending.
     static func makeBackupFolder(differential: Bool, now: Date, device: String? = nil, mapping: LudusaviMapping, gameDir: URL) throws -> String {
+        if let device, !LudusaviMapping.isFolderName(device) { throw SaveSyncError.unsupportedPath(device) }
         let fm = FileManager.default
         try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
         var date = now
@@ -630,20 +652,31 @@ public struct LudusaviStore: Sendable {
     /// climb out with `..`, but a symlink already in the save folder, such as `link -> ../../..`, would still carry
     /// `link/library.json` out of it.
     static func requireInside(_ directory: URL, _ target: URL) throws {
-        let inside = resolvedComponents(directory)
-        let resolved = resolvedComponents(target)
-        guard resolved.count > inside.count, resolved.starts(with: inside) else { throw SaveSyncError.outsideSaveFolder(target.path) }
+        guard let inside = resolvedComponents(directory), let resolved = resolvedComponents(target),
+              resolved.count > inside.count, resolved.starts(with: inside) else { throw SaveSyncError.outsideSaveFolder(target.path) }
     }
 
     /// `url`'s path components with symlinks resolved, also when the end of the path does not exist yet.
-    static func resolvedComponents(_ url: URL) -> [String] {
-        var existing = url.standardizedFileURL
-        var missing: [String] = []
-        while !FileManager.default.fileExists(atPath: existing.path), existing.pathComponents.count > 1 {
-            missing.insert(existing.lastPathComponent, at: 0)
-            existing.deleteLastPathComponent()
+    static func resolvedComponents(_ url: URL) -> [String]? {
+        var pending = Array((url.absoluteURL.path as NSString).pathComponents.reversed())
+        var resolved = ["/"]
+        var links = 0
+        while let part = pending.popLast() {
+            if part == ".." {
+                if resolved.count > 1 { resolved.removeLast() }
+            } else if part != ".", part != "/", !part.isEmpty {
+                let path = NSString.path(withComponents: resolved + [part])
+                if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
+                    links += 1
+                    guard links <= 40 else { return nil }
+                    if destination.hasPrefix("/") { resolved = ["/"] }
+                    pending += (destination as NSString).pathComponents.reversed()
+                } else {
+                    resolved.append(part)
+                }
+            }
         }
-        return existing.resolvingSymlinksInPath().pathComponents + missing
+        return resolved
     }
 
     struct LocalSave {
@@ -798,6 +831,7 @@ public enum SaveSyncError: LocalizedError, Equatable {
     case noStoreFolder(String)
     case engineUnsupported
     case outsideSaveFolder(String)
+    case outsideBackupFolder(String)
     /// The game keeps its saves somewhere else than when the restore's snapshot was taken.
     case snapshotForOtherFolders
     /// The game's library folder can't be reached, for the reason given.
@@ -831,6 +865,7 @@ public enum SaveSyncError: LocalizedError, Equatable {
         case .engineUnsupported: "Save sync does not support this game's engine yet."
         case let .gameFolderUnavailable(reason): "The game's folder can't be reached. \(reason)"
         case let .outsideSaveFolder(path): "\(path) leads outside the game's save folder. Nothing was changed."
+        case let .outsideBackupFolder(path): "\(path) leads outside the game's backup folder. Nothing was changed."
         case .snapshotForOtherFolders:
             "The saves kept before the last restore are from another save folder, such as before the game changed how it runs. Nothing was changed."
         }

@@ -32,8 +32,9 @@ extension LudusaviStore {
         guard let full = mapping.backups.last else { return nil }
         func present(_ hash: String?, in backup: String) -> StoredRegistry? {
             guard let hash, !backup.hasSuffix(".zip") else { return nil }
-            let folder = backup == "." ? gameDir : gameDir.appendingPathComponent(backup, isDirectory: true)
-            let files = registryFiles.filter { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+            let files = registryFiles.filter { name in
+                (try? registryFile(name, of: backup, in: gameDir)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            }
             return files.isEmpty ? nil : StoredRegistry(hash: hash, backup: backup, files: files)
         }
         if let diff = full.children.last, let override = diff.registry {
@@ -57,9 +58,8 @@ extension LudusaviStore {
     /// the backup is a zip.
     static func registryData(_ stored: StoredRegistry, in gameDir: URL) -> RegistryData? {
         guard !stored.backup.hasSuffix(".zip") else { return nil }
-        let folder = stored.backup == "." ? gameDir : gameDir.appendingPathComponent(stored.backup, isDirectory: true)
         for name in stored.files {
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { continue }
+            guard let url = try? registryFile(name, of: stored.backup, in: gameDir), let data = try? Data(contentsOf: url) else { continue }
             if name.hasSuffix(".yaml") {
                 if let text = String(data: data, encoding: .utf8), let parsed = try? registryData(yaml: text) { return parsed }
             } else if let parsed = try? RegistryData(reg: data) {

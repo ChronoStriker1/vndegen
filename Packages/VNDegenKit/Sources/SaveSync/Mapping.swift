@@ -163,8 +163,10 @@ extension LudusaviMapping {
 
     /// Where a backed-up file's bytes are, relative to the game folder: `<backup>/<drive folder>/<path without drive>`.
     func storedPath(of path: String, in backup: String) -> String? {
-        guard let (drive, plain) = Self.splitDrive(path) else { return nil }
+        guard let (drive, plain) = Self.splitDrive(path), !plain.isEmpty, !plain.utf8.contains(0),
+              !plain.split(separator: "/", omittingEmptySubsequences: false).contains("..") else { return nil }
         let folder = drives.first { $0.value == drive }?.key ?? Self.driveFolderName(drive)
+        guard Self.isFolderName(folder), backup == "." || Self.isFolderName(backup) else { return nil }
         return backup == "." ? "\(folder)/\(plain)" : "\(backup)/\(folder)/\(plain)"
     }
 
@@ -176,6 +178,11 @@ extension LudusaviMapping {
             return (String(path.prefix(2)), String(path.dropFirst(3)))
         }
         return nil
+    }
+
+    static func isFolderName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".."
+            && !name.utf8.contains { $0 == 0 || $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "\\") }
     }
 
     static func driveFolderName(_ drive: String) -> String {
@@ -200,6 +207,9 @@ extension LudusaviMapping {
         guard let name = root["name"]?.string else { throw YAMLError(line: 1, reason: "no game name") }
         self.name = name
         drives = Dictionary(root["drives"]?.entries.map { ($0.key, $0.value.string ?? "") } ?? [], uniquingKeysWith: { a, _ in a })
+        if let key = drives.keys.first(where: { !Self.isFolderName($0) }) {
+            throw YAMLError(line: 0, reason: "\(key) can't name a drive folder")
+        }
         backups = try (root["backups"]?.items ?? []).map(FullBackup.init(yaml:))
     }
 
@@ -215,6 +225,9 @@ extension LudusaviMapping {
 extension FullBackup {
     init(yaml node: YAML) throws {
         guard let name = node["name"]?.string else { throw YAMLError(line: 0, reason: "backup without a name") }
+        guard name == "." || LudusaviMapping.isFolderName(name) else {
+            throw YAMLError(line: 0, reason: "\(name) can't name a backup folder")
+        }
         self.name = name
         when = node["when"]?.string ?? Timestamp.epoch
         os = node["os"]?.string
@@ -238,6 +251,7 @@ extension FullBackup {
 extension DifferentialBackup {
     init(yaml node: YAML) throws {
         guard let name = node["name"]?.string else { throw YAMLError(line: 0, reason: "backup without a name") }
+        guard LudusaviMapping.isFolderName(name) else { throw YAMLError(line: 0, reason: "\(name) can't name a backup folder") }
         self.name = name
         when = node["when"]?.string ?? Timestamp.epoch
         os = node["os"]?.string
