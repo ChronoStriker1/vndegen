@@ -190,6 +190,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - False Myth 2 plays into Chapter 1, to its first shop: a common event reading the running event's ID gets the map event that started it (0.61.19).
 - Codebase audit batch: flat touch-control fills without per-frame live blur, audio engine queue safety, SaveSync path confinement and dangling-symlink checks, APFS case-spelling and O(1) lookups, CAB and Zip64 import guards, faster Wolf RPG / ANIM / SystemAoi / Smile Game Builder rendering and memory fixes, Wolf RPG half-tile hero-vs-character collision, and shared native artifact caching for builds (0.61.20).
 - False Myth 2 plays through Chapter 1's Old Sewer and its boss, with party followers and follow distance saved both ways, mixed-size text line height, and stray breaks ignored; Kamidori Alchemy Meister keeps save slot titles in `SAVE.DAT` after a force-quit or crash (0.61.21).
+- GPU engine macOS views (Artemis, KiriKiri, Godot, Siglus) track modifier keys from event flags and release them on focus loss; False Myth 2 plays through the end of Chapter 1 and Chapter 2's Rotting Sea dungeon and Sanctuary boss (party indices from 1, half-tile player touch ranges); Kamidori Alchemy Meister verified through Chapter 1, Mine Training Ground, Arena Rank E, and into Chapter 2 with PC saves both ways (0.61.22).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
