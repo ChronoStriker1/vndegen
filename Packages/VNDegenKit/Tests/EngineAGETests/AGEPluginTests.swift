@@ -149,6 +149,29 @@ import VNCore
         vnage_close(first)
     }
 
+    @Test func restartingTheRootScriptClearsTheScreen() throws {
+        let draw: [UInt32] = [
+            0x1f8, 0, 3, 0, 4, 0, 4, 0, 0,
+            0x20b, 0, 3, 0, 0, 0, 0, 0, 4, 0, 4, 0, 255, 0, 0xffffff,
+            0x1fb, 0, 7, 0, 3, 0, 0, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0,
+            0x203, 0, 7, 0, 0, 0, 255, 0, 0xffffff,
+        ]
+        let sleep: [UInt32] = [0xc8, 0, 100_000, 0x2]
+        let first: [UInt32] = [0x130, 3, 0, 0xa0, 3, 0, 0, 0xffff_ffff, 0, 61]
+        let kept = try makeGame(code: first + draw + [0x101] + sleep)
+        let restarted = try makeGame(code: first + draw + [0x9] + sleep)
+        var problem = [CChar](repeating: 0, count: 256)
+        for (root, expected) in [(kept, UInt32(0xffff_ffff)), (restarted, UInt32(0xff00_0000))] {
+            let engine = try #require(open(root, problem: &problem))
+            #expect(vnage_frame(engine, 16))
+            var width: Int32 = 0
+            var height: Int32 = 0
+            let pixels = try #require(vnage_pixels(engine, &width, &height))
+            #expect(pixels[0] == expected)
+            vnage_close(engine)
+        }
+    }
+
     @Test func openRefusesAFolderWithoutAGame() {
         var problem = [CChar](repeating: 0, count: 256)
         let engine = open(URL(fileURLWithPath: "/nonexistent"), problem: &problem)
