@@ -18,6 +18,7 @@ enum SysType {
     SysShadows = 9,
     SysWindows = 10,
     SysTextColors = 12,
+    SysBackgrounds = 13,
     SysNormalVarNames = 14,
     SysSpare1 = 15,
 };

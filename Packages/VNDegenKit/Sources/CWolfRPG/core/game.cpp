@@ -100,6 +100,8 @@ bool Game::startNewGame(std::string *error) {
     system_[1] = system_[2] = -1;
     system_[100] = system_[101] = system_[102] = 100;
     system_[37] = 2;
+    system_[61] = -1;
+    system_[65] = 255;
     partyTransparent_ = false;
     partyFollows_ = true;
     heroTrail_.fill(0);
@@ -410,6 +412,11 @@ void Game::writeVar(int32_t id, int32_t v, const Thread &t) {
         if (i >= system_.size()) system_.resize(i + 1);
         system_[i] = v;
         if (i == 37) gatherParty();
+        if (i == 61) {
+            if (system_.size() < 64) system_.resize(64);
+            system_[62] = dbNumber(sdb_, SysBackgrounds, v, 1);
+            system_[63] = dbNumber(sdb_, SysBackgrounds, v, 2);
+        }
         return;
     }
     if (int32_t *s = selfSlot(id, t)) {
