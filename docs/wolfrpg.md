@@ -266,9 +266,16 @@ Chapter 1 ("Calling out to their heart") follows: the bed is reached up the stai
 down beside it, and sleeping there ends the Prologue. The story goes on through the night scenes, the Event Hall, the
 South Tower, the Grand Temple Main Gate and the Student District tour (the Market, the Commercial Area, the Green
 Area, the School Store and the Cafeteria), then Mana's Request at the Main Gate, after which time runs again (story
-step 70). Mana's shop in the School Store then sells equipment for AP: three Longswords took AP from 990 to 90 and
-show in its junk shop's list. Of Chapter 1, the PC was compared at the Commercial Area, where it loads a save from
-the menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
+step 70). Mana's shop in the School Store then sells equipment for AP and takes it back as junk: stepped through
+beside the PC from the same save, her explanation, the workshop's list and prices, buying a Longsword (AP 990 to
+690) and selling a Broken Shield (to 720) show the same on both. From the Sewer Entrance the first main dungeon, the
+Old Sewer, follows: its three floors with five battles, the scenes and talks on the way, the event battle against the
+giant rat, then the Old Sewer Depths and the chapter's boss (story step 80), whose battle offers the game's retry and
+help choices after a loss and is won from there. The story goes on through the Courtyard to the South Tower and the
+infirmary's scene (step 82), after which the C key calls a heroine to walk along. Training and Battle Prep from the
+menu work on the way. Saves from its menu at the Sewer Entrance, in the Depths and at the South Tower load at the
+same place on the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -417,8 +424,9 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 70 in Chapter 1, after Mana's Request, and its first shop's buying
-  in the host only; the shop hasn't been compared with the PC. In a common event, self variables 1100000 to 1100009 and
+- False Myth 2: play has been checked to story step 82 in Chapter 1, after its boss. Its messages type about half
+  again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
+  Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
   event writes 1100000 from a common event and doesn't read it back. The party command's other specials (sync, remembering
   graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
