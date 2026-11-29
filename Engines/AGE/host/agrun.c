@@ -18,6 +18,8 @@ static int step(VNAge *n) {
         else { vnage_key(n, 0x0d, 1); skip = 1; }
     }
     int alive = vnage_frame(n, 16);
+    int w, h;
+    vnage_pixels(n, &w, &h);
     if (skip) vnage_key(n, 0x0d, 0);
     vnage_audio(n, audio, 705);
     return alive;

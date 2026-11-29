@@ -9,7 +9,7 @@ MIT licensed like the rest of the app. `docs/age-cleanroom.md` lists where each 
 
 | Game | Engine build | Notes |
 |---|---|---|
-| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways |
+| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, and saves made and loaded inside that map |
 
 The game is 1024x576.
 
@@ -89,9 +89,13 @@ original.
 
 - Kamidori was played by hand through its Prologue chapter, two battle maps, one craft and one shop. Three headless
   runs of random clicks, keys and wheel turns (`Engines/AGE/host`), about 18,000 inputs from the workshop and the
-  Woodland map, went through the same screens, the battle map's fights and menus, saving and the title, and back. Later chapters, battle maps, skills, allies,
-  the Arena's fights, the mine, Enhance, Remodel and the endings weren't reached; their opcodes run the paths the
-  tested scenes confirmed or, where no scene reached them, follow the notes in `age-cleanroom.md`.
+  Woodland map, went through the same screens, the battle map's fights and menus, saving and the title, and back.
+  A later scripted run went on through the Prologue's remaining workshop and city events into the Sunlit Clearing
+  map and played it to its turn limit twice without a missing opcode or a script problem, but did not clear it, so
+  the game's title for the save slots still read Prologue. Chapter 1 and later chapters, their battle maps and
+  skills, the Arena's fights (the first needs three units), the mine's maps and the endings weren't reached; their
+  opcodes run the paths the tested scenes confirmed or, where no scene reached them, follow the notes in
+  `age-cleanroom.md`.
 - The menu bar, the AGERC dialogs (version, settings, exit) and the developer menus are not there.
 - Text is drawn with the shared substitute fonts through stb_truetype, so glyph shapes and some advances differ
   slightly from Windows GDI's.
@@ -103,3 +107,8 @@ original.
 `rclick:x,y`, `move:x,y`, `key:vk`, `wheel:n`, `pages:n`, `shot:name`, `shots:every,count`, `state`) and writes PNGs;
 `-` reads more commands from standard input. `AG_TRACE=op,op,...` logs those opcodes with their operands. `agplay`
 plays a game in an SDL window.
+
+`agrun` draws every frame it steps, as the app does. The animation wait starts an object's clock when the object is
+first sampled, and a drawn frame samples every object, so a run that never drew took many times longer to leave a
+battle than the app does. Kamidori's menus compute the item under the pointer only when the pointer has moved, so a
+script moves the pointer (`move:`) before a `click:` at a place it already clicked.
