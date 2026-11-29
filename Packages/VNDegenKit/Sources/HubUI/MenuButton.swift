@@ -18,10 +18,10 @@ struct MenuButton: View {
                 // The same house as the touch controls' Home button, which opens the same menu.
                 Image(systemName: "house.fill")
                     .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.8))
                     .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.25)) }
-                    .opacity(0.8)
+                    .background(Color(white: 0.12, opacity: 0.65), in: .circle)
+                    .overlay { Circle().strokeBorder(.white.opacity(0.2)) }
                     .frame(width: 48, height: 48)
                     .contentShape(.circle)
             }

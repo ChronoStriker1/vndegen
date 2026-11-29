@@ -34,7 +34,6 @@ public struct TouchControlsOverlay: View {
     /// Whether the controls keep below `gameFrame`, so none of them covers the game, as on a phone held upright.
     let controlsBelowGame: Bool
     let keepClear: [CGRect]
-    @State private var taps = 0
 
     public init(mode: TouchControlsMode, mapping: ButtonMapping, input: InputHub, gameFrame: CGRect? = nil,
                 controlsBelowGame: Bool = false, keepClear: [CGRect] = []) {
@@ -85,16 +84,15 @@ public struct TouchControlsOverlay: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: taps)
     }
 
     private func press(_ control: ControlInput?, _ pressed: Bool) {
-        if pressed, control.map(mapping.action) != .nothing { taps += 1 }
+        if pressed, control.map(mapping.action) != .nothing { TouchHaptics.tap() }
         input.touch(control, pressed: pressed)
     }
 
     private func sendPointer(_ event: ControllerEvent) {
-        if case let .pointer(pointer) = event, pointer.phase == .began { taps += 1 }
+        if case let .pointer(pointer) = event, pointer.phase == .began { TouchHaptics.tap() }
         input.touchPointer(event)
     }
 }
@@ -145,7 +143,6 @@ private struct GamepadControls: View {
             Text(input.title)
                 .font(.system(size: layout.unit * 0.3, weight: .bold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.9))
-                .shadow(color: .black.opacity(0.6), radius: 1.5)
                 .frame(width: layout.l2.width, height: layout.l2.height)
                 .background(KeyFill(shape: Capsule(style: .circular), pressed: pressed))
         }
@@ -213,7 +210,6 @@ private struct FaceButtons: View {
             Text(input.title)
                 .font(.system(size: unit * 0.4, weight: .heavy, design: .rounded))
                 .foregroundStyle(tint)
-                .shadow(color: .black.opacity(0.6), radius: 1.5)
                 .frame(width: unit, height: unit)
                 .background(KeyFill(shape: Circle(), pressed: pressed))
         }
@@ -230,7 +226,7 @@ private struct DPad: View {
     var body: some View {
         let arm = size * 0.34
         ZStack {
-            DPadCross(arm: arm, length: size * 0.94).fill(.ultraThinMaterial).opacity(0.4)
+            DPadCross(arm: arm, length: size * 0.94).fill(Color.touchKey)
             // The pressed arms light up, from the center out.
             ForEach(Self.directions, id: \.self) { direction in
                 Rectangle()
@@ -246,7 +242,6 @@ private struct DPad: View {
                 Image(systemName: "arrowtriangle.up.fill")
                     .font(.system(size: arm * 0.24))
                     .foregroundStyle(.white.opacity(held.contains(direction) ? 1 : 0.85))
-                    .shadow(color: .black.opacity(0.6), radius: 1.5)
                     .offset(y: -size * 0.33)
                     .rotationEffect(direction.armAngle)
                     .opacity(mapping.action(for: direction) == .nothing ? 0.35 : 1)
@@ -261,7 +256,6 @@ private struct DPad: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
         .animation(.easeOut(duration: 0.08), value: held)
         .frame(width: size, height: size)
         .overlay {
@@ -462,6 +456,22 @@ private struct TouchSurface: View {
 }
 #endif
 
+extension Color {
+    fileprivate static let touchKey = Color(white: 0.12, opacity: 0.5)
+}
+
+#if canImport(UIKit)
+private enum TouchHaptics {
+    private static let generator = UIImpactFeedbackGenerator(style: .light)
+
+    static func tap() { generator.impactOccurred(intensity: 0.7) }
+}
+#else
+private enum TouchHaptics {
+    static func tap() {}
+}
+#endif
+
 private struct KeyFill<S: InsettableShape>: View {
     let shape: S
     let pressed: Bool
@@ -469,11 +479,10 @@ private struct KeyFill<S: InsettableShape>: View {
     var body: some View {
         // Light enough that the game shows through where the keys sit over it, with an outline that holds on any scene.
         ZStack {
-            shape.fill(.ultraThinMaterial).opacity(0.4)
+            shape.fill(Color.touchKey)
             shape.fill(.white.opacity(pressed ? 0.4 : 0.04))
             shape.strokeBorder(.white.opacity(pressed ? 0.6 : 0.32), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
     }
 }
 
@@ -486,7 +495,6 @@ private struct RoundKey: View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.4, weight: .semibold))
             .foregroundStyle(.white.opacity(0.9))
-            .shadow(color: .black.opacity(0.6), radius: 1.5)
             .frame(width: size, height: size)
             .background(KeyFill(shape: Circle(), pressed: pressed))
     }
