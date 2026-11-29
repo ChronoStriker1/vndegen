@@ -121,11 +121,11 @@ bool Game::canMoveHalf(const Actor &a, int dir) const {
     if (a.through || (walkThroughWalls_ && &a == &hero_)) return true;
     if (boxBlocked(a, a.px, a.py) || boxBlocked(a, nx, ny)) return false;
     int box[4];
-    actorBox(a, nx, ny, box);
+    actorBox(a, nx, ny, box, true);
     auto blocks = [&](const Actor &o) {
         if (&o == &a || !o.chara.visible || o.through || (o.chara.graphic.empty() && o.chara.chip < 0)) return false;
         int other[4];
-        actorBox(o, o.px, o.py, other);
+        actorBox(o, o.px, o.py, other, true);
         return overlaps(box, other);
     };
     if (blocks(hero_)) return false;

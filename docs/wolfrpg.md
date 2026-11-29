@@ -105,9 +105,12 @@ and 49 switch a character between the two in such a game.
 
 In a half-tile game, as the manual's specification page says, a character can't move while its box overlaps a blocked
 quarter of a tile, and can't move into one. A tile's passability bits 0 to 3 block its bottom-right, bottom-left,
-top-right and top-left quarters. The hero and party meet the tiles with the lower half of their tile when settings byte 8
-is 0 (False Myth 2), and touch events and other characters with their whole tile, as their save records' size (`v8c`,
-2 by 2) says; events use their lower half unless their page's square option (0x20) is on. Events placed half a tile up or
+top-right and top-left quarters. The hero and party meet the tiles and the characters in their way with the lower half
+of their tile when settings byte 8 is 0 (False Myth 2), and touch events with their whole tile, as their save records'
+size (`v8c`, 2 by 2) says; events use their lower half unless their page's square option (0x20) is on. On the PC the
+hero walks along the School Store's counter in front of Mana, half a tile below her, and stops under her where the
+counter's tiles stop it. Up to 0.61.19 VNDegen used the hero's whole tile there, which stopped it beside Mana and half
+a tile lower under her. Events placed half a tile up or
 left (page options 0x40 and 0x80) start there on entering the map. Touch ranges reach that many tiles both ways, as the
 manual's exit picture shows. Player touch needs the hero inside the range from side to side, event touch any overlap; a
 confirm press goes through the events in id order and starts the first one the hero stands in or, for one that blocks

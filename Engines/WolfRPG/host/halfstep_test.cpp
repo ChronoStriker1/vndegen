@@ -160,6 +160,24 @@ int main() {
         assert((p.at() == std::array<int, 2>{42, 38}));
     }
     {
+        writeFile(root / "Save" / "SaveData07.sav", readFile(fs::path(saveDir) / "school-store-below-mana-SaveData06.sav"));
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(7, &error));
+        p.run(121);
+        assert((p.at() == std::array<int, 2>{42, 38}));
+        p.walk(wolf::KeyRight, 150);
+        assert((p.at() == std::array<int, 2>{51, 38}));
+        p.walk(wolf::KeyLeft, 150);
+        assert((p.at() == std::array<int, 2>{39, 38}));
+        for (int i = 0; i < 3; i++) p.tap(wolf::KeyRight);
+        for (int i = 0; i < 2; i++) p.tap(wolf::KeyDown);
+        assert((p.at() == std::array<int, 2>{42, 40}));
+        p.walk(wolf::KeyUp, 60);
+        assert((p.at() == std::array<int, 2>{42, 38}));
+    }
+    {
         writeFile(root / "Save" / "SaveData06.sav", readFile(fs::path(saveDir) / "south-tower-menu-SaveData06.sav"));
         Player p(root);
         p.run(5);
