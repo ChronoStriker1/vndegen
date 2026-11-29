@@ -45,15 +45,16 @@ Image *sa_agf_decode(const u8 *d, size_t size) {
         case 4: {
             size_t back = (count & 0xfff) * 4;
             count = (count >> 12) * 4;
-            if (back > dst || dst + count > total) goto fail;
+            if (!back || back > dst || dst + count > total) goto fail;
             copy_overlapped(px, dst, dst - back, count);
             break;
         }
         case 5: {
             size_t n = (count >> 8) & 0xff;
-            p += (n - n / 4) * 4;
+            size_t skip = (n - n / 4) * 4;
             count = n * 4;
-            if (dst + count > total) goto fail;
+            if (skip > size - p || dst + count > total) goto fail;
+            p += skip;
             break;
         }
         default:
