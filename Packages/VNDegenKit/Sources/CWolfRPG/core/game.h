@@ -278,6 +278,7 @@ struct MapEventState {
 
 int firstAutorun(const std::deque<MapEventState> &events);
 void editParty(std::vector<std::string> &members, int exec, int position, const std::string &graphic);
+bool inTouchRange(int heroX, int heroY, int eventX, int eventY, int rangeX, int rangeY);
 
 class Game {
 public:
@@ -499,7 +500,7 @@ private:
     bool quarterBlocked(int qx, int qy) const;
     bool boxBlocked(const Actor &a, int x, int y) const;
     bool canMoveHalf(const Actor &a, int dir) const;
-    void eventArea(const MapEventState &e, int box[4]) const;
+    void eventArea(const MapEventState &e, int box[4], int unit) const;
     bool eventSolid(const MapEventState &e) const;
     bool touchHalf(int trigger, int dir, int reach, bool onTop, bool startIt);
     void placeEventsOnEntry();

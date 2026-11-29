@@ -134,13 +134,17 @@ bool Game::canMoveHalf(const Actor &a, int dir) const {
     return true;
 }
 
-void Game::eventArea(const MapEventState &e, int box[4]) const {
+void Game::eventArea(const MapEventState &e, int box[4], int unit) const {
     const MapPage &pg = e.data->pages[e.page];
     actorBox(e.actor, e.actor.px, e.actor.py, box);
-    box[0] -= pg.rangeX * 2;
-    box[2] += pg.rangeX * 2;
-    box[1] -= pg.rangeY * 2;
-    box[3] += pg.rangeY * 2;
+    box[0] -= pg.rangeX * unit;
+    box[2] += pg.rangeX * unit;
+    box[1] -= pg.rangeY * unit;
+    box[3] += pg.rangeY * unit;
+}
+
+bool inTouchRange(int heroX, int heroY, int eventX, int eventY, int rangeX, int rangeY) {
+    return std::abs(heroX - eventX) <= rangeX && std::abs(heroY - eventY) <= rangeY;
 }
 
 bool Game::eventSolid(const MapEventState &e) const {
@@ -159,8 +163,9 @@ bool Game::touchHalf(int trigger, int dir, int reach, bool onTop, bool startIt) 
         const MapPage &pg = e.data->pages[e.page];
         if (pg.trigger != trigger || pg.commands.size() <= 1) continue;
         int area[4];
-        eventArea(e, area);
-        bool on = onTop && overlaps(here, area) && (trigger == 4 || (here[0] >= area[0] && here[2] <= area[2]));
+        eventArea(e, area, trigger == 3 ? 1 : 2);
+        bool on = onTop && (trigger == 3 ? inTouchRange(hero_.px, hero_.py, e.actor.px, e.actor.py, pg.rangeX, pg.rangeY)
+                                         : overlaps(here, area) && (trigger == 4 || (here[0] >= area[0] && here[2] <= area[2])));
         bool front = reach && overlaps(ahead, area) && eventSolid(e);
         if (!on && !front) continue;
         if (startIt) {
