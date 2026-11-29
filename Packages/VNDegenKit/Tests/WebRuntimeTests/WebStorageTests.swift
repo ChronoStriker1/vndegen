@@ -73,6 +73,23 @@ import Testing
     #expect(try storage.value(for: "missing") == nil)
 }
 
+@Test func aFileWhoseOldNameIsItsCurrentNameInAnotherCaseIsKept() throws {
+    let fm = FileManager.default
+    let base = TestFolders.root.appendingPathComponent("vndegen-storage-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: base) }
+    try fm.createDirectory(at: base, withIntermediateDirectories: true)
+    let storage = WebStorage(directory: base)
+    #expect(WebStorage.fileName(for: "a/b") == "a%2Fb.value")
+    let lower = base.appendingPathComponent("a%2fb.value"), current = base.appendingPathComponent("a%2Fb.value")
+    try Data("save".utf8).write(to: lower)
+    if !fm.fileExists(atPath: current.path) { try fm.linkItem(at: lower, to: current) }
+
+    #expect(try storage.load() == ["a/b": "save"])
+    #expect(try storage.value(for: "a/b") == "save")
+    #expect(try fm.contentsOfDirectory(atPath: base.path).contains("a%2Fb.value"))
+    #expect(try storage.load() == ["a/b": "save"])
+}
+
 @MainActor @Test func pageStorageChangesMemoryOnlyAfterTheDisk() async throws {
     let base = TestFolders.root.appendingPathComponent("vndegen-storage-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: base) }

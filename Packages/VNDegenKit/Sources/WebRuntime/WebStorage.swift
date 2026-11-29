@@ -82,6 +82,10 @@ nonisolated public struct WebStorage: PageStorage {
     private func adopt(_ name: String, key: String) throws -> URL? {
         let url = directory.appendingPathComponent(name), current = file(for: key)
         guard url.lastPathComponent != current.lastPathComponent else { return current }
+        if Self.sameFile(url, current) {
+            _ = rename(url.path, current.path)
+            return current
+        }
         if let currentDate = Self.modified(current) {
             guard let legacyDate = Self.modified(url), legacyDate > currentDate else {
                 try FileManager.default.removeItem(at: url)
@@ -119,6 +123,11 @@ nonisolated public struct WebStorage: PageStorage {
     private static let suffix = ".value"
     private static let log = Logger(subsystem: "com.chronostriker1.vndegen", category: "storage")
     private static let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-_")
+
+    private static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        var first = stat(), second = stat()
+        return lstat(a.path, &first) == 0 && lstat(b.path, &second) == 0 && first.st_dev == second.st_dev && first.st_ino == second.st_ino
+    }
 
     private static func modified(_ url: URL) -> Date? {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
