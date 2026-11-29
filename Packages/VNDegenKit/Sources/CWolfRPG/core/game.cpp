@@ -830,6 +830,26 @@ void Game::update(const Input &input) {
     updateCamera();
 }
 
+void stepAutoPattern(Picture &p) {
+    if (!p.autoPatternMode || ++p.autoTimer < p.autoInterval) return;
+    p.autoTimer = 0;
+    int next = p.autoPattern + p.autoDir;
+    int lo = std::min(p.autoFrom, p.autoTo), hi = std::max(p.autoFrom, p.autoTo);
+    if (next < lo || next > hi) {
+        if (p.autoPatternMode == 1) {
+            p.autoPatternMode = 0;
+            p.pattern = p.autoPattern;
+            return;
+        }
+        if (p.autoPatternMode == 2) next = p.autoFrom;
+        else {
+            p.autoDir = -p.autoDir;
+            next = p.autoPattern + p.autoDir;
+        }
+    }
+    p.autoPattern = next;
+}
+
 namespace {
 
 bool stepPicture(Picture &p, uint64_t frame) {
@@ -843,20 +863,7 @@ bool stepPicture(Picture &p, uint64_t frame) {
         step(*tw);
     for (Tween &tw : p.corners) step(tw);
     for (Tween *tw : {&p.fixZoomX, &p.fixZoomY, &p.fixAngle, &p.fixOpacity}) step(*tw);
-    if (p.autoPatternMode && ++p.autoTimer >= p.autoInterval) {
-        p.autoTimer = 0;
-        int next = p.autoPattern + p.autoDir;
-        int lo = std::min(p.autoFrom, p.autoTo), hi = std::max(p.autoFrom, p.autoTo);
-        if (next < lo || next > hi) {
-            if (p.autoPatternMode == 1) p.autoPatternMode = 0;
-            else if (p.autoPatternMode == 2) next = p.autoFrom;
-            else {
-                p.autoDir = -p.autoDir;
-                next = p.autoPattern + p.autoDir;
-            }
-        }
-        if (p.autoPatternMode) p.autoPattern = next;
-    }
+    stepAutoPattern(p);
     if (p.shakeFrames > 0) {
         p.shakeFrames--;
         p.shakeOffset = p.shakeFrames ? std::sin(frame * 0.3 * std::max(1, p.shakeSpeed)) * p.shakePower : 0;

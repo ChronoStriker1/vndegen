@@ -124,6 +124,8 @@ struct Picture {
     bool erasing = false;
 };
 
+void stepAutoPattern(Picture &p);
+
 constexpr std::string_view kScreenshotPicture = "<SCREENSHOT>";
 
 class PictureMap {

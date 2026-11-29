@@ -385,6 +385,12 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   bottom, so the South Tower's way out reached the spot where the hero arrives from the Main Gate, and the first
   step there in any direction sent the hero back outside (`Engines/WolfRPG/host/touch_range_test.cpp`, and
   `halfstep_test` with a PC save below the north door).
+- A pattern animation that runs once (the effect command's type 0x80) leaves the picture on its last pattern. The
+  casino's "Find them! Oni Rabibo!" game closes a curtain with one such animation and opens it with another, 10
+  patterns of 640 by 480; VNDegen went back to the picture's own pattern 1 when the animation ended, the
+  closed curtain, which then covered the cups for the whole game. On the PC from the same save the curtain opens
+  and the cups show (`Engines/WolfRPG/host/auto_pattern_test.cpp`). Stopping an animation early with the effect
+  command hasn't been compared.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
