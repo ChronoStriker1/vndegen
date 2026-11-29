@@ -113,10 +113,10 @@ counter's tiles stop it. Up to 0.61.19 VNDegen used the hero's whole tile there,
 a tile lower under her. Events placed half a tile up or
 left (page options 0x40 and 0x80) start there on entering the map. A player touch event starts when the hero's
 position is within its touch range of the event's own, counted in half tiles each way: a range of 0 needs the same
-position. Walking into a wall with the event's area ahead also starts it. For confirm and event touch the ranges
-still count whole tiles, with the hero inside the range from side to side for confirm and any overlap for event
-touch; a confirm press goes through the events in id order and starts the first one the hero stands in or, for one
-that blocks the way, faces. The half-tile rules were found by walking False Myth 2's hero under Wine into the
+position. Walking into a wall with the event's area ahead also starts it. A confirm event with a range starts
+when the half tile in front of the hero is within that range of its position, in half tiles too. For event touch
+the ranges still count whole tiles, with any overlap. A confirm press starts an event with a range first, then the
+first event in id order that the hero stands in or, for one that blocks the way, faces. The half-tile rules were found by walking False Myth 2's hero under Wine into the
 Sanctuary's partly blocked tiles and its door and reading the position from a save: it stops at
 the same half tiles in VNDegen (`Engines/WolfRPG/host/halfstep_test.cpp`, with the game and its saves). Whole-tile
 games give the same states and frames as before over the same scripted play (Milky Quest, Drain Dungeon, Journey of
@@ -291,8 +291,22 @@ story markers, a third party member and its boss), the Sanctuary's events and th
 three-member battle and then a second one with other characters, both won after the game's retry and help
 choices), "Let's Go Home!", the infirmary's scene and "Interview Invitation!" in Rouge's Room. A save from its menu
 at step 243 loads at the same place on the PC. None of this needed a change to the runtime. The next main event,
-"Gather at Night", waits for Sylphina's love level 3. The fishing gauge and the bait stall weren't compared with
-the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+"Gather at Night", waits for Sylphina's love level 3, which the host run set through a variable instead of two more
+days of fishing, as it did Romario's level 1 later. From there the chapter plays to its end: "Gather at Night",
+"To the Casino!" and the Underground Casino's events, "Staff Meeting 2", "Spiritless Roma", "Nagi & Levi", "The
+Top Student is a Womanizer?", "Scars of the Heart" and the nights between them, to Chapter 3 ("Gathering Bonds")
+at story step 300. The casino's reception sells coins for AP, and its three games play: "Aim for it! Miracle 7!"
+(a dice game against the dealer), "Find them! Oni Rabibo!" (cups behind a curtain) and "Heated! Chibi-Chibi Race!"
+(a bet on a race). The first two needed the two changes at the end of the list below; the first rounds of the cup
+game look the same on the PC, and the dice game and the race weren't compared with it. Chapter 3 plays on through
+its events from "Back from Business Trip" to "Core of Rinnel Found!", "Sleepover Party", "Friends Again" and
+"Roma in a Pinch" (step 323), which ends in the Hazardous Materials Control Room at the third main
+dungeon's sign. The dungeon, the Ancient Research Lab Ruins, opens: its first floor draws and walks with jumps, the
+event battle on its first marker runs with the third party member and her tutorial panel, and a roaming enemy
+starts a battle with a five-round limit that the host's scripted presses didn't win. Saves from the menu at step
+300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the Mac app loads the
+second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall weren't compared
+with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
 menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
@@ -385,6 +399,24 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   bottom, so the South Tower's way out reached the spot where the hero arrives from the Main Gate, and the first
   step there in any direction sent the hero back outside (`Engines/WolfRPG/host/touch_range_test.cpp`, and
   `halfstep_test` with a PC save below the north door).
+- A confirm event with a touch range starts when the half tile in front of the hero is within that range of the
+  event's own position, counted in half tiles each way, as player touch counts them from the hero's position. The
+  casino's game attendants are such events with no image: "Aim for it! Miracle 7!" at 46,28 and "Find them! Oni
+  Rabibo!" at 41,51, both with a range of 1 by 1. On the PC, with each position read from the game or a PC save,
+  the first opens from 46,30 and 47,30 facing up, not from 48,30 facing up (the man standing there answers), nor
+  from 47,30 facing left or 48,30 facing right; the second opens from 41,50 and 41,49 facing down, not from 41,48
+  facing down or 40,50 facing left. VNDegen counted these ranges in whole tiles around the hero whatever the
+  facing, and went through the events in order, so at 46,30 it started the dealer drawn on the attendant's spot, an
+  earlier event with nothing to say, and the dice game couldn't be opened. Events with a range now come before
+  the one in front (`Engines/WolfRPG/host/touch_range_test.cpp`); that order is inferred, since on the PC the dealer
+  behind the counter isn't reached at all. The bed, the pond and the dungeon signs open from the same spots as
+  before.
+- A pattern animation that runs once (the effect command's type 0x80) leaves the picture on its last pattern. The
+  casino's "Find them! Oni Rabibo!" game closes a curtain with one such animation and opens it with another, 10
+  patterns of 640 by 480; VNDegen went back to the picture's own pattern 1 when the animation ended, the
+  closed curtain, which then covered the cups for the whole game. On the PC from the same save the curtain opens
+  and the cups show (`Engines/WolfRPG/host/auto_pattern_test.cpp`). Stopping an animation early with the effect
+  command hasn't been compared.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
@@ -461,7 +493,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 243, after Chapter 2's boss. Its messages type about half
+- False Myth 2: play has been checked to story step 323, on the first floor of Chapter 3's main dungeon. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
@@ -469,9 +501,10 @@ black map loading one; saves meant for the PC are made from the game's menu.
   graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
   compared with the PC: no library game shows one. No point was reached where the
   party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
-- In half-tile games the touch ranges of confirm events still count whole tiles, which hasn't been compared with
-  the PC half tile by half tile (False Myth 2's bed and dungeon boards have such ranges and open from where a player
-  stands to use them), and a range on an event touch page hasn't been compared either: no library game has one.
+- In half-tile games a confirm event with no range starts from wider than on the PC: VNDegen tries the hero's
+  whole tile moved half a tile ahead, and the PC seems to try only what the hero would walk into. In False Myth 2's
+  casino a man at 49,29 answers from 48,30 facing up on both, and facing right in VNDegen only. A range on an event
+  touch page hasn't been compared with the PC: no library game has one.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole
