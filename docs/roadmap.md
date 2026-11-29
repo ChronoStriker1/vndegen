@@ -192,6 +192,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - False Myth 2 plays through Chapter 1's Old Sewer and its boss, with party followers and follow distance saved both ways, mixed-size text line height, and stray breaks ignored; Kamidori Alchemy Meister keeps save slot titles in `SAVE.DAT` after a force-quit or crash (0.61.21).
 - GPU engine macOS views (Artemis, KiriKiri, Godot, Siglus) track modifier keys from event flags and release them on focus loss; False Myth 2 plays through the end of Chapter 1 and Chapter 2's Rotting Sea dungeon and Sanctuary boss (party indices from 1, half-tile player touch ranges); Kamidori Alchemy Meister verified through Chapter 1, Mine Training Ground, Arena Rank E, and into Chapter 2 with PC saves both ways (0.61.22).
 - False Myth 2 plays through Chapter 2's end, the casino minigames (confirm touch ranges in half tiles, run-once pattern animations kept on their last pattern), and Chapter 3's Ancient Research Lab Ruins and boss into Chapter 4; Kamidori Alchemy Meister verified through Chapter 2 (mid-battle Redeploy, Arena Rank D) into Chapter 3 (0.61.23).
+- Wolf RPG Editor draws character shadows (system database type 9, gated by Game.dat settings byte 5) and picture blink flash and grayscale effects (types 0x110, 0x150, and 0x160), with False Myth 2 played through Chapters 4 to 7 into Chapter 8's final dungeon; Kamidori Alchemy Meister verified through Chapters 3 to 6 into Chapter 7 with PC saves both ways (0.61.24).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
