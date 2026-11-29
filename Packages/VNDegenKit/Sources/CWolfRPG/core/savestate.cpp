@@ -775,6 +775,8 @@ void Game::applySave(const SaveFile &s) {
     };
     for (int i = 0; i < 8; i++) setSys(i, s.system.b[6 + i]);
     for (int i = 0; i < 5; i++) setSys(61 + i, s.system.f[4 + i]);
+    setFogSpeeds();
+    fogScroll_ = {};
     for (int i = 0; i < 3; i++) setSys(100 + i, s.system.volumes[i]);
     if (s.version >= 102) setSys(37, s.system.v102);
     setSys(28, s.system.frameCount);

@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -161,6 +162,13 @@ private:
 struct ShakeState {
     int power = 0, speed = 0, type = 0, frames = 0;
     double offset = 0;
+};
+
+struct Fog {
+    std::string file;
+    bool linked = false;
+    int blend = 0, opacity = 255;
+    int64_t scrollX = 0, scrollY = 0;
 };
 
 struct TransitionState {
@@ -353,6 +361,7 @@ public:
     int32_t systemNumber(int i) const;
     std::array<uint8_t, 3> textColor(int i) const;
     std::string shadowGraphic(const Character &c) const;
+    std::optional<Fog> fog() const;
     uint64_t frameCount() const { return frame_; }
     const ShakeState &shake() const { return shake_; }
     // The effect command's map zoom: the rate in percent and the screen point it zooms around. The map, its
@@ -404,6 +413,7 @@ private:
     std::string *dbStringCell(int32_t id);
     int32_t dbNumber(const Database &db, int type, int row, int field) const;
     std::string dbString(const Database &db, int type, int row, int field) const;
+    void setFogSpeeds();
 
     // Interpreter.
     void run(Thread &t);
@@ -562,6 +572,7 @@ private:
     bool partyFollows_ = true;
     bool partyTransparent_ = false;
     double cameraX_ = 0, cameraY_ = 0;
+    std::array<int64_t, 2> fogScroll_{};
 
     // Autorun and called events, run in order. A deque, so an event that queues another (command 211) while it runs
     // keeps its own place in memory.

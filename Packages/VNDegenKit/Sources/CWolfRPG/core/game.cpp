@@ -102,6 +102,7 @@ bool Game::startNewGame(std::string *error) {
     system_[37] = 2;
     system_[61] = -1;
     system_[65] = 255;
+    fogScroll_ = {};
     partyTransparent_ = false;
     partyFollows_ = true;
     heroTrail_.fill(0);
@@ -204,6 +205,27 @@ std::string Game::dbString(const Database &db, int type, int row, int field) con
 }
 
 std::string Game::systemString(int i) const { return dbString(sdb_, SysSystemStrings, i, 0); }
+
+void Game::setFogSpeeds() {
+    if (system_.size() < 64) system_.resize(64);
+    system_[62] = dbNumber(sdb_, SysBackgrounds, system_[61], 1);
+    system_[63] = dbNumber(sdb_, SysBackgrounds, system_[61], 2);
+}
+
+std::optional<Fog> Game::fog() const {
+    int number = systemNumber(61);
+    if (number < 0) return std::nullopt;
+    Fog f;
+    f.file = dbString(sdb_, SysBackgrounds, number, 0);
+    if (f.file.empty()) return std::nullopt;
+    f.linked = dbNumber(sdb_, SysBackgrounds, number, 3) != 0;
+    f.blend = systemNumber(64);
+    f.opacity = std::clamp(systemNumber(65), 0, 255);
+    auto pixels = [](int64_t eighths) { return eighths >= 0 ? eighths / 8 : -((-eighths + 7) / 8); };
+    f.scrollX = pixels(fogScroll_[0]);
+    f.scrollY = pixels(fogScroll_[1]);
+    return f;
+}
 
 // Rows of the window images type: 0 the pause icon, 1 the choice window, 2 the choice cursor.
 std::string Game::windowSkin() const { return dbString(sdb_, SysWindows, 1, 0); }
@@ -412,11 +434,7 @@ void Game::writeVar(int32_t id, int32_t v, const Thread &t) {
         if (i >= system_.size()) system_.resize(i + 1);
         system_[i] = v;
         if (i == 37) gatherParty();
-        if (i == 61) {
-            if (system_.size() < 64) system_.resize(64);
-            system_[62] = dbNumber(sdb_, SysBackgrounds, v, 1);
-            system_[63] = dbNumber(sdb_, SysBackgrounds, v, 2);
-        }
+        if (i == 61) setFogSpeeds();
         return;
     }
     if (int32_t *s = selfSlot(id, t)) {
@@ -720,6 +738,8 @@ void Game::update(const Input &input) {
         if (system_[28] % gameDat_.fps() == 0) system_[29]++;
     }
     applyVolumes();
+    fogScroll_[0] += systemNumber(62);
+    fogScroll_[1] += systemNumber(63);
 
     // System variable 73 lets a click work the game's messages and choices.
     bool mouseText = (system_.size() > 73 && system_[73] == 1) || (input_.touched && (input_.mousePressed & MouseLeft));

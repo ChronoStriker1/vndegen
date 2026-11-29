@@ -117,6 +117,19 @@ void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Charact
                 {float(tx + (tile - cellW) / 2), float(ty + tile - cellH), float(cellW), float(cellH)}, o);
 }
 
+void drawFog(Canvas &canvas, const Bitmap &image, const Fog &fog, int camX, int camY) {
+    if (image.empty() || fog.opacity <= 0) return;
+    auto wrap = [](int64_t v, int size) { return int((v % size + size) % size); };
+    int startX = -wrap((fog.linked ? camX : 0) - fog.scrollX, image.w);
+    int startY = -wrap((fog.linked ? camY : 0) - fog.scrollY, image.h);
+    DrawOptions o;
+    o.opacity = float(fog.opacity) / 255;
+    o.blend = blendFor(fog.blend);
+    const Bitmap &target = canvas.target();
+    for (int y = startY; y < target.h; y += image.h)
+        for (int x = startX; x < target.w; x += image.w) canvas.draw(image, float(x), float(y), o);
+}
+
 ShadowRects shadowRects(int imageW, int imageH, bool eight, int patterns, int direction, int pattern, int tile, int tileX,
                         int tileY) {
     static constexpr int eightRows[10] = {0, 0, 0, 1, 1, 0, 2, 2, 3, 3};
@@ -208,6 +221,7 @@ void MapRenderer::draw(Canvas &canvas) {
         drawShadow(canvas, *c, camX, camY);
         drawCharacter(canvas, ts, *c, camX, camY);
     }
+    if (auto fog = game_.fog()) drawFog(canvas, *images_.get(fog->file), *fog, camX, camY);
 }
 
 }  // namespace wolf

@@ -529,7 +529,8 @@ far) in 1,350 a hit. Getting there needed, beyond the archives:
   monotone isn't known: the game gives both the same values, only 0x160 was compared, and other values of either
   still log once (`Engines/WolfRPG/host/picture_effect_test.cpp`).
 - System variables 61 to 65, the fog's number, X and Y speed, drawing type and opacity, go into saves (the system
-  section's `f[4]` to `f[8]`) and come back on a load, as the PC does. Writing 61 also sets 62 and 63 to that row's
+  section's `f[4]` to `f[8]`) and come back on a load as the PC does, except 62 and 63, which a load takes from
+  the fog's row. Writing 61 also sets 62 and 63 to that row's
   speeds in system database type 13: the game writes only 61, 64 and 65 (fog 1, subtract, 35 in its corridors), and
   a PC save there holds 1, 1, 1, 2, 35. A new game starts with -1, 0, 0, 0, 255, as the PC's empty saves hold.
   VNDegen wrote these fields from an older save of the session, 5, 0, 0, 2, 255 (fog 5, which the Sewer Entrance
@@ -537,6 +538,25 @@ far) in 1,350 a hit. Getting there needed, beyond the archives:
   than VNDegen showed it, until the room's own event set fog 0 on re-entry. A save VNDegen made after the fix loads
   there on the PC as VNDegen shows it, 1.8 levels apart a pixel on average and none overall
   (`Engines/WolfRPG/host/fog_save_test.cpp`).
+- The fog is drawn. System variable 61 picks a row of system database type 13 with the image, its X and Y speeds and
+  whether it moves with the map; 64 draws it normally (0), adding (1) or subtracting (2), at 65's opacity out of 255
+  (the manual's system database and system variable pages). It lies over the map and every character and under the
+  pictures, as the manual's picture page orders the layers, and the effect command's map zoom scales it with the map,
+  as the manual's effect page says. VNDegen drew no fog, so the corridors' drifting cloud shadows (fog 1, subtracted
+  at 35) and the Sanctuary's sunlight through leaves (fogs 5 to 7, subtracted at 255) were missing. Measured on the PC
+  from copies of a Chairman's Office save with only the fog fields changed (the game zooms its maps 190% around 512,
+  339; pixels below are before the zoom): speed 1 moves the image an eighth of a pixel a frame, 7.49 pixels a second
+  over 19 seconds, right for X and down for Y; a row that moves with the map, as all of this game's do, puts the
+  image's top left at the map's top left (one tile walked left moved it 40 pixels); the scroll starts again at a load;
+  a load takes the speeds from the row (a save holding 4 and -3 there scrolled at 1 and 1); a smaller image repeats
+  edge to edge (fog 5, 920 by 690); the fog covers the hero and stays under the area name picture; and fog 2, a row
+  without an image, or opacity 0 draws nothing. Fog 50, a row that doesn't exist, draws nothing either, and the game's
+  common event 533 stops on an error box about it. Against VNDegen at the same scroll, each pixel channel differs on
+  average by 2.87 drawn normally (42.53 without the fog), 2.37 subtracted (16.50), 2.96 added (46.52), 2.62
+  subtracted at 128 (13.30) and 2.80 for fog 5 (8.51), where the office without fog differs by 2.79. The Sanctuary
+  from its own save differs by 4.76 (14.72) and the North Connecting Corridor by 9.41 (11.41), most of it the zoomed
+  map's edges; there the clouds' change between two PC frames 1.2 seconds apart correlates 0.95 with VNDegen's
+  (`Engines/WolfRPG/host/fog_render_test.cpp`, `Engines/WolfRPG/host/fog_save_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
@@ -565,11 +585,13 @@ was built again from a folder that still exists.
   own (President Yukino and Journey of Depravity under Wine). VNDegen keeps the hero in the middle after any load.
   The Clumsy Witch Seris's own engine writes 0 there and opens a load at the map's top left, its own saves included,
   where VNDegen centres the hero; other versions' camera isn't written.
-- The fog (system variables 61 to 65, an image from system database type 13) isn't drawn. False Myth 2 uses it
-  for drifting cloud shadows in its corridors and courtyards (fog 1, subtracted at opacity 35) and for the sunlight
-  through leaves that the Sewer Entrance (drawn normally at 100) and the Sanctuary (subtracted at 255) flicker
-  between fogs 5 to 7. On the PC in the North Connecting Corridor the clouds darken parts of the screen by up to
-  about 20 levels and move; the speed's unit and where the image starts weren't measured.
+- Fog drawing type 3, which the manual doesn't list, multiplies on the PC by the image's colour without its alpha,
+  so the image's transparent black parts turn the map black; VNDegen multiplies through the alpha, as for pictures.
+  False Myth 2 doesn't use it. The distant view (system variables 66 to 68, the same database type) isn't drawn, and
+  neither is a fog or distant view named by file through system strings 30 and 31. A fog row that doesn't move with
+  the map is drawn fixed to the screen, as the manual describes it, uncompared: False Myth 2's only such row has no image.
+  Whether the PC starts a fog's scroll again on a new map or a new fog number wasn't measured; VNDegen does only on
+  a load or a new game.
 - DxLib archive version 7 isn't read. No library game uses it: ANGEL QUEST, once thought to, is a version 3 archive
   with the oldest Wolf RPG Editor key, and plays.
 - Wolf RPG Editor Pro's encrypted data (basic data files whose second byte is `P`) isn't read. No library game needs
