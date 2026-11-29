@@ -291,8 +291,22 @@ story markers, a third party member and its boss), the Sanctuary's events and th
 three-member battle and then a second one with other characters, both won after the game's retry and help
 choices), "Let's Go Home!", the infirmary's scene and "Interview Invitation!" in Rouge's Room. A save from its menu
 at step 243 loads at the same place on the PC. None of this needed a change to the runtime. The next main event,
-"Gather at Night", waits for Sylphina's love level 3. The fishing gauge and the bait stall weren't compared with
-the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+"Gather at Night", waits for Sylphina's love level 3, which the host run set through a variable instead of two more
+days of fishing, as it did Romario's level 1 later. From there the chapter plays to its end: "Gather at Night",
+"To the Casino!" and the Underground Casino's events, "Staff Meeting 2", "Spiritless Roma", "Nagi & Levi", "The
+Top Student is a Womanizer?", "Scars of the Heart" and the nights between them, to Chapter 3 ("Gathering Bonds")
+at story step 300. The casino's reception sells coins for AP, and its three games play: "Aim for it! Miracle 7!"
+(a dice game against the dealer), "Find them! Oni Rabibo!" (cups behind a curtain) and "Heated! Chibi-Chibi Race!"
+(a bet on a race). The first two needed the two changes at the end of the list below; the first rounds of the cup
+game look the same on the PC, and the dice game and the race weren't compared with it. Chapter 3 plays on through
+its events from "Back from Business Trip" to "Core of Rinnel Found!", "Sleepover Party", "Friends Again" and
+"Roma in a Pinch" (step 323), which ends in the Hazardous Materials Control Room at the third main
+dungeon's sign. The dungeon, the Ancient Research Lab Ruins, opens: its first floor draws and walks with jumps, the
+event battle on its first marker runs with the third party member and her tutorial panel, and a roaming enemy
+starts a battle with a five-round limit that the host's scripted presses didn't win. Saves from the menu at step
+300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the Mac app loads the
+second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall weren't compared
+with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
 menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
@@ -479,7 +493,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 243, after Chapter 2's boss. Its messages type about half
+- False Myth 2: play has been checked to story step 323, on the first floor of Chapter 3's main dungeon. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
