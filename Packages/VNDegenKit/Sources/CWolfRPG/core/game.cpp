@@ -217,21 +217,22 @@ std::array<uint8_t, 3> Game::textColor(int i) const {
 }
 
 int32_t *Game::selfSlot(int32_t id, const Thread &t) {
-    const Thread::Call &c = t.stack.back();
-    if (id >= 1600000 && id < 1600100) {
-        if (c.commonEvent < 0 || c.commonEvent >= int(cself_.size())) return nullptr;
-        return &cself_[c.commonEvent][id - 1600000];
-    }
     if (id >= 15000000 && id < 16000000) {
         int ce = (id - 15000000) / 100;
         if (ce >= int(cself_.size())) return nullptr;
         return &cself_[ce][(id - 15000000) % 100];
     }
+    if (id >= 1000000 && id < 1100000) return &eventSelf_[{mapId_, (id - 1000000) / 10}][(id - 1000000) % 10];
+    if (t.stack.empty()) return nullptr;
+    const Thread::Call &c = t.stack.back();
+    if (id >= 1600000 && id < 1600100) {
+        if (c.commonEvent < 0 || c.commonEvent >= int(cself_.size())) return nullptr;
+        return &cself_[c.commonEvent][id - 1600000];
+    }
     if (id >= 1100000 && id < 1100010) {
         if (!c.map || c.mapEvent < 0 || c.mapEvent >= int(c.map->events.size())) return nullptr;
         return &eventSelf_[{c.mapId, c.map->events[c.mapEvent].id}][id - 1100000];
     }
-    if (id >= 1000000 && id < 1100000) return &eventSelf_[{mapId_, (id - 1000000) / 10}][(id - 1000000) % 10];
     return nullptr;
 }
 
@@ -414,8 +415,10 @@ std::string Game::readStr(int32_t id, const Thread &t) const {
     if (id >= 3000000 && id < 4000000) return id - 3000000 < int(strings_.size()) ? strings_[id - 3000000] : "";
     if (id >= 9900000 && id < 10000000)
         return id - 9900000 < int(systemStrings_.size()) ? systemStrings_[id - 9900000] : "";
-    const Thread::Call &c = t.stack.back();
-    if (id >= 1600000 && id < 1600100 && c.commonEvent >= 0) return cselfStr_[c.commonEvent][id - 1600000];
+    if (id >= 1600000 && id < 1600100) {
+        int ce = t.stack.empty() ? -1 : t.stack.back().commonEvent;
+        if (ce >= 0 && ce < int(cselfStr_.size())) return cselfStr_[ce][id - 1600000];
+    }
     if (id >= 15000000 && id < 16000000) {
         int ce = (id - 15000000) / 100;
         if (ce < int(cselfStr_.size())) return cselfStr_[ce][(id - 15000000) % 100];
@@ -445,10 +448,12 @@ void Game::writeStr(int32_t id, const std::string &s, const Thread &t) {
         if (i >= 10 && i <= 15) syncPartyGraphics();
         return;
     }
-    const Thread::Call &c = t.stack.back();
-    if (id >= 1600000 && id < 1600100 && c.commonEvent >= 0) {
-        cselfStr_[c.commonEvent][id - 1600000] = s;
-        return;
+    if (id >= 1600000 && id < 1600100) {
+        int ce = t.stack.empty() ? -1 : t.stack.back().commonEvent;
+        if (ce >= 0 && ce < int(cselfStr_.size())) {
+            cselfStr_[ce][id - 1600000] = s;
+            return;
+        }
     }
     if (id >= 15000000 && id < 16000000) {
         int ce = (id - 15000000) / 100;
@@ -504,10 +509,9 @@ std::string Game::expandText(const std::string &text, const Thread *t) const {
             i = close;
         } else if (code("cself")) {
             int n = number(i + 6);
-            if (t && !t->stack.empty() && t->stack.back().commonEvent >= 0 && n >= 0 && n < 100) {
-                int ce = t->stack.back().commonEvent;
+            int ce = t && !t->stack.empty() ? t->stack.back().commonEvent : -1;
+            if (ce >= 0 && ce < int(cselfStr_.size()) && ce < int(cself_.size()) && n >= 0 && n < 100)
                 out += (n >= 5 && n < 10) ? cselfStr_[ce][n] : std::to_string(cself_[ce][n]);
-            }
             i = close;
         } else if (code("v")) {
             int n = number(i + 2);
