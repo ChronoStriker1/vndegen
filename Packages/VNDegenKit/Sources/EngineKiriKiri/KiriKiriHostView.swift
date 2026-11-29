@@ -106,6 +106,7 @@ final class KiriKiriHostView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -168,10 +169,25 @@ final class KiriKiriHostView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
-        guard let scancode = Self.scancode(event.keyCode), scancode != Self.capsLock else { return }
-        let pressed = heldModifiers.insert(event.keyCode).inserted
-        if !pressed { heldModifiers.remove(event.keyCode) }
-        onKey?(scancode, pressed, false)
+        holdModifiers(MacKeyCodes.heldModifiers(heldModifiers, after: event.keyCode, flags: event.modifierFlags.rawValue))
+    }
+
+    private func holdModifiers(_ held: Set<UInt16>) {
+        let changed = heldModifiers.symmetricDifference(held)
+        heldModifiers = held
+        for keyCode in changed.sorted() {
+            if let key = Self.scancode(keyCode) { onKey?(key, held.contains(keyCode), false) }
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { holdModifiers([]) }
+        return resigned
+    }
+
+    @objc private func windowResignedKey(_ note: Notification) {
+        if let window, note.object as? NSWindow === window { holdModifiers([]) }
     }
 
     private func pointer(_ phase: PointerEvent.Phase, _ event: NSEvent, _ button: PointerEvent.Button) {
@@ -180,8 +196,6 @@ final class KiriKiriHostView: NSView {
         let location = CGPoint(x: point.x / bounds.width, y: point.y / bounds.height)
         onEvent?(.pointer(PointerEvent(phase: phase, location: location, button: button)))
     }
-
-    private static let capsLock: Int32 = 57
 
     /// SDL scancodes, which are USB HID usages, for macOS virtual key codes (`kVK_*` in Carbon's Events.h).
     nonisolated static func scancode(_ keyCode: UInt16) -> Int32? {

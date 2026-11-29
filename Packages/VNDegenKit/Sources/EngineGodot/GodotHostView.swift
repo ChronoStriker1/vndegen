@@ -146,6 +146,7 @@ final class GodotHostView: NSView {
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = NSColor.black.cgColor
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -224,10 +225,25 @@ final class GodotHostView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
-        guard let usage = Self.usage(event.keyCode), usage != 57 else { return } // Caps Lock only toggles.
-        let pressed = heldModifiers.insert(event.keyCode).inserted
-        if !pressed { heldModifiers.remove(event.keyCode) }
-        onKey?(usage, pressed, nil)
+        holdModifiers(MacKeyCodes.heldModifiers(heldModifiers, after: event.keyCode, flags: event.modifierFlags.rawValue))
+    }
+
+    private func holdModifiers(_ held: Set<UInt16>) {
+        let changed = heldModifiers.symmetricDifference(held)
+        heldModifiers = held
+        for keyCode in changed.sorted() {
+            if let key = Self.usage(keyCode) { onKey?(key, held.contains(keyCode), nil) }
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { holdModifiers([]) }
+        return resigned
+    }
+
+    @objc private func windowResignedKey(_ note: Notification) {
+        if let window, note.object as? NSWindow === window { holdModifiers([]) }
     }
 
     private func pointer(_ phase: PointerEvent.Phase, _ event: NSEvent, _ button: PointerEvent.Button) {

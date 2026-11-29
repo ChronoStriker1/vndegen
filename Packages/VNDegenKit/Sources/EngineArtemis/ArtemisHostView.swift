@@ -120,6 +120,7 @@ final class ArtemisHostView: NSView {
         metalLayer.contentsGravity = .resizeAspect
         metalLayer.backgroundColor = NSColor.black.cgColor
         metalLayer.addSublayer(movieLayer)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -183,10 +184,24 @@ final class ArtemisHostView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
-        guard let key = Self.virtualKey(event.keyCode) else { return }
-        let pressed = heldModifiers.insert(event.keyCode).inserted
-        if !pressed { heldModifiers.remove(event.keyCode) }
-        onKey?(key, pressed, false)
+        holdModifiers(MacKeyCodes.heldModifiers(heldModifiers, after: event.keyCode, flags: event.modifierFlags.rawValue))
+    }
+
+    private func holdModifiers(_ held: Set<UInt16>) {
+        let before = Set(heldModifiers.compactMap { Self.virtualKey($0) })
+        let after = Set(held.compactMap { Self.virtualKey($0) })
+        heldModifiers = held
+        for key in before.symmetricDifference(after).sorted() { onKey?(key, after.contains(key), false) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { holdModifiers([]) }
+        return resigned
+    }
+
+    @objc private func windowResignedKey(_ note: Notification) {
+        if let window, note.object as? NSWindow === window { holdModifiers([]) }
     }
 
     private func pointer(_ phase: PointerEvent.Phase, _ event: NSEvent, _ button: PointerEvent.Button) {
