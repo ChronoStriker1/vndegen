@@ -162,6 +162,7 @@ final class WebGameSession: NSObject, EngineSession {
     private let folder: GameFolder
     private let bridge: NodeBridge
     private let schemeHandler: GameSchemeHandler
+    private let bridgeQueue = DispatchQueue(label: "com.chronostriker1.vndegen.bridge", qos: .userInitiated)
     private let storage: (any PageStorage)?
     private let buttonScript: @MainActor (VirtualButton, Bool) -> String?
     private let scriptArgument: String
@@ -462,6 +463,7 @@ final class WebGameSession: NSObject, EngineSession {
         stopping = Task {
             await evaluate(Self.beforeQuitScript, within: .seconds(5))
             tearDown()
+            await Self.drained(bridgeQueue)
             await schemeHandler.waitUntilStopped()
         }
     }
@@ -556,28 +558,62 @@ final class WebGameSession: NSObject, EngineSession {
         askToOpen(link) { [weak self] in self?.askingLink = false }
     }
 
-    private func answerBridge(_ json: String) -> String {
+    nonisolated private enum BridgeAnswer: Sendable {
+        case reply(String)
+        case quit
+        case openExternal(String)
+    }
+
+    nonisolated private static func answerBridge(_ json: String, bridge: NodeBridge, storage: (any PageStorage)?,
+                                                 schemeHandler: GameSchemeHandler) -> BridgeAnswer {
         let request: BridgeRequest
         do {
             request = try JSONDecoder().decode(BridgeRequest.self, from: Data(json.utf8))
         } catch {
-            return BridgeReply.failure(BridgeError(code: "EINVAL", message: "bad bridge request: \(error)")).json
+            return .reply(BridgeReply.failure(BridgeError(code: "EINVAL", message: "bad bridge request: \(error)")).json)
         }
         switch request {
         case .quit:
-            quitFromGame()
-            return BridgeReply.value(.null).json
+            return .quit
         case .openExternal(let raw):
-            if let url = URL(string: raw) { openExternal(url) }
-            return BridgeReply.value(.null).json
+            return .openExternal(raw)
         case .alphaVideo(let data):
-            return schemeHandler.stash(base64: data).json
+            return .reply(schemeHandler.stash(base64: data).json)
         case .storageLoad, .storageSet, .storageRemove, .storageClear:
-            guard let storage else { return BridgeReply.failure(BridgeError(code: "ENOSYS", message: "no storage for this game")).json }
-            return storage.handle(request).json
+            guard let storage else {
+                return .reply(BridgeReply.failure(BridgeError(code: "ENOSYS", message: "no storage for this game")).json)
+            }
+            return .reply(storage.handle(request).json)
         default:
-            return bridge.handle(request).json
+            return .reply(bridge.handle(request).json)
         }
+    }
+
+    nonisolated private static func answerBridge(_ json: String, on queue: DispatchQueue, bridge: NodeBridge,
+                                                 storage: (any PageStorage)?, schemeHandler: GameSchemeHandler,
+                                                 then finish: @escaping @MainActor (BridgeAnswer) -> Void) {
+        queue.async {
+            let answer = answerBridge(json, bridge: bridge, storage: storage, schemeHandler: schemeHandler)
+            Task { @MainActor in finish(answer) }
+        }
+    }
+
+    private func answerBridge(_ json: String, then reply: @escaping @MainActor (String) -> Void) {
+        Self.answerBridge(json, on: bridgeQueue, bridge: bridge, storage: storage, schemeHandler: schemeHandler) { [weak self] answer in
+            switch answer {
+            case .reply(let json):
+                return reply(json)
+            case .quit:
+                self?.quitFromGame()
+            case .openExternal(let raw):
+                if let url = URL(string: raw) { self?.openExternal(url) }
+            }
+            reply(BridgeReply.value(.null).json)
+        }
+    }
+
+    nonisolated private static func drained(_ queue: DispatchQueue) async {
+        await withCheckedContinuation { continuation in queue.async { continuation.resume() } }
     }
 }
 
@@ -608,7 +644,7 @@ extension WebGameSession: WKUIDelegate {
                 completionHandler(accepted ? text ?? "" : nil)
             }
         }
-        completionHandler(answerBridge(String(prompt.dropFirst(Self.bridgePrefix.count))))
+        answerBridge(String(prompt.dropFirst(Self.bridgePrefix.count))) { completionHandler($0) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,

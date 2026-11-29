@@ -13,8 +13,8 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
     private var nextSerial = 0
     private let alpha: Bool
     private let cancellation = AlphaVideoCancellation()
-    private static let stashRoot = FileManager.default.temporaryDirectory.appendingPathComponent("AlphaVideo-stash", isDirectory: true)
-    private static var leftoversRemoved = false
+    nonisolated private static let stashRoot = FileManager.default.temporaryDirectory.appendingPathComponent("AlphaVideo-stash", isDirectory: true)
+    nonisolated private static let leftoversRemoved: Void = { try? FileManager.default.removeItem(at: stashRoot) }()
     private let stashFolder = GameSchemeHandler.stashRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var reads: [Int: Task<Void, Never>] = [:]
     private weak var page: WKWebView?
@@ -73,13 +73,10 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
         try? FileManager.default.removeItem(at: stashFolder)
     }
 
-    func stash(base64: String) -> BridgeReply {
+    nonisolated func stash(base64: String) -> BridgeReply {
         guard alpha else { return .value(.null) }
         guard let clip = Data(base64Encoded: base64) else { return .failure(BridgeError(code: "EINVAL", message: "data is not base64")) }
-        if !Self.leftoversRemoved {
-            Self.leftoversRemoved = true
-            try? FileManager.default.removeItem(at: Self.stashRoot)
-        }
+        _ = Self.leftoversRemoved
         do {
             guard let key = try AlphaVideoCache.shared.stash(clip, in: stashFolder, log: log) else { return .value(.null) }
             return .value(.string(GameFolder.origin + GameFolder.alphaPath + key + ".webm"))
@@ -111,6 +108,7 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
         if let serial = pending.first(where: { $0.value === task })?.key {
             pending.removeValue(forKey: serial)
+            reads[serial]?.cancel()
         }
     }
 
