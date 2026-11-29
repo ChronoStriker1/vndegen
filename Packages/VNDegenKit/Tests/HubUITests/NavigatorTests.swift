@@ -20,6 +20,12 @@ private struct TestPlugin: EnginePlugin {
     @MainActor func makeSession(_ launch: GameLaunch) throws -> any EngineSession { throw CancellationError() }
 
     func saveLocations(folder: URL, dataDirectory: URL) -> [SaveLocation] { [] }
+
+    func variants(for game: Game, folder: URL, dataDirectory: URL) -> EngineVariants? {
+        guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("variants.txt").path) else { return nil }
+        return EngineVariants(title: "Runtime", options: [EngineVariants.Option(id: "old", title: "Old runtime")], selected: nil,
+                              automatic: "the new runtime")
+    }
 }
 
 /// A hub with one game, Test Game, and a navigator on its page.
@@ -59,6 +65,22 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
     press(nav, .cancel)
     #expect(nav.sheet == nil)
     #expect(nav.focus == .pageArtwork)
+}
+
+@MainActor
+@Test func engineOptionsShowOnceTheyAreReadOffTheMainActor() async throws {
+    let (nav, id) = try await makeNavigator()
+    try Data().write(to: nav.hub.library.folder(for: id).appendingPathComponent("variants.txt"))
+    #expect(nav.variants(id) == nil)
+    #expect(!nav.rows().map(\.id).contains("page-variant"))
+
+    await nav.loadVariants(id)
+    #expect(nav.variants(id)?.options.map(\.id) == ["old"])
+    #expect(nav.rows().map(\.id).contains("page-variant"))
+    #expect(nav.choices(for: .variant(id)).map(\.title) == ["Automatic", "Old runtime"])
+
+    nav.hub.library.update(id) { $0.engineOverride = EngineID("other") }
+    #expect(nav.variants(id) == nil)
 }
 
 @MainActor

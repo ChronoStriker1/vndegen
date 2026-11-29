@@ -973,12 +973,23 @@ final class Navigator {
     /// library.
     private(set) var variantRevision = 0
 
+    private var loadedVariants: [GameID: (engine: EngineID?, variants: EngineVariants?)] = [:]
+
     /// The game's engine options, such as the Ren'Py runtime on macOS. Nil when its engine has none here.
     func variants(_ id: GameID) -> EngineVariants? {
-        _ = variantRevision
-        guard let game = hub.library.game(id), let plugin = hub.library.plugin(for: game.engine) else { return nil }
-        let paths = hub.library.paths
-        return plugin.variants(for: game, folder: hub.library.folder(for: id), dataDirectory: paths.dataDirectory(for: id))
+        guard let loaded = loadedVariants[id], loaded.engine == hub.library.game(id)?.engine else { return nil }
+        return loaded.variants
+    }
+
+    func loadVariants(_ id: GameID) async {
+        let revision = variantRevision
+        guard let game = hub.library.game(id), let plugin = hub.library.plugin(for: game.engine) else {
+            loadedVariants[id] = nil
+            return
+        }
+        let folder = hub.library.folder(for: id), data = hub.library.paths.dataDirectory(for: id)
+        let variants = await Task.detached { plugin.variants(for: game, folder: folder, dataDirectory: data) }.value
+        if revision == variantRevision { loadedVariants[id] = (game.engine, variants) }
     }
 
     private func selectVariant(_ variant: String?, for id: GameID) {

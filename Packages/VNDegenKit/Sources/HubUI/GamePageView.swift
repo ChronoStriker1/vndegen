@@ -26,6 +26,7 @@ struct GamePageView: View {
                             // game's folder. It follows the engine choice and the engine's options.
                             .task(id: "\(game.engine?.rawValue ?? "")|\(nav.variantRevision)") {
                                 hub.layouts.prepareSuggestion(for: game, in: hub.library)
+                                await nav.loadVariants(game.id)
                                 let plugin = hub.library.plugin(for: game.engine)
                                 let folder = hub.library.folder(for: game.id), data = hub.library.paths.dataDirectory(for: game.id)
                                 playLabel = await Task.detached { [game] in plugin?.playLabel(for: game, folder: folder, dataDirectory: data) }.value
