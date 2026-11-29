@@ -9,7 +9,7 @@ MIT licensed like the rest of the app. `docs/age-cleanroom.md` lists where each 
 
 | Game | Engine build | Notes |
 |---|---|---|
-| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, saves made and loaded inside that map, and its clear through the quest's scripted fight. Then Chapter 1: its workshop and city events, a fourth ally and her attack and healing skills, the Arena's Rank E fight to its stage clear and prize, the mine's Training Ground map to its clear (portals sealed, a locked door opened with Lockpick), the Lake Shisetika stages (Western Shore, a gathering map left through the field's Withdraw; Southern Shore, a battle with a neutral unit, lost twice to its Game Over and then cleared), Chapter 1 recipes and furniture crafted, the workshop's rank conditions, and the Manor's promotion into Chapter 2. Then Chapter 2: its events, the Forest of Souls map Polluted Upstream to its clear, a unit withdrawn in the mine's Bat Tunnel map and placed again from the Deploy screen, the Arena's Rank D fight, the store and workshop expansions, a batch of new recipes and weapons, a second Enhance purchase, the free maps Mountain in the Sky and Hidden Volcano Path, and the Manor's promotion into Chapter 3. Then Chapter 3: its opening events, the Yuma Lake map Lake Passage and its marsh rooms to a clear at 100% control, the Ancient Ruins free map, the Deadbeat Dungeon map to its clear by turn count, a weapon equipped, a store clerk assigned, shelves stocked and settled, a quest that ran out, the store and workshop at level 4, a batch across every Alchemy tab, the Arena's Rank C fight, the Bar, Home, Alley and Church story scenes, a fifth ally joining from a world map event, character events started from the workshop room, the Rosean Mountains map Baked Clay Foothills with its neutral unit to its clear, a scene set off by a tile on a revisited Woodland map and the Withdraw button there, and the Runic Forest Ruins map Scorched Battleground to its clear: event tiles that open its blockaded doors, monster portals sealed to open the last door, and the Reaper defeated with a ranged skill picked in the battle preview. Then the clear scene of the route the save is on and the Manor's promotion into Chapter 4. Then the start of Chapter 4: its opening events, the store and workshop at level 5, a batch of new recipes, the Bar and Arena events, and the new area's free map Jungle Tribeland to its clear at the turn limit. Saves made at the hub and inside those maps load in a fresh process (on Lake Passage and Scorched Battleground the map's tile state after a load matched the state before the save, cell for cell), and Chapter 1, Chapter 2 and Chapter 4 saves go both ways with the original |
+| Kamidori Alchemy Meister (English, Aroduc 1.1 patch) | `age.exe` 4.33, scripts `SYS4433`, catalog `S4IC433` | The game's first chapter, its Prologue: logos and opening movie, title, New Game options, the opening story, the tutorial battle map through the exam, the workshop hub, the city map's events (Legunua, the Church and its shop, the Arena's list, the Bar), the world map, the Yuidora Woodland map to its stage clear, the expense report, crafting a potion, the Sales, Party, Mission and Config screens, Back Log, the BGM room, Save and Load, the original's saves both ways. After that, still under the Prologue title: the Light Pink Dye event recipe, the Bar's quest events and the Quest list, Enhance (one node bought), Remodel (furniture placed), the Mine's stage list, the Arena's deployment screen, and the Sunlit Clearing map, where a third ally joins: ranged magic attacks, three-unit turns to the 40 turn limit and its defeat back to the title, saves made and loaded inside that map, and its clear through the quest's scripted fight. Then Chapter 1: its workshop and city events, a fourth ally and her attack and healing skills, the Arena's Rank E fight to its stage clear and prize, the mine's Training Ground map to its clear (portals sealed, a locked door opened with Lockpick), the Lake Shisetika stages (Western Shore, a gathering map left through the field's Withdraw; Southern Shore, a battle with a neutral unit, lost twice to its Game Over and then cleared), Chapter 1 recipes and furniture crafted, the workshop's rank conditions, and the Manor's promotion into Chapter 2. Then Chapter 2: its events, the Forest of Souls map Polluted Upstream to its clear, a unit withdrawn in the mine's Bat Tunnel map and placed again from the Deploy screen, the Arena's Rank D fight, the store and workshop expansions, a batch of new recipes and weapons, a second Enhance purchase, the free maps Mountain in the Sky and Hidden Volcano Path, and the Manor's promotion into Chapter 3. Then Chapter 3: its opening events, the Yuma Lake map Lake Passage and its marsh rooms to a clear at 100% control, the Ancient Ruins free map, the Deadbeat Dungeon map to its clear by turn count, a weapon equipped, a store clerk assigned, shelves stocked and settled, a quest that ran out, the store and workshop at level 4, a batch across every Alchemy tab, the Arena's Rank C fight, the Bar, Home, Alley and Church story scenes, a fifth ally joining from a world map event, character events started from the workshop room, the Rosean Mountains map Baked Clay Foothills with its neutral unit to its clear, a scene set off by a tile on a revisited Woodland map and the Withdraw button there, and the Runic Forest Ruins map Scorched Battleground to its clear: event tiles that open its blockaded doors, monster portals sealed to open the last door, and the Reaper defeated with a ranged skill picked in the battle preview. Then the clear scene of the route the save is on and the Manor's promotion into Chapter 4. Then the start of Chapter 4: its opening events, the store and workshop at level 5, a batch of new recipes, the Bar and Arena events, and the new area's free map Jungle Tribeland to its clear at the turn limit. Then the rest of Chapter 4: another character event, the Arena's Rank B fight, gathering maps left through Withdraw with their harvest points claimed (Spiritual Woods twice, Peaceful Grounds), the second new area's free map Blockaded Area to its clear, an event recipe crafted from the gathered materials, the one-unit night map where a mare has to be caught before she reaches the exit (lost four times to its return to the city, then won), the mare joining as a sixth ally, two quest items crafted and handed over, the story map Prayer Grounds with its two preset units to its clear, and the Manor's promotion into Chapter 5. Then the start of Chapter 5: its hub and city events, the level 6 expansion prompts, a batch of recipes, and the new area's free map Monster Nest with six units to its clear at 100% control. Saves made at the hub and inside those maps load in a fresh process (on Lake Passage and Scorched Battleground the map's tile state after a load matched the state before the save, cell for cell), and Chapter 1, Chapter 2, Chapter 4 and Chapter 5 saves go both ways with the original |
 
 The game is 1024x576.
 
@@ -88,7 +88,8 @@ slots with their titles and play times, loads a Chapter 1 workshop slot with the
 item counts, loads slots saved inside a Chapter 1 mine map and a Chapter 2 map at the same turn, and the slot it then
 saved from Chapter 1 loads in VNDegen. A Chapter 4 workshop slot went both ways the same way, and a slot VNDegen saved
 inside Scorched Battleground gave the original the same battle preview numbers, the same battle result and the same
-level up panel as VNDegen.
+level up panel as VNDegen. A Chapter 5 workshop slot went both ways too, and a slot saved on the first turn of the
+Chapter 4 night map opened in the original on the same turn with the same single move tile.
 
 The original does not write a slot's summary (title, location, evaluation, money) into `SAVE.DAT` with the slot: a
 few minutes after a save, when it was killed, the file still held the summary of what the slot held before. Its own
@@ -111,7 +112,9 @@ screen opens, whatever the save folder holds, so a crash there says nothing abou
   the level 4 expansions, the Arena's Rank C fight, the chapter's story scenes, Baked Clay Foothills to its clear,
   and Scorched Battleground to its clear), through the promotion into Chapter 4 and through that chapter's start
   (its events, the level 5 expansions, a batch of recipes, and the free map Jungle Tribeland to its clear at 40
-  turns). None of them met a missing opcode or a script problem. Those runs
+  turns), through the rest of Chapter 4 (the Arena's Rank B fight, three gathering visits, Blockaded Area, the
+  night map with the mare, Prayer Grounds and the promotion) and through the start of Chapter 5 (its events, a
+  batch of recipes and the free map Monster Nest). None of them met a missing opcode or a script problem. Those runs
   keep long maps short by setting monsters' HP to 1 and topping up the allies' HP from outside the game; the
   scripts, skills, cut-ins, rewards and transitions run as written. Sunlit Clearing is
   won by its quest, not by its tiles: the lead unit claims the map's three gathering points, one of them in a hidden
@@ -131,10 +134,20 @@ screen opens, whatever the save folder holds, so a crash there says nothing abou
   HP with no defence. Its boss, the Reaper, kept her own HP and stats: she killed the lead unit five times in five
   tries through the boost (her scythe carries the game's Death effect), ended one try in the Game Over screen, and
   fell to one Magic Missile battle, whose attack value came from the raised Int. Jungle Tribeland was played with
-  the same boost and the same weakened monsters, with no movement change. Chapter 4 past its first map, the later
-  chapters, their battle maps and skills, the mine's remaining maps, the Arena's ranks above C, the clear scenes
-  of the other two routes, and the endings weren't reached; their opcodes run the paths the tested scenes
-  confirmed or, where no scene reached them, follow the notes in `age-cleanroom.md`.
+  the same boost and the same weakened monsters, with no movement change. The rest of Chapter 4 and the start of
+  Chapter 5 were played the same way: the party raised and the plain monsters at 1 HP on the free and story maps,
+  the Arena's Rank B enemies and the mare of the night map at their own HP, and the first unit's movement raised to
+  6 on the three gathering visits and on Blockaded Area. The mare was chased four times without winning, three of
+  them after the script's own click had spent the first turn, and once from the first turn with nothing raised: that
+  run reached her on turn 7, took 8 of her 34 HP in one fight and lost her on turn 11. The winning run started from
+  the same first turn with the lead unit's strength raised and ended in that one fight. The Evaluation the chapter
+  asks for (2800) came from play: the Arena, the map clears, the quest rewards and three rounds of crafting. Two
+  materials for one quest item (three Blue Mushrooms and a Darklight Flower, which the harvest tables put on maps
+  already cleared) were set by hand; the Purple Mushrooms the chapter's event recipe needs were gathered in play,
+  twice, and its Aromatic Herbs once, because a lost chase uses the item up. Chapter 5 past its first map, the later
+  chapters, their battle maps and skills, the mine's remaining maps, the Arena's ranks above B, the level 6
+  expansions, the clear scenes of the other two routes, and the endings weren't reached; their opcodes run the paths
+  the tested scenes confirmed or, where no scene reached them, follow the notes in `age-cleanroom.md`.
 - The menu bar, the AGERC dialogs (version, settings, exit) and the developer menus are not there.
 - Text is drawn with the shared substitute fonts through stb_truetype, so glyph shapes and some advances differ
   slightly from Windows GDI's.
@@ -190,3 +203,22 @@ room is empty; the scene on the tile behind that door sends the boss out of her 
 when the base is: a script that sends the whole party away leaves one unit on it. Which clear scene plays after a
 story map depends on the route flags the save carries (Scorched Battleground has one for Yuela's route and one for
 the other two), so a flag that stays clear after a map is not by itself a scene that failed to start.
+
+A harvest point is claimed by a unit that ends its move on it. The message gives the number of materials, the
+materials themselves are drawn when the map ends, by a clear or by Withdraw, and the point can be claimed again on
+the next visit. Once a map has been visited the world map lists what its harvest points, excavation points and
+monsters give. The Alchemy list grows as recipes are added (a rise in Synthesis Rank added most of a page here), so
+a recipe's row and page move; a script reads the list again before it clicks a row. A character event in the
+workshop room starts from a click on the lower half of the sprite, not on the star above it.
+
+The mission panel a map opens with closes on a click anywhere. A script closes it away from the middle of the
+screen: on a map that starts with one unit off a base, a second click at the middle lands on that unit's tile and
+stands it by, and the first turn is gone. On the night map of Chapter 4 a chase that starts a turn late never
+reaches the mare. The map is a dark maze of small rooms. In every move seen there, a move into a room the party had
+not taken ended on the room's first tile, so the unit gained about one room a turn, and a move back through rooms it
+had taken went as far as its movement. The mare was never marked as a target and was not drawn two tiles ahead in a
+room not yet entered; the tile she stood on was offered as a plain move tile, and a click on it walked the unit next
+to her and started the fight. The party's other members are listed as standing by on that map and the Deploy button
+does nothing, in VNDegen and in the original; the map has no base to deploy around. When she reaches the exit tile
+the game goes back to the city with the perfume gone, and the Alley offers the map again as soon as another one is
+held. The Load screen's last page lists the game's ten autosaves; the ones looked at were made on the world map.
