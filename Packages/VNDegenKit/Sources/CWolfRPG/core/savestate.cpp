@@ -487,6 +487,7 @@ SaveFile Game::snapshot() {
     for (int i = 0; i < 8 && i < int(system_.size()); i++) s.b[6 + i] = system_[i];
     s.frameCount = playFrames();
     for (int i = 0; i < 3 && 100 + i < int(system_.size()); i++) s.volumes[i] = system_[100 + i] ? system_[100 + i] : 100;
+    s.v102 = uint16_t(std::clamp(systemNumber(37), 0, 65535));
 
     // Section 3: the variables.
     SaveVariables &v = f.variables;
@@ -773,6 +774,7 @@ void Game::applySave(const SaveFile &s) {
     };
     for (int i = 0; i < 8; i++) setSys(i, s.system.b[6 + i]);
     for (int i = 0; i < 3; i++) setSys(100 + i, s.system.volumes[i]);
+    if (s.version >= 102) setSys(37, s.system.v102);
     setSys(28, s.system.frameCount);
     setSys(29, s.system.b[0]);
     setSys(24, 1);

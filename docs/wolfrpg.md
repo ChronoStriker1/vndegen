@@ -342,7 +342,11 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   the places its next save gives. Writing system variable 37 puts the members on the hero and clears the trail:
   the game writes 0 and then 3 there when a heroine joins, and on the PC she then stands on the hero wherever the
   empty slot had trailed to. That it is this write and not the party command that moves her is inferred. The party
-  command's specials 2 (members to the hero), 9 and 10 (following on and off) run.
+  command's specials 2 (members to the hero), 9 and 10 (following on and off) run. System variable 37 goes into
+  saves and comes back on a load, where the PC keeps it (`docs/wolfrpg-save-format.md`); without it a heroine
+  followed two steps behind after a load and three on the PC. A save the PC makes right after loading one with a
+  follower has every member on the hero and no trail, as VNDegen has once the game's own load event has moved the
+  hero.
 - A break (command 171) or a return to the loop's start (176) outside any loop does nothing. The heroine's talk
   event ends with such a break; the runtime took it for a break out of the event's first loop and ran the event's
   body again, which left the talk's frame on the map after "Nothing". With one more such break put before the

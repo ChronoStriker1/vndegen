@@ -207,7 +207,7 @@ int main() {
         std::string error;
         assert(p.game.loadSlot(7, &error));
         p.run(300);
-        p.game.debugSetVariable(9000037, 3);
+        assert(p.game.debugVariable(9000037) == 3);
         assert((p.at() == std::array<int, 2>{53, 54}));
         p.walk(wolf::KeyDown, 16);
         p.walk(wolf::KeyLeft, 24);
@@ -221,6 +221,8 @@ int main() {
         assert(written.party.members[0].hidden == 1);
         const int trail[12] = {8, 8, 8, 8, 8, 8, 8, 4, 4, 4, 2, 2};
         for (int i = 0; i < 12; i++) assert(written.party.trail[size_t(i)] == trail[i]);
+        assert(written.party.trail[12] == 0);
+        assert(written.system.v102 == 3);
         int drawn = 0, heroAt = -1, memberAt = -1;
         for (const wolf::Character *c : p.game.characters()) {
             if (c->graphic == "CharaChip/ロマ4方向T.png" && c->x == 25 && c->y == 26) memberAt = drawn;
