@@ -483,6 +483,23 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   the PC's own Game.dat neither shadow shows there. Inferred: the cell picked by direction and pattern (every cell
   of both images is the same) and a shadow fading with its character's opacity (no faded character was compared)
   (`Engines/WolfRPG/host/shadow_test.cpp`).
+- Two of the effect command's second set of picture effects (its 0x100 flag) run. Type 0x110 is a blink flash, the
+  manual's 明滅フラッシュ: over the command's frames the picture's colour rises by the three values and comes back,
+  once, the top in the middle being half the value in percent (60 over 60 frames makes the picture 1.3 times as
+  bright at frame 30), and values of 0 or 0 frames stop it. The game uses it on battle pictures when a battle is won, in scenes
+  and in the last boss's event, and clears it when its menu opens. Types 0x150 and 0x160 with a saturation of
+  -255 turn the picture grey, each pixel to the middle of its largest and smallest channel, rounded up; the game
+  shows the six memory images in the Chapter 8 scene at Davina that way (0x160), greys a heroine who can't be called
+  in the call list (0x150) and the Save entry where saving is off (0x160). VNDegen drew the memory images in colour
+  and no flash at all. Compared with the PC from a menu save at story step 824: the first memory image there matches
+  VNDegen's within one level in every pixel compared. The flash was measured on the PC by changing five of that
+  scene's effect commands in a loose copy of its CommonEvent.dat (60 over 60 frames, 60 over 30, -60 over 40, green
+  100 over 60, and a plain flash for scale) and recording a part of the screen at 60 frames a second: 1.095 times at
+  frame 10 of 60, 1.295 at 30, back to 1 at 60 and still after it, 0.706 at frame 20 of 40 for -60, with every
+  channel scaled alike. Showing a new image in the picture drops the grey: with the second image's effect command
+  taken out of that copy the PC shows it in colour right after the grey first one, and the other four grey. Which of 0x150 and 0x160 is the manual's hue, saturation and brightness change and which its
+  monotone isn't known: the game gives both the same values, only 0x160 was compared, and other values of either
+  still log once (`Engines/WolfRPG/host/picture_effect_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
@@ -550,10 +567,12 @@ was built again from a folder that still exists.
 - Free-form pictures draw without their angle, and a zoom correction scales them about their centre.
 - Not drawn: `<MAP_SCREENSHOT>` pictures, video pictures, and the text codes `\f+`, `\fR`, `\cS`, `\cR`, `\bx` and
   `\se`. `\A+` and `\A-` are read but text is always antialiased.
-- Of the effect command's second set (its 0x100 flag) only the blur runs; the others, and effects on target kind 3,
-  log once. Its type 0x60 is drawn as a flicker; False Myth 2's uses, with three colour-like values, suggest the
+- Of the effect command's second set (its 0x100 flag) the blur, the blink flash (0x110) and the grey of 0x150 and
+  0x160 at a saturation of -255 run; the others, and effects on target kind 3, log once. False Myth 2 also uses
+  0x190 and 0x1B0 with all values 0, once right before it erases a grey picture, and 0x1C0 with one small value;
+  what they do isn't known. Its type 0x60 is drawn as a flicker; False Myth 2's uses, with three colour-like values, suggest the
   manual's automatic flash instead, which hasn't been compared with the PC. The picture effects added here (blur,
-  corrections, second shift) aren't kept in saves, like the others.
+  corrections, second shift, blink flash, grey) aren't kept in saves, like the others.
 - Pictures numbered 100,000 and above draw below the message window, not above it. Only Test Game 02's debug tool
   uses such numbers.
 - Game.dat's picture behaviour setting (Ver1 or Ver2) isn't read: showing a picture that is already shown starts it

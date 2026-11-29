@@ -990,6 +990,20 @@ void Game::partyCommand(Thread &t, const Command &c) {
     syncPartyGraphics();
 }
 
+bool pictureEffect2(Picture &p, int type, int frames, int a1, int a2, int a3) {
+    if (type == 0x70) {
+        p.blur = std::clamp(a1, 0, 16);
+    } else if (type == 0x10) {
+        p.blink = {a1, a2, a3};
+        p.blinkFrames = p.blinkLeft = (a1 || a2 || a3) ? std::max(0, frames) : 0;
+    } else if ((type == 0x50 || type == 0x60) && a2 <= -255 && a3 == 0) {
+        p.gray = true;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 void Game::effectCommand(Thread &t, const Command &c) {
     uint32_t flags = uint32_t(c.arg(0));
     int targetKind = flags & 0x0F;
@@ -1004,8 +1018,7 @@ void Game::effectCommand(Thread &t, const Command &c) {
             if (it == pictures_.end()) continue;
             Picture &p = it->second;
             if (flags & 0x100) {
-                if (type == 0x70) p.blur = std::clamp(a1, 0, 16);
-                else unsupported(c);
+                if (!pictureEffect2(p, type, frames, a1, a2, a3)) unsupported(c);
                 continue;
             }
             switch (type) {

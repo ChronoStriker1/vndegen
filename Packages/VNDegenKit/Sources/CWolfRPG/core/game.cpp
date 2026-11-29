@@ -862,8 +862,6 @@ void stepAutoPattern(Picture &p) {
     p.autoPattern = next;
 }
 
-namespace {
-
 bool stepPicture(Picture &p, uint64_t frame) {
     bool changing = false;
     auto step = [&](Tween &tw) {
@@ -882,8 +880,11 @@ bool stepPicture(Picture &p, uint64_t frame) {
     }
     if (p.flickerFrames > 0) p.flickerFrames--;
     if (p.flashLeft > 0) p.flashLeft--;
-    return changing || p.autoPatternMode || p.shakeFrames > 0 || p.flickerFrames > 0 || p.flashLeft > 0;
+    if (p.blinkLeft > 0) p.blinkLeft--;
+    return changing || p.autoPatternMode || p.shakeFrames > 0 || p.flickerFrames > 0 || p.flashLeft > 0 || p.blinkLeft > 0;
 }
+
+namespace {
 
 void setMember(std::vector<int> &sorted, int number, bool member) {
     auto at = std::lower_bound(sorted.begin(), sorted.end(), number);

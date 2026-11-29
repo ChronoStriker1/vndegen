@@ -129,6 +129,22 @@ double pictureAngleDegrees(const Picture &p) {
     return p.kind == PictureKind::Window ? 0 : (p.angle.value() + p.fixAngle.value()) / 10;
 }
 
+float pictureBlink(const Picture &p) {
+    if (p.blinkFrames <= 0) return 0;
+    return float(std::min(p.blinkFrames - p.blinkLeft, p.blinkLeft)) / float(p.blinkFrames);
+}
+
+void grayscale(Bitmap &b) {
+    for (int y = 0; y < b.h; y++) {
+        uint8_t *row = b.row(y);
+        for (int x = 0; x < b.w; x++) {
+            uint8_t *px = row + x * 4;
+            auto [low, high] = std::minmax({px[0], px[1], px[2]});
+            px[0] = px[1] = px[2] = uint8_t((low + high + 1) / 2);
+        }
+    }
+}
+
 void Renderer::drawWindow(Canvas &canvas, const Bitmap &skin, RectF d, float opacity) {
     if (skin.empty()) {
         canvas.fill(d, 0, 0, 40, uint8_t(200 * opacity));
@@ -191,18 +207,20 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
     // An image made from arrays is made when shown, so it follows the generation rather than the name.
     bool xy = fromArrays && p.source.starts_with("<XY");
     if (cached.kind != p.kind || cached.source != p.source || cached.w != w || cached.h != h ||
-        cached.blur != p.blur || ((xy || screenshot) && cached.generation != p.generation)) {
+        cached.blur != p.blur || cached.gray != p.gray ||
+        ((xy || screenshot) && cached.generation != p.generation)) {
         cached.kind = p.kind;
         cached.source = p.source;
         cached.w = w;
         cached.h = h;
         cached.blur = p.blur;
+        cached.gray = p.gray;
         cached.generation = p.generation;
         cached.offsetX = cached.offsetY = 0;
         cached.file.reset();
         if (screenshot) {
             cached.bitmap = screen_;
-        } else if (fromArrays && !xy && p.blur == 0) {
+        } else if (fromArrays && !xy && p.blur == 0 && !p.gray) {
             cached.bitmap = Bitmap();
             cached.file = images_.get(p.source);
         } else if (fromArrays && !xy) {
@@ -236,6 +254,7 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
                 drawWindow(c, *images_.get(p.source), {0, 0, float(w), float(h)}, 1);
             }
         }
+        if (fromArrays && p.gray) grayscale(cached.bitmap);
         if (fromArrays && p.blur > 0) boxBlur(cached.bitmap, (p.blur + 1) / 2);
     }
     offsetX = cached.offsetX;
@@ -340,9 +359,10 @@ void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
         swing = float(at < p.pulseInterval ? at : period - at) / p.pulseInterval;
     }
     float flash = p.flashFrames > 0 ? float(p.flashLeft) / float(p.flashFrames) : 0;
-    o.r = float(p.r.value() + p.pulse[0] * swing + p.flash[0] * flash) / 100;
-    o.g = float(p.g.value() + p.pulse[1] * swing + p.flash[1] * flash) / 100;
-    o.b = float(p.b.value() + p.pulse[2] * swing + p.flash[2] * flash) / 100;
+    float blink = pictureBlink(p);
+    o.r = float(p.r.value() + p.pulse[0] * swing + p.flash[0] * flash + p.blink[0] * blink) / 100;
+    o.g = float(p.g.value() + p.pulse[1] * swing + p.flash[1] * flash + p.blink[1] * blink) / 100;
+    o.b = float(p.b.value() + p.pulse[2] * swing + p.flash[2] * flash + p.blink[2] * blink) / 100;
     o.blend = p.blend == 1 ? Blend::Add : p.blend == 2 ? Blend::Subtract : p.blend == 3 ? Blend::Multiply : Blend::Normal;
     // Windows and shapes ignore the angle, as Wolf's manual says.
     o.angle = pictureAngleDegrees(p);

@@ -14,6 +14,8 @@
 namespace wolf {
 
 double pictureAngleDegrees(const Picture &p);
+float pictureBlink(const Picture &p);
+void grayscale(Bitmap &b);
 
 class Renderer {
 public:
@@ -52,6 +54,7 @@ private:
         std::string source;
         int w = 0, h = 0;
         int blur = 0;
+        bool gray = false;
         float offsetX = 0, offsetY = 0;
         Bitmap bitmap;
         BitmapPtr file;

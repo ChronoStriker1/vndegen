@@ -120,11 +120,16 @@ struct Picture {
     int flickerFrames = 0, flickerInterval = 0;
     std::array<int, 3> flash{0, 0, 0};
     int flashFrames = 0, flashLeft = 0;
+    std::array<int, 3> blink{0, 0, 0};
+    int blinkFrames = 0, blinkLeft = 0;
     int blur = 0;
+    bool gray = false;
     bool erasing = false;
 };
 
 void stepAutoPattern(Picture &p);
+bool stepPicture(Picture &p, uint64_t frame);
+bool pictureEffect2(Picture &p, int type, int frames, int a1, int a2, int a3);
 
 constexpr std::string_view kScreenshotPicture = "<SCREENSHOT>";
 

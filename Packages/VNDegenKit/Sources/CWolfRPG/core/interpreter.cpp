@@ -1196,6 +1196,9 @@ void Game::pictureCommandOne(Thread &t, const Command &c, int number) {
             fresh.flash = p.flash;
             fresh.flashFrames = p.flashFrames;
             fresh.flashLeft = p.flashLeft;
+            fresh.blink = p.blink;
+            fresh.blinkFrames = p.blinkFrames;
+            fresh.blinkLeft = p.blinkLeft;
             fresh.blur = p.blur;
         }
         if (!shown) {
