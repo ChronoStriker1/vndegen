@@ -6,9 +6,11 @@ import AppKit
 #endif
 
 public final class DisplayLinkDriver {
-    private var link: CADisplayLink?
+    nonisolated(unsafe) private var link: CADisplayLink?
 
     public init() {}
+
+    deinit { link?.invalidate() }
 
     public func start(in view: FrameHostBaseView, step: @escaping (CADisplayLink) -> Void) {
         stop()

@@ -82,6 +82,7 @@ public final class FrameDriver {
     }
 
     public func finish(byGame: Bool) {
+        guard !stopped else { return }
         willFinish()
         displayLink.stop()
         audio?.stop()
