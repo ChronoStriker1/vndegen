@@ -115,7 +115,7 @@ u8 *pack_read(Pack *p, const char *name, size_t *size) {
     fseek(p->f, e->offset, SEEK_SET);
     if (fread(local, 1, 30, p->f) != 30) return NULL;
     long data = (long)e->offset + 30 + le16(local + 26) + le16(local + 28);
-    u8 *raw = sg_alloc(e->csize ? e->csize : 1);
+    u8 *raw = sg_alloc((size_t)e->csize + 1);
     fseek(p->f, data, SEEK_SET);
     if (e->csize && fread(raw, 1, e->csize, p->f) != e->csize) {
         free(raw);

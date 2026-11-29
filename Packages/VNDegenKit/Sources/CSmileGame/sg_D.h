@@ -96,7 +96,7 @@ typedef struct Rig {
     char *dir;
     int vertCount;
     float *pos, *nrm, *out, *outN;
-    u8 (*bone)[4];
+    u16 (*bone)[4];
     float (*weight)[4];
     int *vertNode;
     int *corner;
@@ -104,6 +104,9 @@ typedef struct Rig {
     void **boneNodes;
     float (*bind)[16];
     float (*world)[16];
+    float (*skinM)[16];
+    float *vm;
+    int skinCap, vmCap;
     Mesh posed;
     Clip *clips;
     int clipCount;
@@ -112,6 +115,11 @@ typedef struct Rig {
     int clip;
     bool animated;
 } Rig;
+
+typedef struct ChunkOrder {
+    int index;
+    float d;
+} ChunkOrder;
 
 typedef struct View {
     MapLook look;
@@ -122,6 +130,9 @@ typedef struct View {
     Model *sky[3];
     Image *blob;
     Mesh alpha;
+    Tri *actorTris;
+    ChunkOrder *order;
+    int actorCap, orderCap;
     Image **slopeImages;
     u8 *chipAttr;
     i16 *slopeDir;

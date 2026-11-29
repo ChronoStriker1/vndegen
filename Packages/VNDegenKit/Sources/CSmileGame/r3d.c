@@ -123,12 +123,22 @@ static inline float soft_shadow(const ShadowMap *sm, float lx, float ly, float l
     return 0.5f * (shadow_sample(sm, lx - 0.8f, ly - 0.8f, lz, bias) + shadow_sample(sm, lx + 0.8f, ly + 0.8f, lz, bias));
 }
 
-static inline u32 clamp255(float v) { return v >= 255.0f ? 255u : (u32)v; }
+static inline u32 clamp255(float v) {
+    if (!(v > 0.0f)) return 0u;
+    return v >= 255.0f ? 255u : (u32)v;
+}
+
+static inline u32 div255(u32 x) { return (x + 1 + (x >> 8)) >> 8; }
+
+typedef struct REdge {
+    float ex, ay, eyax, cx;
+} REdge;
 
 typedef struct RCmd {
-    Scr s[3];
+    float dx[8], dy[8], base[8];
+    REdge edge[3];
     const Image *tex;
-    float bias;
+    float bias, sgn;
     int y0, y1;
     u8 alphaTest, mode, flags, na, model;
     u16 color[4];
@@ -264,7 +274,27 @@ static void submit(R3 *r, const Scr *a, const Scr *b, const Scr *c, const Tri *t
     float miny = mn3(a->y, b->y, c->y), maxy = mx3(a->y, b->y, c->y);
     float minx = mn3(a->x, b->x, c->x), maxx = mx3(a->x, b->x, c->x);
     if (maxy < 0 || miny > (float)r->h || maxx < 0 || minx > (float)r->w) return;
-    RCmd cmd = {{*a, *b, *c}, t->tex, bias, (int)miny - 1, (int)maxy + 1, t->alphaTest, mode, flags, (u8)na, t->model, {t->color[0], t->color[1], t->color[2], t->color[3]}, {t->add[0], t->add[1], t->add[2]}};
+    float x10 = b->x - a->x, y10 = b->y - a->y, x20 = c->x - a->x, y20 = c->y - a->y;
+    float det = x10 * y20 - x20 * y10;
+    if (!(fabsf(det) >= 1e-6f)) return;
+    RCmd cmd = {.tex = t->tex, .bias = bias, .sgn = det > 0 ? 1.0f : -1.0f, .alphaTest = t->alphaTest, .mode = mode, .flags = flags, .na = (u8)na, .model = t->model, .color = {t->color[0], t->color[1], t->color[2], t->color[3]}, .add = {t->add[0], t->add[1], t->add[2]}};
+    float fy0 = ceilf(miny - 0.5f), fy1 = floorf(maxy - 0.5f);
+    cmd.y0 = fy0 < 0 ? 0 : (int)fy0;
+    cmd.y1 = fy1 > (float)(r->h - 1) ? r->h - 1 : (int)fy1;
+    if (cmd.y0 > cmd.y1) return;
+    float inv = 1.0f / det;
+    for (int i = 0; i < na; i++) {
+        float a10 = b->a[i] - a->a[i], a20 = c->a[i] - a->a[i];
+        cmd.dx[i] = (a10 * y20 - a20 * y10) * inv;
+        cmd.dy[i] = (a20 * x10 - a10 * x20) * inv;
+        cmd.base[i] = a->a[i] - cmd.dx[i] * a->x - cmd.dy[i] * a->y;
+    }
+    const Scr *v[3] = {a, b, c};
+    for (int e = 0; e < 3; e++) {
+        const Scr *p = v[e], *q = v[(e + 1) % 3];
+        float ex = q->x - p->x, ey = q->y - p->y;
+        cmd.edge[e] = (REdge){ex, p->y, ey * p->x, -ey * cmd.sgn};
+    }
     Pool *pl = r->x->pool;
     if (!pl) {
         raster(r, &cmd, 0, r->h);
@@ -278,27 +308,12 @@ static void submit(R3 *r, const Scr *a, const Scr *b, const Scr *c, const Tri *t
 }
 
 static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
-    const Scr *p0 = &cmd->s[0], *p1 = &cmd->s[1], *p2 = &cmd->s[2];
     u8 mode = cmd->mode, flags = cmd->flags;
     int na = cmd->na;
-    float x10 = p1->x - p0->x, y10 = p1->y - p0->y, x20 = p2->x - p0->x, y20 = p2->y - p0->y;
-    float det = x10 * y20 - x20 * y10;
-    if (fabsf(det) < 1e-6f) return;
-    float miny = mn3(p0->y, p1->y, p2->y), maxy = mx3(p0->y, p1->y, p2->y);
-    int y0 = (int)ceilf(miny - 0.5f), y1 = (int)floorf(maxy - 0.5f);
-    if (y0 < band0) y0 = band0;
-    if (y1 > band1 - 1) y1 = band1 - 1;
+    int y0 = cmd->y0 < band0 ? band0 : cmd->y0, y1 = cmd->y1 > band1 - 1 ? band1 - 1 : cmd->y1;
     if (y0 > y1) return;
-    float inv = 1.0f / det;
-    float dx[8] = {0}, dy[8] = {0}, base[8] = {0};
-    for (int i = 0; i < na; i++) {
-        float a10 = p1->a[i] - p0->a[i], a20 = p2->a[i] - p0->a[i];
-        dx[i] = (a10 * y20 - a20 * y10) * inv;
-        dy[i] = (a20 * x10 - a10 * x20) * inv;
-        base[i] = p0->a[i] - dx[i] * p0->x - dy[i] * p0->y;
-    }
-    const Scr *v[3] = {p0, p1, p2};
-    float sgn = det > 0 ? 1.0f : -1.0f;
+    const float *dx = cmd->dx, *dy = cmd->dy, *base = cmd->base;
+    float sgn = cmd->sgn;
     const Image *tex = cmd->tex;
     bool alphaTest = cmd->alphaTest;
     bool zwrite = !(flags & TF_NOZWRITE) && mode == TRI_OPAQUE;
@@ -321,9 +336,8 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
         float py = (float)y + 0.5f;
         float xl = -1e30f, xr = 1e30f;
         for (int e = 0; e < 3; e++) {
-            const Scr *a = v[e], *b = v[(e + 1) % 3];
-            float ex = b->x - a->x, ey = b->y - a->y;
-            float c0 = (ex * (py - a->y) + ey * a->x) * sgn, cx = -ey * sgn;
+            const REdge *ed = &cmd->edge[e];
+            float c0 = (ed->ex * (py - ed->ay) + ed->eyax) * sgn, cx = ed->cx;
             if (cx > 0) {
                 float q = -c0 / cx;
                 if (q > xl) xl = q;
@@ -336,6 +350,7 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
         }
         if (xl < 0) xl = 0;
         if (xr > (float)r->w) xr = (float)r->w;
+        if (xl > xr) continue;
         int xa = (int)ceilf(xl - 0.5f), xb = (int)ceilf(xr - 0.5f) - 1;
         if (xa > xb) continue;
         float pxa = (float)xa + 0.5f;
@@ -393,14 +408,14 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
             u32 dr = d & 255, dg = d >> 8 & 255, db = d >> 16 & 255;
             if (mode == TRI_MODULATE) {
                 u32 ia = 255 - a;
-                u32 mr = (cr * a + 255 * ia) / 255, mg = (cg * a + 255 * ia) / 255, mb = (cb * a + 255 * ia) / 255;
-                row[x] = 0xff000000u | (db * mb / 255) << 16 | (dg * mg / 255) << 8 | (dr * mr / 255);
+                u32 mr = div255(cr * a + 255 * ia), mg = div255(cg * a + 255 * ia), mb = div255(cb * a + 255 * ia);
+                row[x] = 0xff000000u | div255(db * mb) << 16 | div255(dg * mg) << 8 | div255(dr * mr);
                 continue;
             }
             if (mode == TRI_ADD) {
-                dr += cr * a / 255;
-                dg += cg * a / 255;
-                db += cb * a / 255;
+                dr += div255(cr * a);
+                dg += div255(cg * a);
+                db += div255(cb * a);
                 row[x] = 0xff000000u | (db > 255 ? 255 : db) << 16 | (dg > 255 ? 255 : dg) << 8 | (dr > 255 ? 255 : dr);
                 continue;
             }
@@ -412,7 +427,7 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
             }
             if ((mode == TRI_BLEND || !alphaTest || xray) && a < 255) {
                 u32 ia = 255 - a;
-                row[x] = 0xff000000u | ((cb * a + db * ia) / 255) << 16 | ((cg * a + dg * ia) / 255) << 8 | ((cr * a + dr * ia) / 255);
+                row[x] = 0xff000000u | div255(cb * a + db * ia) << 16 | div255(cg * a + dg * ia) << 8 | div255(cr * a + dr * ia);
                 continue;
             }
             row[x] = 0xff000000u | cb << 16 | cg << 8 | cr;

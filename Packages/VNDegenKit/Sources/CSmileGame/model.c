@@ -186,7 +186,11 @@ Model *model_load(SG *g, const char *path) {
     read_def(g, path, scene, info, rig);
     for (size_t i = 0; i < nm; i++) m->modulate[i] = info[i].mode == TRI_MODULATE;
     int boneCap = 0;
-    for (size_t si = 0; si < scene->skin_deformers.count; si++) boneCap += (int)scene->skin_deformers.data[si]->clusters.count;
+    for (size_t ni = 0; ni < scene->nodes.count; ni++) {
+        ufbx_node *node = scene->nodes.data[ni];
+        if (!node->mesh || !node->visible || !node->mesh->skin_deformers.count) continue;
+        boneCap += (int)node->mesh->skin_deformers.data[0]->clusters.count;
+    }
     rig->boneNodes = sg_alloc(sizeof(void *) * (size_t)(boneCap + 1));
     rig->bind = sg_alloc(sizeof(float[16]) * (size_t)(boneCap + 1));
     rig->world = sg_alloc(sizeof(float[16]) * scene->nodes.count);
@@ -195,7 +199,7 @@ Model *model_load(SG *g, const char *path) {
         if (scene->nodes.data[ni]->mesh) vcap += (int)scene->nodes.data[ni]->mesh->num_vertices;
     rig->pos = sg_alloc(sizeof(float) * 3 * (size_t)(vcap + 1));
     rig->out = sg_alloc(sizeof(float) * 3 * (size_t)(vcap + 1));
-    rig->bone = sg_alloc(sizeof(u8[4]) * (size_t)(vcap + 1));
+    rig->bone = sg_alloc(sizeof(u16[4]) * (size_t)(vcap + 1));
     rig->weight = sg_alloc(sizeof(float[4]) * (size_t)(vcap + 1));
     rig->vertNode = sg_alloc(sizeof(int) * (size_t)(vcap + 1));
     int ncap = 256;
@@ -228,7 +232,9 @@ Model *model_load(SG *g, const char *path) {
                 float total = 0;
                 for (uint32_t k = 0; k < sv.num_weights && k < 4; k++) {
                     ufbx_skin_weight w = skin->weights.data[sv.weight_begin + k];
-                    rig->bone[v][k] = (u8)(boneBase + (int)w.cluster_index);
+                    int bidx = boneBase + (int)w.cluster_index;
+                    if (bidx < 0 || bidx >= rig->boneCount || bidx > UINT16_MAX) continue;
+                    rig->bone[v][k] = (u16)bidx;
                     rig->weight[v][k] = (float)w.weight;
                     total += (float)w.weight;
                 }
@@ -409,20 +415,33 @@ void model_pose(Model *m, const char *motion, float seconds) {
         if (pi >= 0) mat_mul(rig->world[ni], rig->world[pi], local);
         else memcpy(rig->world[ni], local, sizeof local);
     }
-    float (*skinM)[16] = sg_alloc(sizeof(float[16]) * (size_t)(rig->boneCount + 1));
+    if (rig->skinCap < rig->boneCount + 1) {
+        rig->skinCap = rig->boneCount + 1;
+        rig->skinM = sg_realloc(rig->skinM, sizeof(float[16]) * (size_t)rig->skinCap);
+    }
+    if (rig->vmCap < rig->vertCount + 1) {
+        rig->vmCap = rig->vertCount + 1;
+        rig->vm = sg_realloc(rig->vm, sizeof(float) * 12 * (size_t)rig->vmCap);
+    }
+    float (*skinM)[16] = rig->skinM;
     for (int b = 0; b < rig->boneCount; b++) {
         int bi = rig->boneNodes[b] ? (int)((ufbx_node *)rig->boneNodes[b])->typed_id : -1;
         if (bi >= 0) mat_mul(skinM[b], rig->world[bi], rig->bind[b]);
         else memcpy(skinM[b], rig->bind[b], sizeof skinM[b]);
     }
-    float *vm = sg_alloc(sizeof(float) * 12 * (size_t)(rig->vertCount + 1));
+    float *vm = rig->vm;
+    int lastNode = -1;
+    float R[16];
     for (int v = 0; v < rig->vertCount; v++) {
         float M[12] = {0};
         if (rig->vertNode[v] >= 0) {
             int ni = rig->vertNode[v];
-            float g2n[16], R[16];
-            mat_from(g2n, &s->nodes.data[ni]->geometry_to_node);
-            mat_mul(R, rig->world[ni], g2n);
+            if (ni != lastNode) {
+                float g2n[16];
+                mat_from(g2n, &s->nodes.data[ni]->geometry_to_node);
+                mat_mul(R, rig->world[ni], g2n);
+                lastNode = ni;
+            }
             for (int i = 0; i < 3; i++) M[i] = R[i], M[3 + i] = R[4 + i], M[6 + i] = R[8 + i], M[9 + i] = R[12 + i];
         } else {
             for (int k = 0; k < 4; k++) {
@@ -456,8 +475,6 @@ void model_pose(Model *m, const char *motion, float seconds) {
         }
         rig->posed.tris[ti] = t2;
     }
-    free(vm);
-    free(skinM);
 }
 
 void model_free(Model *m) {
@@ -488,6 +505,8 @@ void model_free(Model *m) {
         free(rig->boneNodes);
         free(rig->bind);
         free(rig->world);
+        free(rig->skinM);
+        free(rig->vm);
         mesh_free(&rig->posed);
         free(rig);
     }

@@ -59,10 +59,16 @@ struct Mixer {
     int rate;
     pthread_mutex_t lock;
     Voice *v[V_COUNT];
+    Voice *retired[V_COUNT];
+    int retiredCount;
     float bgmMaster, seMaster;
     bool enabled;
 };
 
+typedef struct Drop {
+    Voice *v[V_COUNT * 2];
+    int n;
+} Drop;
 
 SgE *sg_e(SG *g) { return &g->e; }
 
@@ -71,6 +77,18 @@ static void voice_free(Voice *v) {
     if (v->ogg) stb_vorbis_close(v->ogg);
     free(v->data);
     free(v);
+}
+
+static void drop(Drop *d, Voice *v) {
+    if (v) d->v[d->n++] = v;
+}
+
+static void unlock_free(Mixer *m, Drop *d) {
+    for (int i = 0; i < m->retiredCount; i++) d->v[d->n++] = m->retired[i];
+    m->retiredCount = 0;
+    pthread_mutex_unlock(&m->lock);
+    for (int i = 0; i < d->n; i++) voice_free(d->v[i]);
+    d->n = 0;
 }
 
 void sg_e_open(SG *g) {
@@ -89,6 +107,7 @@ void sg_e_close(SG *g) {
     Mixer *m = e->mix;
     if (!m) return;
     for (int i = 0; i < V_COUNT; i++) voice_free(m->v[i]);
+    for (int i = 0; i < m->retiredCount; i++) voice_free(m->retired[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
     save_free(&e->save);
@@ -170,8 +189,8 @@ void snd_mix(SG *g, float *out, int frames) {
         mix_voice(m, v, out, frames);
     }
     for (int s = 0; s < V_COUNT; s++)
-        if (m->v[s] && m->v[s]->done && s != V_BGM && s != V_BGS) {
-            voice_free(m->v[s]);
+        if (m->v[s] && m->v[s]->done && s != V_BGM && s != V_BGS && m->retiredCount < V_COUNT) {
+            m->retired[m->retiredCount++] = m->v[s];
             m->v[s] = NULL;
         }
     pthread_mutex_unlock(&m->lock);
@@ -270,15 +289,15 @@ static void fade_out(Mixer *m, Voice *v, int ms) {
     v->delta = -v->gain / ((float)ms * (float)m->rate / 1000.0f);
 }
 
-static void replace(Mixer *m, int slot, int oldSlot, Voice *nv, int fadeMs) {
+static void replace(Mixer *m, Drop *d, int slot, int oldSlot, Voice *nv, int fadeMs) {
     Voice *cur = m->v[slot];
-    voice_free(m->v[oldSlot]);
+    drop(d, m->v[oldSlot]);
     m->v[oldSlot] = NULL;
     if (cur && !cur->done && fadeMs > 0) {
         fade_out(m, cur, fadeMs);
         m->v[oldSlot] = cur;
     } else {
-        voice_free(cur);
+        drop(d, cur);
     }
     m->v[slot] = nv;
 }
@@ -298,9 +317,10 @@ static void play_loop(SG *g, int slot, int oldSlot, int ch, Guid id, int volume,
     }
     pthread_mutex_unlock(&m->lock);
     Voice *v = open_voice(g, m, id, ch, volume, tempo);
+    Drop d = {0};
     pthread_mutex_lock(&m->lock);
-    replace(m, slot, oldSlot, v, 0);
-    pthread_mutex_unlock(&m->lock);
+    replace(m, &d, slot, oldSlot, v, 0);
+    unlock_free(m, &d);
 }
 
 void snd_bgm(SG *g, Guid id, int volume, int tempo) { play_loop(g, V_BGM, V_BGM_OLD, SND_BGM, id, volume, tempo); }
@@ -311,9 +331,10 @@ static void stop_loop(SG *g, int slot, int oldSlot, int fadeMs) {
     SgE *e = &g->e;
     Mixer *m = e->mix;
     if (!m) return;
+    Drop d = {0};
     pthread_mutex_lock(&m->lock);
-    replace(m, slot, oldSlot, NULL, fadeMs);
-    pthread_mutex_unlock(&m->lock);
+    replace(m, &d, slot, oldSlot, NULL, fadeMs);
+    unlock_free(m, &d);
 }
 
 void snd_bgm_stop(SG *g, int fadeMs) { stop_loop(g, V_BGM, V_BGM_OLD, fadeMs); }
@@ -324,10 +345,11 @@ void snd_me(SG *g, Guid id, int volume, int tempo) {
     SgE *e = &g->e;
     if (!e->mix) return;
     Voice *v = open_voice(g, e->mix, id, SND_ME, volume, tempo);
+    Drop d = {0};
     pthread_mutex_lock(&e->mix->lock);
-    voice_free(e->mix->v[V_ME]);
+    drop(&d, e->mix->v[V_ME]);
     e->mix->v[V_ME] = v;
-    pthread_mutex_unlock(&e->mix->lock);
+    unlock_free(e->mix, &d);
 }
 
 u32 sg_me_file(SG *g, const char *path, int volume) {
@@ -336,10 +358,11 @@ u32 sg_me_file(SG *g, const char *path, int volume) {
     Voice *v = open_path(g, e->mix, path, (Guid){{0}}, SND_ME, volume, 100, false);
     if (!v) return 0;
     u32 ms = (u32)((double)stb_vorbis_stream_length_in_samples(v->ogg) * 1000.0 / (double)v->rate);
+    Drop d = {0};
     pthread_mutex_lock(&e->mix->lock);
-    voice_free(e->mix->v[V_ME]);
+    drop(&d, e->mix->v[V_ME]);
     e->mix->v[V_ME] = v;
-    pthread_mutex_unlock(&e->mix->lock);
+    unlock_free(e->mix, &d);
     return ms;
 }
 
@@ -349,6 +372,7 @@ void snd_se(SG *g, Guid id, int volume, int tempo) {
     Voice *v = open_voice(g, e->mix, id, SND_SE, volume, tempo);
     if (!v) return;
     Mixer *m = e->mix;
+    Drop d = {0};
     pthread_mutex_lock(&m->lock);
     int slot = -1;
     for (int i = V_SE; i < V_COUNT && slot < 0; i++)
@@ -358,35 +382,39 @@ void snd_se(SG *g, Guid id, int volume, int tempo) {
         for (int i = V_SE + 1; i < V_COUNT; i++)
             if (m->v[i]->played > m->v[slot]->played) slot = i;
     }
-    voice_free(m->v[slot]);
+    drop(&d, m->v[slot]);
     m->v[slot] = v;
-    pthread_mutex_unlock(&m->lock);
+    unlock_free(m, &d);
 }
 
 void sg_se_stop_id(SG *g, Guid id) {
     SgE *e = &g->e;
     if (!e->mix) return;
+    Drop d = {0};
     pthread_mutex_lock(&e->mix->lock);
     for (int i = V_SE; i < V_COUNT; i++)
         if (e->mix->v[i] && (guid_zero(id) || guid_eq(e->mix->v[i]->id, id))) {
-            voice_free(e->mix->v[i]);
+            drop(&d, e->mix->v[i]);
             e->mix->v[i] = NULL;
         }
-    pthread_mutex_unlock(&e->mix->lock);
+    unlock_free(e->mix, &d);
 }
 
 void snd_se_stop(SG *g) {
     SgE *e = &g->e;
+    if (!e->mix) return;
+    Drop d = {0};
     pthread_mutex_lock(&e->mix->lock);
     for (int i = V_SE; i < V_COUNT; i++) {
-        voice_free(e->mix->v[i]);
+        drop(&d, e->mix->v[i]);
         e->mix->v[i] = NULL;
     }
-    pthread_mutex_unlock(&e->mix->lock);
+    unlock_free(e->mix, &d);
 }
 
 void snd_set_master(SG *g, int bgmPercent, int sePercent) {
     SgE *e = &g->e;
+    if (!e->mix) return;
     pthread_mutex_lock(&e->mix->lock);
     e->mix->bgmMaster = (float)bgmPercent / 100.0f;
     e->mix->seMaster = (float)sePercent / 100.0f;
@@ -396,31 +424,33 @@ void snd_set_master(SG *g, int bgmPercent, int sePercent) {
 void snd_bgm_hold(SG *g) {
     Mixer *m = g->e.mix;
     if (!m) return;
+    Drop d = {0};
     pthread_mutex_lock(&m->lock);
-    voice_free(m->v[V_BGM_HELD]);
+    drop(&d, m->v[V_BGM_HELD]);
     m->v[V_BGM_HELD] = NULL;
     Voice *v = m->v[V_BGM];
     if (v && !v->done && !v->stopAtZero) {
         m->v[V_BGM_HELD] = v;
         m->v[V_BGM] = NULL;
     }
-    pthread_mutex_unlock(&m->lock);
+    unlock_free(m, &d);
 }
 
 bool snd_bgm_release(SG *g, bool resume) {
     Mixer *m = g->e.mix;
     if (!m) return false;
+    Drop d = {0};
     pthread_mutex_lock(&m->lock);
     Voice *v = m->v[V_BGM_HELD];
     m->v[V_BGM_HELD] = NULL;
     if (v && resume) {
-        replace(m, V_BGM, V_BGM_OLD, v, 0);
-        voice_free(m->v[V_BGM_OLD]);
+        replace(m, &d, V_BGM, V_BGM_OLD, v, 0);
+        drop(&d, m->v[V_BGM_OLD]);
         m->v[V_BGM_OLD] = NULL;
     } else {
-        voice_free(v);
+        drop(&d, v);
     }
-    pthread_mutex_unlock(&m->lock);
+    unlock_free(m, &d);
     return v && resume;
 }
 
@@ -436,6 +466,7 @@ u32 snd_bgm_position(SG *g) {
 
 bool snd_bgm_playing(SG *g, Guid *id) {
     SgE *e = &g->e;
+    if (!e->mix) return false;
     pthread_mutex_lock(&e->mix->lock);
     Voice *v = e->mix->v[V_BGM];
     bool on = v && !v->done;
@@ -468,6 +499,11 @@ static Guid map_bgs(const SgrRec *rec) {
 
 void sg_e_frame(SG *g) {
     SgE *e = &g->e;
+    if (e->mix) {
+        Drop d = {0};
+        pthread_mutex_lock(&e->mix->lock);
+        unlock_free(e->mix, &d);
+    }
     if (g->scene == SCENE_TITLE) {
         if (e->curScene != SCENE_TITLE) {
             e->curMap = (Guid){{0}};

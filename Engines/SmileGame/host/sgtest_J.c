@@ -45,6 +45,27 @@ static int drawn(Font *f, const char *text, u32 *fb) {
     return n;
 }
 
+static void test_glyph_cache(const char *fontPath) {
+    static u32 first[64 * 64], again[64 * 64], after[64 * 64], scratch[64 * 64];
+    const char *text = "Ag\xe5\x9a\x99";
+    size_t n = 0;
+    u8 *data = sg_read_file(fontPath, &n);
+    Font *f = data ? font_load(data, n) : NULL;
+    free(data);
+    CHECK(f != NULL);
+    if (!f) return;
+    int a = drawn(f, text, first), b = drawn(f, text, again);
+    CHECK(a > 40 && a == b && memcmp(first, again, sizeof first) == 0);
+    for (int px = 12; px < 24; px++)
+        for (u32 cp = 0x3041; cp < 0x30a1; cp++) {
+            char s[4] = {(char)(0xe0 | cp >> 12), (char)(0x80 | (cp >> 6 & 63)), (char)(0x80 | (cp & 63)), 0};
+            font_draw(f, scratch, 64, 64, 4, 4, px, s, 0xffffffffu);
+        }
+    drawn(f, text, after);
+    CHECK(memcmp(first, after, sizeof first) == 0);
+    font_free(f);
+}
+
 static void test_fallback(const char *colette, const char *fontPath) {
     static u32 with[64 * 64], alone[64 * 64], without[64 * 64];
     const char *glyph = "\xe5\x9a\x99";
@@ -204,6 +225,7 @@ int main(void) {
     char tmp[64];
     snprintf(tmp, sizeof tmp, "/tmp/sgtest-j-%d", (int)getpid());
     if (mkdir(tmp, 0700) != 0) return 1;
+    test_glyph_cache(SG_FONTS "/ume-pgo4.ttf");
     if (colette) {
         test_fallback(colette, SG_FONTS "/ume-pgo4.ttf");
         test_exe_case(colette, tmp);
