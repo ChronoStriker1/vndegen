@@ -266,9 +266,16 @@ Chapter 1 ("Calling out to their heart") follows: the bed is reached up the stai
 down beside it, and sleeping there ends the Prologue. The story goes on through the night scenes, the Event Hall, the
 South Tower, the Grand Temple Main Gate and the Student District tour (the Market, the Commercial Area, the Green
 Area, the School Store and the Cafeteria), then Mana's Request at the Main Gate, after which time runs again (story
-step 70). Mana's shop in the School Store then sells equipment for AP: three Longswords took AP from 990 to 90 and
-show in its junk shop's list. Of Chapter 1, the PC was compared at the Commercial Area, where it loads a save from
-the menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
+step 70). Mana's shop in the School Store then sells equipment for AP and takes it back as junk: stepped through
+beside the PC from the same save, her explanation, the workshop's list and prices, buying a Longsword (AP 990 to
+690) and selling a Broken Shield (to 720) show the same on both. From the Sewer Entrance the first main dungeon, the
+Old Sewer, follows: its three floors with five battles, the scenes and talks on the way, the event battle against the
+giant rat, then the Old Sewer Depths and the chapter's boss (story step 80), whose battle offers the game's retry and
+help choices after a loss and is won from there. The story goes on through the Courtyard to the South Tower and the
+infirmary's scene (step 82), after which the C key calls a heroine to walk along. Training and Battle Prep from the
+menu work on the way. Saves from its menu at the Sewer Entrance, in the Depths and at the South Tower load at the
+same place on the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -320,10 +327,35 @@ the menu at the same place, and at the Green Area's event. Getting there needed,
   give 40 or 137) plays, as on the PC; dr_wav read past the chunk and gave up.
 - The choice window measures as on the PC: 10 and 11 pixels from its edge to the cursor, the text 6 pixels into the
   cursor, rows the base size plus Game.dat's choice spacing (settings byte 12) apart.
+- A line of text is as tall as the largest size a `\f` code sets on it, also one that comes after its last character,
+  and the next line starts at the size in force at the line break. Characters smaller than their line sit at its
+  bottom. Its equipment card ends each line with `\f[25]` and sets `\space[-10]`, which puts a card's two effect lines
+  of 19-pixel text 21 pixels apart on the PC; VNDegen drew them 9 apart, one over the other. Changing that code to
+  `\f[19]` in the PC's own data gave 9 there too, and a `\f[40]` before the first line's text moved that line down 21
+  and left 15 to the next (`Engines/WolfRPG/host/text_lines_test.cpp`).
+- Party members follow the hero, as the manual's party page describes: each repeats the step the hero took a number
+  of steps before, system variable 37 steps per member (2 in a new game, as the manual gives; the game sets 3). They
+  walk at the hero's speed, pass through everything, and the hero draws over a member on the same spot. The hero's
+  last 100 steps go into saves as the PC writes them. After Chapter 1's boss the C key calls a heroine to walk
+  along, and she stood still where she appeared. A PC save made after walking with her and one VNDegen made after
+  the same steps agree on every member's place and on the trail, and `halfstep_test` walks on from the PC's save to
+  the places its next save gives. Writing system variable 37 puts the members on the hero and clears the trail:
+  the game writes 0 and then 3 there when a heroine joins, and on the PC she then stands on the hero wherever the
+  empty slot had trailed to. That it is this write and not the party command that moves her is inferred. The party
+  command's specials 2 (members to the hero), 9 and 10 (following on and off) run. System variable 37 goes into
+  saves and comes back on a load, where the PC keeps it (`docs/wolfrpg-save-format.md`); without it a heroine
+  followed two steps behind after a load and three on the PC. A save the PC makes right after loading one with a
+  follower has every member on the hero and no trail, as VNDegen has once the game's own load event has moved the
+  hero.
+- A break (command 171) or a return to the loop's start (176) outside any loop does nothing. The heroine's talk
+  event ends with such a break; the runtime took it for a break out of the event's first loop and ran the event's
+  body again, which left the talk's frame on the map after "Nothing". With one more such break put before the
+  frame's erase commands in the PC's own data, the PC still erased the frame and ended the talk as before. For 176
+  this is inferred.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
-shot, save, load, pics, sys, state, var, chars, tp), which makes long play-throughs against the PC practical. A save
+shot, save, load, pics, pic, sys, state, var, set, threads, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
 black map loading one; saves meant for the PC are made from the game's menu.
 
@@ -396,11 +428,13 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 70 in Chapter 1, after Mana's Request, and its first shop's buying
-  in the host only; the shop hasn't been compared with the PC. In a common event, self variables 1100000 to 1100009 and
+- False Myth 2: play has been checked to story step 82 in Chapter 1, after its boss. Its messages type about half
+  again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
+  Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
-  event writes 1100000 from a common event and doesn't read it back. The party command's other specials (warping the
-  party to the hero, sync, remembering graphics, the caterpillar switch) aren't run. No point was reached where the
+  event writes 1100000 from a common event and doesn't read it back. The party command's other specials (sync, remembering
+  graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
+  compared with the PC: no library game shows one. No point was reached where the
   party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for

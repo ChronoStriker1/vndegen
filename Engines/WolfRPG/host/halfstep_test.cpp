@@ -200,6 +200,54 @@ int main() {
         p.run(4500, wolf::KeyCancel);
         assert(p.game.debugVariable(1105005400) == 1 && p.game.debugVariable(1105002800) == 0);
     }
+    {
+        writeFile(root / "Save" / "SaveData07.sav", readFile(fs::path(saveDir) / "south-tower-follower-SaveData07.sav"));
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(7, &error));
+        p.run(300);
+        assert(p.game.debugVariable(9000037) == 3);
+        assert((p.at() == std::array<int, 2>{53, 54}));
+        p.walk(wolf::KeyDown, 16);
+        p.walk(wolf::KeyLeft, 24);
+        p.walk(wolf::KeyUp, 56);
+        assert((p.at() == std::array<int, 2>{50, 49}));
+        assert(p.game.saveSlot(8, &error));
+        wolf::SaveFile written = wolf::parseSave(readFile(root / "Save" / "SaveData08.sav"));
+        assert(written.party.members[0].x == 50 && written.party.members[0].y == 52);
+        assert(written.party.members[1].x == 50 && written.party.members[1].y == 55);
+        assert(written.party.members[2].x == 52 && written.party.members[2].y == 56);
+        assert(written.party.members[0].hidden == 1);
+        const int trail[12] = {8, 8, 8, 8, 8, 8, 8, 4, 4, 4, 2, 2};
+        for (int i = 0; i < 12; i++) assert(written.party.trail[size_t(i)] == trail[i]);
+        assert(written.party.trail[12] == 0);
+        assert(written.system.v102 == 3);
+        int drawn = 0, heroAt = -1, memberAt = -1;
+        for (const wolf::Character *c : p.game.characters()) {
+            if (c->graphic == "CharaChip/ロマ4方向T.png" && c->x == 25 && c->y == 26) memberAt = drawn;
+            if (c->graphic == "CharaChip/ルージュ4方向T.png" && c->x == 25 && c->y == 24.5) heroAt = drawn;
+            drawn++;
+        }
+        assert(memberAt >= 0 && heroAt > memberAt);
+    }
+    {
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(7, &error));
+        p.run(300);
+        p.run(4, wolf::KeySub);
+        p.run(90);
+        assert(p.game.pictures().count(49990) == 1);
+        for (int wait : {180, 20, 200, 20}) {
+            p.run(4, wolf::KeyConfirm);
+            p.run(wait);
+        }
+        p.run(120);
+        assert(p.game.debugVariable(2000036) == 0);
+        assert(p.game.pictures().count(49990) == 0 && p.game.pictures().count(49992) == 0);
+    }
     fs::remove_all(root);
     std::puts("half steps: ok");
     return 0;

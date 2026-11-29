@@ -311,9 +311,13 @@ public:
     std::array<int, 2> heroHalfTile() const { return {hero_.px, hero_.py}; }
     const Actor &debugHero() const { return hero_; }
     int32_t debugVariable(int32_t id) { return readVar(id, Thread{}); }
+    void debugSetVariable(int32_t id, int32_t value) {
+        Thread t;
+        writeVar(id, value, t);
+    }
     bool debugTransparent() const { return partyTransparent_; }
+    std::string debugThreads() const;
     const std::vector<Tileset> &tilesets() const { return tilesets_; }
-    // The hero, party members and map events, in no particular order. The map renderer sorts them.
     std::vector<const Character *> characters() const;
     // The top left of the screen on the map, in pixels.
     double cameraX() const { return cameraX_; }
@@ -499,6 +503,9 @@ private:
     bool touchHalf(int trigger, int dir, int reach, bool onTop, bool startIt);
     void placeEventsOnEntry();
     bool step(Actor &a, int dir);                  // starts a step; false when blocked
+    void startStep(Actor &a, int dir);
+    void leadParty(int dir);
+    void gatherParty();
     void turn(Actor &a, int dir);
     void updateActor(Actor &a, bool isHero);
     void runRoute(Actor &a, bool isHero);
@@ -536,6 +543,8 @@ private:
     std::map<std::pair<int, int>, std::array<int32_t, 10>> eventSelf_;
     Actor hero_;
     std::array<Actor, 5> party_;
+    std::array<int, 100> heroTrail_{};
+    bool partyFollows_ = true;
     bool partyTransparent_ = false;
     double cameraX_ = 0, cameraY_ = 0;
 

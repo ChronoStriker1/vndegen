@@ -178,7 +178,7 @@ const GlyphImage *TextRenderer::glyph(uint32_t cp, int size, int face) {
 struct TextRenderer::Layout {
     struct Item {
         float x;
-        int y;  // the line's top
+        int y;
         int size, face, segment;
         std::array<uint8_t, 3> color, edgeColor;
         int edge;
@@ -201,11 +201,10 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
     Layout out;
     const float unit = float(std::max(1, style.unit));
     float x = 0, spacing = float(style.letterSpacing), width = 0;
-    int lineTop = 0, size = style.size, lineSize = size, lineSpacing = style.lineSpacing, height = 0, face = 0;
+    int lineTop = 0, size = style.size, lineSize = 0, lineSpacing = style.lineSpacing, height = 0, face = 0;
     auto color = style.color;
     std::array<uint8_t, 3> edgeColor{0, 0, 0};
-    int edge = 0, lineFloor = 0, imageScale = 100;
-    bool lineEmpty = true;
+    int edge = 0, imageScale = 100;
     size_t shown = 0;
     out.segments.push_back({0, 0, 0});
 
@@ -216,13 +215,12 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
     };
     auto place = [&](uint32_t cp, int sz) {
         const GlyphImage *g = glyph(cp, sz, face);
-        if (shown < visible)
-            out.items.push_back({x + float(edge), lineTop, sz, face, int(out.segments.size()) - 1, color, edgeColor, edge,
-                                 g, nullptr});
-        shown++;
-        lineEmpty = false;
-        x += g->advance + spacing + float(edge * 2);
         lineSize = std::max(lineSize, sz);
+        if (shown < visible)
+            out.items.push_back({x + float(edge), lineTop + lineSize - sz, sz, face, int(out.segments.size()) - 1, color,
+                                 edgeColor, edge, g, nullptr});
+        shown++;
+        x += g->advance + spacing + float(edge * 2);
         extend();
         height = std::max(height, lineTop + lineSize);
     };
@@ -231,10 +229,8 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
         switch (t.kind) {
             case TextToken::Char: place(t.cp, size); break;
             case TextToken::Newline:
-                lineTop += lineSize + lineSpacing;
+                lineTop += (lineSize ? lineSize : size) + lineSpacing;
                 lineSize = size;
-                lineFloor = 0;
-                lineEmpty = true;
                 x = 0;
                 out.segments.push_back({out.segments.back().align, 0, 0});
                 break;
@@ -244,7 +240,7 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
             case TextToken::Color: color = game_.textColor(t.value); break;
             case TextToken::Size:
                 size = std::clamp(t.value, 4, kMaxTextSize);
-                if (lineEmpty) lineSize = std::max(size, lineFloor);
+                lineSize = std::max(lineSize, size);
                 break;
             case TextToken::LineSpace: lineSpacing = t.value; break;
             case TextToken::Tighten: spacing = float(style.letterSpacing) - t.value / unit; break;
@@ -253,8 +249,7 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
             case TextToken::EdgeColor: edgeColor = game_.textColor(t.value); break;
             case TextToken::Face: face = std::clamp(t.value, 0, 3); break;
             case TextToken::LineMax:
-                lineFloor = std::min(t.value, kMaxTextSide);
-                lineSize = std::max(lineSize, lineFloor);
+                lineSize = std::max(lineSize, std::min(t.value, kMaxTextSide));
                 height = std::max(height, lineTop + lineSize);
                 break;
             // \ax[n] also widens the text to n, which the standard systems use to right-align a later line.
@@ -271,14 +266,14 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
                     if (!game_.files().exists(path)) std::snprintf(path, sizeof path, "BasicData/icon%d.png", t.value);
                     icon = images_->get(path);
                 }
+                lineSize = std::max(lineSize, size);
                 if (shown < visible)
-                    out.items.push_back({x, lineTop, size, face, int(out.segments.size()) - 1, color, edgeColor, edge,
-                                         nullptr, icon});
+                    out.items.push_back({x, lineTop + lineSize - size, size, face, int(out.segments.size()) - 1, color,
+                                         edgeColor, edge, nullptr, icon});
                 shown++;
-                lineEmpty = false;
                 x += size + spacing;
                 extend();
-                height = std::max(height, lineTop + size);
+                height = std::max(height, lineTop + lineSize);
                 break;
             }
             case TextToken::ImageScale: imageScale = std::max(0, t.value); break;
@@ -291,7 +286,6 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
                     out.items.push_back({x, lineTop, size, face, int(out.segments.size()) - 1, color, edgeColor, edge,
                                          nullptr, images_->get(t.base), w, h});
                 shown++;
-                lineEmpty = false;
                 x += w + spacing;
                 extend();
                 height = std::max(height, lineTop + std::max(size, h));
@@ -303,6 +297,8 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
                 while (i < t.base.size()) place(decodeUtf8(t.base, i), size);
                 // The reading sits above the base text, at half size, centred over it.
                 int rubySize = std::max(4, size / 2), rubyWidth = 0;
+                lineSize = std::max(lineSize, size);
+                int rubyTop = lineTop + lineSize - size - rubySize;
                 std::vector<uint32_t> cps;
                 for (size_t k = 0; k < t.ruby.size();) cps.push_back(decodeUtf8(t.ruby, k));
                 for (uint32_t cp : cps) rubyWidth += glyph(cp, rubySize, face)->advance;
@@ -310,8 +306,8 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
                 for (uint32_t cp : cps) {
                     const GlyphImage *g = glyph(cp, rubySize, face);
                     if (shown <= visible)
-                        out.items.push_back({rx, lineTop - rubySize, rubySize, face, int(out.segments.size()) - 1,
-                                             color, edgeColor, edge, g, nullptr});
+                        out.items.push_back({rx, rubyTop, rubySize, face, int(out.segments.size()) - 1, color, edgeColor,
+                                             edge, g, nullptr});
                     rx += g->advance;
                 }
                 break;

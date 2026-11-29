@@ -149,6 +149,12 @@ int main(int argc, char **argv) {
                     std::printf("pic %d corners %.0f,%.0f %.0f,%.0f %.0f,%.0f %.0f,%.0f\n", n, p.x.value(), p.y.value(),
                                 p.corners[0].value(), p.corners[1].value(), p.corners[2].value(), p.corners[3].value(),
                                 p.corners[4].value(), p.corners[5].value());
+        } else if (cmd == "pic") {
+            int n = 0;
+            ss >> n;
+            auto it = game.pictures().find(n);
+            if (it == game.pictures().end()) std::printf("pic %d is not shown\n", n);
+            else std::printf("pic %d source: %s\n", n, it->second.source.c_str());
         } else if (cmd == "sys") {
             int i;
             while (ss >> i) std::printf("sys %d=%d\n", i, game.systemNumber(i));
@@ -167,6 +173,12 @@ int main(int argc, char **argv) {
         } else if (cmd == "var") {
             int i;
             while (ss >> i) std::printf("var %d=%d\n", i, game.debugVariable(i));
+        } else if (cmd == "set") {
+            int id = 0, v = 0;
+            ss >> id >> v;
+            game.debugSetVariable(id, v);
+        } else if (cmd == "threads") {
+            std::printf("%s", game.debugThreads().c_str());
         } else if (cmd == "hero") {
             const Actor &a = game.debugHero();
             std::printf("hero through %d visible %d opacity %d graphic \"%s\" transparent %d speed %d fixed %d route %d unit %d square %d\n", a.through, a.chara.visible, a.chara.opacity, a.chara.graphic.c_str(), game.debugTransparent(), a.speed, a.fixedDirection, a.route != nullptr, a.unit, a.square);
