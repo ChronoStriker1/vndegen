@@ -10,6 +10,7 @@ typedef struct Glyph {
     int size;
     int x0, y0, w, h, adv;
     u8 *bm;
+    u8 *edge[2];
 } Glyph;
 
 static struct {
@@ -23,7 +24,11 @@ static struct {
 } font;
 
 static void font_reset(void) {
-    for (int i = 0; i < font.count; i++) free(font.glyphs[i].bm);
+    for (int i = 0; i < font.count; i++) {
+        free(font.glyphs[i].bm);
+        free(font.glyphs[i].edge[0]);
+        free(font.glyphs[i].edge[1]);
+    }
     free(font.glyphs);
     free(font.hash);
     free(font.data);
@@ -134,15 +139,15 @@ int sa_text_width(const char *s, int n, int size) {
     return w;
 }
 
-static void put_glyph(u32 *dst, int dw, int dh, const Glyph *g, int x, int y, u32 color) {
+static void put_glyph(u32 *dst, int dw, int dh, const u8 *bm, int w, int h, int x, int y, u32 color) {
     u32 ca = color >> 24;
-    for (int j = 0; j < g->h; j++) {
+    for (int j = 0; j < h; j++) {
         int py = y + j;
         if (py < 0 || py >= dh) continue;
-        for (int i = 0; i < g->w; i++) {
+        for (int i = 0; i < w; i++) {
             int px = x + i;
             if (px < 0 || px >= dw) continue;
-            u32 a = g->bm[(size_t)j * g->w + i];
+            u32 a = bm[(size_t)j * w + i];
             if (plain) a = a >= 124 ? 255 : 0;
             a = a * ca / 255;
             if (!a) continue;
@@ -153,6 +158,32 @@ static void put_glyph(u32 *dst, int dw, int dh, const Glyph *g, int x, int y, u3
             *d = rb | gg | 0xff000000u;
         }
     }
+}
+
+static const u8 *edge_mask(Glyph *g, int e, int *ew, int *eh) {
+    int b = bold();
+    *ew = g->w + 2 * e + b;
+    *eh = g->h + 2 * e;
+    u8 **slot = &g->edge[plain ? 1 : 0];
+    if (*slot) return *slot;
+    size_t n = (size_t)*ew * (size_t)*eh;
+    float *clear = sa_alloc(sizeof(float) * n);
+    for (size_t i = 0; i < n; i++) clear[i] = 1.0f;
+    for (int oy = -e; oy <= e; oy++)
+        for (int ox = -e; ox <= e + b; ox++) {
+            if (ox > e ? !oy : !ox && !oy) continue;
+            for (int j = 0; j < g->h; j++)
+                for (int i = 0; i < g->w; i++) {
+                    u32 a = g->bm[(size_t)j * g->w + i];
+                    if (plain) a = a >= 124 ? 255 : 0;
+                    if (a) clear[(size_t)(j + oy + e) * *ew + (size_t)(i + ox + e)] *= (float)(255 - a) / 255.0f;
+                }
+        }
+    u8 *mask = sa_alloc(n);
+    for (size_t i = 0; i < n; i++) mask[i] = (u8)(255.0f * (1.0f - clear[i]) + 0.5f);
+    free(clear);
+    *slot = mask;
+    return mask;
 }
 
 static u32 rgb_to_px(u32 rgb) { return 0xff000000u | (rgb & 0xff) << 16 | (rgb & 0xff00) | (rgb >> 16 & 0xff); }
@@ -168,15 +199,13 @@ int sa_text_draw(u32 *dst, int dw, int dh, const char *s, int n, int x, int y, i
         Glyph *g = glyph(cp, size);
         if (g->bm) {
             int gx = cx + g->x0, gy = base + g->y0;
-            if (edge != 0xffffffffu)
-                for (int oy = -e; oy <= e; oy++)
-                    for (int ox = -e; ox <= e; ox++)
-                        if (ox || oy) put_glyph(dst, dw, dh, g, gx + ox, gy + oy, ed);
-            if (edge != 0xffffffffu && bold())
-                for (int oy = -e; oy <= e; oy++)
-                    if (oy) put_glyph(dst, dw, dh, g, gx + e + 1, gy + oy, ed);
-            put_glyph(dst, dw, dh, g, gx, gy, fg);
-            if (bold()) put_glyph(dst, dw, dh, g, gx + 1, gy, fg);
+            if (edge != 0xffffffffu) {
+                int ew, eh;
+                const u8 *mask = edge_mask(g, e, &ew, &eh);
+                put_glyph(dst, dw, dh, mask, ew, eh, gx - e, gy - e, ed);
+            }
+            put_glyph(dst, dw, dh, g->bm, g->w, g->h, gx, gy, fg);
+            if (bold()) put_glyph(dst, dw, dh, g->bm, g->w, g->h, gx + 1, gy, fg);
         }
         cx += g->adv + spacing + bold();
     }

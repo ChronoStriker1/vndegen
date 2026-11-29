@@ -13,6 +13,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <sys/resource.h>
@@ -84,7 +85,7 @@ class Conversion {
     Track track;
     long long video_track = 0, scale = 1000000, cluster_time = 0;
     double duration_ticks = 0;
-    Decoder color, alpha;
+    std::optional<Decoder> color, alpha;
     OpusDecoder *opus = nullptr;
     long long audio_track = 0, audio_delay = 0;
     int channels = 0, preskip = 0;
@@ -97,6 +98,7 @@ class Conversion {
     AVAssetWriter *writer = nil;
     AVAssetWriterInput *input = nil;
     AVAssetWriterInput *audio_input = nil;
+    bool audio_finished = false;
     AVAssetWriterInputPixelBufferAdaptor *adaptor = nil;
     vnalpha_result& result;
     std::string destination;
@@ -130,6 +132,11 @@ class Conversion {
     void check(bool success) {
         if (!success) throw std::runtime_error(writer.error.localizedDescription.UTF8String ?: "HEVC writer failed");
     }
+    void finishAudio() {
+        if (!audio_input || audio_finished) return;
+        [audio_input markAsFinished];
+        audio_finished = true;
+    }
     void openWriter() {
         if (!video_track || result.width < 1 || result.height < 1 || result.width > 8192 || result.height > 8192)
             throw std::runtime_error("Missing or unsupported VP9-alpha video track");
@@ -151,7 +158,7 @@ class Conversion {
                                                                                   sourcePixelBufferAttributes:attributes];
         check([writer canAddInput:input]);
         [writer addInput:input];
-        if (opus) {
+        if (opus && audio_packets > 0) {
             audio_input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
                 outputSettings:@{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @48000,
                                  AVNumberOfChannelsKey: @(channels), AVEncoderBitRateKey: @128000}
@@ -169,6 +176,7 @@ class Conversion {
         int skipped = std::min(count, preskip); preskip -= skipped; count -= skipped;
         if (!count) return;
         if (!writer) openWriter();
+        if (!audio_input || audio_finished) return;
         while (!audio_input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting) {
             checkCancelled();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -203,11 +211,13 @@ class Conversion {
         packet.erase(packet.begin(), packet.begin() + length + 3);
         if (track_number == audio_track) {
             audio(packet, relative);
-            if (--audio_packets == 0) [audio_input markAsFinished];
+            if (--audio_packets == 0) finishAudio();
             return;
         }
         if (additional.end <= additional.start) throw std::runtime_error("Missing WebM alpha packet");
-        auto yuv = color.decode(packet), mask = alpha.decode(bytes(additional));
+        if (!color) color.emplace();
+        if (!alpha) alpha.emplace();
+        auto yuv = color->decode(packet), mask = alpha->decode(bytes(additional));
         if (yuv->d_w != result.width || yuv->d_h != result.height || mask->d_w != yuv->d_w || mask->d_h != yuv->d_h)
             throw std::runtime_error("WebM frame dimensions changed");
         if (!writer) openWriter();
@@ -291,7 +301,7 @@ class Conversion {
                 walk(element.start, element.end, depth + 1); break;
             case 0xae:
                 track = {}; walk(element.start, element.end, depth + 1);
-                if (track.type == 2 && !headers_only) {
+                if (track.type == 2 && !headers_only && !opus) {
                     if (track.codec != "A_OPUS" || track.header.size() < 19 || track.header[18] != 0)
                         throw std::runtime_error("Only mono/stereo Opus audio is supported");
                     channels = track.header[9];
@@ -362,6 +372,7 @@ public:
             result.duration = std::max(last_frame + interval, double(audio_end)) / 1e9;
         }
         if (!result.frames || result.duration <= 0) throw std::runtime_error("Missing frames or WebM duration");
+        finishAudio();
         [writer endSessionAtSourceTime:CMTimeMakeWithSeconds(result.duration, 1000000000)];
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
@@ -375,7 +386,6 @@ int vnalpha_inspect(int source, char *error, int error_size) {
     std::unique_ptr<Conversion> conversion;
     try { conversion = std::make_unique<Conversion>(source, result, ""); return conversion->inspect(); }
     catch (const std::exception& failure) {
-        // A converter that can't start, such as a VP9 decoder short of memory, can't tell either way.
         if (!conversion) { snprintf(error, error_size, "%s", failure.what()); return -1; }
     }
     catch (...) {
@@ -394,6 +404,11 @@ int vnalpha_convert(int source, const char *destination, vnalpha_control *contro
         try { Conversion conversion(source, *result, destination, control); conversion.run(); }
         catch (const std::exception& failure) {
             snprintf(error, error_size, "%s", failure.what());
+            [[NSFileManager defaultManager] removeItemAtPath:@(destination) error:nil];
+            status = -1;
+        }
+        catch (...) {
+            snprintf(error, error_size, "Conversion failed");
             [[NSFileManager defaultManager] removeItemAtPath:@(destination) error:nil];
             status = -1;
         }

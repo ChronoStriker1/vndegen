@@ -133,7 +133,7 @@ static void draw_scene(AN *a, u32 *fb) {
         an_layer_pos(a, l, &x, &y);
         int alpha = lerp(l->fromAlpha, l->toAlpha, l->fadeStart, l->fadeTime, a->now);
         if (l->kind == LK_EMOTE) {
-            an_emote_draw(a, i, l, x, y, alpha);
+            an_emote_draw(a, fb, i, l, x, y, alpha);
             continue;
         }
         Image *im = an_image_load(a, l->name);

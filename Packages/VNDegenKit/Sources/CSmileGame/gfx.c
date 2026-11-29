@@ -62,10 +62,21 @@ void fill_rect(u32 *fb, int fw, int fh, int x, int y, int w, int h, u32 color) {
         for (int xx = x < 0 ? 0 : x; xx < x + w && xx < fw; xx++) fb[(size_t)yy * (size_t)fw + (size_t)xx] = blend(fb[(size_t)yy * (size_t)fw + (size_t)xx], color, 255);
 }
 
+typedef struct Glyph {
+    u32 cp, shift, stamp;
+    int px, w, h, xo, yo;
+    u8 *bmp;
+    bool used;
+} Glyph;
+
+enum { GLYPH_SETS = 256, GLYPH_WAYS = 4 };
+
 struct Font {
     u8 *data;
     stbtt_fontinfo info;
     Font *fallback;
+    Glyph *glyphs;
+    u32 stamp;
 };
 
 Font *font_load(const u8 *data, size_t size) {
@@ -83,8 +94,32 @@ Font *font_load(const u8 *data, size_t size) {
 void font_free(Font *f) {
     if (!f) return;
     font_free(f->fallback);
+    if (f->glyphs)
+        for (int i = 0; i < GLYPH_SETS * GLYPH_WAYS; i++) stbtt_FreeBitmap(f->glyphs[i].bmp, NULL);
+    free(f->glyphs);
     free(f->data);
     free(f);
+}
+
+static const Glyph *glyph_get(Font *f, float scale, int px, float shift, u32 cp) {
+    u32 bits;
+    memcpy(&bits, &shift, sizeof bits);
+    if (!f->glyphs) f->glyphs = sg_alloc(sizeof(Glyph) * GLYPH_SETS * GLYPH_WAYS);
+    u32 hash = cp * 0x9e3779b1u ^ bits * 0x85ebca6bu ^ (u32)px * 0xc2b2ae35u;
+    hash ^= hash >> 15;
+    Glyph *set = f->glyphs + (size_t)(hash % GLYPH_SETS) * GLYPH_WAYS, *slot = set;
+    for (int i = 0; i < GLYPH_WAYS; i++) {
+        Glyph *e = &set[i];
+        if (e->used && e->cp == cp && e->px == px && e->shift == bits) {
+            e->stamp = ++f->stamp;
+            return e;
+        }
+        if (slot->used && (!e->used || e->stamp < slot->stamp)) slot = e;
+    }
+    stbtt_FreeBitmap(slot->bmp, NULL);
+    *slot = (Glyph){.cp = cp, .shift = bits, .stamp = ++f->stamp, .px = px, .used = true};
+    slot->bmp = stbtt_GetCodepointBitmapSubpixel(&f->info, scale, scale, shift, 0, (int)cp, &slot->w, &slot->h, &slot->xo, &slot->yo);
+    return slot;
 }
 
 void font_set_fallback(Font *f, Font *fallback) {
@@ -128,8 +163,9 @@ int font_draw(Font *f, u32 *fb, int fw, int fh, int x0, int y0, int px, const ch
         float gs = gf == f ? sc : stbtt_ScaleForMappingEmToPixels(&gf->info, (float)px);
         int adv, lsb;
         stbtt_GetCodepointHMetrics(&gf->info, (int)cp, &adv, &lsb);
-        int w, h, xo, yo;
-        u8 *bmp = stbtt_GetCodepointBitmapSubpixel(&gf->info, gs, gs, x - (float)(int)x, 0, (int)cp, &w, &h, &xo, &yo);
+        const Glyph *gl = glyph_get(gf, gs, px, x - (float)(int)x, cp);
+        const u8 *bmp = gl->bmp;
+        int w = gl->w, h = gl->h, xo = gl->xo, yo = gl->yo;
         if (bmp) {
             for (int yy = 0; yy < h; yy++) {
                 int ty = base + yo + yy;
@@ -143,7 +179,6 @@ int font_draw(Font *f, u32 *fb, int fw, int fh, int x0, int y0, int px, const ch
                     fb[(size_t)ty * (size_t)fw + (size_t)tx] = blend(fb[(size_t)ty * (size_t)fw + (size_t)tx], src, 255);
                 }
             }
-            stbtt_FreeBitmap(bmp, NULL);
         }
         x += (float)adv * gs;
     }

@@ -56,6 +56,36 @@ static void test_raster(void) {
     r3_free(&r);
 }
 
+static u32 blend_pixel(u32 clear, u32 texel, u8 mode, u8 flags, const float amb[3]) {
+    R3 r;
+    r3_init(&r, 16, 16);
+    u32 fb[256];
+    Cam cam = {.target = {8, 0, 8}, .pitch = 90, .yaw = 0, .distance = 10, .fov = 90};
+    cam_update(&cam, 16, 16);
+    const float sun[3] = {0, 0, 0}, dir[3] = {0, -1, 0};
+    if (amb) r3_light(&r, amb, sun, dir);
+    Image tex = {1, 1, &texel};
+    Vert a = {-2, 0, -2, 0, 0, 1}, b = {18, 0, -2, 0, 0, 1}, c = {18, 0, 18, 0, 0, 1}, d = {-2, 0, 18, 0, 0, 1};
+    r3_begin(&r, fb, clear);
+    r3_tri_ex(&r, &cam, &(Tri){.v = {a, b, c}, .tex = &tex}, mode, flags);
+    r3_tri_ex(&r, &cam, &(Tri){.v = {a, c, d}, .tex = &tex}, mode, flags);
+    r3_flush(&r);
+    u32 first = fb[0];
+    int same = count_color(fb, 256, first);
+    r3_free(&r);
+    return same == 256 ? first : 0;
+}
+
+static void test_blend(void) {
+    CHECK(blend_pixel(0xff000000u, 0x80ffffffu, TRI_BLEND, TF_NOZWRITE, NULL) == 0xff808080u);
+    CHECK(blend_pixel(0xff64c8ffu, 0x80003264u, TRI_BLEND, TF_NOZWRITE, NULL) == 0xff317cb1u);
+    CHECK(blend_pixel(0xff404040u, 0x80ffffffu, TRI_ADD, TF_NOZWRITE, NULL) == 0xffc0c0c0u);
+    CHECK(blend_pixel(0xffffffffu, 0xff336699u, TRI_MODULATE, TF_NOZWRITE, NULL) == 0xff336699u);
+    CHECK(blend_pixel(0xff808080u, 0x80000000u, TRI_MODULATE, TF_NOZWRITE, NULL) == 0xff3f3f3fu);
+    const float dark[3] = {-1.5f, -0.25f, 0.4f};
+    CHECK(blend_pixel(0xff123456u, 0xffc8c8c8u, TRI_OPAQUE, TF_LIT, dark) == 0xff380000u);
+}
+
 static const SgrRec *map_record(SG *g, const char *file) {
     Game *d = &g->data;
     int mi = 0;
@@ -181,6 +211,7 @@ static void test_sacred(const char *dir) {
 
 int main(void) {
     test_raster();
+    test_blend();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     if (sacred) test_sacred(sacred);

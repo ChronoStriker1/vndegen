@@ -21,6 +21,29 @@ typedef struct Tex {
     int w, h;
 } Tex;
 
+enum { ST_NONE, ST_TEST, ST_INC, ST_DEC };
+enum { AT_U, AT_V, AT_R, AT_G, AT_B, AT_A, AT_MX, AT_MY, AT_COUNT };
+
+typedef struct TriSetup {
+    int minx, maxx, miny, maxy;
+    float w0r, w1r, e0x, e0y, e1x, e1y, rx[3];
+    float base[AT_COUNT], dx[AT_COUNT], dy[AT_COUNT];
+    float kr, kg, kb, ka;
+    i64 du, dv;
+    u32 fr, fg, fb, fa;
+    bool flat, fast, white;
+} TriSetup;
+
+typedef struct DrawSetup {
+    int x0, y0, x1, y1;
+    int tri, tris, mask;
+    bool on;
+} DrawSetup;
+
+typedef struct MaskSetup {
+    int tri, tris;
+} MaskSetup;
+
 typedef struct EmoteSlot {
     int layer;
     char name[64];
@@ -49,8 +72,10 @@ typedef struct EmoteSlot {
     int texCap, stencilTexCap;
     IdleTrack idle[2];
     u32 seed;
-    float *drawY;
-    int drawYCap;
+    TriSetup *tris;
+    DrawSetup *drawSetup;
+    MaskSetup *masks;
+    int triCap, drawSetupCap, maskCap;
 } EmoteSlot;
 
 struct EmoteCache {
@@ -75,7 +100,9 @@ static void slot_free(const vnemote_api_v1 *e, EmoteSlot *s) {
     if (s->model && e) e->close(s->model);
     free(s->tex);
     free(s->stencilTex);
-    free(s->drawY);
+    free(s->tris);
+    free(s->drawSetup);
+    free(s->masks);
     free(s->cache);
     memset(s, 0, sizeof *s);
 }
@@ -200,10 +227,17 @@ static inline u32 blend_px(u32 d, float r, float g, float b, float al, u32 mode)
     return R | G << 8 | B << 16 | 0xff000000u;
 }
 
+static inline float unit(float v) { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }
+
 static inline bool sample(const Tex *t, float u, float v, float out[4]) {
     float fx = u * (float)t->w - 0.5f, fy = v * (float)t->h - 0.5f;
-    int x0 = (int)(fx + 1.0f) - 1, y0 = (int)(fy + 1.0f) - 1;
-    float ax = fx - (float)x0, ay = fy - (float)y0;
+    if (!(fx >= -1.0f)) fx = -1.0f;
+    if (fx > (float)t->w) fx = (float)t->w;
+    if (!(fy >= -1.0f)) fy = -1.0f;
+    if (fy > (float)t->h) fy = (float)t->h;
+    float bx = floorf(fx), by = floorf(fy);
+    int x0 = (int)bx, y0 = (int)by;
+    float ax = fx - bx, ay = fy - by;
     int x1 = x0 + 1, y1 = y0 + 1;
     x0 = clampi(x0, 0, t->w - 1);
     x1 = clampi(x1, 0, t->w - 1);
@@ -220,7 +254,6 @@ static inline bool sample(const Tex *t, float u, float v, float out[4]) {
 
 typedef struct View {
     float ox, oy, scale, alpha;
-    int x0, y0, x1, y1;
     u32 *px;
     int stride, px0, py0;
     bool premul;
@@ -229,46 +262,49 @@ typedef struct View {
 static inline u32 premul_px(u32 d, float r, float g, float b, float al, u32 mode) {
     u32 dr = d & 0xff, dg = d >> 8 & 0xff, db = d >> 16 & 0xff, da = d >> 24;
     if (mode == 1) {
-        dr += (u32)(r * al * 255.0f + 0.5f);
-        dg += (u32)(g * al * 255.0f + 0.5f);
-        db += (u32)(b * al * 255.0f + 0.5f);
+        dr += (u32)(unit(r * al) * 255.0f + 0.5f);
+        dg += (u32)(unit(g * al) * 255.0f + 0.5f);
+        db += (u32)(unit(b * al) * 255.0f + 0.5f);
         return (dr > 255 ? 255 : dr) | (dg > 255 ? 255 : dg) << 8 | (db > 255 ? 255 : db) << 16 | da << 24;
     }
-    u32 A = (u32)(al * 256.0f + 0.5f), IA = 256 - A;
-    u32 R = ((u32)(r * 255.0f + 0.5f) * A + dr * IA) >> 8;
-    u32 G = ((u32)(g * 255.0f + 0.5f) * A + dg * IA) >> 8;
-    u32 B = ((u32)(b * 255.0f + 0.5f) * A + db * IA) >> 8;
+    u32 A = (u32)(unit(al) * 256.0f + 0.5f), IA = 256 - A;
+    u32 R = ((u32)(unit(r) * 255.0f + 0.5f) * A + dr * IA) >> 8;
+    u32 G = ((u32)(unit(g) * 255.0f + 0.5f) * A + dg * IA) >> 8;
+    u32 B = ((u32)(unit(b) * 255.0f + 0.5f) * A + db * IA) >> 8;
     u32 OA = (255 * A + da * IA) >> 8;
     return R | G << 8 | B << 16 | OA << 24;
 }
 
-enum { ST_NONE, ST_TEST, ST_INC, ST_DEC };
-enum { AT_U, AT_V, AT_R, AT_G, AT_B, AT_A, AT_MX, AT_MY, AT_COUNT };
+static inline i64 round64(float v) { return (i64)(v + (v < 0.0f ? -0.5f : 0.5f)); }
 
-static void raster(AN *a, const View *vw, const Tex *t, const vnemote_vertex *v, const vnemote_draw *d, int st, u8 ref) {
+static bool tri_setup(TriSetup *ts, const Tex *t, const vnemote_vertex *v, const vnemote_draw *d, const View *vw, float alpha, int x0, int y0,
+                      int x1, int y1) {
     float sx[3], sy[3];
-    for (int i = 0; i < 3; i++) sy[i] = vw->oy + v[i].y * vw->scale;
-    float ylo = sy[0] < sy[1] ? sy[0] : sy[1], yhi = sy[0] > sy[1] ? sy[0] : sy[1];
-    ylo = sy[2] < ylo ? sy[2] : ylo;
-    yhi = sy[2] > yhi ? sy[2] : yhi;
-    if (yhi < (float)vw->y0 - 1 || ylo > (float)vw->y1 + 1) return;
-    for (int i = 0; i < 3; i++) sx[i] = vw->ox + v[i].x * vw->scale;
+    for (int i = 0; i < 3; i++) {
+        sx[i] = vw->ox + v[i].x * vw->scale;
+        sy[i] = vw->oy + v[i].y * vw->scale;
+    }
     float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
-    if (fabsf(area) < 1e-6f) return;
-    int minx = (int)floorf(fminf(sx[0], fminf(sx[1], sx[2]))), maxx = (int)ceilf(fmaxf(sx[0], fmaxf(sx[1], sx[2])));
-    int miny = (int)floorf(fminf(sy[0], fminf(sy[1], sy[2]))), maxy = (int)ceilf(fmaxf(sy[0], fmaxf(sy[1], sy[2])));
-    if (maxx < vw->x0 || minx > vw->x1 || maxy < vw->y0 || miny > vw->y1) return;
-    minx = clampi(minx, vw->x0, vw->x1);
-    maxx = clampi(maxx, vw->x0, vw->x1);
-    miny = clampi(miny, vw->y0, vw->y1);
-    maxy = clampi(maxy, vw->y0, vw->y1);
-    if (minx > maxx || miny > maxy) return;
+    if (!(fabsf(area) >= 1e-6f) || !isfinite(area)) return false;
+    float lx = floorf(fminf(sx[0], fminf(sx[1], sx[2]))), hx = ceilf(fmaxf(sx[0], fmaxf(sx[1], sx[2])));
+    float ly = floorf(fminf(sy[0], fminf(sy[1], sy[2]))), hy = ceilf(fmaxf(sy[0], fmaxf(sy[1], sy[2])));
+    if (hx < (float)x0 || lx > (float)x1 || hy < (float)y0 || ly > (float)y1) return false;
+    int minx = lx < (float)x0 ? x0 : (int)lx, maxx = hx > (float)x1 ? x1 : (int)hx;
+    int miny = ly < (float)y0 ? y0 : (int)ly, maxy = hy > (float)y1 ? y1 : (int)hy;
+    ts->minx = minx;
+    ts->maxx = maxx;
+    ts->miny = miny;
+    ts->maxy = maxy;
     float inv = 1.0f / area;
-    float e0x = -(sy[2] - sy[1]) * inv, e0y = (sx[2] - sx[1]) * inv;
-    float e1x = -(sy[0] - sy[2]) * inv, e1y = (sx[0] - sx[2]) * inv;
+    ts->e0x = -(sy[2] - sy[1]) * inv;
+    ts->e0y = (sx[2] - sx[1]) * inv;
+    ts->e1x = -(sy[0] - sy[2]) * inv;
+    ts->e1y = (sx[0] - sx[2]) * inv;
+    const float ex[3] = {ts->e0x, ts->e1x, -(ts->e0x + ts->e1x)};
+    for (int q = 0; q < 3; q++) ts->rx[q] = ex[q] != 0.0f ? 1.0f / ex[q] : 0.0f;
     float px0 = (float)minx + 0.5f, py0 = (float)miny + 0.5f;
-    float w0r = ((sx[2] - sx[1]) * (py0 - sy[1]) - (sy[2] - sy[1]) * (px0 - sx[1])) * inv;
-    float w1r = ((sx[0] - sx[2]) * (py0 - sy[2]) - (sy[0] - sy[2]) * (px0 - sx[2])) * inv;
+    ts->w0r = ((sx[2] - sx[1]) * (py0 - sy[1]) - (sy[2] - sy[1]) * (px0 - sx[1])) * inv;
+    ts->w1r = ((sx[0] - sx[2]) * (py0 - sy[2]) - (sy[0] - sy[2]) * (px0 - sx[2])) * inv;
     float at[3][AT_COUNT];
     for (int i = 0; i < 3; i++) {
         at[i][AT_U] = v[i].u;
@@ -276,17 +312,126 @@ static void raster(AN *a, const View *vw, const Tex *t, const vnemote_vertex *v,
         at[i][AT_R] = v[i].r;
         at[i][AT_G] = v[i].g;
         at[i][AT_B] = v[i].b;
-        at[i][AT_A] = v[i].a * vw->alpha;
+        at[i][AT_A] = v[i].a * alpha;
         at[i][AT_MX] = v[i].x;
         at[i][AT_MY] = v[i].y;
     }
-    float base[AT_COUNT], dx[AT_COUNT], dy[AT_COUNT];
     for (int k = 0; k < AT_COUNT; k++) {
         float d0 = at[0][k] - at[2][k], d1 = at[1][k] - at[2][k];
-        base[k] = at[2][k] + d0 * w0r + d1 * w1r;
-        dx[k] = d0 * e0x + d1 * e1x;
-        dy[k] = d0 * e0y + d1 * e1y;
+        ts->base[k] = at[2][k] + d0 * ts->w0r + d1 * ts->w1r;
+        ts->dx[k] = d0 * ts->e0x + d1 * ts->e1x;
+        ts->dy[k] = d0 * ts->e0y + d1 * ts->e1y;
     }
+    ts->flat = true;
+    for (int k = AT_R; k <= AT_A; k++)
+        if (at[0][k] != at[1][k] || at[0][k] != at[2][k]) ts->flat = false;
+    float m = d && (d->blend & 0xf0) == 0x10 ? 2.0f : 1.0f;
+    ts->kr = at[0][AT_R] * m;
+    ts->kg = at[0][AT_G] * m;
+    ts->kb = at[0][AT_B] * m;
+    ts->ka = at[0][AT_A];
+    bool clip = d && (d->clip[0] > -1e29f || d->clip[1] > -1e29f || d->clip[2] < 1e29f || d->clip[3] < 1e29f);
+    float du = ts->dx[AT_U] * (float)t->w * 65536.0f, dv = ts->dx[AT_V] * (float)t->h * 65536.0f;
+    ts->fast = d && ts->flat && !clip && (d->blend & 0x0f) == 0 && fabsf(du) < 1e12f && fabsf(dv) < 1e12f;
+    if (ts->fast) {
+        ts->du = round64(du);
+        ts->dv = round64(dv);
+        ts->fr = (u32)(fminf(fmaxf(ts->kr, 0.0f), 16.0f) * 65536.0f + 0.5f);
+        ts->fg = (u32)(fminf(fmaxf(ts->kg, 0.0f), 16.0f) * 65536.0f + 0.5f);
+        ts->fb = (u32)(fminf(fmaxf(ts->kb, 0.0f), 16.0f) * 65536.0f + 0.5f);
+        ts->fa = (u32)(unit(ts->ka) * (16777216.0f / 255.0f) + 0.5f);
+        ts->white = ts->fr == 65536 && ts->fg == 65536 && ts->fb == 65536;
+    }
+    return true;
+}
+
+static inline i64 fix16(float v) {
+    v *= 65536.0f;
+    if (!(v > -1e12f)) return -1000000000000ll;
+    if (v > 1e12f) return 1000000000000ll;
+    return round64(v);
+}
+
+static inline u32 scale40(u32 v, u32 k) { return (u32)(((u64)v * k + (1ull << 39)) >> 40); }
+
+static inline u32 texel(const u8 *p) {
+    u32 c;
+    memcpy(&c, p, sizeof c);
+    return c;
+}
+
+static void span_fast(const TriSetup *ts, const Tex *t, u32 *out, int n, i64 fu, i64 fv, bool premul) {
+    int tw = t->w, th = t->h;
+    size_t pitch = (size_t)tw * 4;
+    i64 du = ts->du, dv = ts->dv;
+    u32 fa = ts->fa, fr = ts->fr, fg = ts->fg, fb = ts->fb;
+    bool white = ts->white, solid = white && fa >= 65793;
+    i64 xa = fu >> 16, xb = (fu + du * (n - 1)) >> 16, ya = fv >> 16, yb = (fv + dv * (n - 1)) >> 16;
+    bool inside = xa >= 0 && xb >= 0 && xa < tw - 1 && xb < tw - 1 && ya >= 0 && yb >= 0 && ya < th - 1 && yb < th - 1;
+    for (int i = 0; i < n; i++, fu += du, fv += dv) {
+        i64 xi = fu >> 16, yi = fv >> 16;
+        const u8 *p00, *p10, *p01, *p11;
+        if (inside) {
+            p00 = t->px + (size_t)yi * pitch + (size_t)xi * 4;
+            p10 = p00 + 4;
+            p01 = p00 + pitch;
+            p11 = p01 + 4;
+        } else {
+            int x0 = xi < 0 ? 0 : xi >= tw ? tw - 1 : (int)xi, x1 = xi < -1 ? 0 : xi + 1 >= tw ? tw - 1 : (int)xi + 1;
+            int y0 = yi < 0 ? 0 : yi >= th ? th - 1 : (int)yi, y1 = yi < -1 ? 0 : yi + 1 >= th ? th - 1 : (int)yi + 1;
+            const u8 *r0 = t->px + (size_t)y0 * pitch, *r1 = t->px + (size_t)y1 * pitch;
+            p00 = r0 + (size_t)x0 * 4;
+            p10 = r0 + (size_t)x1 * 4;
+            p01 = r1 + (size_t)x0 * 4;
+            p11 = r1 + (size_t)x1 * 4;
+        }
+        u32 c00 = texel(p00), c10 = texel(p10), c01 = texel(p01), c11 = texel(p11);
+        if (!((c00 | c10 | c01 | c11) >> 24)) continue;
+        u32 v[4];
+        if (c00 == c10 && c00 == c01 && c00 == c11) {
+            if (solid && c00 >= 0xff000000u) {
+                out[i] = c00;
+                continue;
+            }
+            for (int k = 0; k < 4; k++) v[k] = (u32)p00[k] << 24;
+        } else {
+            u32 ax = (u32)(fu >> 4) & 4095, ay = (u32)(fv >> 4) & 4095;
+            u32 w11 = ax * ay, w10 = (ax << 12) - w11, w01 = (ay << 12) - w11, w00 = (1u << 24) - (ax << 12) - w01;
+            for (int k = 0; k < 4; k++) v[k] = p00[k] * w00 + p10[k] * w10 + p01[k] * w01 + p11[k] * w11;
+        }
+        u64 al = (u64)v[3] * fa;
+        if (al <= 844424930131ull) continue;
+        u32 A = (u32)((al + (1ull << 39)) >> 40), r, g, b;
+        if (white) {
+            r = (v[0] + (1u << 23)) >> 24;
+            g = (v[1] + (1u << 23)) >> 24;
+            b = (v[2] + (1u << 23)) >> 24;
+        } else {
+            r = scale40(v[0], fr);
+            g = scale40(v[1], fg);
+            b = scale40(v[2], fb);
+            r = r > 255 ? 255 : r;
+            g = g > 255 ? 255 : g;
+            b = b > 255 ? 255 : b;
+        }
+        u32 c = r | g << 8 | b << 16;
+        if (A >= 256) {
+            out[i] = c | 0xff000000u;
+            continue;
+        }
+        u32 d = out[i], IA = 256 - A;
+        u32 rb = ((c & 0xff00ffu) * A + (d & 0xff00ffu) * IA) >> 8 & 0xff00ffu;
+        u32 gg = ((c & 0xff00u) * A + (d & 0xff00u) * IA) >> 8 & 0xff00u;
+        u32 oa = premul ? (255 * A + (d >> 24) * IA) >> 8 : 255;
+        out[i] = rb | gg | oa << 24;
+    }
+}
+
+static void raster(AN *a, const View *vw, const Tex *t, const TriSetup *ts, const vnemote_draw *d, int st, u8 ref, int top, int bottom) {
+    int miny = ts->miny > top ? ts->miny : top, maxy = ts->maxy < bottom ? ts->maxy : bottom;
+    if (miny > maxy) return;
+    int minx = ts->minx, span = ts->maxx - minx;
+    const float *base = ts->base, *dx = ts->dx, *dy = ts->dy;
     bool clip = d && (d->clip[0] > -1e29f || d->clip[1] > -1e29f || d->clip[2] < 1e29f || d->clip[3] < 1e29f);
     bool mask = st == ST_INC || st == ST_DEC;
     u32 blend = d ? d->blend : 0;
@@ -294,41 +439,41 @@ static void raster(AN *a, const View *vw, const Tex *t, const vnemote_vertex *v,
     u32 mode = blend & 0x0f;
     if (mode > 5) mode = 0;
     const float eps = -1e-4f;
-    bool flat = true;
-    for (int k = AT_R; k <= AT_A; k++)
-        if (at[0][k] != at[1][k] || at[0][k] != at[2][k]) flat = false;
-    float kr = at[0][AT_R], kg = at[0][AT_G], kb = at[0][AT_B], ka = at[0][AT_A];
-    if (mod2x) {
-        kr *= 2;
-        kg *= 2;
-        kb *= 2;
-    }
-    float e2x = -(e0x + e1x), w2r = 1.0f - w0r - w1r, e2y = -(e0y + e1y);
-    int span = maxx - minx;
-    for (int y = miny; y <= maxy; y++, w0r += e0y, w1r += e1y, w2r += e2y) {
+    bool flat = ts->flat, fast = ts->fast && st == ST_NONE;
+    float kr = ts->kr, kg = ts->kg, kb = ts->kb, ka = ts->ka;
+    const float fx[3] = {ts->e0x, ts->e1x, -(ts->e0x + ts->e1x)}, *rx = ts->rx;
+    for (int y = miny; y <= maxy; y++) {
+        float yrow = (float)(y - ts->miny);
+        float w0r = ts->w0r + ts->e0y * yrow, w1r = ts->w1r + ts->e1y * yrow, w2r = 1.0f - w0r - w1r;
         float lo = 0, hi = (float)span;
-        const float f0[3] = {w0r, w1r, w2r}, fx[3] = {e0x, e1x, e2x};
+        const float f0[3] = {w0r, w1r, w2r};
         for (int q = 0; q < 3; q++) {
             if (fx[q] > 0) {
-                float k = (eps - f0[q]) / fx[q];
+                float k = (eps - f0[q]) * rx[q];
                 if (k > lo) lo = k;
             } else if (fx[q] < 0) {
-                float k = (eps - f0[q]) / fx[q];
+                float k = (eps - f0[q]) * rx[q];
                 if (k < hi) hi = k;
             } else if (f0[q] < eps) {
                 lo = 1;
                 hi = 0;
             }
         }
-        int k0 = (int)ceilf(lo), k1 = (int)floorf(hi);
+        if (!(lo <= hi)) continue;
+        int k0 = (int)lo, k1 = (int)hi;
+        if ((float)k0 < lo) k0++;
         while (k0 <= k1 && (f0[0] + fx[0] * (float)k0 < eps || f0[1] + fx[1] * (float)k0 < eps || f0[2] + fx[2] * (float)k0 < eps)) k0++;
         while (k1 >= k0 && (f0[0] + fx[0] * (float)k1 < eps || f0[1] + fx[1] * (float)k1 < eps || f0[2] + fx[2] * (float)k1 < eps)) k1--;
         if (k0 > k1) continue;
-        int yrow = y - miny;
         u32 *row = vw->px + (size_t)(y - vw->py0) * (size_t)vw->stride;
+        if (fast) {
+            float u = base[AT_U] + dy[AT_U] * yrow + dx[AT_U] * (float)k0, v = base[AT_V] + dy[AT_V] * yrow + dx[AT_V] * (float)k0;
+            span_fast(ts, t, row + (minx + k0 - vw->px0), k1 - k0 + 1, fix16(u * (float)t->w - 0.5f) + 8, fix16(v * (float)t->h - 0.5f) + 8, vw->premul);
+            continue;
+        }
         u8 *srow = a->stencil + (size_t)y * (size_t)a->W;
         float p[AT_COUNT];
-        for (int k = 0; k < AT_COUNT; k++) p[k] = base[k] + dy[k] * (float)yrow + dx[k] * (float)k0;
+        for (int k = 0; k < AT_COUNT; k++) p[k] = base[k] + dy[k] * yrow + dx[k] * (float)k0;
         for (int x = minx + k0; x <= minx + k1; x++) {
             if (x > minx + k0) {
                 p[AT_U] += dx[AT_U];
@@ -373,10 +518,10 @@ static void raster(AN *a, const View *vw, const Tex *t, const vnemote_vertex *v,
             }
             if (mode == 0) {
                 u32 dd = *out;
-                u32 A = (u32)(al * 256.0f + 0.5f), IA = 256 - A;
-                u32 R = ((u32)(r * 255.0f + 0.5f) * A + (dd & 0xff) * IA) >> 8;
-                u32 G = ((u32)(g * 255.0f + 0.5f) * A + (dd >> 8 & 0xff) * IA) >> 8;
-                u32 B = ((u32)(b * 255.0f + 0.5f) * A + (dd >> 16 & 0xff) * IA) >> 8;
+                u32 A = (u32)(unit(al) * 256.0f + 0.5f), IA = 256 - A;
+                u32 R = ((u32)(unit(r) * 255.0f + 0.5f) * A + (dd & 0xff) * IA) >> 8;
+                u32 G = ((u32)(unit(g) * 255.0f + 0.5f) * A + (dd >> 8 & 0xff) * IA) >> 8;
+                u32 B = ((u32)(unit(b) * 255.0f + 0.5f) * A + (dd >> 16 & 0xff) * IA) >> 8;
                 *out = R | G << 8 | B << 16 | 0xff000000u;
                 continue;
             }
@@ -412,22 +557,10 @@ static void build_job(void *ctx, int i) {
         s->stencilTexCap = s->stencilCount;
         s->stencilTex = realloc(s->stencilTex, sizeof(Tex) * (size_t)s->stencilTexCap);
     }
-    if (s->drawCount > s->drawYCap) {
-        s->drawYCap = s->drawCount;
-        s->drawY = realloc(s->drawY, sizeof(float) * 2 * (size_t)s->drawYCap);
-    }
     for (int k = 0; k < s->drawCount; k++) {
         Tex *t = &s->tex[k];
         t->px = e->texture(s->model, s->draws[k].texture, &t->w, &t->h);
         if (t->w <= 0 || t->h <= 0) t->px = NULL;
-        float lo = 1e30f, hi = -1e30f;
-        for (u32 q = 0; q < s->draws[k].count; q++) {
-            float y = s->verts[s->draws[k].first + q].y;
-            lo = y < lo ? y : lo;
-            hi = y > hi ? y : hi;
-        }
-        s->drawY[2 * k] = lo;
-        s->drawY[2 * k + 1] = hi;
     }
     for (int k = 0; k < s->stencilCount; k++) {
         Tex *t = &s->stencilTex[k];
@@ -540,10 +673,96 @@ void an_emote_prepare(AN *a) {
 typedef struct RasterJob {
     AN *a;
     EmoteSlot *s;
+    u32 *fb;
     View view;
     int left, right, top, bottom;
     int bands;
 } RasterJob;
+
+static int floor_clamp(float v, int lo, int hi) {
+    if (!(v > (float)lo)) return lo;
+    return v >= (float)hi ? hi : (int)floorf(v);
+}
+
+static int ceil_clamp(float v, int lo, int hi) {
+    if (!(v > (float)lo)) return lo;
+    return v >= (float)hi ? hi : (int)ceilf(v);
+}
+
+static void setup_draws(EmoteSlot *s, const RasterJob *j) {
+    int triNeed = 0, maskNeed = 0;
+    for (int i = 0; i < s->drawCount; i++) {
+        const vnemote_draw *d = &s->draws[i];
+        triNeed += (int)(d->count / 3);
+        for (u32 k = d->stencil_first; k < d->stencil_first + d->stencil_count && (int)k < s->stencilCount; k++, maskNeed++)
+            triNeed += (int)(s->stencils[k].count / 3);
+    }
+    if (triNeed > s->triCap) {
+        s->triCap = triNeed;
+        s->tris = an_realloc(s->tris, sizeof(TriSetup) * (size_t)s->triCap);
+    }
+    if (maskNeed > s->maskCap) {
+        s->maskCap = maskNeed;
+        s->masks = an_realloc(s->masks, sizeof(MaskSetup) * (size_t)s->maskCap);
+    }
+    if (s->drawCount > s->drawSetupCap) {
+        s->drawSetupCap = s->drawCount;
+        s->drawSetup = an_realloc(s->drawSetup, sizeof(DrawSetup) * (size_t)s->drawSetupCap);
+    }
+    const View *vw = &j->view;
+    int nt = 0, nm = 0;
+    for (int i = 0; i < s->drawCount; i++) {
+        const vnemote_draw *d = &s->draws[i];
+        const Tex *t = &s->tex[i];
+        DrawSetup *ds = &s->drawSetup[i];
+        *ds = (DrawSetup){.tri = nt, .mask = nm};
+        if ((d->pass != VNEMOTE_PASS_NORMAL && d->pass != VNEMOTE_PASS_FILTERED) || !t->px) continue;
+        int x0 = j->left, y0 = j->top, x1 = j->right, y1 = j->bottom;
+        if (d->stencil_count) {
+            float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
+            for (u32 k = 0; k < d->count; k++) {
+                const vnemote_vertex *p = s->verts + d->first + k;
+                float px = vw->ox + p->x * vw->scale, py = vw->oy + p->y * vw->scale;
+                bx0 = fminf(bx0, px);
+                by0 = fminf(by0, py);
+                bx1 = fmaxf(bx1, px);
+                by1 = fmaxf(by1, py);
+            }
+            if (!(ceilf(by1) >= (float)y0 && floorf(by0) <= (float)y1 && ceilf(bx1) >= (float)x0 && floorf(bx0) <= (float)x1)) continue;
+            int cx0 = floor_clamp(bx0, x0, x1), cy0 = floor_clamp(by0, y0, y1);
+            x1 = ceil_clamp(bx1, x0, x1);
+            y1 = ceil_clamp(by1, y0, y1);
+            x0 = cx0;
+            y0 = cy0;
+        }
+        for (u32 k = 0; k + 2 < d->count; k += 3) nt += tri_setup(&s->tris[nt], t, s->verts + d->first + k, d, vw, vw->alpha, x0, y0, x1, y1);
+        ds->tris = nt - ds->tri;
+        if (!ds->tris) continue;
+        ds->on = true;
+        ds->x0 = x0;
+        ds->x1 = x1;
+        ds->y0 = y0;
+        ds->y1 = y1;
+        if (!d->stencil_count) {
+            ds->y0 = y1;
+            ds->y1 = y0;
+            for (int k = ds->tri; k < nt; k++) {
+                if (s->tris[k].miny < ds->y0) ds->y0 = s->tris[k].miny;
+                if (s->tris[k].maxy > ds->y1) ds->y1 = s->tris[k].maxy;
+            }
+            continue;
+        }
+        for (u32 k = d->stencil_first; k < d->stencil_first + d->stencil_count && (int)k < s->stencilCount; k++) {
+            MaskSetup *ms = &s->masks[nm++];
+            *ms = (MaskSetup){.tri = nt};
+            const vnemote_stencil *m = &s->stencils[k];
+            const Tex *mt = &s->stencilTex[k];
+            if (m->phase == VNEMOTE_STENCIL_NEXT || !mt->px) continue;
+            for (u32 q = 0; q + 2 < m->count; q += 3) nt += tri_setup(&s->tris[nt], mt, s->verts + m->first + q, NULL, vw, 1.0f, x0, y0, x1, y1);
+            ms->tris = nt - ms->tri;
+        }
+    }
+}
 
 static void raster_band(void *ctx, int band) {
     const RasterJob *j = ctx;
@@ -552,53 +771,32 @@ static void raster_band(void *ctx, int band) {
     int rows = j->bottom - j->top + 1;
     int top = j->top + rows * band / j->bands, bottom = j->top + rows * (band + 1) / j->bands - 1;
     if (bottom < top) return;
-    View vw = j->view;
+    const View *vw = &j->view;
     for (int i = 0; i < s->drawCount; i++) {
+        const DrawSetup *ds = &s->drawSetup[i];
+        if (!ds->on || ds->y1 < top || ds->y0 > bottom) continue;
         const vnemote_draw *d = &s->draws[i];
-        if (d->pass != VNEMOTE_PASS_NORMAL && d->pass != VNEMOTE_PASS_FILTERED) continue;
         const Tex *t = &s->tex[i];
-        if (!t->px) continue;
-        if (vw.oy + s->drawY[2 * i + 1] * vw.scale < (float)top - 1 || vw.oy + s->drawY[2 * i] * vw.scale > (float)bottom + 1) continue;
-        vw.x0 = j->left;
-        vw.y0 = top;
-        vw.x1 = j->right;
-        vw.y1 = bottom;
+        const TriSetup *tris = s->tris + ds->tri;
         if (!d->stencil_count) {
-            for (u32 k = 0; k + 2 < d->count; k += 3) raster(a, &vw, t, s->verts + d->first + k, d, ST_NONE, 0);
+            for (int k = 0; k < ds->tris; k++) raster(a, vw, t, &tris[k], d, ST_NONE, 0, top, bottom);
             continue;
         }
-        float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
-        for (u32 k = 0; k < d->count; k++) {
-            const vnemote_vertex *p = s->verts + d->first + k;
-            float px = vw.ox + p->x * vw.scale, py = vw.oy + p->y * vw.scale;
-            bx0 = fminf(bx0, px);
-            by0 = fminf(by0, py);
-            bx1 = fmaxf(bx1, px);
-            by1 = fmaxf(by1, py);
-        }
-        vw.x0 = clampi((int)floorf(bx0), j->left, j->right);
-        vw.y0 = clampi((int)floorf(by0), top, bottom);
-        vw.x1 = clampi((int)ceilf(bx1), j->left, j->right);
-        vw.y1 = clampi((int)ceilf(by1), top, bottom);
-        if (ceilf(by1) < (float)top || floorf(by0) > (float)bottom || ceilf(bx1) < (float)j->left || floorf(bx0) > (float)j->right) continue;
-        for (int y = vw.y0; y <= vw.y1; y++) memset(a->stencil + (size_t)y * (size_t)a->W + (size_t)vw.x0, (int)d->stencil_initial, (size_t)(vw.x1 - vw.x0 + 1));
+        int y0 = ds->y0 > top ? ds->y0 : top, y1 = ds->y1 < bottom ? ds->y1 : bottom;
+        for (int y = y0; y <= y1; y++) memset(a->stencil + (size_t)y * (size_t)a->W + (size_t)ds->x0, (int)d->stencil_initial, (size_t)(ds->x1 - ds->x0 + 1));
         u8 ref = (u8)d->stencil_initial;
-        float keepAlpha = vw.alpha;
-        vw.alpha = 1.0f;
-        for (u32 k = d->stencil_first; k < d->stencil_first + d->stencil_count && (int)k < s->stencilCount; k++) {
+        const MaskSetup *ms = s->masks + ds->mask;
+        for (u32 k = d->stencil_first; k < d->stencil_first + d->stencil_count && (int)k < s->stencilCount; k++, ms++) {
             const vnemote_stencil *m = &s->stencils[k];
             if (m->phase == VNEMOTE_STENCIL_NEXT) {
                 ref++;
                 continue;
             }
-            const Tex *mt = &s->stencilTex[k];
-            if (!mt->px) continue;
             int op = m->phase == VNEMOTE_STENCIL_INNER ? ST_INC : ST_DEC;
             u8 r = m->phase == VNEMOTE_STENCIL_INNER ? ref : (u8)d->stencil_final;
-            for (u32 q = 0; q + 2 < m->count; q += 3) raster(a, &vw, mt, s->verts + m->first + q, NULL, op, r);
+            for (int q = 0; q < ms->tris; q++) raster(a, vw, &s->stencilTex[k], &s->tris[ms->tri + q], NULL, op, r, top, bottom);
         }
-        vw.alpha = keepAlpha;
-        for (u32 k = 0; k + 2 < d->count; k += 3) raster(a, &vw, t, s->verts + d->first + k, d, ST_TEST, (u8)d->stencil_final);
+        for (int k = 0; k < ds->tris; k++) raster(a, vw, t, &tris[k], d, ST_TEST, (u8)d->stencil_final, top, bottom);
     }
 }
 
@@ -609,7 +807,7 @@ static void composite_band(void *ctx, int band) {
     int top = s->cacheH * band / j->bands, bottom = s->cacheH * (band + 1) / j->bands;
     for (int y = top; y < bottom; y++) {
         const u32 *src = s->cache + (size_t)y * (size_t)s->cacheW;
-        u32 *dst = a->fb + (size_t)(s->cacheY + y) * (size_t)a->W + (size_t)s->cacheX;
+        u32 *dst = j->fb + (size_t)(s->cacheY + y) * (size_t)a->W + (size_t)s->cacheX;
         for (int x = 0; x < s->cacheW; x++) {
             u32 c = src[x], sa = c >> 24;
             if (!sa && !(c & 0xffffffu)) continue;
@@ -645,7 +843,7 @@ static bool cache_bounds(AN *a, const EmoteSlot *s, const View *vw, int *x0, int
     return bx0 <= bx1 && *x0 <= *x1 && *y0 <= *y1;
 }
 
-void an_emote_draw(AN *a, int layer, Layer *l, int x, int y, int alpha) {
+void an_emote_draw(AN *a, u32 *fb, int layer, Layer *l, int x, int y, int alpha) {
     struct EmoteCache *c = a->emotes;
     if (!c) return;
     EmoteSlot *s = NULL;
@@ -654,8 +852,8 @@ void an_emote_draw(AN *a, int layer, Layer *l, int x, int y, int alpha) {
     if (!s) return;
     float charScale = an_define_char_scale(&a->def, l->name);
     int baseX = a->slotX[layer] ? a->slotX[layer] : a->W / 2;
-    RasterJob j = {a, s, {(float)(baseX + x), (float)(a->H / 2 + a->slotY[layer] + y) + CHAR_DROP * charScale, s->scale,
-                          (float)alpha / 255.0f, 0, 0, 0, 0, a->fb, a->W, 0, 0, false}, 0, a->W - 1, 0, a->H - 1, 0};
+    RasterJob j = {.a = a, .s = s, .fb = fb, .right = a->W - 1, .bottom = a->H - 1};
+    j.view = (View){(float)(baseX + x), (float)(a->H / 2 + a->slotY[layer] + y) + CHAR_DROP * charScale, s->scale, (float)alpha / 255.0f, fb, a->W, 0, 0, false};
     if (!a->stencil) a->stencil = an_alloc((size_t)a->W * (size_t)a->H);
     j.bands = an_pool_size(a) * 2;
     View *v = &j.view;
@@ -665,6 +863,7 @@ void an_emote_draw(AN *a, int layer, Layer *l, int x, int y, int alpha) {
     s->viewScale = v->scale;
     if (!s->sameBuilds || !s->plain || alpha < 255 || moving) {
         s->cacheValid = false;
+        setup_draws(s, &j);
         an_parallel(a, j.bands, raster_band, &j);
         return;
     }
@@ -691,6 +890,7 @@ void an_emote_draw(AN *a, int layer, Layer *l, int x, int y, int alpha) {
         j.right = x1;
         j.top = y0;
         j.bottom = y1;
+        setup_draws(s, &j);
         an_parallel(a, j.bands, raster_band, &j);
         s->cacheValid = true;
         s->cacheSerial = s->buildSerial;

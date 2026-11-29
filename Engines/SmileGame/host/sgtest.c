@@ -73,6 +73,7 @@ static void test_pack_synthetic(void) {
     size_t size = 0;
     u8 *data = pack_read(&p, "map/MAP_001.SGR", &size);
     CHECK(data && size == bl && memcmp(data, body, bl) == 0);
+    CHECK(data && data[bl] == 0);
     free(data);
     pack_close(&p);
     unlink(path);

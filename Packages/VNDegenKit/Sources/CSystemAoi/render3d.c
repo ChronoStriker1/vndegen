@@ -3,7 +3,16 @@
 
 #define NEAR_Z 1.0f
 
+enum { FOG_STEPS = 512 };
+static const float kFogRange = 4.25f;
+static float fogLut[FOG_STEPS + 1];
+
 void r3_init(R3 *r, int w, int h) {
+    if (fogLut[0] == 0.0f)
+        for (int i = FOG_STEPS; i >= 0; i--) {
+            float fz = (float)i * kFogRange / (float)FOG_STEPS;
+            fogLut[i] = expf(-fz * fz);
+        }
     memset(r, 0, sizeof *r);
     r->w = w;
     r->h = h;
@@ -35,6 +44,21 @@ static R3Vert lerp(const R3Vert *a, const R3Vert *b, float t) {
 typedef struct Scr {
     float x, y, iz, uz, vz, s;
 } Scr;
+
+static inline float fog_factor(float fz) {
+    float t = fabsf(fz) * ((float)FOG_STEPS / kFogRange);
+    if (!(t < (float)FOG_STEPS)) return fogLut[FOG_STEPS];
+    int i = (int)t;
+    return fogLut[i] + (fogLut[i + 1] - fogLut[i]) * (t - (float)i);
+}
+
+static inline int texel_index(float v) {
+    if (!(fabsf(v) < 1e9f)) return 0;
+    int i = (int)v;
+    return i - (v < (float)i);
+}
+
+static inline u32 to8(float v) { return v > 0.0f ? (v < 255.0f ? (u32)v : 255u) : 0u; }
 
 static float edge(const Scr *a, const Scr *b, float x, float y) { return (b->x - a->x) * (y - a->y) - (b->y - a->y) * (x - a->x); }
 
@@ -83,7 +107,7 @@ static void raster(R3 *r, const Scr *p0, const Scr *p1, const Scr *p2, const Ima
                 float z = 1.0f / iz;
             u32 c = 0xffffffffu;
             if (tex) {
-                int tx = (int)(uz * z * (float)tw), ty = (int)(vz * z * (float)th);
+                int tx = texel_index(uz * z * (float)tw), ty = texel_index(vz * z * (float)th);
                 if (pow2) {
                     tx &= tw - 1;
                     ty &= th - 1;
@@ -102,7 +126,7 @@ static void raster(R3 *r, const Scr *p0, const Scr *p1, const Scr *p2, const Ima
                 row[x] = 0xff000000u | r->id;
                 continue;
             }
-            float fz = z * r->fogDensity, f = expf(-fz * fz);
+            float f = fog_factor(z * r->fogDensity);
             float cr = fminf((float)(c & 0xff) * sh, 255), cg = fminf((float)(c >> 8 & 0xff) * sh, 255), cb = fminf((float)(c >> 16 & 0xff) * sh, 255);
             float g1 = 1 - f;
             float or_ = cr * f + (float)fr * g1, og = cg * f + (float)fg * g1, ob = cb * f + (float)fbl * g1;
@@ -115,7 +139,7 @@ static void raster(R3 *r, const Scr *p0, const Scr *p1, const Scr *p2, const Ima
             } else {
                 zrow[x] = iz;
             }
-            row[x] = 0xff000000u | (u32)ob << 16 | (u32)og << 8 | (u32)or_;
+            row[x] = 0xff000000u | to8(ob) << 16 | to8(og) << 8 | to8(or_);
             }
         }
         r0 += b0;

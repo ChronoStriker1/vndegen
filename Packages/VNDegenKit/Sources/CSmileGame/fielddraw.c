@@ -506,6 +506,8 @@ void view_free(View *v) {
     free(v->chipAttr);
     free(v->slopeDir);
     free(v->slopeIdx);
+    free(v->actorTris);
+    free(v->order);
     img_free(v->blob);
     for (int i = 0; i < 3; i++) model_free(v->sky[i]);
     free(v);
@@ -524,7 +526,14 @@ void view_unload(SG *g) {
     r3_shadow_free(&g->r3);
     Image *blob = v->blob;
     Model *sky[3] = {v->sky[0], v->sky[1], v->sky[2]};
+    Tri *actorTris = v->actorTris;
+    ChunkOrder *order = v->order;
+    int actorCap = v->actorCap, orderCap = v->orderCap;
     memset(v, 0, sizeof *v);
+    v->actorTris = actorTris;
+    v->actorCap = actorCap;
+    v->order = order;
+    v->orderCap = orderCap;
     v->blob = blob;
     memcpy(v->sky, sky, sizeof sky);
 }
@@ -821,7 +830,12 @@ static Tri *posed_actor(SG *g, Actor *a, float ang, int *count) {
     const float *nrm = model_normals(mdl);
     float cs = cosf(ang), sn = sinf(ang);
     const float *sun = g->r3.x->sunDir;
-    Tri *out = sg_alloc(sizeof(Tri) * (size_t)(m->count + 1));
+    View *view = sg_view(g);
+    if (view->actorCap < m->count + 1) {
+        view->actorCap = m->count + 1;
+        view->actorTris = sg_realloc(view->actorTris, sizeof(Tri) * (size_t)view->actorCap);
+    }
+    Tri *out = view->actorTris;
     for (int i = 0; i < m->count; i++) {
         Tri t = m->tris[i];
         for (int k = 0; k < 3; k++) {
@@ -853,7 +867,6 @@ static void draw_model(SG *g, Actor *a, float ang, bool xray) {
         Tri *t = &tris[i];
         r3_tri_ex(&g->r3, &g->field.cam, t, t->mode, t->mode == TRI_OPAQUE ? (u8)(t->flags | TF_LIT | TF_SHADOW) : t->flags);
     }
-    free(tris);
 }
 
 static void cast_model(SG *g, Actor *a, float ang) {
@@ -864,7 +877,6 @@ static void cast_model(SG *g, Actor *a, float ang) {
     a->y = y;
     for (int i = 0; i < n; i++)
         if (tris[i].mode == TRI_OPAQUE && !(tris[i].flags & TF_NOZWRITE)) r3_shadow_tri(&g->r3, &tris[i]);
-    free(tris);
 }
 
 int sg_sprite_rows(const Res *res, const Image *im) {
@@ -1016,11 +1028,6 @@ static void draw_sky(SG *g, View *v, const u16 tint[3]) {
     }
 }
 
-typedef struct ChunkOrder {
-    int index;
-    float d;
-} ChunkOrder;
-
 static int order_cmp(const void *a, const void *b) {
     float da = ((const ChunkOrder *)a)->d, db = ((const ChunkOrder *)b)->d;
     return da < db ? -1 : da > db;
@@ -1045,7 +1052,11 @@ void field_draw(SG *g) {
             if (f->npcs[i].visible && f->npcs[i].model) cast_model(g, &f->npcs[i], kFacing[f->npcs[i].dir & 3]);
         if (f->player.visible && f->player.model && !v->eye) cast_model(g, &f->player, kFacing[f->player.dir & 3]);
     }
-    ChunkOrder *order = sg_alloc(sizeof(ChunkOrder) * (size_t)(v->chunkCount + 1));
+    if (v->orderCap < v->chunkCount + 1) {
+        v->orderCap = v->chunkCount + 1;
+        v->order = sg_realloc(v->order, sizeof(ChunkOrder) * (size_t)v->orderCap);
+    }
+    ChunkOrder *order = v->order;
     int n = 0;
     for (int i = 0; i < v->chunkCount; i++) {
         Chunk *c = &v->chunks[i];
@@ -1079,7 +1090,6 @@ void field_draw(SG *g) {
     if (f->player.visible && !f->player.model && !v->eye) draw_actor(g, &f->player);
     for (int i = 0; i < f->npcCount; i++)
         if (f->npcs[i].visible && f->npcs[i].ptcl) sg_ptcl_draw(g, f->npcs[i].ptcl, &f->cam, f->npcs[i].x, f->npcs[i].y, f->npcs[i].z);
-    free(order);
     v->stats.submitMs = now_ms() - t0;
     r3_flush(&g->r3);
     v->stats.drawMs = now_ms() - t0;
