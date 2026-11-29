@@ -111,13 +111,16 @@ size (`v8c`, 2 by 2) says; events use their lower half unless their page's squar
 hero walks along the School Store's counter in front of Mana, half a tile below her, and stops under her where the
 counter's tiles stop it. Up to 0.61.19 VNDegen used the hero's whole tile there, which stopped it beside Mana and half
 a tile lower under her. Events placed half a tile up or
-left (page options 0x40 and 0x80) start there on entering the map. Touch ranges reach that many tiles both ways, as the
-manual's exit picture shows. Player touch needs the hero inside the range from side to side, event touch any overlap; a
-confirm press goes through the events in id order and starts the first one the hero stands in or, for one that blocks
-the way, faces. All of this was found by walking False Myth 2's hero under Wine into the Sanctuary's partly blocked
-tiles, its door and its dungeon sign and reading the position from a save: it stops at the same half tiles in VNDegen
-(`Engines/WolfRPG/host/halfstep_test.cpp`, with the game and its saves). Whole-tile games give the same states and
-frames as before over the same scripted play (Milky Quest, Drain Dungeon, Journey of Depravity).
+left (page options 0x40 and 0x80) start there on entering the map. A player touch event starts when the hero's
+position is within its touch range of the event's own, counted in half tiles each way: a range of 0 needs the same
+position. Walking into a wall with the event's area ahead also starts it. For confirm and event touch the ranges
+still count whole tiles, with the hero inside the range from side to side for confirm and any overlap for event
+touch; a confirm press goes through the events in id order and starts the first one the hero stands in or, for one
+that blocks the way, faces. The half-tile rules were found by walking False Myth 2's hero under Wine into the
+Sanctuary's partly blocked tiles and its door and reading the position from a save: it stops at
+the same half tiles in VNDegen (`Engines/WolfRPG/host/halfstep_test.cpp`, with the game and its saves). Whole-tile
+games give the same states and frames as before over the same scripted play (Milky Quest, Drain Dungeon, Journey of
+Depravity).
 
 A message draws only its text, at the top left that system variables 1 and 2 give when it starts, as on the PC. The
 engine has no message window or face of its own: the manual's message page says a game's common events draw them, and
@@ -274,7 +277,13 @@ giant rat, then the Old Sewer Depths and the chapter's boss (story step 80), who
 help choices after a loss and is won from there. The story goes on through the Courtyard to the South Tower and the
 infirmary's scene (step 82), after which the C key calls a heroine to walk along. Training and Battle Prep from the
 menu work on the way. Saves from its menu at the Sewer Entrance, in the Depths and at the South Tower load at the
-same place on the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+same place on the PC. Chapter 1 then plays to its end on the host: "Energetic Sylphina" at the Main Gate with
+Sylphina called in Romario's place (step 83), the Staff Meeting night in Rouge's Room (step 100), the events there
+and in the Green Area up to "Amda's Grudge" (step 104), Sebas's shop, the Courtyard's side events, walking between
+the towers through their doors, and the two nights that end the chapter. Chapter 2 ("For My Beloved...") starts at
+story step 200; a save from its menu there loads at the same place on the PC, as the one at step 83 does. The
+Courtyard's fishing opens and runs (bait, the gauge, hits); it wasn't won or compared with the PC. Chapter 2's
+first main event waits for Sylphina's love level 1, which wasn't reached. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
 menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
@@ -352,6 +361,21 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   body again, which left the talk's frame on the map after "Nothing". With one more such break put before the
   frame's erase commands in the PC's own data, the PC still erased the frame and ended the talk as before. For 176
   this is inferred.
+- The party command counts members from 1, and the hero is member 1. The game keeps its one companion as member 2:
+  "Part ways" removes member 2, and calling a heroine puts her image there. The runtime counted from 0, so Romario
+  stayed in the party after "Part ways" (out of sight on the hero, since the game sets system variable 37 to 0 then)
+  and Sylphina joined as a third member, both walking behind the hero. On the PC from the same save only Sylphina
+  follows after the same steps, and a PC save made with one companion has her in the first member slot
+  (`Engines/WolfRPG/host/party_test.cpp`).
+- Player touch ranges count half tiles from the event's position, not whole tiles around its box. Stepped one half
+  tile at a time on the PC, with each position read from a PC save: the Main Gate's door into the South Tower (at
+  66,46, range 4 by 4) starts at 62,50 and not at 62,51 or anywhere in column 61, except by walking up into the wall
+  from 61,48; the South Tower's way out (at 36,74, range 3 by 3) starts at 38,71 and not at 38,70 or 39,70; its
+  north door (at 42,27, range 2 by 0) starts at 42,27 and not at 42,28; and the Sanctuary's door (at 44,33, range
+  1 by 0) starts at 44,33 and leaves the hero at 44,34. VNDegen counted whole tiles and took any overlap from top to
+  bottom, so the South Tower's way out reached the spot where the hero arrives from the Main Gate, and the first
+  step there in any direction sent the hero back outside (`Engines/WolfRPG/host/touch_range_test.cpp`, and
+  `halfstep_test` with a PC save below the north door).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
@@ -428,7 +452,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 82 in Chapter 1, after its boss. Its messages type about half
+- False Myth 2: play has been checked to story step 200, the start of Chapter 2. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
@@ -436,6 +460,9 @@ black map loading one; saves meant for the PC are made from the game's menu.
   graphics) aren't run, and following always starts on after a load. In whole-tile games followers haven't been
   compared with the PC: no library game shows one. No point was reached where the
   party is transparent and the menu can save, so a save with the hero hidden hasn't been compared with the PC.
+- In half-tile games the touch ranges of confirm events still count whole tiles, which hasn't been compared with
+  the PC half tile by half tile (False Myth 2's bed and dungeon boards have such ranges and open from where a player
+  stands to use them), and a range on an event touch page hasn't been compared either: no library game has one.
 - Whole-tile games keep the old rules: a tile blocks only when all four of its passability bits are set, events placed
   half a tile up or left stand on their tile, and touch ranges aren't read. The manual's half-tile overlap rules for
   them (its specification page's 0.5-tile wider touch) haven't been compared with the PC. In half-tile games a whole

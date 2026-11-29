@@ -118,7 +118,7 @@ int main() {
             p.run(30);
         }
         p.run(60);
-        assert((p.at() == std::array<int, 2>{44, 35}));
+        assert((p.at() == std::array<int, 2>{44, 34}));
         assert(p.game.heroTile()[2] == 2);
     }
     {
@@ -247,6 +247,22 @@ int main() {
         p.run(120);
         assert(p.game.debugVariable(2000036) == 0);
         assert(p.game.pictures().count(49990) == 0 && p.game.pictures().count(49992) == 0);
+    }
+    {
+        writeFile(root / "Save" / "SaveData09.sav", readFile(fs::path(saveDir) / "south-tower-north-exit-SaveData03.sav"));
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(9, &error));
+        p.run(300);
+        assert(p.game.mapId() == 4 && (p.at() == std::array<int, 2>{42, 30}));
+        p.walk(wolf::KeyUp, 8);
+        p.walk(wolf::KeyUp, 8);
+        p.run(120);
+        assert(p.game.mapId() == 4 && (p.at() == std::array<int, 2>{42, 28}));
+        p.walk(wolf::KeyUp, 8);
+        p.run(180);
+        assert(p.game.mapId() == 3);
     }
     fs::remove_all(root);
     std::puts("half steps: ok");
