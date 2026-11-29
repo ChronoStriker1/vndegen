@@ -176,7 +176,7 @@ void an_snd_play(AN *a, int channel, const char *name, bool loop, bool fromVoice
         free(d);
         return;
     }
-    m->vol[channel] = an_channel_volume(a, channel, name, a->soundTag);
+    float vol = an_channel_volume(a, channel, name, a->soundTag);
     Voice *v = an_alloc(sizeof *v);
     v->data = d;
     v->ogg = ogg;
@@ -185,6 +185,7 @@ void an_snd_play(AN *a, int channel, const char *name, bool loop, bool fromVoice
     v->total = loop ? 0 : stb_vorbis_stream_length_in_samples(ogg);
     v->gain = v->target = 1;
     pthread_mutex_lock(&m->lock);
+    m->vol[channel] = vol;
     Voice *gone = m->fading[channel];
     m->fading[channel] = NULL;
     Voice *old = m->v[channel];
@@ -273,7 +274,12 @@ float an_channel_volume(AN *a, int channel, const char *name, int tag) {
     }
     if (channel >= CH_BGV0) {
         int k = char_index(a, name, tag);
-        if (a->mix) a->mix->talk[channel] = a->talkMute[k] ? 0 : master * (float)a->talkVolume[k] / 100.0f;
+        if (a->mix) {
+            float talk = a->talkMute[k] ? 0 : master * (float)a->talkVolume[k] / 100.0f;
+            pthread_mutex_lock(&a->mix->lock);
+            a->mix->talk[channel] = talk;
+            pthread_mutex_unlock(&a->mix->lock);
+        }
         return a->bgvMute[k] ? 0 : master * (float)a->bgvVolume[k] / 100.0f;
     }
     return a->mute[2] ? 0 : master * (float)a->volume[2] / 100.0f;

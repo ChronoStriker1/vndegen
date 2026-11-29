@@ -262,7 +262,7 @@ void an_room_render(AN *a, Image *b) {
     Layer *l = &a->scene.layer[ROOM_LAYER];
     if (room.sw[SW_LIP]) an_layer_set_var(l, "face_talk", 2.5f + 2.5f * sinf((float)(a->now - room.talkStart) * 0.02f)), l->varSerial++;
     an_emote_prepare(a);
-    if (l->kind == LK_EMOTE) an_emote_draw(a, ROOM_LAYER, l, l->toX, l->toY, 255);
+    if (l->kind == LK_EMOTE) an_emote_draw(a, a->fb, ROOM_LAYER, l, l->toX, l->toY, 255);
     if (room.hidden) return;
     Image *panel = an_image_load(a, "spEmoteRoomItem");
     if (panel) an_gfx_blit(a->fb, a->W, a->H, panel, 0, 0, a->W, a->H, 0, 0, 255);
