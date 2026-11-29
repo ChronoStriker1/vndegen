@@ -267,11 +267,13 @@ bool Game::step(Thread &t) {
             const Commands &cmds = *c.commands;
             size_t pc = c.pc - 1;
             int depth = indent;
-            while (pc > 0) {
+            bool inLoop = false;
+            while (pc > 0 && !inLoop) {
                 pc--;
-                if (cmds[pc].indent < depth && (cmds[pc].code == 170 || cmds[pc].code == 179)) break;
+                inLoop = cmds[pc].indent < depth && (cmds[pc].code == 170 || cmds[pc].code == 179);
                 if (cmds[pc].indent < depth) depth = cmds[pc].indent;
             }
+            if (!inLoop) return true;
             int loopIndent = cmds[pc].indent;
             if (cmd.code == 176) {
                 c.pc = pc;

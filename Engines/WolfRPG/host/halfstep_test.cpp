@@ -229,6 +229,23 @@ int main() {
         }
         assert(memberAt >= 0 && heroAt > memberAt);
     }
+    {
+        Player p(root);
+        p.run(5);
+        std::string error;
+        assert(p.game.loadSlot(7, &error));
+        p.run(300);
+        p.run(4, wolf::KeySub);
+        p.run(90);
+        assert(p.game.pictures().count(49990) == 1);
+        for (int wait : {180, 20, 200, 20}) {
+            p.run(4, wolf::KeyConfirm);
+            p.run(wait);
+        }
+        p.run(120);
+        assert(p.game.debugVariable(2000036) == 0);
+        assert(p.game.pictures().count(49990) == 0 && p.game.pictures().count(49992) == 0);
+    }
     fs::remove_all(root);
     std::puts("half steps: ok");
     return 0;

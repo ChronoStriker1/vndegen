@@ -336,10 +336,15 @@ the menu at the same place, and at the Green Area's event. Getting there needed,
   the game writes 0 and then 3 there when a heroine joins, and on the PC she then stands on the hero wherever the
   empty slot had trailed to. That it is this write and not the party command that moves her is inferred. The party
   command's specials 2 (members to the hero), 9 and 10 (following on and off) run.
+- A break (command 171) or a return to the loop's start (176) outside any loop does nothing. The heroine's talk
+  event ends with such a break; the runtime took it for a break out of the event's first loop and ran the event's
+  body again, which left the talk's frame on the map after "Nothing". With one more such break put before the
+  frame's erase commands in the PC's own data, the PC still erased the frame and ended the talk as before. For 176
+  this is inferred.
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
-shot, save, load, pics, pic, sys, state, var, set, chars, tp), which makes long play-throughs against the PC practical. A save
+shot, save, load, pics, pic, sys, state, var, set, threads, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
 black map loading one; saves meant for the PC are made from the game's menu.
 
