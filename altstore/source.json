@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.61.24",
+          "buildVersion": "4038",
+          "date": "2026-11-29T19:08:17Z",
+          "localizedDescription": "Wolf RPG Editor fixes for character shadows and picture blink flash / grayscale effects found while playing False Myth 2 through Chapters 4 to 8, plus Kamidori Alchemy Meister verified through Chapters 3 to 6 into Chapter 7.\n\n## Downloads\n\n- `VNDegen-0.61.24-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.61.24.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.61.24-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Fixed\n\n- **Wolf RPG Editor:** character shadows now draw under characters and event markers (system database type 9, system variables 36 and 87 to 91, gated by `Game.dat` settings byte 5, skipped on map-chip events), matching the PC under Wine.\n- **Wolf RPG Editor:** picture effects from the effect command's second set now run blink flash (`0x110`) and grayscale (`0x150` and `0x160` at saturation `-255`), matching the PC's timing and pixel shading on Chapter 8's memory scenes and clearing grayscale when a new image is shown.\n\n## Tested further\n\n- **False Myth 2:** played from Chapter 4 through Chapters 5, 6, and 7 into Chapter 8 up to the final floor of the last dungeon (Research Lab Ruins: Deep Area), with PC save loading verified at steps 430, 440, 501, 535, 700, and 824.\n- **Kamidori Alchemy Meister:** played through Chapters 3, 4, 5, and 6 (Lake Passage, Scorched Battleground, Store and Workshop levels 4 to 7, Arena Ranks C to A, Special Ranks E to B, tournament, Mare recruitment, Alchemist Test Grounds) into Chapter 7 (Unexplored Ruins and Teleport Gates) with bidirectional PC save round-trips verified in Chapters 4, 5, 6, and 7 and no engine fixes needed.\n\n## What wasn't tested\n\n- Real iPhones and iPads.\n- The new Wolf RPG shadow and picture-effect rendering inside the Mac app and iOS simulator (verified on the Linux host against the PC under Wine, with unit tests and macOS/iOS simulator builds passing on the Mac mini).",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.61.24/VNDegen-0.61.24.ipa",
+          "size": 133204110,
+          "sha256": "c4a0030895d6cdd6936c9cda512244a542e8b3653633732b0f35ac90d14f4f78",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.23",
           "buildVersion": "4020",
           "date": "2026-11-29T10:39:18Z",
