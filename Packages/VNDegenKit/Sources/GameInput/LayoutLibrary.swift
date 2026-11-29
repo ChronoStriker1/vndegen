@@ -38,6 +38,7 @@ public final class LayoutLibrary {
 
     public init(paths: LibraryPaths) {
         support = paths.support
+        Self.writes.sync {}
         if let data = try? Data(contentsOf: suggestionsFile),
            let stored = try? JSONDecoder().decode([String: StoredSuggestion].self, from: data) {
             suggestions = Dictionary(uniqueKeysWithValues: stored.map { (GameID($0.key), $0.value) })
@@ -113,12 +114,7 @@ public final class LayoutLibrary {
 
     private func storeSuggestions() {
         let stored = Dictionary(uniqueKeysWithValues: suggestions.map { ($0.key.rawValue, $0.value) })
-        do {
-            try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-            try JSONEncoder().encode(stored).write(to: suggestionsFile, options: .atomic)
-        } catch {
-            assertionFailure("suggested layouts save failed: \(error)")
-        }
+        Self.write(stored, to: suggestionsFile, named: "suggested layouts")
     }
 
     /// The layout a game with these buttons shows: the first in the library with the same buttons. Engine defaults are
@@ -168,11 +164,19 @@ public final class LayoutLibrary {
             guard case let .saved(id) = layout.id else { return nil }
             return Stored(id: id, name: layout.name, buttons: layout.mapping.overrides)
         }
-        do {
-            try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-            try JSONEncoder().encode(stored).write(to: file, options: .atomic)
-        } catch {
-            assertionFailure("controller layouts save failed: \(error)")
+        Self.write(stored, to: file, named: "controller layouts")
+    }
+
+    nonisolated private static let writes = DispatchQueue(label: "com.chronostriker1.vndegen.layouts", qos: .utility)
+
+    nonisolated private static func write(_ value: some Encodable & Sendable, to file: URL, named name: String) {
+        writes.async {
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(value).write(to: file, options: .atomic)
+            } catch {
+                assertionFailure("\(name) save failed: \(error)")
+            }
         }
     }
 
