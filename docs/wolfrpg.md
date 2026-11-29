@@ -301,12 +301,24 @@ at story step 300. The casino's reception sells coins for AP, and its three game
 game look the same on the PC, and the dice game and the race weren't compared with it. Chapter 3 plays on through
 its events from "Back from Business Trip" to "Core of Rinnel Found!", "Sleepover Party", "Friends Again" and
 "Roma in a Pinch" (step 323), which ends in the Hazardous Materials Control Room at the third main
-dungeon's sign. The dungeon, the Ancient Research Lab Ruins, opens: its first floor draws and walks with jumps, the
-event battle on its first marker runs with the third party member and her tutorial panel, and a roaming enemy
-starts a battle with a five-round limit that the host's scripted presses didn't win. Saves from the menu at step
-300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the Mac app loads the
-second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall weren't compared
-with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
+dungeon's sign. The dungeon, the Ancient Research Lab Ruins, plays through on the host: its five floors with jumps
+and three-tile jump slashes, the event battles on its markers with the third party member and her tutorial panels,
+the roaming enemies and an enemy group, the scenes on its story markers, and the chapter's boss at the Abandoned
+Laboratory Site (story step 330), two battles won without the retry choices. The roaming enemy with a five-round
+limit on the first floor is won as the game says: the second frontline member's ← skill (← and X) empties its
+Balance Gauge for a Break, and every skill after that is a critical hit. The dungeon's own rules decide where a jump
+lands: a jump costs 2 SP and a jump slash 5, SP comes back with steps, and a tile whose second layer holds chip 40
+can't be jumped over. The story goes on through "Suspension", "Lovers in the Name of Best Friends", "DNA
+Extraction" with Lillie called, "Dinner with Everyone", "Nagi's Hardship", "Sleepover Party", "Memel & Grandma",
+"Who Are You!", "Nagi & Massimo" and "Fortune Teller Wechina" to the two nights that end the chapter, and Chapter 4
+("Between Despair and Hope") starts at story step 400. Main events wait for the side event their row names, and
+"Fortune Teller Wechina" for Romario's love level 2 and a side event that needs Lillie's level 1, which the host
+run set through a variable one short of each level before one real catch at the pond. A save from the menu at
+step 400 loads at the same place on the PC; the two characters the room's event places by random numbers stand
+elsewhere there, the same way on each load on either side. None of this needed a change to the runtime. Saves from
+the menu at step 300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the
+Mac app loads the second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall
+weren't compared with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
 menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
@@ -493,7 +505,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 323, on the first floor of Chapter 3's main dungeon. Its messages type about half
+- False Myth 2: play has been checked to story step 400, the start of Chapter 4. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
