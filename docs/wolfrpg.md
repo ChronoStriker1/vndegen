@@ -352,6 +352,12 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   body again, which left the talk's frame on the map after "Nothing". With one more such break put before the
   frame's erase commands in the PC's own data, the PC still erased the frame and ended the talk as before. For 176
   this is inferred.
+- The party command counts members from 1, and the hero is member 1. The game keeps its one companion as member 2:
+  "Part ways" removes member 2, and calling a heroine puts her image there. The runtime counted from 0, so Romario
+  stayed in the party after "Part ways" (out of sight on the hero, since the game sets system variable 37 to 0 then)
+  and Sylphina joined as a third member, both walking behind the hero. On the PC from the same save only Sylphina
+  follows after the same steps, and a PC save made with one companion has her in the first member slot
+  (`Engines/WolfRPG/host/party_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,

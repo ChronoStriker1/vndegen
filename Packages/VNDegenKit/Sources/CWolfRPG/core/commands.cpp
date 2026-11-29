@@ -932,17 +932,8 @@ bool Game::keyInput(Thread &t, const Command &c) {
     return true;
 }
 
-// Party graphics: the hero is member 0 and up to five members follow. The names live in system strings 10 to 15.
-void Game::partyCommand(Thread &t, const Command &c) {
-    uint32_t flags = uint32_t(c.arg(0));
-    int exec = flags & 0x0F;
-    std::vector<std::string> members;
-    for (size_t i = 10; i <= 15; i++) {
-        std::string n = i < systemStrings_.size() ? systemStrings_[i] : "";
-        if (!n.empty() || i == 10) members.push_back(n);
-    }
-    int index = value(c.arg(1), t);
-    std::string graphic = (flags >> 8) & 0x01 ? readStr(c.arg(2), t) : c.str(0);
+void editParty(std::vector<std::string> &members, int exec, int position, const std::string &graphic) {
+    int index = position - 1;
     switch (exec) {
         case 0:  // remove a member
             if (index >= 0 && index < int(members.size())) members.erase(members.begin() + index);
@@ -958,6 +949,27 @@ void Game::partyCommand(Thread &t, const Command &c) {
             break;
         case 3:  // remove every member with this graphic
             std::erase(members, graphic);
+            break;
+        default: break;
+    }
+}
+
+// Party graphics: the hero is member 0 and up to five members follow. The names live in system strings 10 to 15.
+void Game::partyCommand(Thread &t, const Command &c) {
+    uint32_t flags = uint32_t(c.arg(0));
+    int exec = flags & 0x0F;
+    std::vector<std::string> members;
+    for (size_t i = 10; i <= 15; i++) {
+        std::string n = i < systemStrings_.size() ? systemStrings_[i] : "";
+        if (!n.empty() || i == 10) members.push_back(n);
+    }
+    std::string graphic = (flags >> 8) & 0x01 ? readStr(c.arg(2), t) : c.str(0);
+    switch (exec) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+            editParty(members, exec, value(c.arg(1), t), graphic);
             break;
         default:
             switch ((flags & 0xF0) >> 4) {

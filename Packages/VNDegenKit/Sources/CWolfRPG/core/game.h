@@ -277,6 +277,7 @@ struct MapEventState {
 };
 
 int firstAutorun(const std::deque<MapEventState> &events);
+void editParty(std::vector<std::string> &members, int exec, int position, const std::string &graphic);
 
 class Game {
 public:
