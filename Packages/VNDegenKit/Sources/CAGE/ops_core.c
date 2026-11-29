@@ -237,6 +237,7 @@ static int op_initial_run(AG *g) { arg_set_i(g, 1, g->initialRun); return OP_NEX
 
 static int op_reset_root(AG *g) {
     g->initialRun = false;
+    gfx_reset(g);
     vm_reset_root(g);
     return OP_STAY;
 }
