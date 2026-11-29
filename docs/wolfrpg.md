@@ -315,7 +315,29 @@ Extraction" with Lillie called, "Dinner with Everyone", "Nagi's Hardship", "Slee
 "Fortune Teller Wechina" for Romario's love level 2 and a side event that needs Lillie's level 1, which the host
 run set through a variable one short of each level before one real catch at the pond. A save from the menu at
 step 400 loads at the same place on the PC; the two characters the room's event places by random numbers stand
-elsewhere there, the same way on each load on either side. None of this needed a change to the runtime. Saves from
+elsewhere there, the same way on each load on either side. None of this needed a change to the runtime. Chapter 4
+then plays to its end on the host and into Chapter 5 ("When Love is Known", story step 501), to step 510: "A Good
+Day for Fishing" at the pond and the Market, "Trauma of the Heart", "Great Detective Sylphina", "Welcome Back
+Memel", "Snack is a Blood Pack", "Vampire Research", "Going Home" to Lillie's hut, "Siblings", the fourth main
+dungeon (Amda's Grudge Hideout: six floors, each with a gate that opens after the scene on its story marker, with
+obstacles, bridges, a talk marker, roaming enemies and a "Change Action 2" tutorial panel), the chapter's boss (two
+battles, the second with another party), then "Finally, Let's Go Home", "Angry Sylphina", "The Sound of 'I Love
+You'", "Jealous Sylphina", "The End of Hellish Training", "Chubat's Rebellion", "Yet Another Emergency Meeting",
+"The Fate of the Chubats", "Rick and Rouge's Special Training", "Taking Advantage of Weakness" and the nights
+between them, and of Chapter 5 "Wechina's True Intentions", "Memel's True Identity" and the night after. Lillie's
+love levels 2 to 4 and Romario's level 3, which main events wait for, were set through a variable one short of
+each level before one real catch at the pond, as before. The boss was won with the game's own means: the menu's
+Training page, where the party's unspent AP took it from level 2 to 7 (the dungeon recommends 9), and turns played
+from the game's data, cancelling the boss's whole hand of action cards for a Stun before attacking, since each of
+its Protect cards that runs heals it by about 15% (by that data Rouge's ↓ skill cancels a card three times in
+four, a cast of Glacial Ruin always, and Sebas's support, on since Chapter 2, two a turn). The first battle then
+took 14 turns. On the host a skill pressed while the one before still animates is dropped, as is the first press
+after the magic wheel while Sebas's support plays; the PC wasn't compared on that. Saves from the menu at step 430
+before the boss, at 440 and at 501 load at the same place on the PC, whose load list shows the same chapter, party
+level, AP and play time as VNDegen's; a save at 510 was made too. From the save at 440 a short X press during a
+scene closes the one message showing and the scene goes on, the same on both. The magic wheel draws each magic's
+cast number over its English name ("Explod120 Flame Array") on the PC as well. None of this needed a change to
+the runtime. Saves from
 the menu at step 300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the
 Mac app loads the second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall
 weren't compared with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
@@ -434,7 +456,10 @@ Its battle events read keys every other frame, so the Linux host's scripted pres
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
 shot, save, load, pics, pic, sys, state, var, set, threads, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
-black map loading one; saves meant for the PC are made from the game's menu.
+black map loading one; saves meant for the PC are made from the game's menu. The Linux host reads VNDegen's font
+pack from the source folder it was built from. A build that outlives that folder draws nothing for a font the pack
+supplies: False Myth 2's sub font 1 is Arial Black, and the numbers on its Training page were blank until the host
+was built again from a folder that still exists.
 
 ## Known limits
 
@@ -505,7 +530,7 @@ black map loading one; saves meant for the PC are made from the game's menu.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 400, the start of Chapter 4. Its messages type about half
+- False Myth 2: play has been checked to story step 510, in Chapter 5. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
