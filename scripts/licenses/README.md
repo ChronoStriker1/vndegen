@@ -1,15 +1,16 @@
 # Third-party notices
 
-The app's Licenses page lists every text file its build collects from `build/*/licenses/`. Each runtime script writes
-its own:
+The app's Licenses page lists every text file its build collects from each runtime's `build/<runtime>/licenses/`. Each
+runtime script writes its own:
 
 - `scripts/rclone-runtime.sh` writes `build/rclone/licenses/` from Go's module cache: rclone's license, the Go standard
   library's, and those of every module `go list -deps` reports for the library's targets, except modules replaced by a
   folder in the repository, which are VNDegen's own code: `Rclone/sddl`, the stub that stands in for the LGPL-3.0
   `github.com/cloudsoda/sddl`.
-- `scripts/renpy-runtime.sh` writes `build/renpy/licenses/` from the texts in `renpy/`, choosing each by evidence in
-  the runtimes it installed: a symbol in Ren'Py's native library or a file in the runtime. It copies Ren'Py's own
-  `LICENSE.txt` and the font licenses from the runtime itself.
+- `scripts/renpy-runtime.sh` writes `build/renpy/licenses-mac/` for the macOS runtimes and `build/renpy/licenses-ios/`
+  for the iOS one from the texts in `renpy/`, choosing each by evidence in the runtimes it installed: a symbol in
+  Ren'Py's native library or a file in the runtime. It copies Ren'Py's own `LICENSE.txt` and the font licenses from the
+  runtime itself. The app bundles the folder for its platform.
 - `scripts/kirikiri-engine.sh` writes `build/kirikiri/licenses/` for KiriKiri.framework and FFmpeg.framework:
   krkrsdl3's license, the Android Open Source Project's Apache-2.0 text for the bundled fallback font and the velocity
   tracker, and each vcpkg dependency's `copyright` file.

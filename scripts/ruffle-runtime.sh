@@ -6,5 +6,10 @@ set -euo pipefail
 dest=${1:?destination folder, such as build/ruffle}
 source=$(cd "$(dirname "$0")/.." && pwd)/Engines/Flash/ruffle
 (cd "$source" && shasum -a 256 -c --quiet SHA256SUMS) || { echo "error: Engines/Flash/ruffle doesn't match its SHA256SUMS" >&2; exit 1; }
-mkdir -p "$dest"
-rsync -a --delete "$source/" "$dest/"
+stamp=$(cat "$0" "$source/SHA256SUMS" | shasum -a 256 | cut -c1-16)
+if [ "$(cat "$dest/.vndegen-runtime" 2>/dev/null)" = "$stamp" ]; then exit 0; fi
+mkdir -p "$(dirname "$dest")"
+rm -rf "$dest.stage.$$"
+cp -Rp "$source" "$dest.stage.$$"
+echo "$stamp" > "$dest.stage.$$/.vndegen-runtime"
+rm -rf "$dest" && mv "$dest.stage.$$" "$dest"

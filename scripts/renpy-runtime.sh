@@ -10,15 +10,14 @@
 # The build phase in project.yml runs this, then copies the result into the app. Downloads are checked against the
 # SHA-256 sums below and cached in ~/Library/Caches/VNDegen/renpy-sdk. A runtime already installed by this version of
 # the script is left alone.
-# It then writes <dest>/licenses/, the notices of the third-party code in the runtimes it installed for the platform,
-# one text file each. See write_licenses.
 # Ren'Py 7.8.7 gets one patch. Its loader compiles a game's python-packages modules from text, which Python 2 rejects
 # when the module declares an encoding. 7.5.1 compiled bytes, and the patch restores that.
 set -euo pipefail
 dest=${1:?destination folder, such as build/renpy}
 platform=${2:-mac}
 cache=${VNDEGEN_RENPY_CACHE:-$HOME/Library/Caches/VNDegen/renpy-sdk}
-stamp=$(shasum -a 256 "$0" | cut -c1-16)
+. "$(dirname "$0")/lib/artifact-cache.sh"
+ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$(dirname "$0")/../project.yml")
 notices=$(cd "$(dirname "$0")" && pwd)/licenses/renpy
 lgpl="$(dirname "$notices")/How VNDegen meets the LGPL.txt"
 
@@ -39,9 +38,16 @@ fetch() { # <file name> <sha256> <url>
 }
 
 install() { # <version> <sha256> <folder> <python line>
-  local version=$1 sum=$2 folder=$3 py=$4
+  local version=$1 sum=$2 folder=$3 py=$4 key
   local out="$dest/$folder" tarball="$cache/renpy-$version-sdk.tar.bz2"
-  [ "$(cat "$out/.vndegen-runtime" 2>/dev/null)" = "$version $stamp" ] && return
+  key=$( { cat "$0"; echo "$version $sum $folder"; } | artifact_key)
+  if artifact_current "$out/.vndegen-runtime" "$key"; then return; fi
+  artifact_begin "renpy-$folder" "$key"
+  if [ -z "$artifact_stage" ]; then
+    artifact_materialize "renpy-$folder" "$key" "$out/.vndegen-runtime" "" "$folder=$out"
+    return
+  fi
+  local part="$artifact_stage/outputs/$folder"
   echo "Ren'Py $version -> $out"
   fetch "renpy-$version-sdk.tar.bz2" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-sdk.tar.bz2"
   local work sdk
@@ -50,15 +56,15 @@ install() { # <version> <sha256> <folder> <python line>
   sdk="$work/renpy-$version-sdk"
   tar -xjf "$tarball" -C "$work"
   # Copies keep their dates, so the SDK's compiled Python stays current and Python never recompiles inside the app.
-  rm -rf "$out.part" && mkdir -p "$out.part/lib/$py-mac-universal"
+  mkdir -p "$part/lib/$py-mac-universal"
   # LICENSE.txt is Ren'Py's own license and those of the libraries in its binaries. It ships with the runtime.
-  cp -Rp "$sdk/renpy.py" "$sdk/renpy" "$sdk/LICENSE.txt" "$out.part/"
-  cp -Rp "$sdk/lib/python"* "$out.part/lib/"
-  cp -p "$sdk/lib/$py-mac-universal/python" "$sdk/lib/$py-mac-universal/librenpython.dylib" "$out.part/lib/$py-mac-universal/"
+  cp -Rp "$sdk/renpy.py" "$sdk/renpy" "$sdk/LICENSE.txt" "$part/"
+  cp -Rp "$sdk/lib/python"* "$part/lib/"
+  cp -p "$sdk/lib/$py-mac-universal/python" "$sdk/lib/$py-mac-universal/librenpython.dylib" "$part/lib/$py-mac-universal/"
   rm -rf "$work"
-  [ "$folder" = 7 ] && patch_loader "$out.part/renpy/loader.py"
-  echo "$version $stamp" > "$out.part/.vndegen-runtime"
-  rm -rf "$out" && mv "$out.part" "$out"
+  if [ "$folder" = 7 ]; then patch_loader "$part/renpy/loader.py"; fi
+  artifact_commit "renpy-$folder" "$key"
+  artifact_materialize "renpy-$folder" "$key" "$out/.vndegen-runtime" "" "$folder=$out"
 }
 
 patch_loader() {
@@ -127,8 +133,21 @@ link_framework() { # <archive> <sdk> <clang target> <MetalANGLE slice> <framewor
 }
 
 install_ios() { # <version> <sha256>
-  local version=$1 sum=$2 out="$dest/ios"
-  [ -z "${VNDEGEN_RENIOS_LIBRARIES:-}" ] && [ "$(cat "$out/.vndegen-runtime" 2>/dev/null)" = "$version $stamp" ] && return
+  local version=$1 sum=$2 out="$dest/ios" key framework
+  key=$( { cat "$0"; echo "$version $sum ios $ios_target"; } | artifact_key)
+  if [ -n "${VNDEGEN_RENIOS_LIBRARIES:-}" ]; then
+    key="custom $key"
+    artifact_begin_uncached
+    temps+=("$artifact_stage")
+  else
+    if artifact_current "$out/.vndegen-runtime" "$key"; then return; fi
+    artifact_begin renpy-ios "$key"
+    if [ -z "$artifact_stage" ]; then
+      artifact_materialize renpy-ios "$key" "$out/.vndegen-runtime" "" "ios=$out"
+      return
+    fi
+  fi
+  local part="$artifact_stage/outputs/ios"
   echo "Ren'Py $version renios -> $out"
   fetch "renpy-$version-renios.zip" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-renios.zip"
   local work prebuilt config library libraries
@@ -151,13 +170,24 @@ install_ios() { # <version> <sha256>
   link_framework "$work/release/libRenPyRuntime.a" iphoneos arm64-apple-ios18.0 "$angle/ios-arm64_armv7" "$work/device"
   link_framework "$work/debug/libRenPyRuntime.a" iphonesimulator arm64-apple-ios18.0-simulator \
     "$angle/ios-arm64_i386_x86_64-simulator" "$work/simulator"
-  rm -rf "$out.part" && mkdir -p "$out.part"
+  mkdir -p "$part"
   xcodebuild -create-xcframework -framework "$work/device/RenPyRuntime.framework" \
-    -framework "$work/simulator/RenPyRuntime.framework" -output "$out.part/RenPyRuntime.xcframework" >/dev/null
-  cp -Rp "$angle" "$out.part/"
+    -framework "$work/simulator/RenPyRuntime.framework" -output "$part/RenPyRuntime.xcframework" >/dev/null
+  cp -Rp "$angle" "$part/"
   rm -rf "$work"
-  echo "$version $stamp" > "$out.part/.vndegen-runtime"
-  rm -rf "$out" && mv "$out.part" "$out"
+  for framework in "$part/MetalANGLE.xcframework"/*/MetalANGLE.framework; do
+    if [ "$(lipo -archs "$framework/MetalANGLE")" != arm64 ]; then
+      lipo "$framework/MetalANGLE" -thin arm64 -output "$framework/MetalANGLE"
+    fi
+    /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion $ios_target" "$framework/Info.plist"
+    [ "$(lipo -archs "$framework/MetalANGLE")" = arm64 ] || { echo "error: $framework/MetalANGLE is not arm64 only" >&2; exit 1; }
+  done
+  if [ -n "${VNDEGEN_RENIOS_LIBRARIES:-}" ]; then
+    artifact_commit_uncached "$key" "$out/.vndegen-runtime" "" "ios=$out"
+  else
+    artifact_commit renpy-ios "$key"
+    artifact_materialize renpy-ios "$key" "$out/.vndegen-runtime" "" "ios=$out"
+  fi
 }
 
 # Each line names a notice, the runtime it applies to (8, 7, ios, or * for 8 and 7), and the evidence that the runtime
@@ -223,10 +253,26 @@ EOF
 }
 
 write_licenses() {
-  local out="$dest/licenses" lstamp runtimes work r name scope evidence libraries kind arg target library
-  # The stamp's name keeps it out of the app, since the build phase's copy skips files named .vndegen-runtime.
-  lstamp="$platform $(cat "$0" "$notices"/* "$lgpl" | shasum -a 256 | cut -c1-16)"
-  [ "$(cat "$dest/.vndegen-runtime" 2>/dev/null)" = "$lstamp" ] && [ -d "$out" ] && return
+  local out="$dest/licenses-$platform" lstamp="$dest/.vndegen-licenses-$platform" key other=7 custom=
+  local runtimes work r name scope evidence libraries kind arg target library part
+  if [ "$platform" = ios ]; then
+    other=ios
+    custom=${VNDEGEN_RENIOS_LIBRARIES:-}
+  fi
+  key=$( { cat "$0" "$notices"/* "$lgpl" "$dest/8/.vndegen-runtime" "$dest/$other/.vndegen-runtime"; echo "$platform"; } | artifact_key)
+  if [ -n "$custom" ]; then
+    key="custom $key"
+    artifact_begin_uncached
+    temps+=("$artifact_stage")
+  else
+    if artifact_current "$lstamp" "$key" "$out"; then return; fi
+    artifact_begin "renpy-licenses-$platform" "$key"
+    if [ -z "$artifact_stage" ]; then
+      artifact_materialize "renpy-licenses-$platform" "$key" "$lstamp" "$out"
+      return
+    fi
+  fi
+  part="$artifact_stage/licenses"
   echo "Ren'Py notices -> $out"
   work=$(mktemp -d)
   temps+=("$work")
@@ -240,10 +286,9 @@ write_licenses() {
       runtimes="8 ios"
       nm -arch arm64 -U -j "$dest/ios/RenPyRuntime.xcframework/ios-arm64/RenPyRuntime.framework/RenPyRuntime" > "$work/8.symbols" ;;
   esac
-  rm -rf "$out.part" && mkdir -p "$out.part"
   while IFS='|' read -r name scope evidence libraries; do
     kind=${evidence%% *} arg=${evidence#* }
-    case "$name" in "Ren'Py"*) target="$out.part/$name.txt" ;; *) target="$out.part/Ren'Py - $name.txt" ;; esac
+    case "$name" in "Ren'Py"*) target="$part/$name.txt" ;; *) target="$part/Ren'Py - $name.txt" ;; esac
     [ "$scope" = '*' ] && scope="8 7"
     for r in $scope; do
       case " $runtimes " in *" $r "*) ;; *) continue ;; esac
@@ -269,10 +314,14 @@ write_licenses() {
       [ -n "$name" ] && [ -f "$work/written $name" ] || { echo "no notice covers renios's lib$library.a" >&2; exit 1; }
     done
   fi
-  cp "$lgpl" "$out.part/"
-  rm -rf "$work" "$out"
-  mv "$out.part" "$out"
-  echo "$lstamp" > "$dest/.vndegen-runtime"
+  cp "$lgpl" "$part/"
+  rm -rf "$work"
+  if [ -n "$custom" ]; then
+    artifact_commit_uncached "$key" "$lstamp" "$out"
+  else
+    artifact_commit "renpy-licenses-$platform" "$key"
+    artifact_materialize "renpy-licenses-$platform" "$key" "$lstamp" "$out"
+  fi
 }
 
 install 8.5.3 eb0a9be7f0fb13632fe25ceade9a8bed5a1b4d6b6e83bd19eeeb29e1a1bb4a45 8 py3

@@ -26,8 +26,12 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
+          forward=()
+          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
+            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
+          done
           env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$SRCROOT/scripts/artemis-engine.sh" "$SRCROOT/build/artemis"
+            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/artemis-engine.sh" "$SRCROOT/build/artemis"
   # scripts/siglus-engine.sh builds the SiglusEngine and RealLive engine, siglus_rs, into build/siglus as a framework,
   # and does nothing when it is up to date. It runs with a clean environment for the same reason as ArtemisEngine.
   SiglusEngine:
@@ -37,8 +41,12 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
+          forward=()
+          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
+            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
+          done
           env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$SRCROOT/scripts/siglus-engine.sh" "$SRCROOT/build/siglus"
+            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/siglus-engine.sh" "$SRCROOT/build/siglus"
   # scripts/anim-emote.sh builds the ANIM engine's E-mote library, eluna, into build/anim as a framework, and does
   # nothing when it is up to date. It runs with a clean environment for the same reason as ArtemisEngine.
   ANIMEmote:
@@ -48,8 +56,12 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
+          forward=()
+          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
+            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
+          done
           env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$SRCROOT/scripts/anim-emote.sh" "$SRCROOT/build/anim"
+            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/anim-emote.sh" "$SRCROOT/build/anim"
   KiriKiriEngine:
     buildScripts:
       - name: Build the KiriKiri engine
@@ -57,8 +69,12 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
+          forward=()
+          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
+            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
+          done
           env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$SRCROOT/scripts/kirikiri-engine.sh" "$SRCROOT/build/kirikiri"
+            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/kirikiri-engine.sh" "$SRCROOT/build/kirikiri"
 targets:
   VNDegen:
     type: application
@@ -116,36 +132,35 @@ targets:
         script: |
           set -euo pipefail
           dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/RenPy"
+          bundled="$DERIVED_FILE_DIR/vndegen-renpy.stamp"
           if [ "$PLATFORM_NAME" != macosx ]; then
             "$SRCROOT/scripts/renpy-runtime.sh" "$SRCROOT/build/renpy" ios
-            mkdir -p "$dest"
+            stamp="$dest $(cat "$SRCROOT/build/renpy/8/.vndegen-runtime")"
+            if [ "$(cat "$bundled" 2>/dev/null)" = "$stamp" ] && [ -f "$dest/8/renpy.py" ]; then exit 0; fi
+            mkdir -p "$dest" "$DERIVED_FILE_DIR"
             rsync -a --delete --exclude .vndegen-runtime --exclude 'lib/py3-mac-universal' "$SRCROOT/build/renpy/8/" "$dest/8/"
+            echo "$stamp" > "$bundled"
             exit 0
           fi
           "$SRCROOT/scripts/renpy-runtime.sh" "$SRCROOT/build/renpy"
-          rsync -a --delete --delete-excluded --exclude .vndegen-runtime --exclude ios --exclude licenses "$SRCROOT/build/renpy/" "$dest/"
           binaries=("$dest"/8/lib/py3-mac-universal/{python,librenpython.dylib} "$dest"/7/lib/py2-mac-universal/{python,librenpython.dylib})
+          signed() {
+            local binary
+            for binary in "${binaries[@]}"; do
+              codesign --verify --strict "$binary" 2>/dev/null || return 1
+            done
+          }
+          stamp="$dest ${EXPANDED_CODE_SIGN_IDENTITY:--} $(cat "$SRCROOT/build/renpy/8/.vndegen-runtime" "$SRCROOT/build/renpy/7/.vndegen-runtime")"
+          if [ "$(cat "$bundled" 2>/dev/null)" = "$stamp" ] && signed; then exit 0; fi
+          mkdir -p "$dest" "$DERIVED_FILE_DIR"
+          rsync -a --delete --delete-excluded --exclude '.vndegen-*' --exclude ios --exclude 'licenses*' "$SRCROOT/build/renpy/" "$dest/"
           for binary in "${binaries[@]}"; do
             codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --timestamp=none "$binary"
           done
           for binary in "${binaries[@]}"; do
             codesign --verify --strict "$binary" || { echo "error: $binary is missing or not signed" >&2; exit 1; }
           done
-      - name: Thin MetalANGLE
-        basedOnDependencyAnalysis: false
-        shell: /bin/bash
-        script: |
-          set -euo pipefail
-          [ "$PLATFORM_NAME" != macosx ] || exit 0
-          framework="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/MetalANGLE.framework"
-          binary="$framework/MetalANGLE"
-          if ! lipo -info "$binary" | grep -q '^Non-fat'; then
-            lipo "$binary" -thin arm64 -output "$binary"
-          fi
-          /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion $IPHONEOS_DEPLOYMENT_TARGET" "$framework/Info.plist"
-          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --timestamp=none "$framework"
-          codesign --verify --strict "$framework" || { echo "error: $framework is not signed" >&2; exit 1; }
-          [ "$(lipo -archs "$binary")" = arm64 ] || { echo "error: $binary is not arm64 only" >&2; exit 1; }
+          echo "$stamp" > "$bundled"
       # Godot games run on the Godot frameworks, which scripts/godot-engine.sh builds into build/godot and does nothing
       # when they are up to date. They are arm64 only, and EngineGodot opens the one a game needs at run time, so they
       # are copied in rather than linked.
@@ -154,23 +169,31 @@ targets:
         shell: /bin/bash
         script: |
           set -euo pipefail
+          forward=()
+          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
+            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
+          done
           env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} ${VNDEGEN_GODOT_SLICES:+VNDEGEN_GODOT_SLICES="$VNDEGEN_GODOT_SLICES"} \
-            "$SRCROOT/scripts/godot-engine.sh" "$SRCROOT/build/godot"
+            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/godot-engine.sh" "$SRCROOT/build/godot"
           case "$PLATFORM_NAME" in
             macosx) slice=macos-arm64 ;;
             iphoneos) slice=ios-arm64 ;;
             iphonesimulator) slice=ios-arm64-simulator ;;
             *) echo "error: no Godot engine for $PLATFORM_NAME" >&2; exit 1 ;;
           esac
-          for engine in Godot4 Godot3; do
+          for major in ${VNDEGEN_GODOT_MAJORS:-4 3}; do
+            engine="Godot$major"
             source="$SRCROOT/build/godot/$engine.xcframework/$slice/$engine.framework"
             dest="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/$engine.framework"
+            bundled="$DERIVED_FILE_DIR/vndegen-godot$major.stamp"
             [ -d "$source" ] || { echo "error: $source is missing" >&2; exit 1; }
-            mkdir -p "$(dirname "$dest")"
+            stamp="$dest $slice ${EXPANDED_CODE_SIGN_IDENTITY:--} $(cat "$SRCROOT/build/godot/.vndegen-godot$major")"
+            if [ "$(cat "$bundled" 2>/dev/null)" = "$stamp" ] && codesign --verify --strict "$dest" 2>/dev/null; then continue; fi
+            mkdir -p "$(dirname "$dest")" "$DERIVED_FILE_DIR"
             rsync -a --delete "$source/" "$dest/"
             codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --timestamp=none "$dest"
             codesign --verify --strict "$dest" || { echo "error: $dest is not signed" >&2; exit 1; }
+            echo "$stamp" > "$bundled"
           done
       # Flash games play in Ruffle's web build, which scripts/ruffle-web.sh commits to Engines/Flash/ruffle and
       # scripts/ruffle-runtime.sh checks and stages in build/ruffle. EngineFlash serves it to the game's page.
@@ -181,20 +204,35 @@ targets:
           set -euo pipefail
           "$SRCROOT/scripts/ruffle-runtime.sh" "$SRCROOT/build/ruffle"
           dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Ruffle"
-          mkdir -p "$dest"
-          rsync -a --delete --exclude licenses --exclude SHA256SUMS "$SRCROOT/build/ruffle/" "$dest/"
-      # Settings lists each file in Licenses. Each runtime's script writes its notices to build/<runtime>/licenses, as
-      # scripts/licenses/README.md describes.
+          bundled="$DERIVED_FILE_DIR/vndegen-ruffle.stamp"
+          stamp="$dest $(cat "$SRCROOT/build/ruffle/.vndegen-runtime")"
+          if [ "$(cat "$bundled" 2>/dev/null)" = "$stamp" ] && [ -d "$dest" ]; then exit 0; fi
+          mkdir -p "$dest" "$DERIVED_FILE_DIR"
+          rsync -a --delete --exclude licenses --exclude SHA256SUMS --exclude .vndegen-runtime "$SRCROOT/build/ruffle/" "$dest/"
+          echo "$stamp" > "$bundled"
       - name: Bundle third-party licenses
         basedOnDependencyAnalysis: false
         shell: /bin/bash
         script: |
           set -euo pipefail
           dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Licenses"
-          rm -rf "$dest" && mkdir -p "$dest"
-          for folder in "$SRCROOT"/build/*/licenses; do
-            [ -d "$folder" ] && rsync -a "$folder/" "$dest/"
+          bundled="$DERIVED_FILE_DIR/vndegen-licenses.stamp"
+          folders=()
+          for runtime in rclone renpy rgss kirikiri ruffle godot artemis siglus anim app fonts midi video; do
+            folder="$SRCROOT/build/$runtime/licenses"
+            if [ "$runtime" = renpy ]; then
+              if [ "$PLATFORM_NAME" = macosx ]; then folder="$folder-mac"; else folder="$folder-ios"; fi
+            fi
+            [ -d "$folder" ] || { echo "error: $folder is missing, run scripts/build.sh for this platform once" >&2; exit 1; }
+            folders+=("$folder")
           done
+          stamp="$dest $(for folder in "${folders[@]}"; do (cd "$folder" && find . -type f -exec shasum -a 256 {} +); done | LC_ALL=C sort | shasum -a 256)"
+          if [ "$(cat "$bundled" 2>/dev/null)" = "$stamp" ] && [ -d "$dest" ]; then exit 0; fi
+          rm -rf "$dest" && mkdir -p "$dest" "$DERIVED_FILE_DIR"
+          for folder in "${folders[@]}"; do
+            rsync -a "$folder/" "$dest/"
+          done
+          echo "$stamp" > "$bundled"
     info:
       path: App/Info.plist
       properties:
