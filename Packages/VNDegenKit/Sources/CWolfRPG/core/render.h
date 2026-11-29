@@ -7,8 +7,9 @@
 #include "maprender.h"
 #include "text.h"
 
-#include <map>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace wolf {
 
@@ -29,6 +30,15 @@ private:
     // The image a text or window picture shows, made when its source or size changes. `offset` is where its top
     // left sits from the picture's position, for lines drawn up or to the left.
     const Bitmap *pictureImage(int number, const Picture &p, float &offsetX, float &offsetY);
+    struct CachedText {
+        bool valid = false;
+        std::string text;
+        size_t visible = 0;
+        TextStyle style;
+        TextBlock block;
+        int width = -1;
+    };
+    CachedText &textFor(CachedText &cached, const std::string &text, const TextStyle &style, size_t visible = SIZE_MAX);
 
     const Game &game_;
     ImageCache images_;
@@ -44,8 +54,13 @@ private:
         int blur = 0;
         float offsetX = 0, offsetY = 0;
         Bitmap bitmap;
+        BitmapPtr file;
+        uint64_t drawn = 0;
     };
-    std::map<int, CachedImage> pictureImages_;
+    std::unordered_map<int, CachedImage> pictureImages_;
+    uint64_t pictureMembership_ = 0, draws_ = 0;
+    CachedText messageText_, entryText_;
+    std::vector<CachedText> choiceTexts_;
     Bitmap mapLayer_;  // the map before a map zoom scales it
     Bitmap frozen_;  // the screen as it was when a transition was prepared
     Bitmap screen_;

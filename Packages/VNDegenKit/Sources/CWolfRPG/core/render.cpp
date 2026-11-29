@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <tuple>
 
 namespace wolf {
 
@@ -148,7 +149,7 @@ void Renderer::drawWindow(Canvas &canvas, const Bitmap &skin, RectF d, float opa
 }
 
 namespace {
-constexpr std::string_view kScreenshot = "<SCREENSHOT>";
+constexpr uint64_t kFileIdleDraws = 64;
 
 void boxBlur(Bitmap &b, int radius) {
     if (b.empty() || radius <= 0) return;
@@ -183,13 +184,14 @@ void boxBlur(Bitmap &b, int radius) {
 
 const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offsetX, float &offsetY) {
     CachedImage &cached = pictureImages_[number];
+    cached.drawn = draws_;
     int w = p.kind == PictureKind::Window ? p.windowW : 0, h = p.kind == PictureKind::Window ? p.windowH : 0;
     bool fromArrays = p.kind == PictureKind::File;
-    bool screenshot = fromArrays && p.source == kScreenshot;
+    bool screenshot = fromArrays && p.source == kScreenshotPicture;
     // An image made from arrays is made when shown, so it follows the generation rather than the name.
     bool xy = fromArrays && p.source.starts_with("<XY");
     if (cached.kind != p.kind || cached.source != p.source || cached.w != w || cached.h != h ||
-        cached.blur != p.blur || (fromArrays && cached.generation != p.generation)) {
+        cached.blur != p.blur || ((xy || screenshot) && cached.generation != p.generation)) {
         cached.kind = p.kind;
         cached.source = p.source;
         cached.w = w;
@@ -197,8 +199,12 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
         cached.blur = p.blur;
         cached.generation = p.generation;
         cached.offsetX = cached.offsetY = 0;
+        cached.file.reset();
         if (screenshot) {
             cached.bitmap = screen_;
+        } else if (fromArrays && !xy && p.blur == 0) {
+            cached.bitmap = Bitmap();
+            cached.file = images_.get(p.source);
         } else if (fromArrays && !xy) {
             cached.bitmap = *images_.get(p.source);
         } else if (fromArrays) {
@@ -234,21 +240,30 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
     }
     offsetX = cached.offsetX;
     offsetY = cached.offsetY;
-    return &cached.bitmap;
+    return cached.file ? cached.file.get() : &cached.bitmap;
+}
+
+Renderer::CachedText &Renderer::textFor(CachedText &cached, const std::string &text, const TextStyle &style, size_t visible) {
+    auto fields = [](const TextStyle &s) {
+        auto [size, color, lineSpacing, letterSpacing, shadow, unit] = s;
+        return std::tuple(size, color, lineSpacing, letterSpacing, shadow, unit);
+    };
+    if (!cached.valid || cached.visible != visible || cached.text != text || fields(cached.style) != fields(style)) {
+        cached.valid = true;
+        cached.text = text;
+        cached.visible = visible;
+        cached.style = style;
+        cached.block = text_.render(text, style, visible);
+        cached.width = -1;
+    }
+    return cached;
 }
 
 void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
     if (p.opacity.value() + p.fixOpacity.value() <= 0) return;
-    const Bitmap *img = nullptr;
-    BitmapPtr file;
     float offsetX = 0, offsetY = 0;
-    if (p.kind == PictureKind::File && !p.source.starts_with("<XY") && p.source != kScreenshot && p.blur == 0) {
-        file = images_.get(p.source);
-        img = file.get();
-    } else {
-        img = pictureImage(number, p, offsetX, offsetY);
-    }
-    if (!img || img->empty()) return;
+    const Bitmap *img = pictureImage(number, p, offsetX, offsetY);
+    if (img->empty()) return;
     if (p.flickerFrames > 0 && (p.flickerFrames / std::max(1, p.flickerInterval)) % 2) return;
     float opacity = float(std::clamp(p.opacity.value() + p.fixOpacity.value(), 0.0, 255.0) / 255);
     if (opacity <= 0) return;
@@ -346,7 +361,10 @@ void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
 
 void Renderer::drawMessage(Canvas &canvas) {
     const MessageState &m = game_.message();
-    if (!m.active) return;
+    if (!m.active) {
+        messageText_ = {};
+        return;
+    }
     TextStyle style = baseTextStyle(game_);
     // The engine draws only the text; the game's own common event draws the window behind it. A box at the bottom of the
     // screen places the text where a game leaves system variables 1 and 2 at -1, and the pause icon, as before.
@@ -354,7 +372,7 @@ void Renderer::drawMessage(Canvas &canvas) {
     float h = float(text_.lineHeight(style) * 4) + pad * 2;
     RectF box{pad, game_.screenHeight() - h - pad, game_.screenWidth() - pad * 2, h};
     float textX = m.x == -1 ? box.x + pad * 1.5f : float(m.x), textY = m.y == -1 ? box.y + pad : float(m.y);
-    TextBlock block = text_.render(m.text, style, m.shown);
+    const TextBlock &block = textFor(messageText_, m.text, style, m.shown).block;
     canvas.draw(block.bitmap, textX - block.origin, textY - block.origin);
 
     // The pause icon waits at the bottom of the window once the text is all out.
@@ -374,13 +392,20 @@ void Renderer::drawMessage(Canvas &canvas) {
 
 void Renderer::drawChoices(Canvas &canvas) {
     const ChoiceState &c = game_.choice();
-    if (!c.active || c.visible.empty()) return;
+    if (!c.active || c.visible.empty()) {
+        choiceTexts_.clear();
+        return;
+    }
     TextStyle style = baseTextStyle(game_);
-    std::vector<TextBlock> lines;
+    choiceTexts_.resize(c.visible.size());
+    std::vector<const TextBlock *> lines;
     int maxW = 0;
-    for (int i : c.visible) {
-        lines.push_back(text_.render(c.items[i], style));
-        maxW = std::max(maxW, text_.measure(c.items[i], style)[0]);
+    for (size_t at = 0; at < c.visible.size(); at++) {
+        const std::string &item = c.items[c.visible[at]];
+        CachedText &line = textFor(choiceTexts_[at], item, style);
+        if (line.width < 0) line.width = text_.measure(item, style)[0];
+        lines.push_back(&line.block);
+        maxW = std::max(maxW, line.width);
     }
     const auto &settings = game_.gameDat().settings;
     float padX = 10, padY = 11, inset = 6;
@@ -405,16 +430,19 @@ void Renderer::drawChoices(Canvas &canvas) {
     if (!cursor->empty())
         drawWindow(canvas, *cursor, {box.x + padX, box.y + padY + c.cursor * pitch, w - padX * 2, rowH}, blink);
     for (size_t i = 0; i < lines.size(); i++)
-        canvas.draw(lines[i].bitmap, box.x + padX + inset - lines[i].origin,
-                    box.y + padY + textY + i * pitch - lines[i].origin);
+        canvas.draw(lines[i]->bitmap, box.x + padX + inset - lines[i]->origin,
+                    box.y + padY + textY + i * pitch - lines[i]->origin);
 }
 
 // The text being typed, at the place system variables 40 and 41 give, with a cursor bar after it.
 void Renderer::drawTextEntry(Canvas &canvas) {
     const TextEntry &entry = game_.textEntry();
-    if (!entry.active) return;
+    if (!entry.active) {
+        entryText_ = {};
+        return;
+    }
     TextStyle style = baseTextStyle(game_);
-    TextBlock block = text_.render(entry.text + (game_.frameCount() / 30 % 2 ? " " : "_"), style);
+    const TextBlock &block = textFor(entryText_, entry.text + (game_.frameCount() / 30 % 2 ? " " : "_"), style).block;
     canvas.draw(block.bitmap, float(game_.systemNumber(40) - block.origin), float(game_.systemNumber(41) - block.origin));
 }
 
@@ -428,8 +456,12 @@ void Renderer::draw(Bitmap &frame) {
         frame = frozen_;
         return;
     }
-    for (auto &[n, p] : game_.pictures()) {
-        if (p.kind != PictureKind::File || p.source != kScreenshot) continue;
+    const auto &pictures = game_.pictures();
+    for (int n : game_.screenshotPictures()) {
+        auto shown = pictures.find(n);
+        if (shown == pictures.end()) continue;
+        const Picture &p = shown->second;
+        if (p.kind != PictureKind::File || p.source != kScreenshotPicture) continue;
         auto it = pictureImages_.find(n);
         if (it == pictureImages_.end() || it->second.source != p.source || it->second.generation != p.generation) {
             screen_ = frame;
@@ -454,8 +486,15 @@ void Renderer::draw(Bitmap &frame) {
     // turned black (ANGEL QUEST's opening).
     auto tint = game_.screenColor();
     canvas.tint(float(tint[0] / 100), float(tint[1] / 100), float(tint[2] / 100));
-    std::erase_if(pictureImages_, [&](auto &kv) { return !game_.pictures().count(kv.first); });
-    for (auto &[n, p] : game_.pictures()) drawPicture(canvas, n, p);
+    draws_++;
+    bool idleSweep = draws_ % kFileIdleDraws == 0;
+    if (pictureMembership_ != game_.pictureMembership() || idleSweep) {
+        pictureMembership_ = game_.pictureMembership();
+        std::erase_if(pictureImages_, [&](auto &kv) {
+            return !pictures.count(kv.first) || (idleSweep && kv.second.file && kv.second.drawn + kFileIdleDraws <= draws_);
+        });
+    }
+    for (auto &[n, p] : pictures) drawPicture(canvas, n, p);
 
     int shake = int(std::clamp<long>(std::lround(game_.shake().offset), -w, w));
     if (shake) {

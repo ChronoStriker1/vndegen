@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <iterator>
 #include <type_traits>
 
 namespace fs = std::filesystem;
@@ -825,39 +826,115 @@ void Game::update(const Input &input) {
     updateCamera();
 }
 
-void Game::updatePictures() {
-    for (auto &[n, p] : pictures_) {
-        for (Tween *tw : {&p.x, &p.y, &p.opacity, &p.zoomX, &p.zoomY, &p.angle, &p.r, &p.g, &p.b, &p.effectZoom, &p.effectZoomX,
-                          &p.effectZoomY})
-            tw->step();
-        for (Tween &tw : p.corners) tw.step();
-        for (Tween *tw : {&p.fixZoomX, &p.fixZoomY, &p.fixAngle, &p.fixOpacity}) tw->step();
-        if (p.autoPatternMode && ++p.autoTimer >= p.autoInterval) {
-            p.autoTimer = 0;
-            int next = p.autoPattern + p.autoDir;
-            int lo = std::min(p.autoFrom, p.autoTo), hi = std::max(p.autoFrom, p.autoTo);
-            if (next < lo || next > hi) {
-                if (p.autoPatternMode == 1) p.autoPatternMode = 0;
-                else if (p.autoPatternMode == 2) next = p.autoFrom;
-                else {
-                    p.autoDir = -p.autoDir;
-                    next = p.autoPattern + p.autoDir;
-                }
+namespace {
+
+bool stepPicture(Picture &p, uint64_t frame) {
+    bool changing = false;
+    auto step = [&](Tween &tw) {
+        tw.step();
+        changing |= tw.running();
+    };
+    for (Tween *tw : {&p.x, &p.y, &p.opacity, &p.zoomX, &p.zoomY, &p.angle, &p.r, &p.g, &p.b, &p.effectZoom, &p.effectZoomX,
+                      &p.effectZoomY})
+        step(*tw);
+    for (Tween &tw : p.corners) step(tw);
+    for (Tween *tw : {&p.fixZoomX, &p.fixZoomY, &p.fixAngle, &p.fixOpacity}) step(*tw);
+    if (p.autoPatternMode && ++p.autoTimer >= p.autoInterval) {
+        p.autoTimer = 0;
+        int next = p.autoPattern + p.autoDir;
+        int lo = std::min(p.autoFrom, p.autoTo), hi = std::max(p.autoFrom, p.autoTo);
+        if (next < lo || next > hi) {
+            if (p.autoPatternMode == 1) p.autoPatternMode = 0;
+            else if (p.autoPatternMode == 2) next = p.autoFrom;
+            else {
+                p.autoDir = -p.autoDir;
+                next = p.autoPattern + p.autoDir;
             }
-            if (p.autoPatternMode) p.autoPattern = next;
         }
-        if (p.shakeFrames > 0) {
-            p.shakeFrames--;
-            p.shakeOffset = p.shakeFrames ? std::sin(frame_ * 0.3 * std::max(1, p.shakeSpeed)) * p.shakePower : 0;
-        }
-        if (p.flickerFrames > 0) p.flickerFrames--;
-        if (p.flashLeft > 0) p.flashLeft--;
+        if (p.autoPatternMode) p.autoPattern = next;
     }
-    std::erase_if(pictures_, [](auto &kv) {
-        // A picture faded out by an erase with a duration goes once it is invisible.
-        return kv.second.erasing && kv.second.opacity.value() <= 0;
-    });
+    if (p.shakeFrames > 0) {
+        p.shakeFrames--;
+        p.shakeOffset = p.shakeFrames ? std::sin(frame * 0.3 * std::max(1, p.shakeSpeed)) * p.shakePower : 0;
+    }
+    if (p.flickerFrames > 0) p.flickerFrames--;
+    if (p.flashLeft > 0) p.flashLeft--;
+    return changing || p.autoPatternMode || p.shakeFrames > 0 || p.flickerFrames > 0 || p.flashLeft > 0;
 }
+
+void setMember(std::vector<int> &sorted, int number, bool member) {
+    auto at = std::lower_bound(sorted.begin(), sorted.end(), number);
+    bool found = at != sorted.end() && *at == number;
+    if (member && !found) sorted.insert(at, number);
+    else if (!member && found) sorted.erase(at);
+}
+
+}  // namespace
+
+void PictureMap::touch(int number) {
+    if (touched_.empty() || touched_.back() != number) touched_.push_back(number);
+}
+
+PictureMap::Map::iterator PictureMap::find(int number) {
+    auto it = map_.find(number);
+    if (it != map_.end()) touch(number);
+    return it;
+}
+
+Picture &PictureMap::operator[](int number) {
+    auto [it, added] = map_.try_emplace(number);
+    if (added) membership_++;
+    touch(number);
+    return it->second;
+}
+
+void PictureMap::erase(Map::iterator it) {
+    touch(it->first);
+    map_.erase(it);
+    membership_++;
+}
+
+void PictureMap::clear() {
+    map_.clear();
+    touched_.clear();
+    changing_.clear();
+    screenshots_.clear();
+    membership_++;
+}
+
+void PictureMap::step(uint64_t frame) {
+    if (!touched_.empty()) {
+        std::sort(touched_.begin(), touched_.end());
+        touched_.erase(std::unique(touched_.begin(), touched_.end()), touched_.end());
+        for (int number : touched_) {
+            auto it = map_.find(number);
+            setMember(screenshots_, number,
+                      it != map_.end() && it->second.kind == PictureKind::File && it->second.source == kScreenshotPicture);
+        }
+        merged_.clear();
+        std::set_union(changing_.begin(), changing_.end(), touched_.begin(), touched_.end(), std::back_inserter(merged_));
+        changing_.swap(merged_);
+        touched_.clear();
+    }
+    size_t kept = 0;
+    for (int number : changing_) {
+        auto it = map_.find(number);
+        if (it == map_.end()) continue;
+        Picture &p = it->second;
+        bool changing = stepPicture(p, frame);
+        // A picture faded out by an erase with a duration goes once it is invisible.
+        if (p.erasing && p.opacity.value() <= 0) {
+            setMember(screenshots_, number, false);
+            map_.erase(it);
+            membership_++;
+        } else if (changing) {
+            changing_[kept++] = number;
+        }
+    }
+    changing_.resize(kept);
+}
+
+void Game::updatePictures() { pictures_.step(frame_); }
 
 void Game::syncPartyGraphics() {
     auto name = [&](size_t i) { return i < systemStrings_.size() ? systemStrings_[i] : std::string(); };

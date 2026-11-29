@@ -17,6 +17,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wolf {
@@ -82,6 +83,7 @@ struct Tween {
         elapsed = 0;
     }
     void step() { if (elapsed < frames) elapsed++; }
+    bool running() const { return elapsed < frames; }
 };
 
 struct Picture {
@@ -120,6 +122,33 @@ struct Picture {
     int flashFrames = 0, flashLeft = 0;
     int blur = 0;
     bool erasing = false;
+};
+
+constexpr std::string_view kScreenshotPicture = "<SCREENSHOT>";
+
+class PictureMap {
+public:
+    using Map = std::map<int, Picture>;
+
+    const Map &all() const { return map_; }
+    Map::const_iterator begin() const { return map_.begin(); }
+    Map::const_iterator end() const { return map_.end(); }
+    Map::iterator end() { return map_.end(); }
+    Map::const_iterator lower_bound(int number) const { return map_.lower_bound(number); }
+    Map::iterator find(int number);
+    Picture &operator[](int number);
+    void erase(Map::iterator it);
+    void clear();
+    void step(uint64_t frame);
+    uint64_t membership() const { return membership_; }
+    const std::vector<int> &screenshots() const { return screenshots_; }
+
+private:
+    void touch(int number);
+
+    Map map_;
+    std::vector<int> touched_, changing_, merged_, screenshots_;
+    uint64_t membership_ = 0;
 };
 
 struct ShakeState {
@@ -264,7 +293,9 @@ public:
 
     const GameDat &gameDat() const { return gameDat_; }
     const GameFiles &files() const { return files_; }
-    const std::map<int, Picture> &pictures() const { return pictures_; }
+    const std::map<int, Picture> &pictures() const { return pictures_.all(); }
+    uint64_t pictureMembership() const { return pictures_.membership(); }
+    const std::vector<int> &screenshotPictures() const { return pictures_.screenshots(); }
     const ChoiceState &choice() const { return choice_; }
     void setChoiceBox(float x, float y, float w, float lineH) const { choiceBox_ = {x, y, w, lineH}; }
     const MessageState &message() const { return message_; }
@@ -513,7 +544,7 @@ private:
     std::deque<Thread> threads_;
     std::vector<Thread> parallel_;     // parallel common events, one per event
     std::vector<Thread> mapParallel_;  // parallel map event pages
-    std::map<int, Picture> pictures_;
+    PictureMap pictures_;
     std::map<std::string, std::array<int, 2>> imageSizes_;  // of image files, by name: the game's data doesn't change
     std::map<int32_t, XYArray> xyNumbered_;
     std::map<std::string, XYArray> xyNamed_;
