@@ -57,6 +57,7 @@ private func waitWhileExtracting(_ importer: ArchiveImporter) async throws {
         try #require(ContinuousClock.now < deadline, "import finished in time")
         try await Task.sleep(for: .milliseconds(10))
     }
+    await importer.cleanedUp()
 }
 
 /// Picks `archive` and imports it under its suggested name.
@@ -324,6 +325,36 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
     #expect(written <= 1000)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aTakenFolderNameIsRefusedBeforeAndAfterExtraction() async throws {
+    let games = try temporaryDirectory()
+    try fm.createDirectory(at: games.appendingPathComponent("Two-Items"), withIntermediateDirectories: true)
+    let importer = ArchiveImporter(gamesRoot: games)
+    await importer.choose([fixtures.appendingPathComponent("two-items.zip")])
+    #expect(importer.folderName == "two-items")
+    #expect(importer.folderNameProblem?.contains("already has") == true)
+    importer.startImport()
+    #expect(importer.step == .reviewing)
+
+    importer.folderName = "Other"
+    #expect(importer.folderNameProblem == nil)
+    try fm.createDirectory(at: games.appendingPathComponent("other"), withIntermediateDirectories: true)
+    importer.startImport()
+    try await waitWhileExtracting(importer)
+    #expect(importer.step == .reviewing)
+    #expect(importer.errorMessage?.contains("already has") == true)
+    #expect(items(games) == [".importing", "Two-Items", "other"])
+    #expect(items(games.appendingPathComponent(".importing")).isEmpty)
+    while importer.folderNameProblem == nil { try await Task.sleep(for: .milliseconds(5)) }
+
+    let elsewhere = try temporaryDirectory()
+    importer.destination = elsewhere
+    while importer.folderNameProblem != nil { try await Task.sleep(for: .milliseconds(5)) }
+    importer.startImport()
+    try await waitWhileExtracting(importer)
+    #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
+    #expect(items(elsewhere) == [".importing", "Other"])
+}
+
 // MARK: Deleting the archive
 
 @MainActor @Test func offersToDeleteOnlyArchivesInVNDegensOwnFolder() async throws {
@@ -453,11 +484,11 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
     #expect(items(games.appendingPathComponent(".importing")).isEmpty)
 }
 
-@MainActor @Test func removesStagingLeftFromACrashedImport() throws {
+@MainActor @Test func removesStagingLeftFromACrashedImport() async throws {
     let games = try temporaryDirectory()
     let leftover = games.appendingPathComponent(".importing/\(UUID().uuidString)/Half Game")
     try fm.createDirectory(at: leftover, withIntermediateDirectories: true)
-    _ = ArchiveImporter(gamesRoot: games)
+    await ArchiveImporter(gamesRoot: games).cleanedUp()
     #expect(items(games.appendingPathComponent(".importing")).isEmpty)
 }
 

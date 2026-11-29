@@ -43,6 +43,7 @@ private func waitForImport(_ importer: ArchiveImporter) async throws {
         try #require(ContinuousClock.now < deadline, "import finished in time")
         try await Task.sleep(for: .milliseconds(10))
     }
+    await importer.cleanedUp()
 }
 
 private func run(_ tool: String, _ arguments: [String]) throws {

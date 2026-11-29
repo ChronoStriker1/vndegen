@@ -30,6 +30,7 @@ private func waitForImport(_ importer: ArchiveImporter) async throws {
         try #require(ContinuousClock.now < deadline, "import finished in time")
         try await Task.sleep(for: .milliseconds(10))
     }
+    await importer.cleanedUp()
 }
 
 private func le32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }

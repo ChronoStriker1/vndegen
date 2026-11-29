@@ -22,6 +22,7 @@ private func waitForImport(_ importer: ArchiveImporter) async throws {
         try #require(ContinuousClock.now < deadline, "import finished in time")
         try await Task.sleep(for: .milliseconds(10))
     }
+    await importer.cleanedUp()
 }
 
 private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
