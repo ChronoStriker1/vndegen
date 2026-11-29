@@ -71,6 +71,7 @@ public final class LibraryStore {
     /// checks, save sync, and Open in Files read game folders too.
     @ObservationIgnored private var resolved: [LibraryFolderID: FolderAccess.Resolved] = [:]
     @ObservationIgnored private var refreshing: Task<Void, Never>?
+    @ObservationIgnored private let artworkWrites = ArtworkWrites()
     /// A deleted game folder goes to the Trash on a Mac. Tests turn it off, so they never fill the Trash of the Mac
     /// they run on.
     @ObservationIgnored var deletesToTrash = Platform.current == .macOS
@@ -164,7 +165,7 @@ public final class LibraryStore {
         let opened = FolderAccess.start(url)
         let bookmark: Data
         do {
-            bookmark = try FolderAccess.bookmark(for: url)
+            bookmark = try await Task.detached { try FolderAccess.bookmark(for: url) }.value
         } catch {
             if opened { FolderAccess.stop(url) }
             throw error
@@ -227,20 +228,39 @@ public final class LibraryStore {
 
     public func artworkURL(_ slot: ArtworkSlot, for id: GameID) -> URL? {
         guard let name = records[id]?.artwork[slot] else { return nil }
-        return paths.artworkDirectory(for: id).appendingPathComponent(name)
+        let url = paths.artworkDirectory(for: id).appendingPathComponent(name)
+        if artworkWrites.pending.withLock({ $0.contains(url) }) { StoredFiles.writer.sync {} }
+        return url
     }
 
     /// Stores image bytes for a slot, replacing what was there.
     public func setArtwork(_ data: Data, fileExtension: String, slot: ArtworkSlot, for id: GameID) throws {
+        guard records[id] != nil else { return }
         let dir = paths.artworkDirectory(for: id)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // A fresh name per write so image caches keyed on URL see the change.
         let name = "\(slot.rawValue)-\(UUID().uuidString.prefix(8)).\(fileExtension)"
-        try data.write(to: dir.appendingPathComponent(name), options: .atomic)
-        if let old = records[id]?.artwork[slot] {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
-        }
+        let url = dir.appendingPathComponent(name), old = records[id]?.artwork[slot]
+        let writes = artworkWrites
+        writes.pending.withLock { _ = $0.insert(url) }
         update(id) { $0.artwork[slot] = name }
+        StoredFiles.writer.async { [weak self] in
+            defer { writes.pending.withLock { _ = $0.remove(url) } }
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+                if let old { try? FileManager.default.removeItem(at: dir.appendingPathComponent(old)) }
+            } catch {
+                let reason = error.localizedDescription
+                Task { @MainActor in self?.artworkFailed(name, keeping: old, slot: slot, for: id, reason: reason) }
+            }
+        }
+    }
+
+    private func artworkFailed(_ name: String, keeping old: String?, slot: ArtworkSlot, for id: GameID, reason: String) {
+        #if canImport(os)
+        Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("artwork \(name, privacy: .public) save failed: \(reason, privacy: .public)")
+        #endif
+        if records[id]?.artwork[slot] == name { update(id) { $0.artwork[slot] = old } }
     }
 
     public func makeLaunch(_ id: GameID, onExit: @escaping @MainActor () -> Void) throws -> GameLaunch? {
@@ -473,6 +493,10 @@ public final class LibraryStore {
     private func saveFolders() {
         foldersFile.save(folders + removed)
     }
+}
+
+private final class ArtworkWrites: Sendable {
+    let pending = Mutex<Set<URL>>([])
 }
 
 enum StoredFiles {
