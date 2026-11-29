@@ -114,8 +114,9 @@ nonisolated struct Deflate64Entries {
             let id = extra.u16(cursor), length = Int(extra.u16(cursor + 2))
             if id == 1 {
                 var field = cursor + 4
+                let end = min(cursor + 4 + length, extra.count)
                 for keyPath in [\Location.size, \.compressedSize, \.localHeaderOffset] where location[keyPath: keyPath] == 0xFFFF_FFFF {
-                    guard field + 8 <= cursor + 4 + length else { return }
+                    guard field + 8 <= end else { return }
                     location[keyPath: keyPath] = extra.u64(field)
                     field += 8
                 }

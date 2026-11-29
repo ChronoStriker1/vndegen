@@ -325,6 +325,43 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
     #expect(written <= 1000)
 }
 
+private func deflate64Zip(extra: [UInt8]) -> Data {
+    func le<T: FixedWidthInteger>(_ value: T, _ data: inout Data) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+    let name = Data("big.bin".utf8)
+    var central = Data()
+    le(UInt32(0x0201_4b50), &central); le(UInt16(45), &central); le(UInt16(45), &central); le(UInt16(0), &central)
+    le(UInt16(9), &central); le(UInt16(0), &central); le(UInt16(0x21), &central); le(UInt32(0), &central)
+    le(UInt32.max, &central); le(UInt32.max, &central); le(UInt16(name.count), &central); le(UInt16(extra.count), &central)
+    le(UInt16(0), &central); le(UInt16(0), &central); le(UInt16(0), &central); le(UInt32(0), &central); le(UInt32(0), &central)
+    central += name + extra
+    var end = Data()
+    le(UInt32(0x0605_4b50), &end); le(UInt16(0), &end); le(UInt16(0), &end); le(UInt16(1), &end)
+    le(UInt16(1), &end); le(UInt32(central.count), &end); le(UInt32(0), &end); le(UInt16(0), &end)
+    return central + end
+}
+
+@Test(arguments: [
+    [1, 0, 24, 0],
+    [1, 0, 24, 0, 7, 0, 0, 0, 0, 0, 0, 0],
+    [1, 0, 0xFF, 0xFF, 7, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0],
+    [1, 0, 16, 0, 7, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0],
+] as [[UInt8]])
+func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
+    let zip = try temporaryDirectory().appendingPathComponent("cut-zip64.zip")
+    try deflate64Zip(extra: extra).write(to: zip)
+    #expect(throws: ArchiveError.impossibleSize) { try Deflate64Entries(zip: zip) }
+}
+
+@Test func aWholeZip64FieldGivesTheLargeSizes() throws {
+    var extra: [UInt8] = [1, 0, 16, 0]
+    extra += [0, 0, 0, 0, 2, 0, 0, 0]
+    extra += [5, 0, 0, 0, 0, 0, 0, 0]
+    let zip = try temporaryDirectory().appendingPathComponent("zip64.zip")
+    try deflate64Zip(extra: extra).write(to: zip)
+    let location = try #require(Deflate64Entries(zip: zip).entries[Array("big.bin".utf8)])
+    #expect(location.size == 0x2_0000_0000 && location.compressedSize == 5 && location.localHeaderOffset == 0)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aTakenFolderNameIsRefusedBeforeAndAfterExtraction() async throws {
     let games = try temporaryDirectory()
     try fm.createDirectory(at: games.appendingPathComponent("Two-Items"), withIntermediateDirectories: true)
