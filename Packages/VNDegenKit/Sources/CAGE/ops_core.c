@@ -408,7 +408,11 @@ static ProfStr *pstr(AG *g, u32 cell, bool create) {
 static int op_prof_store(AG *g) {
     Ref r;
     if (!arg_addr(g, 1, &r) || r.bank != BANK_GINT) return OP_NEXT;
-    pint(g, (u32)r.index, true)->v = *ref_int(g, r);
+    i32 v = *ref_int(g, r);
+    ProfInt *p = pint(g, (u32)r.index, false);
+    if (p && p->v == v) return OP_NEXT;
+    pint(g, (u32)r.index, true)->v = v;
+    g->profileDirty = true;
     return OP_NEXT;
 }
 
@@ -423,10 +427,14 @@ static int op_prof_load(AG *g) {
 static int op_prof_store_s(AG *g) {
     Ref r;
     if (!arg_addr(g, 1, &r) || r.bank != BANK_GSTR) return OP_NEXT;
-    ProfStr *p = pstr(g, (u32)r.index, true);
-    free(p->v);
     Str *s = ref_str(g, r);
-    p->v = ag_strdup(s->s ? s->s : "");
+    const char *v = s->s ? s->s : "";
+    ProfStr *p = pstr(g, (u32)r.index, false);
+    if (p && p->v && !strcmp(p->v, v)) return OP_NEXT;
+    p = pstr(g, (u32)r.index, true);
+    free(p->v);
+    p->v = ag_strdup(v);
+    g->profileDirty = true;
     return OP_NEXT;
 }
 

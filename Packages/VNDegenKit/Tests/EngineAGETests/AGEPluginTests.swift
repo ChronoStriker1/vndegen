@@ -96,12 +96,16 @@ import VNCore
         return root
     }
 
-    private func open(_ root: URL, problem: inout [CChar]) -> OpaquePointer? {
+    private func open(_ root: URL, saves: URL? = nil, problem: inout [CChar]) -> OpaquePointer? {
         root.path.withCString { dir in
             var config = VNAgeConfig()
             config.gameDir = dir
             config.audioRate = 44100
-            return vnage_open(&config, &problem, problem.count)
+            guard let saves else { return vnage_open(&config, &problem, problem.count) }
+            return saves.path.withCString { saveDir in
+                config.saveDir = saveDir
+                return vnage_open(&config, &problem, problem.count)
+            }
         }
     }
 
@@ -129,6 +133,20 @@ import VNCore
         let reason = vnage_problem(engine).map { String(cString: $0) } ?? ""
         #expect(reason.contains("unknown opcode 0x3ff"))
         vnage_close(engine)
+    }
+
+    @Test func keepsProfileCellsWithoutACleanClose() throws {
+        let saves = TestFolders.root.appending(path: "age-saves-\(UUID().uuidString)")
+        let writer = try makeGame(code: [0x55, 3, 5, 0, 7, 0x1a2, 3, 5, 0xc8, 0, 100_000, 0x2])
+        var problem = [CChar](repeating: 0, count: 256)
+        let first = try #require(open(writer, saves: saves, problem: &problem))
+        #expect(vnage_frame(first, 16))
+        let reader = try makeGame(code: [0x1a3, 3, 5, 0x5a, 3, 6, 3, 5, 0, 7, 0xa0, 3, 6, 0, 0xffff_ffff, 0, 18, 0x2, 0x3ff])
+        let second = try #require(open(reader, saves: saves, problem: &problem))
+        #expect(!vnage_frame(second, 16))
+        #expect(vnage_problem(second) == nil)
+        vnage_close(second)
+        vnage_close(first)
     }
 
     @Test func openRefusesAFolderWithoutAGame() {

@@ -73,7 +73,10 @@ map both ways.
   script from its entry so its prologue runs, and resumes it at the call or message its tables record when it reaches
   the restore opcode.
 - **Profile.** `SAVE.DAT` keeps the cells the scripts store (slot titles, settings), the unlock tables of every
-  resource opened (the CG and scene galleries read these), and `RT.DAT` the read flags per script message.
+  resource opened (the CG and scene galleries read these), and `RT.DAT` the read flags per script message. The Save
+  screen stores a slot's title, location, level, rank and money after the save opcode has run, so the profile is
+  written again at the end of any frame that changed a cell, and when the app pauses the game. A game that is
+  killed without a clean close keeps them.
 
 `SYS4REG.INI` keeps the PC engine's 44 keys in its own order. VNDegen reads and writes the sound volumes and routes,
 the message speed, window transparency, Auto times and read-text skip there, and leaves the other keys as it found

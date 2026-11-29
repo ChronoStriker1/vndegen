@@ -539,6 +539,7 @@ struct VNAge {
     int npint, cpint;
     ProfStr *pstr;
     int npstr, cpstr;
+    bool profileDirty;
     Text text;
     Sound snd;
     Input in;

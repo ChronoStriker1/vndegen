@@ -529,6 +529,7 @@ static void read_table(const u8 *p, u32 slots, u8 *seen) {
 }
 
 void save_profile_write(AG *g) {
+    g->profileDirty = false;
     Buf b = { 0 };
     u32 base = (u32)g->st.cat[0].count;
     b32(&b, base + 2);

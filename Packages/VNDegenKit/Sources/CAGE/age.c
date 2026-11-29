@@ -110,6 +110,7 @@ bool vnage_frame(VNAge *g, uint32_t elapsedMs) {
     g->needRender = true;
     g->frameSerial++;
     input_end_frame(g);
+    if (g->profileDirty && g->saveDir) save_profile_write(g);
     return !g->halted && !g->quit;
 }
 
@@ -151,7 +152,13 @@ void vnage_wheel(VNAge *g, int notches) {
     g->in.wheel += notches * 120;
 }
 void vnage_audio(VNAge *g, float *out, int frames) { mixer_mix(g->snd.mixer, out, frames, g->snd.paused); }
-void vnage_set_paused(VNAge *g, bool paused) { g->snd.paused = paused; }
+void vnage_set_paused(VNAge *g, bool paused) {
+    if (paused && !g->snd.paused && g->saveDir && g->gi) {
+        save_profile_write(g);
+        settings_save(g);
+    }
+    g->snd.paused = paused;
+}
 void vnage_request_quit(VNAge *g) { g->quit = true; }
 const char *vnage_title(VNAge *g) { return g->title; }
 const char *vnage_problem(VNAge *g) { return g->problem; }
