@@ -129,6 +129,9 @@ struct PlayerView: View {
             if menu.isOpen { hub.input.translatesKeyboard = !typing }
         }
         .onChange(of: metrics.landscapeSideCamera != nil, initial: true) { _, offers in menu.offersPicture = offers }
+        .onChange(of: mapping) { _, mapping in
+            if navigating == false { hub.input.buttonMapping = mapping }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .gamePictureSizeChanged, object: session.view)) { _ in readPictureSize() }
         .onChange(of: isCovered, initial: true) { _, covered in
             applyInputMode()
