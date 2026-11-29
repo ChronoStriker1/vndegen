@@ -485,6 +485,7 @@ SaveFile Game::snapshot() {
     SaveSystem &s = f.system;
     s.b[0] = playSeconds();
     for (int i = 0; i < 8 && i < int(system_.size()); i++) s.b[6 + i] = system_[i];
+    for (int i = 0; i < 5; i++) s.f[4 + i] = systemNumber(61 + i);
     s.frameCount = playFrames();
     for (int i = 0; i < 3 && 100 + i < int(system_.size()); i++) s.volumes[i] = system_[100 + i] ? system_[100 + i] : 100;
     s.v102 = uint16_t(std::clamp(systemNumber(37), 0, 65535));
@@ -773,6 +774,7 @@ void Game::applySave(const SaveFile &s) {
         system_[i] = value;
     };
     for (int i = 0; i < 8; i++) setSys(i, s.system.b[6 + i]);
+    for (int i = 0; i < 5; i++) setSys(61 + i, s.system.f[4 + i]);
     for (int i = 0; i < 3; i++) setSys(100 + i, s.system.volumes[i]);
     if (s.version >= 102) setSys(37, s.system.v102);
     setSys(28, s.system.frameCount);

@@ -361,7 +361,35 @@ Bounty"), as VNDegen does. One difference showed there, the character shadows in
 the menu at step 300 in the casino and at step 323 by the dungeon's sign load at the same place on the PC, and the
 Mac app loads the second, saves from its menu and loads that after a restart. The fishing gauge and the bait stall
 weren't compared with the PC. Of Chapter 1, the PC was also compared at the Commercial Area, where it loads a save from the
-menu at the same place, and at the Green Area's event. Getting there needed, beyond the archives:
+menu at the same place, and at the Green Area's event.
+
+False Myth 2 then plays to its end on the host. Chapter 7: "Emergency Meeting", the four strategy talks, "Mana
+Rabibo Strategy" and "Strategy Announcement!", two more main dungeons (Harvest Forest as a battlefield, four
+floors, whose last corridor's two "Swarm Type" groups of 8,700 HP are passed by jump slashes over them, and the
+Student District as a battlefield, five floors with fire tiles and a cannon of 6,450 HP won by five Assassinations),
+"Post-War Schemes" and "Remaining Threat". Chapter 8 ("A Place to Return", step 800): "Vampire Alert", "Farewell",
+"Vampire Hunter", both "Makina & Makina", "Hame-Hame Supply", "Tuition Fees", "Kidnapping Incident" and "Together
+Forever", after which Sylphina is the hero with time stopped, through the scene with six grey memory images and its
+battle at Davina, "Wechina-chan Operation" and the last main dungeon, the Research Lab Ruins: Deep Area (five
+floors, Borus at 30,000 HP with the party cursed to take double damage, and a battle of 40,000 HP on the last
+floor). The last boss is three battles in a row from "Together Forever" in the Abandoned Laboratory Site: Depths
+(story step 850): Levianna at 8,000 HP, at 199,999 HP with an Instant Death countdown, the game's rage buff with a
+ten-turn grace (user database type 51), and at 22,000 HP. The story then runs through the escape and the epilogue
+scenes in the Chairman's Office, the North Tower, the Grand Plaza and the Rooftop, step 890 in Rouge's Room, and
+from the bed there through the last scenes to the staff and cast credits, scrolled beside story
+pictures and over the closing sunset picture. The game then writes its own "★ Post-Game" save, step 900, to the
+slot the last menu save used and goes back to the title, whose Memories page reads "Clear data detected! Unlocking
+all scenes!" with 45 of 45 events. Loaded, the post-game save is free in Rouge's Room; the map's hint reads "Time to
+enjoy the peace", and the post-game event "New Chairman!" in the Chairman's Office plays. Training at party level
+11 (step 828) and 14 (step 850), the game's own help after a loss ("Sebas, help me!", HP and SP refilled for 10% of
+the AP) and the game's own emergency save inside the final dungeon (the C key on the title's load list) work. On
+the PC the VNDegen-written clear data unlocks the same 45 of 45 Memories, and the post-game saves load at the same
+place, with the same chapter, hearts, party level 14, AP 1,860 and play time in the load list; a PC save made
+there loads in VNDegen at the same place. The host run set variables for test only, never for the story: love
+experience one short of Sylphina's levels 5 and 6 before one real catch each, AP to 200,000 once at step 850 for
+Training, since the party was at level 11 where the dungeon asks for 20 and lost the first battle four times, and the
+Mark (2200063) on each of the seven turns of the 199,999 HP battle, which the game rolls at about (6 + turns so
+far) in 1,350 a hit. Getting there needed, beyond the archives:
 
 - Conditions run their else case whenever the branch has one, also without the else flag; its tutorial body text sits
   in such a case.
@@ -500,6 +528,15 @@ menu at the same place, and at the Green Area's event. Getting there needed, bey
   taken out of that copy the PC shows it in colour right after the grey first one, and the other four grey. Which of 0x150 and 0x160 is the manual's hue, saturation and brightness change and which its
   monotone isn't known: the game gives both the same values, only 0x160 was compared, and other values of either
   still log once (`Engines/WolfRPG/host/picture_effect_test.cpp`).
+- System variables 61 to 65, the fog's number, X and Y speed, drawing type and opacity, go into saves (the system
+  section's `f[4]` to `f[8]`) and come back on a load, as the PC does. Writing 61 also sets 62 and 63 to that row's
+  speeds in system database type 13: the game writes only 61, 64 and 65 (fog 1, subtract, 35 in its corridors), and
+  a PC save there holds 1, 1, 1, 2, 35. A new game starts with -1, 0, 0, 0, 255, as the PC's empty saves hold.
+  VNDegen wrote these fields from an older save of the session, 5, 0, 0, 2, 255 (fog 5, which the Sewer Entrance
+  and the Sanctuary turn on), so the PC loaded VNDegen's post-game save in the Chairman's Office about 15 levels darker
+  than VNDegen showed it, until the room's own event set fog 0 on re-entry. A save VNDegen made after the fix loads
+  there on the PC as VNDegen shows it, 1.8 levels apart a pixel on average and none overall
+  (`Engines/WolfRPG/host/fog_save_test.cpp`).
 
 Its battle events read keys every other frame, so the Linux host's scripted presses there need to last two frames.
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
@@ -528,6 +565,11 @@ was built again from a folder that still exists.
   own (President Yukino and Journey of Depravity under Wine). VNDegen keeps the hero in the middle after any load.
   The Clumsy Witch Seris's own engine writes 0 there and opens a load at the map's top left, its own saves included,
   where VNDegen centres the hero; other versions' camera isn't written.
+- The fog (system variables 61 to 65, an image from system database type 13) isn't drawn. False Myth 2 uses it
+  for drifting cloud shadows in its corridors and courtyards (fog 1, subtracted at opacity 35) and for the sunlight
+  through leaves that the Sewer Entrance (drawn normally at 100) and the Sanctuary (subtracted at 255) flicker
+  between fogs 5 to 7. On the PC in the North Connecting Corridor the clouds darken parts of the screen by up to
+  about 20 levels and move; the speed's unit and where the image starts weren't measured.
 - DxLib archive version 7 isn't read. No library game uses it: ANGEL QUEST, once thought to, is a version 3 archive
   with the oldest Wolf RPG Editor key, and plays.
 - Wolf RPG Editor Pro's encrypted data (basic data files whose second byte is `P`) isn't read. No library game needs
