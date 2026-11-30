@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.62.1",
+          "buildVersion": "4074",
+          "date": "2026-11-30T21:40:07Z",
+          "localizedDescription": "RealLive fan translations made with RLdev now run, starting with Tomoyo After and its English patch.\n\n## Downloads\n\n- `VNDegen-0.62.1-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.62.1.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.62.1-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## New\n\n- **RealLive fan translations:** VNDegen runs RealLive games patched with RLdev's rlBabel DLL, through an emulation of its text handling of VNDegen's own. The first is Tomoyo After with its English fan patch: English text laid out and wrapped as on the PC, speaker names, choices, the opening movie, and the game's own save and load screens. It was written from RLdev's manual, the game files and the patched game run under Wine, without the rlBabel source.\n- RealLive games without a font of their own now use the stand-in for the font their `Gameexe.ini` asks for, such as MS Gothic.\n\n## Fixed\n\n- **RealLive:** the message window could stay hidden after saving or loading from the menu, a choice reached by skipping could come up blank, and the mouse wheel and the Backward button didn't open the backlog in games that turn off the window's own backlog button.\n\n## Known limits\n\n- Tomoyo After's Dungeons & Takafumis minigame doesn't run. On July 20, answer \"I don't want to play.\" to stay on the story; the other answer opens a board that can't be played, and you have to load an earlier save.\n- RealLive saves are in VNDegen's own format and don't move to or from the PC.\n- VNDegen shows the backlog as its own overlay; the PC pages back inside the message window.\n\n## What wasn't tested\n\n- No physical device was used. Tomoyo After was played in the Mac app into July 14 and started on an iPad simulator; a headless Linux run played from the start to an early ending. CLANNAD was rechecked in the Linux build.\n- Sound was checked by the engine's playback state only, with the speakers muted.\n- No code review was done on this release.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.62.1/VNDegen-0.62.1.ipa",
+          "size": 133800918,
+          "sha256": "c66f4e187702bd8c3c5b9eb2de491c5851586390d3b7830f4c211da8f880edb2",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.62.0",
           "buildVersion": "4063",
           "date": "2026-11-30T18:35:24Z",
