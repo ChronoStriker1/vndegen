@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.62.0",
+          "buildVersion": "4063",
+          "date": "2026-11-30T18:35:24Z",
+          "localizedDescription": "A new engine: RealLive, on siglus_rs, with CLANNAD's English HD Edition from Steam.\n\n## Downloads\n\n- `VNDegen-0.62.0-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.62.0.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.62.0-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## New\n\n- **RealLive**, on siglus_rs, the engine VNDegen already uses for SiglusEngine, on Mac, iPhone and iPad. It was tested with CLANNAD's English HD Edition from Steam: the story with voices and music, choices, the 1280x960 picture, the opening movie, the Dangopedia, the configuration screen, and the game's own save and load screens.\n- Speaker names, the name box, the message window, word wrapping and the game's own font (MigMix 1M) match the PC version, which was checked under Wine.\n- [docs/siglus.md](../siglus.md#reallive) has the details, including the check of the two places in siglus_rs's RealLive code that cite rlvm: neither is copied from it.\n\n## Known limits\n\n- RealLive saves are in VNDegen's own format and don't move to or from the PC.\n- The karaoke version of CLANNAD's opening (`op00_kfx.wmv`) doesn't play; the plain `.mpg` opening plays instead.\n- The achievements scene logs one error and Steam achievements aren't reported.\n- Tomoyo After's dungeon game and Little Busters!' baseball game, which are RealLive DLLs, don't run.\n\n## What wasn't tested\n\n- No physical device was used. CLANNAD was played in the Mac app and started on an iPad simulator; a headless Linux run played the common route to day 4/20. No heroine route was reached.\n- Sound was checked by the engine's playback state only, with the speakers muted.\n- No code review was done on this release.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.62.0/VNDegen-0.62.0.ipa",
+          "size": 133794747,
+          "sha256": "b19b18ee2e94270668e9595519ccba6917c235b8d87fcf1931f6c76fa853279c",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.61.25",
           "buildVersion": "4049",
           "date": "2026-11-29T22:35:59Z",
