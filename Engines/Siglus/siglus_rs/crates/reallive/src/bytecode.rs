@@ -279,7 +279,7 @@ fn flow_kind(module: u8, opcode: u16) -> Option<Flow> {
         (1 | 5 | 6, 3 | 8) => Flow::GotoOn,
         (1 | 5 | 6, 4 | 9) => Flow::GotoCase,
         (1 | 6, 16) => Flow::GosubWith,
-        (2, 0..=3 | 16) => Flow::Select,
+        (2, 0..=3 | 10 | 16) => Flow::Select,
         _ => return None,
     })
 }
@@ -692,6 +692,28 @@ mod tests {
             panic!();
         };
         assert_eq!(Element::text(raw, Nls::Sjis), b"\x82\xa0a\"b");
+    }
+
+    #[test]
+    fn decodes_select_opcode_ten_with_conditions() {
+        let mut code = asm::command(Opcode::new(0, 2, 10, 0), 2, &[]);
+        code.truncate(8);
+        code.extend(b"($\xff\x04\x00\x00\x00){\n\x01\x00");
+        code.extend(b"(($\xff\x01\x00\x00\x00\\\x28$\xff\x00\x00\x00\x00)1$\xff\x9b\x00\x00\x00)");
+        code.extend(b"Next\n\x02\x00Exit\n\x03\x00}");
+        let script = Script::parse(&code, &[], Nls::Sjis).unwrap();
+        let Element::Command(command) = &script.elements[0] else {
+            panic!("{:?}", script.elements[0]);
+        };
+        let CommandKind::Select(select) = &command.kind else {
+            panic!("{:?}", command.kind);
+        };
+        assert_eq!(select.window, Some(Expr::Int(4)));
+        assert_eq!(select.options.len(), 2);
+        let condition = &select.options[0].conditions[0];
+        assert_eq!((condition.effect, condition.argument.clone()), (b'1', Some(Expr::Int(155))));
+        assert!(condition.condition.is_some());
+        assert_eq!(select.options[1].line, 3);
     }
 
     #[test]
