@@ -194,6 +194,7 @@ Agreed with the maintainer on 2026-10-25, and reordered on 2026-11-09. Engine or
 - False Myth 2 plays through Chapter 2's end, the casino minigames (confirm touch ranges in half tiles, run-once pattern animations kept on their last pattern), and Chapter 3's Ancient Research Lab Ruins and boss into Chapter 4; Kamidori Alchemy Meister verified through Chapter 2 (mid-battle Redeploy, Arena Rank D) into Chapter 3 (0.61.23).
 - Wolf RPG Editor draws character shadows (system database type 9, gated by Game.dat settings byte 5) and picture blink flash and grayscale effects (types 0x110, 0x150, and 0x160), with False Myth 2 played through Chapters 4 to 7 into Chapter 8's final dungeon; Kamidori Alchemy Meister verified through Chapters 3 to 6 into Chapter 7 with PC saves both ways (0.61.24).
 - False Myth 2 (Wolf RPG Editor) is complete through its ending, credits, post-game, and Memories 45/45, with Wolf RPG map fog saved, restored, and drawn as on the PC; Kamidori Alchemy Meister (Eushully AGE) is complete on Emelita's route through Chapter 9, its ending movie, credits, epilogue, clear data, Extra Stories, and New Game+ start, with PC saves and clear data both ways and AGE root-script restarts clearing stale display objects (0.61.25).
+- RealLive, on siglus_rs's `reallive` crate (MPL-2.0), with CLANNAD's English HD Edition on Steam: the story with its voices and music, choices, the Dangopedia, the opening movie and the game's own saves. Planetarian's original Steam release, the other candidate, was delisted in 2022, so CLANNAD is the RealLive test game. The crate's two rlvm citations are the same file-format facts and one formula, not copied code ([siglus.md](siglus.md#rlvm)).
 
 ## Bugs to fix
 New bugs get a GitHub issue and a line here.
@@ -206,7 +207,6 @@ New bugs get a GitHub issue and a line here.
 
 ## In progress
 Each item is work on its own branch, not merged into `dev`. New engine plugins are built and checked on Linux first, then on the iPad simulator.
-- RealLive, which siglus_rs also runs, is built behind a feature that is off and its plugin isn't registered (0.43.0). It waits for a test game: Planetarian Steam Edition, CLANNAD or Tomoyo After, in English on Steam. Before it ships, the `reallive` crate's two comments citing rlvm (GPL-3.0) need checking.
 - NekoSDK's last open points were settled on 2026-11-14; only the blur radius and motion-blur strength, which are decoration, are unmeasured ([nekosdk-cleanroom.md](nekosdk-cleanroom.md)).
 
 ## Licenses
@@ -251,6 +251,7 @@ The items of the 2026-10-25 plan that are done, kept for their decisions and not
 - YU-RIS, on VNDegen's own clean-room runtime. Nine library games play, released from 0.38.0 to 0.41.0, with saves that move to and from a PC. The other six library games weren't tested. [yuris.md](yuris.md) has what runs and the known limits.
 - Visual Novel Maker and Twine, in the web view. Shipped in 0.38.0.
 - SiglusEngine, on siglus_rs (MPL-2.0), with planetarian HD and Harmonia, released in 0.43.0. siglus_rs's LGPL WMV decoder, its embedded font and its unlicensed DLL ports are left out. [siglus.md](siglus.md) has what runs and the known limits.
+- RealLive, on the same siglus_rs, with CLANNAD's English HD Edition. [siglus.md](siglus.md#reallive)
 - SystemAoi, on VNDegen's own clean-room runtime, with BUNNY BLACK 3. It was taken off the plan on 2026-11-18, when Bunny Black 1 to 3 were left out after the content check. Bunny Black 3 passed the re-check on 2026-11-19, and the engine was set aside for size until the maintainer brought it back on 2026-11-21. The opening shipped in 0.60.0, and the game was complete from the title to its true ending in 0.60.19, built in slices and then in rounds of parallel delegates. What still differs from the PC is in [systemaoi.md](systemaoi.md).
 - Tmr-Hiro ADV System, on VNDegen's own clean-room runtime, with all five library games, released from 0.46.0 to 0.50.0 with saves that move to and from a PC. [tmrhiro.md](tmrhiro.md) has what runs and the known limits.
 - N2System (Nitroplus), on VNDegen's own clean-room runtime, with Hanachirasu, released in 0.42.0 with saves that move to and from a PC. The library's Sonicomi is Nitroplus's later 3D Diesel engine and isn't a target. [n2system.md](n2system.md) has what runs and the known limits.
