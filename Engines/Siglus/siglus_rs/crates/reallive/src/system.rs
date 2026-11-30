@@ -231,6 +231,13 @@ impl System {
     }
 
     /// Clears what is on screen and playing (load, return to menu).
+    pub fn end_menu(&mut self) {
+        self.in_menu = false;
+        self.text.display_off.fill(false);
+        self.gfx.ccom_hide_buttons = false;
+        self.gfx.ccom_hidden_objects.clear();
+    }
+
     pub fn reset_presentation(&mut self) {
         self.ui.overlay = None;
         self.ui.requests.clear();
