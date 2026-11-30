@@ -311,6 +311,18 @@ fn should_break(sys: &System, index: usize, c: char, rest: &[char]) -> bool {
     if state.x + width > normal {
         return true;
     }
+    let starts_word = c.is_ascii_graphic()
+        && state.x > state.indent
+        && state.chars.last().is_none_or(|last| !last.c.is_ascii_graphic());
+    if starts_word {
+        let word: i32 = std::iter::once(&c)
+            .chain(rest.iter().take_while(|next| next.is_ascii_graphic()))
+            .map(|&next| advance(config, size, next))
+            .sum();
+        if state.x + word > normal && state.indent + word <= normal {
+            return true;
+        }
+    }
     // Keep a run of following kinsoku characters with this one.
     if config.kinsoku_use && !squeeze {
         let mut end = state.x + width;
@@ -1378,6 +1390,22 @@ pub fn draw_string_to_dc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latin_words_wrap_whole() {
+        let mut sys = System::default();
+        let config = &mut sys.text.windows[0];
+        config.moji_size = 36;
+        config.moji_rep = (-1, 10);
+        config.moji_cnt = (30, 3);
+        let text = "I guess today's just another day of trekking through the mountains to get to school.";
+        let chars: Vec<char> = text.chars().collect();
+        for (i, &c) in chars.iter().enumerate() {
+            assert!(place_char(&mut sys, 0, c, &chars[i + 1..]));
+        }
+        let lines: Vec<String> = sys.text.current_page.lines.iter().map(|line| line.trim_end().to_owned()).collect();
+        assert_eq!(lines, ["I guess today's just another day of trekking through the", "mountains to get to school."]);
+    }
 
     #[test]
     fn filter_zero_backing_darkens_like_the_pc() {
