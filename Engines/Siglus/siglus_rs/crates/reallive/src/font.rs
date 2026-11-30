@@ -5,6 +5,7 @@
 //! syllable, ...) is drawn from the first fallback that has it.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
@@ -112,6 +113,32 @@ impl FontSet {
                 faces.extend(load_faces(bytes));
             }
         }
+        Self {
+            faces,
+            cache: HashMap::new(),
+        }
+    }
+
+    pub fn load_for_game(root: &Path) -> Self {
+        let mut paths: Vec<_> = game_fs::read_dir(root.join("dat"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| ["ttf", "otf", "ttc"].contains(&extension.to_ascii_lowercase().as_str()))
+            })
+            .collect();
+        paths.sort();
+        let mut faces: Vec<FontVec> = paths
+            .iter()
+            .filter_map(|path| game_fs::read(path).ok())
+            .flat_map(load_faces)
+            .collect();
+        let system = Self::load_system();
+        faces.extend(system.faces);
         Self {
             faces,
             cache: HashMap::new(),
