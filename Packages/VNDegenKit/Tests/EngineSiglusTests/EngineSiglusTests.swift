@@ -51,6 +51,14 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
         #expect(SiglusLayout(scanning: below) == SiglusLayout(engine: .realLive, root: "", evidence: "DAT/SEEN.TXT"))
     }
 
+    @Test func steamRealLiveWithASiglusEngineLauncherIsRealLive() throws {
+        let clannad = try folder(["CLANNAD/Gameexe.ini": Data(), "CLANNAD/Seen.txt": seen, "CLANNAD/SiglusEngine_Steam.exe": Data(),
+                                  "CLANNAD/RealLiveSteam.dll": Data(), "CLANNAD/dat/dangopedia.dbs": Data()])
+        defer { try? FileManager.default.removeItem(at: clannad) }
+        #expect(RealLivePlugin().detect(FolderProbe(scanning: clannad))?.evidence == "CLANNAD/Seen.txt")
+        #expect(SiglusPlugin().detect(FolderProbe(scanning: clannad)) == nil)
+    }
+
     @Test func leavesOutAVG32AndFoldersWithoutScenarios() throws {
         let avg32 = try folder(["Gameexe.ini": Data(), "SEEN.TXT": Data("PACL....".utf8)])
         defer { try? FileManager.default.removeItem(at: avg32) }

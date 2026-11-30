@@ -81,7 +81,7 @@ for target in "${targets[@]}"; do
     echo "${env[0]}" > "$work/$target.deployment"
   fi
   (cd "$src" && env "${env[@]}" CARGO_TARGET_DIR="$work/target" rustup run "$toolchain" cargo rustc --release --locked \
-    -p vnsiglus --lib --crate-type cdylib --target "$target" -- -C link-arg=-Wl,-install_name,"$install_name")
+    -p vnsiglus --features reallive --lib --crate-type cdylib --target "$target" -- -C link-arg=-Wl,-install_name,"$install_name")
 done
 
 # Info.plist for a framework on `platform` (iPhoneOS, iPhoneSimulator, or MacOSX).
@@ -136,7 +136,7 @@ xcodebuild -create-xcframework -framework "$frameworks/aarch64-apple-ios/VNSiglu
 # none, its license's text from Engines/Siglus/licenses under a header naming it. siglus_rs's own crates are under its
 # license, and theora-rs, a rewrite of libtheora, carries libtheora's too.
 (cd "$src" && rustup run "$toolchain" cargo metadata --locked --format-version 1 >"$work/metadata.json")
-(cd "$src" && rustup run "$toolchain" cargo tree --locked -p vnsiglus --target aarch64-apple-ios -e normal,build \
+(cd "$src" && rustup run "$toolchain" cargo tree --locked -p vnsiglus --features reallive --target aarch64-apple-ios -e normal,build \
   --prefix none --format '{p}' >"$work/crates.txt")
 python3 - "$engines" "$work" "$artifact_stage/licenses" <<'PY'
 import json, os, re, sys
