@@ -180,6 +180,7 @@ impl Machine {
                 machine.dlls.load(slot, name);
             }
         }
+        machine.sys.text.proportional = machine.dlls.proportional();
         machine.init_local_memory();
         machine.init_global_memory();
         crate::save::load_global(&mut machine)?;

@@ -28,6 +28,7 @@ pub mod object_io;
 pub mod opcodes;
 pub mod pcm_event;
 pub mod resource;
+pub mod rlbabel;
 pub mod save;
 pub mod scenario;
 pub mod screen;

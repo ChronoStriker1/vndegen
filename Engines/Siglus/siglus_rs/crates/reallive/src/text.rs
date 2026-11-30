@@ -277,6 +277,9 @@ pub struct TextSystem {
     /// Window positions at the last savepoint.
     savepoint_positions: Vec<WindowPos>,
     pub speaker_names: HashMap<String, String>,
+    pub typing: Option<(u64, f64)>,
+    pub rest_instant: bool,
+    pub proportional: bool,
 }
 
 impl Default for TextSystem {
@@ -313,6 +316,9 @@ impl TextSystem {
                 .filter(|entry| entry.key == "NAMAE")
                 .filter_map(|entry| Some((entry.str(0)?.to_owned(), entry.str(1)?.to_owned())))
                 .collect(),
+            typing: None,
+            rest_instant: false,
+            proportional: false,
         }
     }
 

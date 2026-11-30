@@ -237,7 +237,7 @@ fn lay_out_in_window(sys: &mut System, window: usize, choices: Vec<Choice>) -> V
             let width: i32 = choice
                 .text
                 .chars()
-                .map(|c| cell_width(c) as i32 * cell / 2)
+                .map(|c| textout::char_advance(sys, config.moji_size, config.moji_rep.0, c))
                 .sum();
             let y = config.luby_size + (row + i as i32) * line;
             Item {
@@ -528,7 +528,7 @@ pub fn draw_window_items(
         let shadow = config.moji_shadow.then_some([0, 0, 0]);
         for c in item.choice.text.chars() {
             textout::draw_glyph(frame, sys, c, x, y, size, colour, shadow, alpha);
-            x += cell_width(c) as i32 * cell / 2;
+            x += textout::char_advance(sys, size, config.moji_rep.0, c);
         }
     }
 }

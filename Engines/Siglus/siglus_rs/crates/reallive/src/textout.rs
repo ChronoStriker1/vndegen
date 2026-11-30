@@ -258,6 +258,18 @@ fn advance(config: &WindowConfig, size: i32, c: char) -> i32 {
     if cell_width(c) == 1 { full / 2 } else { full }
 }
 
+pub fn char_advance(sys: &mut System, size: i32, rep: i32, c: char) -> i32 {
+    if sys.text.proportional {
+        let bold = sys.settings.font_weight != 0;
+        return match sys.gfx.fonts.glyph(c, size.max(1) as u32, bold) {
+            Some(glyph) if glyph.advance > 0.0 => glyph.advance.round() as i32,
+            _ => cell_width(c) as i32 * size / 2,
+        };
+    }
+    let full = size + rep;
+    if cell_width(c) == 1 { full / 2 } else { full }
+}
+
 /// Starts a new line at the current indentation.
 fn line_break(sys: &mut System, index: usize) {
     let config = &sys.text.windows[index];
@@ -559,6 +571,7 @@ fn finish_pause(sys: &mut System, kind: PauseKind) {
         state.chars_since_pause = 0;
     }
     sys.text.speed_override = None;
+    sys.text.rest_instant = false;
     match kind {
         PauseKind::Spause => {}
         PauseKind::PageFull => {
@@ -603,7 +616,14 @@ pub struct TextoutOp {
 impl TextoutOp {
     pub fn new(machine: &Machine, text: &str) -> Self {
         let sys = &machine.sys;
+        let now = sys.now();
+        let budget = sys
+            .text
+            .typing
+            .filter(|&(at, _)| at == now)
+            .map_or(1.0, |(_, budget)| budget);
         let instant = sys.text.fast_text
+            || sys.text.rest_instant
             || sys.settings.message_no_wait
             || sys.should_fast_forward()
             || sys
@@ -614,8 +634,8 @@ impl TextoutOp {
         Self {
             chars: text.chars().collect(),
             at: 0,
-            last: sys.now(),
-            budget: 1.0,
+            last: now,
+            budget,
             instant,
         }
     }
@@ -651,7 +671,11 @@ impl LongOp for TextoutOp {
         let active = machine.sys.text.active;
         open_window(&mut machine.sys, active);
         // A click shows the rest of the text at once.
-        if machine.sys.input.take_press(Button::Left) || machine.sys.should_fast_forward() {
+        if machine.sys.input.take_press(Button::Left) {
+            machine.sys.text.rest_instant = true;
+            self.instant = true;
+        }
+        if machine.sys.should_fast_forward() {
             self.instant = true;
         }
         if self.instant {
@@ -669,7 +693,11 @@ impl LongOp for TextoutOp {
         self.last = now;
         let count = self.budget.floor() as usize;
         self.budget -= count as f64;
-        Ok(self.display(machine, count))
+        let done = self.display(machine, count);
+        if done {
+            machine.sys.text.typing = Some((now, self.budget));
+        }
+        Ok(done)
     }
 
     fn name(&self) -> &'static str {
@@ -1231,10 +1259,11 @@ fn draw_name_box(
 ) {
     let size = config.name_moji_size.max(1);
     let (pad_x, pad_y) = config.name_moji_pos;
-    let text_width: i32 = name
+    let advances: Vec<i32> = name
         .chars()
-        .map(|c| cell_width(c) as i32 * (size + config.name_moji_rep) / 2)
-        .sum();
+        .map(|c| char_advance(sys, size, config.name_moji_rep, c))
+        .collect();
+    let text_width: i32 = advances.iter().sum();
     let min_width = config.name_moji_min * (size + config.name_moji_rep);
     let inner = text_width.max(min_width);
     let box_images = waku(sys, config, true);
@@ -1269,15 +1298,15 @@ fn draw_name_box(
         draw_image(frame, main, 0, x, y, alpha);
     }
     let mut tx = if config.name_centering {
-        x + (bw - text_width) / 2
+        x + pad_x + (inner - text_width) / 2
     } else {
         x + pad_x
     };
-    let ty = y + (bh - size) / 2;
+    let ty = y + pad_y;
     let colour = colour_index(sys, 0);
-    for c in name.chars() {
+    for (c, advance) in name.chars().zip(advances) {
         draw_glyph(frame, sys, c, tx, ty, size, colour, Some([0, 0, 0]), alpha);
-        tx += cell_width(c) as i32 * (size + config.name_moji_rep) / 2;
+        tx += advance;
     }
 }
 

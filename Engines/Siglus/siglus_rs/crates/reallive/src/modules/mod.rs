@@ -186,10 +186,12 @@ fn dll(machine: &mut Machine, command: &Command) -> Result<Next> {
             let slot = machine.int_param(command, 0)?;
             let name = machine.str_param(command, 1)?;
             machine.dlls.load(slot, &name);
+            machine.sys.text.proportional = machine.dlls.proportional();
         }
         11 => {
             let slot = machine.int_param_or(command, 0, 0)?;
             machine.dlls.unload(slot);
+            machine.sys.text.proportional = machine.dlls.proportional();
         }
         12 => {
             let slot = machine.int_param(command, 0)?;
