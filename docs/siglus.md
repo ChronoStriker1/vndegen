@@ -1,6 +1,6 @@
 # SiglusEngine
 
-VNDegen runs VisualArt's SiglusEngine games on siglus_rs, an open-source Rust reimplementation of the engine (https://github.com/xmoezzz/siglus_rs, MPL-2.0), built as the VNSiglus framework the app embeds. The game draws inside VNDegen's window through wgpu's Metal backend, so the VNDegen menu and touch controls work as for the other engines. `Engines/Siglus/UPSTREAM.md` lists the pinned commit, the licenses, how the engine is built, and every change VNDegen made to it.
+VNDegen runs VisualArt's SiglusEngine and RealLive games on siglus_rs, an open-source Rust reimplementation of the engine (https://github.com/xmoezzz/siglus_rs, MPL-2.0), built as the VNSiglus framework the app embeds. The game draws inside VNDegen's window through wgpu's Metal backend, so the VNDegen menu and touch controls work as for the other engines. `Engines/Siglus/UPSTREAM.md` lists the pinned commit, the licenses, how the engine is built, and every change VNDegen made to it.
 
 Tested with planetarian HD (SiglusEngine 1.1.132) and Harmonia (1.1.108), both the English Steam releases, in the Mac app and on the iPad and iPhone simulators: title, a new game, the story, saving, quitting, and loading after a restart, by touch, the touch gamepad, and on a case-sensitive disk.
 
@@ -8,7 +8,7 @@ Tested with planetarian HD (SiglusEngine 1.1.132) and Harmonia (1.1.108), both t
 
 A game is found by `Scene.pck` or `Gameexe.dat` in the copied folder or one folder down. siglus_rs finds the key each `Scene.pck` is encrypted with from the game's own files, in about a second, and writes it to `key.toml` in the game folder so the next start skips that step.
 
-siglus_rs also runs RealLive games, but this build leaves RealLive out: no library game uses it, and the `reallive` crate cites rlvm (GPL-3.0) in two comments, which hasn't been checked. RealLive is a feature of VNDegen's `vnsiglus` crate, off by default; the plugin, `RealLivePlugin`, stays in the package but isn't registered.
+A RealLive game is found by `Gameexe.ini` beside a `SEEN.TXT` that doesn't start with `PACL` (AVG32's), in the game's folder or one below it, when that folder has no `Scene.pck` or `Gameexe.dat`. CLANNAD's Steam release ships a launcher named `SiglusEngine_Steam.exe` beside `RealLiveSteam.dll`, and is still RealLive. RealLive games have [a section of their own](#reallive).
 
 ## Languages
 
@@ -57,11 +57,41 @@ Games start on the "Visual novel" layout: A reads on (Return), B right-clicks, w
 
 While VNDegen's menu is open the game stops and its sound is muted. Kira 0.9 can't pause, so sounds keep playing unheard. The game writes its global save then, since iOS can end a paused app without warning.
 
+## RealLive
+
+RealLive games run on the `reallive` crate of siglus_rs, built into the same VNSiglus framework. The engine composes each frame on the CPU and VNDegen shows it, at the game's own size: 1280 by 960 for CLANNAD's HD release (`#SCREENSIZE_MOD=999,1280,960`). Sound plays through kira on Core Audio, and MPEG movies through siglus_rs's own decoder. Touches and the controller reach the game as they do for SiglusEngine games ([Controls](#controls)).
+
+Tested with CLANNAD, the English HD Edition on Steam (`#REGNAME = "KEY\CLANNAD_ENHD"`), in the Mac app and on the iPad simulator: the title, a new game, the story with its voices, music and sound effects, choices, the opening movie the title plays when left alone (`op00.mpg`; the karaoke `op00_kfx.wmv` is WMV, which the RealLive engine doesn't decode), the Dangopedia from the title and from the in-game menu, the game's own save and load screens, the configuration screen, and a load after quitting and starting the app again. On Linux the story was played headless from the start to the fourth day (April 19), choosing the first answer at every choice, including the scene where a click stops Sunohara's spin. Its `Seen.txt` needs no second-level key: none of its 235 scenarios is encrypted with one.
+
+Changes for CLANNAD, each checked against the PC version under Wine:
+
+- Speaker names go through the Gameexe's `#NAMAE` table, which maps the Japanese names the script writes to the English ones shown (春原 to Sunohara), before name variables such as `＊Ｂ` are filled in.
+- The name box is a type 4 frame stretched around the name, and long names stay inside it.
+- A filter 0 window backing multiplies the picture by the window colour: the PC turns 153,148,154 under colour 100,100,160 at 200 into 81,78,109. The message window lets the scene show through as on the PC.
+- Text is drawn in a font the game ships in `dat/` when it has one, CLANNAD's MigMix 1M, laid out in the game's character cells. The PC asks for a font the first time it starts on a system without MS Gothic and lists MigMix 1M among them.
+- Latin words wrap whole, as on the PC.
+- The window button sheet's patterns each fill the whole sheet, with unused entries left as zero; the decoder now stacks them.
+- The Dangopedia's select opcode (`0:2:10`) and its variable bank (`intH`, bytecode bank 7) are read.
+- Loading a game from the title redraws the screen; the load menu's manual drawing mode used to keep it on screen. A movie shows while drawing is manual.
+
+Saves are siglus_rs's own format, in `savedata_rs/` in VNDegen's data folder for the game. They restore to VNDegen on another device, but the PC version can't read them and VNDegen can't read the PC's `SAVEDATA/`, so the backup page warns about that.
+
+### rlvm
+
+The `reallive` crate cites rlvm (GPL-3.0) in two comments. Both places were compared with rlvm's source (commit `e38cda7`, 2024-09-08) on 2026-11-30:
+
+- `hik.rs` reads HIK animations by the tags, value counts and layer order that rlvm's notes (`doc/notes/HIK.txt`) and reader describe. Those are facts about the file format. The code isn't a translation of rlvm's: it reads the tags in one match with the skipped ones merged, resolves the clip area after reading, and picks frames, restarts animations and clips its own way.
+- `modules/sys.rs` draws a `timetable2` `_JUMP` segment as the parabola `1 - (2p - 1)²` over each cycle, the formula rlvm uses. The code around it follows the command's segment rules but not rlvm's code: it handles segment kinds rlvm doesn't, counts `timetablelen2` durations from the start time, and has its own interpolation modes.
+
+Neither is copied or translated code, so the GPL doesn't reach them, and they stay as they are.
+
 ## Known limits
 
 - The language follows the system's preferred languages; there is no per-game choice.
 - Sound keeps playing, muted, while VNDegen's menu is open.
 - SiglusEngine games read a gamepad on the PC. VNDegen sends them keys and clicks instead, so a game's own gamepad prompts don't show.
 - Network features, such as planetarian HD's Tweet button, do nothing.
-- RealLive games aren't supported in this build.
+- RealLive saves don't move to or from the PC version.
+- CLANNAD's Steam achievements aren't reported anywhere. The achievement scene's MULTI_MESSAGE block (`0:3:112` with its texts in braces) isn't decoded, so that scene skips it and logs an error.
+- RealLive's settings dialogs that the original draws itself, such as volume, aren't drawn; CLANNAD's own configuration screen works.
 - Tomoyo After's dungeon game and Little Busters!' baseball game, which are RealLive DLLs, would not run: siglus_rs's ports of them are decompiled code with no license, and VNDegen leaves them out.

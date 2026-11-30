@@ -2,7 +2,7 @@
 //!
 //! | bank | scope | size |
 //! | --- | --- | --- |
-//! | `intA`–`intF` | local (saved with a game) | 2000 |
+//! | `intA`–`intF`, `intH` | local (saved with a game) | 2000 |
 //! | `intG`, `intZ` | global (shared by all saves) | 2000 |
 //! | `intL` | per call frame (`*_with` arguments) | 40 |
 //! | `strS` | local | 2000 |
@@ -32,7 +32,7 @@ pub const NAME_COUNT: usize = 702;
 /// A decoded integer memory reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IntRef {
-    /// 0–6 = A–G, 7 = Z, 8 = L.
+    /// 0–6 = A–G, 7 = Z, 8 = L, 9 = H.
     pub bank: u8,
     /// 0 = 32-bit, 1 = 1-bit, 2 = 2-bit, 3 = 4-bit, 4 = 8-bit.
     pub width: u8,
@@ -41,6 +41,7 @@ pub struct IntRef {
 
 pub const BANK_Z: u8 = 7;
 pub const BANK_L: u8 = 8;
+pub const BANK_H: u8 = 9;
 
 impl IntRef {
     /// Decodes a bytecode bank byte.
@@ -48,6 +49,7 @@ impl IntRef {
         let width = byte / 26;
         let bank = match byte % 26 {
             b @ 0..=6 => b,
+            bank::INT_H => BANK_H,
             bank::INT_Z => BANK_Z,
             bank::INT_L => BANK_L,
             _ => return None,
@@ -55,12 +57,13 @@ impl IntRef {
         (width <= 4).then_some(Self { bank, width, index })
     }
 
-    /// `A`–`G`, `Z` or `L`, optionally with a width suffix (`"b"`, `"2b"`,
+    /// `A`–`H`, `Z` or `L`, optionally with a width suffix (`"b"`, `"2b"`,
     /// `"4b"`, `"8b"`).
     pub fn named(name: &str, index: i32) -> Option<Self> {
         let mut chars = name.chars();
         let bank = match chars.next()?.to_ascii_uppercase() {
             c @ 'A'..='G' => c as u8 - b'A',
+            'H' => BANK_H,
             'Z' => BANK_Z,
             'L' => BANK_L,
             _ => return None,
@@ -78,6 +81,7 @@ impl IntRef {
 
     pub fn to_bytecode(self) -> u8 {
         let base = match self.bank {
+            BANK_H => bank::INT_H,
             BANK_Z => bank::INT_Z,
             BANK_L => bank::INT_L,
             other => other,
@@ -88,11 +92,16 @@ impl IntRef {
     pub fn name(self) -> String {
         let bank = match self.bank {
             0..=6 => char::from(b'A' + self.bank).to_string(),
+            BANK_H => "H".into(),
             BANK_Z => "Z".into(),
             _ => "L".into(),
         };
         let width = ["", "b", "2b", "4b", "8b"][usize::from(self.width.min(4))];
         format!("int{bank}{width}[{}]", self.index)
+    }
+
+    pub fn is_local(self) -> bool {
+        self.bank <= 5 || self.bank == BANK_H
     }
 
     /// Bits per element.
@@ -150,6 +159,7 @@ impl IntRef {
 pub struct LocalMemory {
     /// `intA`–`intF`.
     pub ints: [Vec<i32>; 6],
+    pub int_h: Vec<i32>,
     pub str_s: Vec<String>,
     pub local_names: Vec<String>,
 }
@@ -158,6 +168,7 @@ impl Default for LocalMemory {
     fn default() -> Self {
         Self {
             ints: std::array::from_fn(|_| vec![0; BANK_SIZE]),
+            int_h: vec![0; BANK_SIZE],
             str_s: vec![String::new(); BANK_SIZE],
             local_names: vec![String::new(); NAME_COUNT],
         }
@@ -222,6 +233,7 @@ impl Memory {
     fn words<'a>(&'a self, bank: u8, frame: &'a FrameMemory) -> Result<&'a [i32]> {
         Ok(match bank {
             0..=5 => &self.local.ints[usize::from(bank)],
+            BANK_H => &self.local.int_h,
             6 => &self.global.int_g,
             BANK_Z => &self.global.int_z,
             BANK_L => &frame.int_l,
@@ -236,6 +248,7 @@ impl Memory {
     ) -> Result<&'a mut [i32]> {
         Ok(match bank {
             0..=5 => &mut self.local.ints[usize::from(bank)],
+            BANK_H => &mut self.local.int_h,
             6 => &mut self.global.int_g,
             BANK_Z => &mut self.global.int_z,
             BANK_L => &mut frame.int_l,
@@ -302,7 +315,10 @@ impl Memory {
     /// A local integer's value at the last savepoint (global and call
     /// frame variables have none).
     pub fn savepoint_int(&self, reference: IntRef) -> Option<i32> {
-        let words = self.savepoint.ints.get(usize::from(reference.bank))?;
+        let words = match reference.bank {
+            BANK_H => &self.savepoint.int_h,
+            bank => self.savepoint.ints.get(usize::from(bank))?,
+        };
         reference.read(words).ok()
     }
 
@@ -404,6 +420,10 @@ mod tests {
         let l2 = IntRef::from_bytecode(11 + 26 * 2, 3).unwrap();
         assert_eq!((l2.bank, l2.width), (BANK_L, 2));
         assert_eq!(l2.to_bytecode(), 11 + 52);
+        let h = IntRef::from_bytecode(7, 11).unwrap();
+        assert_eq!((h.bank, h.width, h.name()), (BANK_H, 0, "intH[11]".to_owned()));
+        assert_eq!(h.to_bytecode(), 7);
+        assert!(h.is_local());
     }
 
     #[test]

@@ -169,7 +169,7 @@ impl System {
                 | 1
         };
         let fonts = if options.fonts {
-            FontSet::load_system()
+            FontSet::load_for_game(&root)
         } else {
             FontSet::empty()
         };

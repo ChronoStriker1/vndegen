@@ -1,6 +1,6 @@
 # SiglusEngine and RealLive engine upstream
 
-VNDegen runs SiglusEngine games on siglus_rs, a Rust reimplementation of VisualArt's engines, behind a C interface of VNDegen's own. RealLive is built only with `vnsiglus`'s `reallive` feature, which the app leaves off.
+VNDegen runs SiglusEngine and RealLive games on siglus_rs, a Rust reimplementation of VisualArt's engines, behind a C interface of VNDegen's own. `vnsiglus` builds RealLive with its `reallive` feature, which the app turns on.
 
 ## Sources
 
@@ -27,14 +27,14 @@ The first commit that adds `siglus_rs/` holds the upstream files unmodified, exc
 siglus_rs is under MPL-2.0 (`siglus_rs/LICENSE-MPL-2.0`), a file-level copyleft: the source of every MPL-covered file VNDegen ships, modified or not, is `siglus_rs/`. `vnsiglus/` and `wmv_stub/` are VNDegen's, under MIT.
 
 - `theora-rs` describes itself as a rewrite of libtheora 1.2.0, so its notice carries libtheora's BSD-3-Clause license (`licenses/libtheora.txt`, from https://github.com/xiph/theora).
-- `reallive` cites rlvm (GPL-3.0) in two comments, as the source of its reading of the HIK animation format and of one effect's parabola, and its tests, which VNDegen doesn't copy, can run against rlvm's test data. No code is attributed to rlvm. rlvm itself was not read for this port.
+- `reallive` cites rlvm (GPL-3.0) in two comments, as the source of its reading of the HIK animation format and of one effect's parabola, and its tests, which VNDegen doesn't copy, can run against rlvm's test data. No code is attributed to rlvm. VNDegen compared both places with rlvm's source on 2026-11-30 and found the same file-format facts and the same formula, not copied or translated code ([siglus.md](../../docs/siglus.md#rlvm)).
 - The crates of the Apple build, 263 for `aarch64-apple-ios` and audited with `cargo license` and `cargo tree`, are MIT, Apache-2.0, BSD, Zlib, ISC, Unicode-3.0, CC0-1.0, Unlicense, or MPL-2.0 (Symphonia's audio decoders and `triple_buffer`). egui, its fonts under the Ubuntu Font License, ureq, and webpki-roots (CDLA-Permissive-2.0) are upstream's desktop player's, which VNDegen doesn't build.
 
 `scripts/siglus-engine.sh` writes the notices to `build/siglus/licenses/`: siglus_rs's license, libtheora's, and each crate's license files, or for a crate that ships none, the text in `licenses/` of the license its manifest names.
 
 ## Building for Apple platforms
 
-`scripts/siglus-engine.sh build/siglus` builds `vnsiglus`, without its `reallive` feature, as a dynamic library for iOS devices, the iOS simulator, and macOS (arm64 and x86_64), and wraps it as `build/siglus/VNSiglus.xcframework`. The app links and embeds the framework, and `EngineSiglus` finds `vnsiglus_get_api_v1` in it at run time.
+`scripts/siglus-engine.sh build/siglus` builds `vnsiglus`, with its `reallive` feature, as a dynamic library for iOS devices, the iOS simulator, and macOS (arm64 and x86_64), and wraps it as `build/siglus/VNSiglus.xcframework`. The app links and embeds the framework, and `EngineSiglus` finds `vnsiglus_get_api_v1` in it at run time.
 
 - A framework rather than a static library: the Artemis engine is a Rust static library too, and two in one binary define the same standard-library symbols. The framework's two-level namespace keeps its copy to itself.
 - `siglus_scene_vm` is built without its default `desktop` feature, so on macOS it takes the path upstream's iOS host takes, with VNDegen's view instead of a winit window.
@@ -72,3 +72,10 @@ On Linux, `cargo test -p vnsiglus -p game_fs` in `siglus_rs/` tests VNDegen's in
 - Read a fixed array no further than its end offset. planetarian HD's engine writes fewer stage objects than the array's count.
 - Save a message page's text cursor, zero talk margins and the template's name text size in its PARAM record, and read the page's values without replacing the window's message offset and margins. Applying a window's template keeps the cursor of a window that holds restored text.
 - Give the call-return tests a scene with code to return into; they returned past the end of an empty scene.
+- Decode RealLive's select opcode 10 (`0:2:10`) as a selection, as CLANNAD's Dangopedia uses it.
+- Add RealLive's `intH` bank (bytecode bank 7), local and saved with the game, which CLANNAD's Dangopedia keeps its state in.
+- Show RealLive speaker names through the Gameexe's `#NAMAE` table, size a type 4 name box to the name, and blend filter 0 window backings by multiplying, as the PC does.
+- Draw RealLive text in a font the game ships in `dat/` before the host's.
+- Stack a g00's same-sized patterns when its unused region entries are all zero, as CLANNAD HD's window button sheet has them.
+- Wrap Latin words whole in RealLive text windows.
+- Return RealLive to automatic drawing and redraw after a load, and compose frames while a movie plays in manual drawing mode.

@@ -251,7 +251,7 @@ impl Machine {
                     else {
                         continue;
                     };
-                    let is_local = reference.bank <= 5;
+                    let is_local = reference.is_local();
                     if is_local != local || reference.bank == crate::memory::BANK_L {
                         continue;
                     }

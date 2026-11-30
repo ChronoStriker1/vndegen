@@ -8,6 +8,7 @@
 //! moves down with it. `【name】` sets the speaker (it is not drawn) and,
 //! like an opening quote at the start of a line, sets the indentation.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use anyhow::Result;
@@ -310,6 +311,18 @@ fn should_break(sys: &System, index: usize, c: char, rest: &[char]) -> bool {
     if state.x + width > normal {
         return true;
     }
+    let starts_word = c.is_ascii_graphic()
+        && state.x > state.indent
+        && state.chars.last().is_none_or(|last| !last.c.is_ascii_graphic());
+    if starts_word {
+        let word: i32 = std::iter::once(&c)
+            .chain(rest.iter().take_while(|next| next.is_ascii_graphic()))
+            .map(|&next| advance(config, size, next))
+            .sum();
+        if state.x + word > normal && state.indent + word <= normal {
+            return true;
+        }
+    }
     // Keep a run of following kinsoku characters with this one.
     if config.kinsoku_use && !squeeze {
         let mut end = state.x + width;
@@ -416,6 +429,25 @@ pub fn set_name(sys: &mut System, index: usize, name: &str, next: Option<char>) 
         }
     }
     sys.text.states[index].last_was_name = true;
+}
+
+pub fn translate_speakers(text: &str, names: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('【') {
+        let after = &rest[open + '【'.len_utf8()..];
+        let Some(close) = after.find('】') else {
+            break;
+        };
+        let name = &after[..close];
+        out.push_str(&rest[..open]);
+        out.push('【');
+        out.push_str(names.get(name).map_or(name, String::as_str));
+        out.push('】');
+        rest = &after[close + '】'.len_utf8()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Replaces `＊Ａ`, `％Ａ` (and `＊ＡＢ`, and a trailing full-width digit
@@ -796,7 +828,6 @@ pub(crate) fn draw_glyph(
     }
 }
 
-/// Draws the translucent backing: filter 0 subtracts, 1 blends.
 pub(crate) fn draw_backing(
     frame: &mut Surface,
     rect: Rect,
@@ -820,8 +851,7 @@ pub(crate) fn draw_backing(
             for c in 0..3 {
                 let d = u32::from(frame.rgba[at + c]);
                 frame.rgba[at + c] = if attr.filter == 0 {
-                    // Subtractive: darken by the mask, then add the colour.
-                    (d.saturating_sub(m) + colour[c] * m / 255).min(255) as u8
+                    (d * (255 * 255 - m * (255 - colour[c])) / (255 * 255)) as u8
                 } else {
                     ((d * (255 - m) + colour[c] * m) / 255) as u8
                 };
@@ -1209,6 +1239,7 @@ fn draw_name_box(
     let inner = text_width.max(min_width);
     let box_images = waku(sys, config, true);
     let (bw, bh) = match (&box_images.main, &box_images.back) {
+        (Some(_), _) if box_images.type4 => (inner + pad_x * 2, size + pad_y * 2),
         (Some(main), _) => (main.width(), main.height()),
         (None, Some(back)) => (back.width(), back.height()),
         _ => (inner + pad_x * 2, size + pad_y * 2),
@@ -1220,20 +1251,21 @@ fn draw_name_box(
     };
     let y = window.y + config.name_pos.1 - bh;
     let attr = config.effective_attr(sys.settings.window_attr);
-    match &box_images.back {
-        Some(back) => draw_backing(
+    match (&box_images.main, &box_images.back) {
+        (Some(main), _) if box_images.type4 => {
+            draw_type4(frame, main, Rect::new(x, y, bw, bh), attr, box_images.area, alpha)
+        }
+        (_, Some(back)) => draw_backing(
             frame,
             Rect::new(x, y, bw, bh),
             Some(&back.surface),
             attr,
             alpha,
         ),
-        None if box_images.main.is_none() => {
-            draw_backing(frame, Rect::new(x, y, bw, bh), None, attr, alpha)
-        }
-        None => {}
+        (None, None) => draw_backing(frame, Rect::new(x, y, bw, bh), None, attr, alpha),
+        (Some(_), None) => {}
     }
-    if let Some(main) = &box_images.main {
+    if let (Some(main), false) = (&box_images.main, box_images.type4) {
         draw_image(frame, main, 0, x, y, alpha);
     }
     let mut tx = if config.name_centering {
@@ -1358,6 +1390,46 @@ pub fn draw_string_to_dc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latin_words_wrap_whole() {
+        let mut sys = System::default();
+        let config = &mut sys.text.windows[0];
+        config.moji_size = 36;
+        config.moji_rep = (-1, 10);
+        config.moji_cnt = (30, 3);
+        let text = "I guess today's just another day of trekking through the mountains to get to school.";
+        let chars: Vec<char> = text.chars().collect();
+        for (i, &c) in chars.iter().enumerate() {
+            assert!(place_char(&mut sys, 0, c, &chars[i + 1..]));
+        }
+        let lines: Vec<String> = sys.text.current_page.lines.iter().map(|line| line.trim_end().to_owned()).collect();
+        assert_eq!(lines, ["I guess today's just another day of trekking through the", "mountains to get to school."]);
+    }
+
+    #[test]
+    fn filter_zero_backing_darkens_like_the_pc() {
+        let mut frame = Surface::new(2, 1);
+        frame.rgba.copy_from_slice(&[153, 148, 154, 255, 14, 9, 9, 255]);
+        let attr = WindowAttr { r: 100, g: 100, b: 160, alpha: 200, filter: 0 };
+        draw_backing(&mut frame, Rect::new(0, 0, 2, 1), None, attr, 255);
+        for (got, pc) in frame.rgba.iter().zip([81, 78, 109, 255, 7, 5, 6, 255]) {
+            assert!((i32::from(*got) - pc).abs() <= 1, "{:?}", frame.rgba);
+        }
+    }
+
+    #[test]
+    fn speakers_are_translated_before_names_are_interpreted() {
+        let names: HashMap<String, String> = [("春原", "Sunohara"), ("＊Ｂ・春原", "＊Ｂ & Sunohara")]
+            .into_iter()
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect();
+        assert_eq!(translate_speakers("【春原】\"Uwaah!\"", &names), "【Sunohara】\"Uwaah!\"");
+        assert_eq!(translate_speakers("【＊Ｂ・春原】\"Hi\"【渚】", &names), "【＊Ｂ & Sunohara】\"Hi\"【渚】");
+        assert_eq!(translate_speakers("【春原", &names), "【春原");
+        let name = |_: bool, _: usize| "Tomoya".to_owned();
+        assert_eq!(interpret_names(&translate_speakers("【＊Ｂ・春原】", &names), name), "【Tomoya & Sunohara】");
+    }
 
     #[test]
     fn names_are_interpreted() {

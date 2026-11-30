@@ -785,6 +785,8 @@ impl Graphics {
         self.haikei_queue.clear();
         self.haikei_ready.clear();
         self.flash = None;
+        self.draw_mode = DrawMode::Auto;
+        self.refresh_requested = true;
         self.dirty = true;
     }
 

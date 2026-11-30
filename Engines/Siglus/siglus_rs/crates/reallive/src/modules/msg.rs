@@ -11,7 +11,8 @@ use crate::textout::{self, PauseKind, PauseOp, TextoutOp};
 pub fn textout(machine: &mut Machine, text: &str) -> Result<()> {
     let text = {
         let memory = &machine.memory;
-        textout::interpret_names(text, |local, index| memory.name(local, index).to_owned())
+        let text = textout::translate_speakers(text, &machine.sys.text.speaker_names);
+        textout::interpret_names(&text, |local, index| memory.name(local, index).to_owned())
     };
     if text.is_empty() {
         return Ok(());
