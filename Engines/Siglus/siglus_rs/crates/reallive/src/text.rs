@@ -4,7 +4,7 @@
 //! windows defined by `#WINDOW.nnn.*` blocks; layout and rendering live in
 //! [`crate::textout`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::gameexe::Gameexe;
 use crate::settings::WindowAttr;
@@ -276,6 +276,7 @@ pub struct TextSystem {
     pub backlog_enabled: bool,
     /// Window positions at the last savepoint.
     savepoint_positions: Vec<WindowPos>,
+    pub speaker_names: HashMap<String, String>,
 }
 
 impl Default for TextSystem {
@@ -306,6 +307,12 @@ impl TextSystem {
             display_off: vec![false; WINDOW_COUNT],
             backlog_enabled: true,
             savepoint_positions,
+            speaker_names: exe
+                .entries()
+                .iter()
+                .filter(|entry| entry.key == "NAMAE")
+                .filter_map(|entry| Some((entry.str(0)?.to_owned(), entry.str(1)?.to_owned())))
+                .collect(),
         }
     }
 
