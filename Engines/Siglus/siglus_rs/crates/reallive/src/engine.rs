@@ -216,10 +216,11 @@ impl Engine {
     }
 
     pub fn render(&mut self) -> Surface {
+        let movie = self.machine.sys.movie.is_some();
         let gfx = &mut self.machine.sys.gfx;
         let manual = gfx.draw_mode == crate::graphics::DrawMode::Manual;
         let refresh = std::mem::take(&mut gfx.refresh_requested);
-        if manual && !refresh && gfx.transition_frame.is_none() {
+        if manual && !refresh && gfx.transition_frame.is_none() && !movie {
             if let Some(frame) = &self.shown {
                 return frame.clone();
             }
