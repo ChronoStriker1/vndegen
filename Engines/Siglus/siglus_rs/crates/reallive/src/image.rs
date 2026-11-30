@@ -240,9 +240,17 @@ pub fn decode_g00(data: &[u8]) -> Result<Image> {
             }
             // Newer files stack same-sized regions on top of each other:
             // give each its own band of the canvas.
+            let unused = Region {
+                x1: 0,
+                y1: 0,
+                x2: 0,
+                y2: 0,
+                origin_x: 0,
+                origin_y: 0,
+            };
             let real: Vec<&Region> = regions
                 .iter()
-                .filter(|r| r.width() > 0 && r.height() > 0)
+                .filter(|r| r.width() > 0 && r.height() > 0 && **r != unused)
                 .collect();
             let stacked = real.len() > 1 && real.iter().all(|r| *r == real[0]);
             if stacked {
