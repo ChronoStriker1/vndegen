@@ -74,7 +74,43 @@ Changes for CLANNAD, each checked against the PC version under Wine:
 - The Dangopedia's select opcode (`0:2:10`) and its variable bank (`intH`, bytecode bank 7) are read.
 - Loading a game from the title redraws the screen; the load menu's manual drawing mode used to keep it on screen. A movie shows while drawing is manual.
 
+A game that ships no font of its own is drawn in the font pack's substitute for the font its Gameexe names: MS Gothic for `#INIT_FONT_TYPE=0`, MS Mincho for 1, and `#INIT_FONT_NAME` for 2, the RLdev extension.
+
 Saves are siglus_rs's own format, in `savedata_rs/` in VNDegen's data folder for the game. They restore to VNDegen on another device, but the PC version can't read them and VNDegen can't read the PC's `SAVEDATA/`, so the backup page warns about that.
+
+### rlBabel
+
+Fan translations made with RLdev, Haeleth's RealLive toolkit, ship `rlBabel.dll`, which RealLive loads through `#DLL.nnn = "rlBabel"` in the Gameexe. The scenarios hand each line of text to it, and it lays the text out: it breaks lines between words, places every character at the width the font gives it, and handles names and quotes. VNDegen emulates the DLL in `reallive/src/rlbabel.rs`.
+
+Tested with Tomoyo After ~It's a Wonderful Life~, the Japanese 2005 release (RealLive 1.3.5.4, `#REGNAME = "KEY\智代アフター"`) with the Tomoyo After translation team's English patch, in the Mac app, on the iPad simulator, and played headless on Linux.
+
+**Method.** RLdev, its manual and its Kepago library headers are GPL-2.0 or later ("Programs and documentation are copyright (C) 2006 Peter Jolly (Haeleth)"). `rlBabel.dll` carries no license text, and the patch's readme forbids changing or redistributing any part of it. VNDegen took format facts only from RLdev's manual (its rlBabel, Textout, control code and Gameexe chapters), and everything else from the game's own data and black-box runs of the patched PC game under Wine. Neither `rlBabel.dll`, `RealLive.exe` nor RLdev's rlBabel sources were read, disassembled or ported.
+
+**How the scenarios call it.** Each line is a `strcpy` of the text into `strS[1900]` and a `gosub` to a routine that calls `CallDLL` on the DLL's slot:
+
+- Function 10 takes the line, given as a string reference (bank byte times 65536 plus the index, so `0x12076c` is `strS[1900]`).
+- Function 12 returns the next piece in `strS[1900]`, with the pen position in pixels in `intC[1]`, and a code the routine acts on: 1 end of the line, 2 text (`strout` and `TextPosX`), 3 a line break, 4 a new page (`page`, `TextPos(0, 0)`, then function 13), 5 `SetIndent`, 6 `ClearIndent`. The routine also handles 0, an error message, and 7, coloured text for RLdev's glosses, which Tomoyo After never asks for.
+- Function 200 is called with the choice texts before a `select`; VNDegen leaves them as they are.
+
+The text is Shift-JIS with a few control bytes: `\x01name\x02` names the speaker, `\x08` opens and closes a quote, and `\x05` followed by a code byte asks for that code (Tomoyo After uses `\x05\x03`, a line break, in its song lyrics).
+
+**Layout.** What VNDegen matched against the PC version under Wine, with the font pack's Ume Gothic standing in for MS Gothic on both:
+
+- Every character is placed at the font's own advance (11 pixels for Latin letters at Tomoyo After's 22-pixel size), not at RealLive's cell width (10 for half-width characters with `MOJI_REP` -1). VNDegen hands the characters to the script one at a time, each with its pen position, as the DLL does.
+- A word moves to the next line when it and the space after it pass the window's width, `MOJI_CNT` columns of `MOJI_SIZE + MOJI_REP` pixels. A line that is full when the text goes on starts a new page.
+- An opening quote takes a full-width cell, with the `"` in its right half, and the following lines of the speech are indented to after it. A closing quote is a half-width `"`.
+- The speaker goes to the name box, and is shown again on a new page.
+- While the DLL is loaded, choices and names are also drawn at the font's advances, as the PC draws them.
+
+Other changes for Tomoyo After, each checked against the PC version under Wine:
+
+- Name boxes drawn from an image place the name `NAME_MOJI_POS` pixels from the box's top left, centred in `NAME_MOJI_MIN` characters. Type 4 frames, as CLANNAD's, come out as before.
+- Text output keeps its typing speed across consecutive text commands, and a click shows the rest of the text up to the next pause.
+- The `CCOM_*` switches a `#CANCELCALL` menu sets end when the menu returns, a game is loaded or the game returns to the title. Tomoyo After's menu hides the message window for its save and load screens and returns without showing it again.
+- A choice that opens on a window still running its closing animation opens it again; after skipping, Tomoyo After's first choice used to come up with no options.
+- The mouse wheel and the window's Backward and Forward buttons open the backlog whatever `#WINDOW.nnn.MSGBK_USE` says. That key switches the window's own backlog button, which Tomoyo After turns off.
+
+**The dungeon game.** On July 20 the story asks "I want to play." or "I don't want to play." The first leads, through `SEEN5010`, into Dungeons & Takafumis (`SEEN7030` and the 7000 scenes), which needs `dt00.dll`; the second goes on with the story. The title's fifth entry, which the game adds later, also starts it. VNDegen leaves the DLL out, so the dungeon screen comes up with every character at level 0 and can't be played; load a save from before the choice.
 
 ### rlvm
 
@@ -94,4 +130,8 @@ Neither is copied or translated code, so the GPL doesn't reach them, and they st
 - RealLive saves don't move to or from the PC version.
 - CLANNAD's Steam achievements aren't reported anywhere. The achievement scene's MULTI_MESSAGE block (`0:3:112` with its texts in braces) isn't decoded, so that scene skips it and logs an error.
 - RealLive's settings dialogs that the original draws itself, such as volume, aren't drawn; CLANNAD's own configuration screen works.
-- Tomoyo After's dungeon game and Little Busters!' baseball game, which are RealLive DLLs, would not run: siglus_rs's ports of them are decompiled code with no license, and VNDegen leaves them out.
+- Tomoyo After's dungeon game and Little Busters!' baseball game, which are RealLive DLLs, would not run: siglus_rs's ports of them are decompiled code with no license, and VNDegen leaves them out. Tomoyo After's story goes on without the dungeon game when the player answers "I don't want to play." on July 20.
+- rlBabel's choice text function (200) leaves the choices as they are, and its glosses (code 7) aren't produced. Tomoyo After uses neither.
+- Whether the PC draws Shift-JIS punctuation such as ’ (283 lines in Tomoyo After) at its full width, as VNDegen does, wasn't checked.
+- Tomoyo After's `koe/z0713.nwk` has no voice 81, so that one line is silent.
+- The backlog is VNDegen's own overlay of earlier pages. Tomoyo After's PC version pages back inside the message window instead.
