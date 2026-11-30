@@ -8,14 +8,7 @@ pub fn open(sys: &mut System) {
     if sys.text.backlog.is_empty() {
         return;
     }
-    let msgbk = sys
-        .text
-        .windows
-        .get(sys.text.active)
-        .is_none_or(|config| config.msgbk_use);
-    if msgbk {
-        sys.text.backlog_view = Some(sys.text.backlog.len() - 1);
-    }
+    sys.text.backlog_view = Some(sys.text.backlog.len() - 1);
 }
 
 pub fn close(sys: &mut System) {

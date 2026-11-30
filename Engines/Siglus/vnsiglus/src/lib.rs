@@ -205,6 +205,8 @@ unsafe extern "C" fn set_language(code: *const c_char, pack: *const c_char) {
 
 unsafe extern "C" fn add_font(name: *const c_char, path: *const c_char, face: u32) {
     if let (Some(name), Some(path)) = (unsafe { text(name) }, unsafe { text(path) }) {
+        #[cfg(feature = "reallive")]
+        game_fs::add_named_host_font(&name, PathBuf::from(&path), face);
         siglus_scene_vm::text_render::add_host_font(&name, PathBuf::from(path), face);
     }
 }

@@ -631,6 +631,7 @@ impl Machine {
     pub fn reset_for_load(&mut self) {
         self.clear_long_ops();
         self.in_interrupt = false;
+        self.sys.end_menu();
         self.sys.reset_presentation();
     }
 

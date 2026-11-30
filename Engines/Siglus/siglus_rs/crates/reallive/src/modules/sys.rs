@@ -24,7 +24,7 @@ pub fn dispatch_event_loop(machine: &mut Machine, command: &Command) -> Result<N
         // rtlButton / rtlCancel / rtlSystem
         300..=302 => {
             machine.return_from_farcall()?;
-            machine.sys.in_menu = false;
+            machine.sys.end_menu();
             return Ok(Next::Jumped);
         }
         // yield: return from an interrupt handler.

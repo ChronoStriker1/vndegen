@@ -267,3 +267,11 @@ impl Syscom {
         }
     }
 }
+
+pub fn init_font_names(exe: &Gameexe) -> Vec<String> {
+    match exe.int_or("INIT_FONT_TYPE", 0) {
+        1 => vec!["MS Mincho".to_owned(), "ＭＳ 明朝".to_owned()],
+        2 => exe.str("INIT_FONT_NAME").map(str::to_owned).into_iter().collect(),
+        _ => vec!["MS Gothic".to_owned(), "ＭＳ ゴシック".to_owned()],
+    }
+}

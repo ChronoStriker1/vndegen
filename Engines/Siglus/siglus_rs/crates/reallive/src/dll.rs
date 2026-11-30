@@ -25,6 +25,7 @@ const TRACK: usize = 0x60;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dll {
     Ef00(Vec<f64>),
+    RlBabel(crate::rlbabel::RlBabel),
     /// Loaded by name but unknown: calls return 0.
     Unknown(String),
 }
@@ -38,6 +39,7 @@ impl Dll {
             .to_ascii_uppercase();
         match stem.as_str() {
             "EF00" => Dll::Ef00(Vec::new()),
+            "RLBABEL" | "RLBABELF" => Dll::RlBabel(Default::default()),
             _ => Dll::Unknown(name.to_owned()),
         }
     }
@@ -45,6 +47,7 @@ impl Dll {
     pub fn name(&self) -> &str {
         match self {
             Dll::Ef00(_) => "EF00",
+            Dll::RlBabel(_) => "rlBabel",
             Dll::Unknown(name) => name,
         }
     }
@@ -72,6 +75,10 @@ pub trait DllMemory {
         *slot = value;
         Ok(())
     }
+
+    fn string(&mut self, bank: u8, index: i32) -> Result<String>;
+
+    fn set_string(&mut self, bank: u8, index: i32, value: String) -> Result<()>;
 }
 
 const BANK_D: u8 = 3;
@@ -172,6 +179,10 @@ impl Dlls {
         self.slots.remove(&slot);
     }
 
+    pub fn proportional(&self) -> bool {
+        self.slots.values().any(|dll| matches!(dll, Dll::RlBabel(_)))
+    }
+
     pub fn call(
         &mut self,
         slot: i32,
@@ -188,6 +199,7 @@ impl Dlls {
                 1 => ef00_calculate(params, memory, args[1])?,
                 other => bail!("reallive: EF00 has no function {other}"),
             },
+            Dll::RlBabel(babel) => return babel.call(sys, memory, args),
             Dll::Unknown(_) => return Ok(0),
         }
         Ok(0)
@@ -203,5 +215,13 @@ pub struct Banks<'a> {
 impl DllMemory for Banks<'_> {
     fn bank(&mut self, bank: u8) -> Result<&mut [i32]> {
         self.memory.words_mut(bank, self.frame)
+    }
+
+    fn string(&mut self, bank: u8, index: i32) -> Result<String> {
+        Ok(self.memory.string(bank, index, self.frame)?.to_owned())
+    }
+
+    fn set_string(&mut self, bank: u8, index: i32, value: String) -> Result<()> {
+        self.memory.set_string(bank, index, value, self.frame)
     }
 }

@@ -66,7 +66,6 @@ pub struct WindowConfig {
     pub name_waku_dir: i32,
     pub name_waku_setno: i32,
     pub name_centering: bool,
-    pub msgbk_use: bool,
     /// `FACE.n = x, y, behind, ...`.
     pub faces: Vec<(i32, i32, i32)>,
     /// Button flags keyed by name (`CLEAR_USE`, `EXBTN_000_USE`, ...).
@@ -164,7 +163,6 @@ impl WindowConfig {
             name_waku_dir: int("NAME_WAKU_DIR", 0),
             name_waku_setno: int("NAME_WAKU_SETNO", 0),
             name_centering: int("NAME_CENTERING", 0) != 0,
-            msgbk_use: int("MSGBK_USE", 1) != 0,
             faces,
             buttons,
         }
@@ -277,6 +275,9 @@ pub struct TextSystem {
     /// Window positions at the last savepoint.
     savepoint_positions: Vec<WindowPos>,
     pub speaker_names: HashMap<String, String>,
+    pub typing: Option<(u64, f64)>,
+    pub rest_instant: bool,
+    pub proportional: bool,
 }
 
 impl Default for TextSystem {
@@ -313,6 +314,9 @@ impl TextSystem {
                 .filter(|entry| entry.key == "NAMAE")
                 .filter_map(|entry| Some((entry.str(0)?.to_owned(), entry.str(1)?.to_owned())))
                 .collect(),
+            typing: None,
+            rest_instant: false,
+            proportional: false,
         }
     }
 

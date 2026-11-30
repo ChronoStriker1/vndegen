@@ -79,3 +79,10 @@ On Linux, `cargo test -p vnsiglus -p game_fs` in `siglus_rs/` tests VNDegen's in
 - Stack a g00's same-sized patterns when its unused region entries are all zero, as CLANNAD HD's window button sheet has them.
 - Wrap Latin words whole in RealLive text windows.
 - Return RealLive to automatic drawing and redraw after a load, and compose frames while a movie plays in manual drawing mode.
+- Emulate RealLive's rlBabel DLL (`reallive/src/rlbabel.rs`), which RLdev fan translations such as Tomoyo After's use to lay out their text, and with it loaded place window text, choices and names at the font's own advances.
+- Draw a RealLive game that ships no font in the host's substitute for the font its Gameexe names (`INIT_FONT_TYPE`, `INIT_FONT_NAME`), from named host fonts `vnsiglus` registers through `game_fs`.
+- Place a RealLive name drawn in an image name box at `NAME_MOJI_POS` from the box's top left, centred in `NAME_MOJI_MIN` characters.
+- Keep RealLive's typing speed across consecutive text commands, and let a click show the text up to the next pause.
+- End RealLive's `CCOM_*` switches when a `#CANCELCALL` menu returns, a game loads or the game returns to the title.
+- Reopen a RealLive window that is still closing when text or a choice opens it.
+- Open the RealLive backlog whatever a window's `MSGBK_USE` says; it switches the window's backlog button.

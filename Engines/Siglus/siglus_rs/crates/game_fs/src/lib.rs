@@ -369,6 +369,24 @@ pub fn add_host_font_path(path: impl AsRef<Path>) -> io::Result<()> {
     }
 }
 
+static NAMED_HOST_FONTS: std::sync::Mutex<Vec<(String, PathBuf, u32)>> =
+    std::sync::Mutex::new(Vec::new());
+
+pub fn add_named_host_font(name: &str, path: PathBuf, face: u32) {
+    if let Ok(mut fonts) = NAMED_HOST_FONTS.lock() {
+        fonts.retain(|(known, _, _)| !known.eq_ignore_ascii_case(name));
+        fonts.push((name.to_owned(), path, face));
+    }
+}
+
+pub fn named_host_font(name: &str) -> Option<(PathBuf, u32)> {
+    let fonts = NAMED_HOST_FONTS.lock().ok()?;
+    fonts
+        .iter()
+        .find(|(known, _, _)| known.eq_ignore_ascii_case(name))
+        .map(|(_, path, face)| (path.clone(), *face))
+}
+
 /// Fonts registered with [`add_host_font`], oldest first.
 pub fn host_fonts() -> Vec<std::sync::Arc<Vec<u8>>> {
     HOST_FONTS

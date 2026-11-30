@@ -51,7 +51,7 @@ final class RealLiveSession: EngineSession {
         try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
         try? Data().write(to: logURL)
-        core.prepare(log: logURL, font: FontPack.resolve("MS PGothic")?.file)
+        core.prepare(log: logURL, font: FontPack.resolve("MS PGothic")?.file, fonts: FontPack.entries)
         var error: UnsafeMutablePointer<CChar>?
         guard let opened = core.api.reallive_open!(root.path, saves.path, &error) else {
             siglusLog.error("\(self.launch.game.id.rawValue, privacy: .public): \(self.core.take(error), privacy: .public)")
