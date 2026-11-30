@@ -119,7 +119,7 @@ impl FontSet {
         }
     }
 
-    pub fn load_for_game(root: &Path) -> Self {
+    pub fn load_for_game(root: &Path, preferred: &[String]) -> Self {
         let mut paths: Vec<_> = game_fs::read_dir(root.join("dat"))
             .into_iter()
             .flatten()
@@ -137,6 +137,11 @@ impl FontSet {
             .filter_map(|path| game_fs::read(path).ok())
             .flat_map(load_faces)
             .collect();
+        let named = preferred.iter().find_map(|name| {
+            let (path, face) = game_fs::named_host_font(name)?;
+            FontVec::try_from_vec_and_index(std::fs::read(path).ok()?, face).ok()
+        });
+        faces.extend(named);
         let system = Self::load_system();
         faces.extend(system.faces);
         Self {

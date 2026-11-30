@@ -224,3 +224,94 @@ impl RlBabel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Memory {
+        ints: HashMap<(u8, i32), i32>,
+        strings: HashMap<(u8, i32), String>,
+    }
+
+    impl DllMemory for Memory {
+        fn bank(&mut self, _: u8) -> Result<&mut [i32]> {
+            anyhow::bail!("unused")
+        }
+
+        fn set(&mut self, bank: u8, index: i32, value: i32) -> Result<()> {
+            self.ints.insert((bank, index), value);
+            Ok(())
+        }
+
+        fn string(&mut self, bank: u8, index: i32) -> Result<String> {
+            Ok(self.strings.get(&(bank, index)).cloned().unwrap_or_default())
+        }
+
+        fn set_string(&mut self, bank: u8, index: i32, value: String) -> Result<()> {
+            self.strings.insert((bank, index), value);
+            Ok(())
+        }
+    }
+
+    const BUFFER: i32 = 0x12_076c;
+    const PEN: i32 = 0x2_0001;
+
+    fn lay_out(text: &str) -> Vec<(i32, String)> {
+        let mut sys = System::default();
+        sys.text.proportional = true;
+        let config = &mut sys.text.windows[0];
+        config.moji_size = 22;
+        config.moji_rep = (-1, 6);
+        config.moji_cnt = (32, 3);
+        config.indent_use = true;
+        config.name_mod = 1;
+        let mut memory = Memory::default();
+        memory.strings.insert((0x12, 1900), text.to_owned());
+        let mut babel = RlBabel::default();
+        babel.call(&mut sys, &mut memory, [10, BUFFER, 0, 0, 0]).unwrap();
+        let mut lines = vec![(0, String::new())];
+        loop {
+            let code = babel.call(&mut sys, &mut memory, [12, BUFFER, PEN, 0, 0]).unwrap();
+            let state = &mut sys.text.states[0];
+            match code {
+                TEXT => {
+                    let chunk = memory.strings[&(0x12, 1900)].clone();
+                    if !chunk.starts_with('【') {
+                        lines.last_mut().unwrap().1.push_str(&chunk);
+                    }
+                    state.x = memory.ints[&(2, 1)];
+                }
+                BREAK => {
+                    state.x = state.indent;
+                    state.line += 1;
+                    lines.push((state.x, String::new()));
+                }
+                SET_INDENT => state.indent = state.x,
+                CLEAR_INDENT => state.indent = 0,
+                END => return lines,
+                other => panic!("unexpected code {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn wraps_speech_as_the_pc_does() {
+        let lines = lay_out("\u{1}Tomoyo\u{2}\u{8}Each one of these will become a memory of the time we spend together.\u{8} ");
+        assert_eq!(
+            lines,
+            [(0, " \"Each one of these will become a memory of the time we ".to_owned()), (22, "spend together.\"".to_owned())]
+        );
+        let lines = lay_out("\u{1}Tomoyo\u{2}\u{8}I'll be sure to mark the day you became independent on the calendar later.\u{8} ");
+        assert_eq!(lines[1], (22, "calendar later.\"".to_owned()));
+    }
+
+    #[test]
+    fn narration_wraps_at_the_margin() {
+        let lines = lay_out("Ignoring my opinion, she continues to talk and smile to herself. ");
+        assert_eq!(lines, [(0, "Ignoring my opinion, she continues to talk and smile to ".to_owned()), (0, "herself.".to_owned())]);
+    }
+}

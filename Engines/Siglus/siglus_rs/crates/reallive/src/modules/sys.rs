@@ -25,6 +25,9 @@ pub fn dispatch_event_loop(machine: &mut Machine, command: &Command) -> Result<N
         300..=302 => {
             machine.return_from_farcall()?;
             machine.sys.in_menu = false;
+            machine.sys.text.display_off.fill(false);
+            machine.sys.gfx.ccom_hide_buttons = false;
+            machine.sys.gfx.ccom_hidden_objects.clear();
             return Ok(Next::Jumped);
         }
         // yield: return from an interrupt handler.
