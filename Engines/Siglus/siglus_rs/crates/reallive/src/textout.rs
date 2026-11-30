@@ -499,7 +499,8 @@ pub fn interpret_names(text: &str, name: impl Fn(bool, usize) -> String) -> Stri
 
 /// Opens a window if it is closed (with its opening animation).
 pub fn open_window(sys: &mut System, index: usize) {
-    if sys.text.states[index].visible {
+    let state = &sys.text.states[index];
+    if state.visible && !matches!(state.animation, Some((_, false))) {
         return;
     }
     let config = &sys.text.windows[index];
