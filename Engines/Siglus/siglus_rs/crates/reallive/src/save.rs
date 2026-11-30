@@ -64,6 +64,7 @@ fn write_local(w: &mut Writer, local: &LocalMemory) {
     for bank in &local.ints {
         w.i32s(bank);
     }
+    w.i32s(&local.int_h);
     w.strs(&local.str_s);
     w.strs(&local.local_names);
 }
@@ -72,6 +73,7 @@ fn read_local(r: &mut Reader, local: &mut LocalMemory) -> Result<()> {
     for bank in &mut local.ints {
         fill(bank, &r.i32s()?);
     }
+    fill(&mut local.int_h, &r.i32s()?);
     fill(&mut local.str_s, &r.strs()?);
     fill(&mut local.local_names, &r.strs()?);
     Ok(())
@@ -559,7 +561,7 @@ pub fn sys_query(machine: &mut Machine, command: &Command) -> Result<()> {
                 let dests = Machine::int_range(dst, count as usize);
                 for (source, dest) in sources.into_iter().zip(dests) {
                     let value = match source {
-                        crate::machine::IntTarget::Mem(reference) if reference.bank <= 5 => {
+                        crate::machine::IntTarget::Mem(reference) if reference.is_local() => {
                             let frame = crate::memory::FrameMemory::default();
                             saved.int(reference, &frame).unwrap_or(0)
                         }
