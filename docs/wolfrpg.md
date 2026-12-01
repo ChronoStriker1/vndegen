@@ -562,7 +562,9 @@ Its battle events read keys every other frame, so the Linux host's scripted pres
 `Engines/WolfRPG/host/tools/wolfdrive` keeps a game running and takes commands on its standard input (run, tap, hold,
 shot, save, load, pics, pic, sys, state, var, set, threads, chars, tp), which makes long play-throughs against the PC practical. A save
 it writes directly skips the game's own menu, which sets the flags its load screen relies on, so the PC stops on a
-black map loading one; saves meant for the PC are made from the game's menu. The Linux host reads VNDegen's font
+black map loading one; saves meant for the PC are made from the game's menu. One it writes during a False Myth 2
+battle inside a dungeon loads as the bare map without the dungeon's pictures, so a run stopped inside a dungeon is
+picked up from the game's own emergency save there (the C key on the title's load list). The Linux host reads VNDegen's font
 pack from the source folder it was built from. A build that outlives that folder draws nothing for a font the pack
 supplies: False Myth 2's sub font 1 is Arial Black, and the numbers on its Training page were blank until the host
 was built again from a folder that still exists.
@@ -645,7 +647,13 @@ was built again from a folder that still exists.
   picture again with its opacity kept, and up to 0.41.6 the face vanished and the map showed through her bust (#179).
 - System variable 115, the engine version the standard systems read, is set to 2.24 for Shift-JIS games and 3.28 for
   UTF-8 ones, since no Game.dat field is known to hold the real one.
-- False Myth 2: play has been checked to story step 510, in Chapter 5. Its messages type about half
+- False Myth 2: play has been checked through the ending and into the post-game, on the Linux host. Four places
+  where its text runs past its frame were seen there and not compared with the PC: the reminder on a dungeon's
+  sign ("*Don't forget to prepare for battle and train from") loses the end of its first line at the right edge of
+  the screen, the
+  battle hint "Stop them with Assassination before the count reaches 0!" starts off the left edge, the last word of
+  the speech bubble after "Try again!" lies outside the bubble, and in the load list the map name "Hazardous
+  Materials Control Room" lies over the number beside it. Its messages type about half
   again as fast on the PC as in VNDegen, which shows one character a frame (a 30 fps capture of one message under
   Wine; no setting for it was found in Game.dat or the system variables read so far). In a common event, self variables 1100000 to 1100009 and
   move routes for "this event" still reach only a map event's own page, unlike the running event's ID; the game's start
