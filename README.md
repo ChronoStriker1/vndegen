@@ -4,16 +4,16 @@
 
 VNDegen runs PC visual novels and RPG Maker games natively on Mac, iPhone, iPhone Duo, and iPad. Copy a game's folder into the library, and VNDegen detects its engine and lists it in a game hub modeled on Steam's Big Picture mode, with artwork from Steam and other sources. Play starts it.
 
-The games run unmodified. VNDegen does not convert or repack them, and their saves stay compatible with the PC versions.
+The games run unmodified. VNDegen does not convert or repack them. For RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, Construct 3, and Ren'Py games you can choose [Remove engine files](docs/library.md#removing-engine-files) to delete the PC runtime files VNDegen doesn't use and save space, after which that folder no longer runs on a PC. Most engines keep their saves in the PC version's own files, so saves move between VNDegen and a PC copy of the game. RealLive games use VNDegen's own save format, and Twine and Construct saves move between your devices but not to a PC. [docs/engines.md](docs/engines.md) has each engine's details.
 
 <p align="center">
-  <img src="docs/screenshots/hub-ipad.jpg" width="820" alt="The library on iPad in Capsule rows, the iPad default: a Recently played shelf with Barely Working, Nitz's Debt, Warding Witches, and Kichikuou Rance above the All games shelf">
+  <img src="docs/screenshots/hub-ipad.jpg" width="820" alt="The library on iPad in Capsule rows, the iPad default: a Recently played shelf with Siren's Call, CLANNAD, planetarian HD, Kamidori Alchemy Meister, and the placeholder tile VNDegen draws for Princess Colette's Great Adventure, which has no artwork, above the All games shelf with Tsukihime, Sabbat of the Witch, Asher, Barely Working, and a placeholder tile for Cornelica, Town of Succubi">
   <br><sub>iPad: Capsule rows</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hub-iphone.jpg" width="260" alt="The library on iPhone in portrait, in Header list, the iPhone default: wide header art for Warding Witches, Kichikuou Rance, Nitz's Debt, and Barely Working">
-  <img src="docs/screenshots/hub-mac.jpg" width="560" alt="The library on Mac in Featured, the Mac default: Warding Witches' hero art, a Godot badge, its description, and Play and Details buttons above the Recently played shelf">
+  <img src="docs/screenshots/hub-iphone.jpg" width="260" alt="The library on iPhone in portrait, in Header list, the iPhone default: header art for Siren's Call and CLANNAD, a placeholder tile for Princess Colette's Great Adventure, which has no artwork, and planetarian HD">
+  <img src="docs/screenshots/hub-mac.jpg" width="560" alt="The library on Mac in Featured, the Mac default: Siren's Call's hero art and logo, a VN Maker badge, its description, and Play and Details buttons above the Recently played shelf, with CLANNAD, planetarian HD, Kamidori Alchemy Meister, a placeholder tile for Princess Colette's Great Adventure, and False Myth 2">
   <br><sub>iPhone in portrait: Header list &nbsp;·&nbsp; Mac: Featured</sub>
 </p>
 
@@ -26,7 +26,7 @@ The games run unmodified. VNDegen does not convert or repack them, and their sav
 - **Touch, mouse and keyboard, and controllers** drive the hub and the games, with a library of controller layouts you can pick per game, edit, and add to, and a layout suggested from an RPG Maker MV, MZ, Godot, Artemis, or Wolf RPG Editor game's own files. [Controls](docs/controls.md)
 - **More than one games folder**, such as an external drive or a server, and archives unpack straight into the library. [Library](docs/library.md#adding-games)
 - **Game menu.** A long press, a right click, or X on a controller opens Play, Change artwork, Hide, Remove, and more. [Library](docs/library.md#the-game-menu)
-- **Remove engine files.** RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, and Ren'Py games can drop the PC engine files they don't need in VNDegen, about 88 to 295 MB a game on average. The game won't run on a PC from that folder afterwards. [Library](docs/library.md#removing-engine-files)
+- **Remove engine files.** RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, Construct 3, and Ren'Py games can drop the PC engine files they don't need in VNDegen, about 88 to 295 MB a game on average. The game won't run on a PC from that folder afterwards. [Library](docs/library.md#removing-engine-files)
 - **Game commands.** Menus a game keeps in its window's menu bar, such as KiriKiri's, appear in the VNDegen menu. [Controls](docs/controls.md#game-commands)
 - **Cheats** for RPG Maker MV, MZ, XP, VX, and VX Ace, Wolf RPG Editor, and AliceSoft System 3 and 4: gold, items, encounters, game speed, variables with a find by value, and switches. Godot and Flash games get game speed. [Controls](docs/controls.md#cheats)
 - **Hidden games** behind Face ID, Touch ID, or a passcode. [Library](docs/library.md#hidden-games)
@@ -45,7 +45,7 @@ The view button in the top bar switches between Header list, Capsule rows, Featu
 Header list by default, in portrait as at the top of this page and in landscape.
 
 <p align="center">
-  <img src="docs/screenshots/hub-iphone-landscape.jpg" width="820" alt="iPhone in landscape in Featured: Nitz's Debt's hero art, a Godot badge, and Play and Details buttons above the Recently played shelf">
+  <img src="docs/screenshots/hub-iphone-landscape.jpg" width="820" alt="iPhone in landscape in Featured: Barely Working's hero art and logo, a Godot badge, and Play and Details buttons above the Recently played shelf">
   <br><sub>iPhone in landscape: Featured</sub>
 </p>
 
@@ -54,7 +54,7 @@ Header list by default, in portrait as at the top of this page and in landscape.
 Capsule rows by default, full screen or in a window of any size, in either orientation.
 
 <p align="center">
-  <img src="docs/screenshots/hub-ipad-featured.jpg" width="820" alt="iPad in Featured: Kaeru nyo Panyon, an AliceSoft System 3 game, with its hero art, description, and Play and Details buttons above the Recently played shelf">
+  <img src="docs/screenshots/hub-ipad-featured.jpg" width="820" alt="iPad in Featured: CLANNAD, a RealLive game, with its hero art, logo, description, and Play and Details buttons above the Recently played shelf">
   <br><sub>iPad: Featured</sub>
 </p>
 
@@ -63,21 +63,21 @@ Capsule rows by default, full screen or in a window of any size, in either orien
 The iPhone Duo starts on Header list, like the iPhone, and arranges each display its own way. Closed, the front display puts the library's buttons in a side bar below the camera, upright or on its side. Open, the inner display shows an even number of columns, so the fold falls between two, and keeps its buttons in a side bar when held like a book. Closed and held on its side, a game uses the front display's full width by default, and the Game picture setting can fit it clear of the camera instead. Opening and closing the Duo keeps the library's place and a running game. [Library](docs/library.md#iphone-duo)
 
 <p align="center">
-  <img src="docs/screenshots/duo-front-portrait-library.jpg" width="300" alt="iPhone Duo closed and held upright, on the front display, in Header list: one column of header art led by Kaeru nyo Panyon, with the Add game, view, lock, and Settings buttons in a side bar below the camera">
-  <img src="docs/screenshots/duo-front-portrait-game.jpg" width="300" alt="iPhone Duo closed and held upright, playing Kaeru nyo Panyon, an AliceSoft System 3 game, in portrait: its title screen with the castle, the rainbow logo, and the Game, Load, Resume menu across the width of the front display">
-  <br><sub>iPhone Duo closed, front display upright: library &nbsp;·&nbsp; Kaeru nyo Panyon with in-game orientation set to Portrait</sub>
+  <img src="docs/screenshots/duo-front-portrait-library.jpg" width="300" alt="iPhone Duo closed and held upright, on the front display, in Header list: one column of header art with Siren's Call, CLANNAD, and a placeholder tile for Princess Colette's Great Adventure, with the Add game, view, lock, and Settings buttons in a side bar below the camera">
+  <img src="docs/screenshots/duo-front-portrait-game.jpg" width="300" alt="iPhone Duo closed and held upright, playing Asher, a Twine story, in portrait: the first page of Act I, a verse in a framed panel over a dark drawing of a clock and a vase, filling the front display">
+  <br><sub>iPhone Duo closed, front display upright: library &nbsp;·&nbsp; Asher with in-game orientation set to Portrait</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/duo-front-landscape-library.jpg" width="410" alt="iPhone Duo closed and held on its side, on the front display, in Header list: two columns of header art, with the side bar of buttons below the camera on the left">
-  <img src="docs/screenshots/duo-front-landscape-game.jpg" width="410" alt="iPhone Duo closed and held on its side, playing No Socks RPG, an RPG Maker MZ game, on the beach map: the game fills the full width with the camera over its top left corner, and the touch gamepad's D-pad, A B X Y, shoulder, and home buttons sit over it across the full width">
-  <br><sub>iPhone Duo closed, front display on its side: library &nbsp;·&nbsp; No Socks RPG at Full width with the touch gamepad</sub>
+  <img src="docs/screenshots/duo-front-landscape-library.jpg" width="410" alt="iPhone Duo closed and held on its side, on the front display, in Header list: two columns of header art with Tsukihime, Kamidori Alchemy Meister, Asher, and Siren's Call, with the side bar of buttons below the camera on the left">
+  <img src="docs/screenshots/duo-front-landscape-game.jpg" width="410" alt="iPhone Duo closed and held on its side, playing Kamidori Alchemy Meister, an Eushully AGE game, on its title screen: the game fills the full width with the camera over its top left corner, and the touch gamepad's D-pad, A B X Y, shoulder, and home buttons, labelled with the clicks and keys they send, sit over it across the full width">
+  <br><sub>iPhone Duo closed, front display on its side: library &nbsp;·&nbsp; Kamidori Alchemy Meister at Full width with the touch gamepad</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/duo-inner-library.jpg" width="410" alt="iPhone Duo open and held like a book, on the inner display, in Header list: two columns of header art, with the side bar of buttons on the right">
-  <img src="docs/screenshots/duo-inner-game.jpg" width="410" alt="iPhone Duo open and held like a book, playing Kaeru nyo Panyon in a forest: the party of eight lined up on the left and a dialogue box with a character portrait along the bottom, filling the inner display">
-  <br><sub>iPhone Duo open, inner display held like a book: library &nbsp;·&nbsp; Kaeru nyo Panyon</sub>
+  <img src="docs/screenshots/duo-inner-library.jpg" width="410" alt="iPhone Duo open and held like a book, on the inner display, in Header list: two columns of header art with CLANNAD, Tsukihime, Kamidori Alchemy Meister, Asher, Siren's Call, and a placeholder tile for Princess Colette's Great Adventure, with the side bar of buttons on the right">
+  <img src="docs/screenshots/duo-inner-game.jpg" width="410" alt="iPhone Duo open and held like a book, playing CLANNAD, a RealLive game: the tree-lined road up the hill to the school, with the opening credits and a line of narration in the message box, filling the inner display">
+  <br><sub>iPhone Duo open, inner display held like a book: library &nbsp;·&nbsp; CLANNAD</sub>
 </p>
 
 ### Mac
@@ -85,7 +85,7 @@ The iPhone Duo starts on Header list, like the iPhone, and arranges each display
 Featured by default, as at the top of this page, in a window of any size or full screen.
 
 <p align="center">
-  <img src="docs/screenshots/hub-mac-headers.jpg" width="820" alt="A wide Mac window in Header list: sixteen games' header art in five columns, including Warding Witches, five Rance games, Lilipalace, and No Socks RPG">
+  <img src="docs/screenshots/hub-mac-headers.jpg" width="820" alt="A wide Mac window in Header list: fifteen games in five columns, from Sabbat of the Witch (KiriKiri), CLANNAD (RealLive), planetarian HD (SiglusEngine), Kamidori Alchemy Meister (Eushully AGE), False Myth 2 (Wolf RPG Editor), Tsukihime (NScripter), Siren's Call (Visual Novel Maker), Asher (Twine), Barely Working and Warding Witches (Godot), Give an Imp a Chance! (Ren'Py), and Kichikuou Rance (AliceSoft System 3), to placeholder tiles for Princess Colette's Great Adventure, Cornelica, Town of Succubi, and Shogun Princess Christianne, which have no artwork">
   <br><sub>Mac, wide window: Header list</sub>
 </p>
 
@@ -156,13 +156,13 @@ Put each game in its own folder, named as you want it to appear. The folder name
 VNDegen rescans on launch, on pull to refresh, and when you return to the app. [docs/library.md](docs/library.md) covers archives VNDegen can't open directly, other folders, removing games, and more.
 
 <p align="center">
-  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="Warding Witches' game page on Mac: hero banner, Play, Artwork, Find metadata, Saves, and Hide buttons, a Godot badge, the Steam description and screenshots, and a details card with developer, publisher, release date, and the detected Godot 4.5.1 engine">
-  <img src="docs/screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on a library game on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, and Remove from library">
+  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="planetarian HD's game page on Mac: hero banner and logo, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, and Remove buttons, a Siglus badge, the Steam description, tags, and screenshots, and a details card with developer, publisher, release date, play time, and the detected SiglusEngine engine">
+  <img src="docs/screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on Siren's Call, a Visual Novel Maker game, on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, Remove engine files, and Remove from library">
   <br><sub>Mac: a game page &nbsp;·&nbsp; iPhone: a game's long-press menu</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/vndegen-menu.jpg" width="400" alt="The VNDegen menu over Lilipalace, an NScripter game, on iPad: Resume, Game commands, Quit to library, the control methods, and Controller layout">
+  <img src="docs/screenshots/vndegen-menu.jpg" width="400" alt="The VNDegen menu over the title screen of Lilipalace, an NScripter game, on iPad: Resume, Game commands, Quit to library, the control methods, and Controller layout">
   <img src="docs/screenshots/game-commands.jpg" width="400" alt="Game commands for Lilipalace on iPad: the game's own Skip, Skip Setting, and Text Speed menu items">
   <br><sub>iPad: the VNDegen menu and its Game commands</sub>
 </p>
@@ -172,13 +172,13 @@ VNDegen rescans on launch, on pull to refresh, and when you return to the app. [
 Games marked Hide leave the library until it is unlocked with Face ID, Touch ID, or the app passcode, and the library locks again when VNDegen goes to the background. [docs/library.md](docs/library.md#hidden-games) has the details.
 
 <p align="center">
-  <img src="docs/screenshots/unlock.jpg" width="200" alt="Passcode keypad for unlocking hidden games, with a controller focus ring on one key">
+  <img src="docs/screenshots/unlock.jpg" width="200" alt="Passcode keypad for unlocking hidden games on iPhone, with a controller focus ring on the 4 key">
   <br><sub>iPhone: the passcode keypad, with controller focus on one key</sub>
 </p>
 
 ## Controls
 
-In a game, every button from the touch gamepad or a real controller reaches the game as an Xbox controller button, read by the game's own gamepad support. Engines that read no gamepad start with a layout of keys and clicks instead: "Visual novel" for most visual novel engines, such as KiriKiri, NScripter, Artemis, SiglusEngine, AliceSoft, EAGLS, IPAC, Ikura GDL and SystemAoi, "Mouse" for Flash, Twine and PJADV, "RPG Maker controls" for RPG Maker XP, VX, VX Ace, and Smile Game Builder, and Steam's Keyboard and Mouse layout for TyranoScript. Each game has its own control method (Automatic, Touch gamepad, Mouse, or Controller) and its own button mapping, where any button can send another button, a key, a click, the mouse wheel, or mouse movement.
+In a game, every button from the touch gamepad or a real controller reaches the game as an Xbox controller button, read by the game's own gamepad support. Engines that read no gamepad start with a layout of keys and clicks instead: "Visual novel" for most visual novel engines, such as KiriKiri, NScripter, Artemis, SiglusEngine, RealLive, AliceSoft, EAGLS, IPAC, Ikura GDL and SystemAoi, "Mouse" for Flash, Twine, PJADV and Eushully AGE, "RPG Maker controls" for RPG Maker XP, VX, VX Ace, and Smile Game Builder, and Steam's Keyboard and Mouse layout for TyranoScript. Each game has its own control method (Automatic, Touch gamepad, Mouse, or Controller) and its own button mapping, where any button can send another button, a key, a click, the mouse wheel, or mouse movement.
 
 | In the library and the VNDegen menu | Controller | Keyboard |
 |---|---|---|
@@ -193,13 +193,13 @@ In a game, every button from the touch gamepad or a real controller reaches the 
 A controller's Home button, the touch gamepad's house button, the small menu button in the corner, and the backtick always open the VNDegen menu, so a mapping cannot lock you out. On a Mac, the window's close, minimise and zoom buttons hide while a game plays and show again while the menu is open. The small menu button starts in the top right corner. Drag it to move it, and it settles in the nearest corner, which the game keeps the next time it starts. With VoiceOver, its Move to next corner action steps it round the corners. [docs/controls.md](docs/controls.md) has every layout, the controller layout sheet, and each engine's keys.
 
 <p align="center">
-  <img src="docs/screenshots/no-socks-rpg-iphone.jpg" width="820" alt="No Socks RPG, an RPG Maker MZ game, running in landscape on iPhone with its in-game menu open, loaded from a Steam save">
-  <br><sub>iPhone in landscape: No Socks RPG</sub>
+  <img src="docs/screenshots/kamidori-iphone.jpg" width="820" alt="Kamidori Alchemy Meister, an Eushully AGE game, on its title screen in landscape on iPhone, played with the Mouse control method, where a tap clicks where it lands">
+  <br><sub>iPhone in landscape: Kamidori Alchemy Meister</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/touch-controls.jpg" width="560" alt="On-screen gamepad overlay with a cross D-pad, Xbox A B X Y buttons, LB RB LT RT shoulder buttons, a home button, and View and Menu buttons over No Socks RPG gameplay, with the player on the beach map">
-  <br><sub>iPhone in landscape: the touch gamepad over No Socks RPG</sub>
+  <img src="docs/screenshots/touch-controls.jpg" width="560" alt="The touch gamepad on iPhone in landscape, with a cross D-pad, Xbox A B X Y buttons, LB RB LT RT shoulder buttons, a home button, and View and Menu buttons, beside and over a story scene in False Myth 2, a Wolf RPG Editor game. LT and View show the Esc and V keys its suggested layout sends">
+  <br><sub>iPhone in landscape: the touch gamepad over False Myth 2</sub>
 </p>
 
 ## Documentation
