@@ -204,7 +204,7 @@ A controller's Home button, the touch gamepad's house button, the small menu but
 
 ## No Socks RPG on every device
 
-No Socks RPG, an RPG Maker MZ game, needs no setup in VNDegen. Its Steam art, description, screenshots, and trailer arrive on their own through keyless Steam metadata, and the game runs unmodified from its PC folder, with its own save files.
+This section is here because I really like the game and Socks is hot. No Socks RPG, an RPG Maker MZ game, needs no setup in VNDegen. Its Steam art, description, screenshots, and trailer arrive on their own through keyless Steam metadata, and the game runs unmodified from its PC folder, with its own save files.
 
 <p align="center">
   <img src="docs/screenshots/nosocks-ipad-game-page.jpg" width="820" alt="No Socks RPG's game page on iPad in landscape: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Open in Files, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, the detected RPG Maker MZ engine, and the in-game orientation">
