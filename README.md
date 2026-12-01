@@ -1,4 +1,4 @@
-<img src="App/Icon/icon-mac.svg" width="96" height="96" alt="VNDegen icon">
+<img src="App/Assets.xcassets/AppIcon.appiconset/AppIcon-macOS.png" width="96" height="96" alt="VNDegen icon">
 
 # VNDegen
 
