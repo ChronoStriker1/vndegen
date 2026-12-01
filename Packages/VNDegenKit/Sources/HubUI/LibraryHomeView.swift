@@ -5,6 +5,8 @@ struct LibraryHomeView: View {
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
+    @AppStorage(LibraryBackgroundStyle.storageKey) private var backgroundStyle = LibraryBackgroundStyle.gameArt
+    @AppStorage(MinervaSplash.storageKey) private var backgroundSplash = MinervaSplash.twilightTerrace
 
     /// Room above the first row for the top bar, which floats over the content, in the layouts without a hero.
     private var barClearance: CGFloat {
@@ -30,10 +32,17 @@ struct LibraryHomeView: View {
         let hero = nav.heroGame
         let layout = nav.layout
         ZStack {
-            switch layout {
-            case .featured: HeroBackdrop(game: hero)
-            case .capsules: HeroBackdrop(game: hero, sharp: false)
-            case .headers, .grid: Theme.background.ignoresSafeArea()
+            switch backgroundStyle {
+            case .gameArt:
+                switch layout {
+                case .featured: HeroBackdrop(game: hero)
+                case .capsules: HeroBackdrop(game: hero, sharp: false)
+                case .headers, .grid: Theme.background.ignoresSafeArea()
+                }
+            case .rotating:
+                MinervaBackdrop(splash: nav.activeSplash, emphasis: .library)
+            case .single:
+                MinervaBackdrop(splash: backgroundSplash, emphasis: .library)
             }
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -221,11 +230,20 @@ struct Wordmark: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "play.fill")
-                .font(.system(size: 10, weight: .black))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(Theme.accent.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+            if let badge = HubBundleImages.wordmarkBadge {
+                Image(decorative: badge, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 26, height: 26)
+                    .clipShape(.rect(cornerRadius: 7, style: .continuous))
+            } else {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 10, weight: .black))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Theme.accent.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+            }
             if showsName {
                 Text("VNDEGEN")
                     .font(.display(15, weight: .black))

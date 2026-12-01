@@ -77,8 +77,12 @@ public struct HubRootView: View {
             if phase == .active, case .library = hub.screen {
                 let fromBackground = backgrounded
                 backgrounded = false
+                if fromBackground { nav.rotateSplash() }
                 Task { await hub.returnToApp(fromBackground: fromBackground) }
             }
+        }
+        .onChange(of: hub.screen.isPlaying) { wasPlaying, isPlaying in
+            if wasPlaying, !isPlaying { nav.rotateSplash() }
         }
         .task { ArchiveImporter.discardStaleDropCopies() }
         .onOpenURL { url in

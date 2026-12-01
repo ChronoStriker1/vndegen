@@ -46,6 +46,8 @@ struct SettingsView: View {
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
+    @AppStorage(LibraryBackgroundStyle.storageKey) private var backgroundStyle = LibraryBackgroundStyle.gameArt
+    @AppStorage(MinervaSplash.storageKey) private var backgroundSplash = MinervaSplash.twilightTerrace
     #if os(iOS)
     @AppStorage(ControlMethod.storageKey) private var controlMethod = ControlMethod.automatic
     @AppStorage(PlayOrientation.storageKey) private var orientation = PlayOrientation.landscape
@@ -71,6 +73,26 @@ struct SettingsView: View {
                         Text("Library folders")
                     } footer: {
                         Text(FileBrowser.instructions)
+                    }
+
+                    Section {
+                        Picker("Library background", selection: Binding(
+                            get: { backgroundStyle },
+                            set: { nav.setLibraryBackgroundStyle($0) }
+                        )) {
+                            ForEach(LibraryBackgroundStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .focusRow(.libraryBackground, nav)
+                        if backgroundStyle == .single {
+                            Picker("Background artwork", selection: $backgroundSplash) {
+                                ForEach(MinervaSplash.allCases) { Text($0.title).tag($0) }
+                            }
+                            .focusRow(.backgroundSplash, nav)
+                        }
+                    } header: {
+                        Text("Appearance")
+                    } footer: {
+                        Text("The empty library always shows Minerva. Choose whether other library views use game artwork or Minerva backgrounds.")
                     }
 
                     Section("Sources and privacy") {
@@ -420,6 +442,8 @@ struct EmptyLibraryView: View {
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
+    @AppStorage(LibraryBackgroundStyle.storageKey) private var backgroundStyle = LibraryBackgroundStyle.gameArt
+    @AppStorage(MinervaSplash.storageKey) private var backgroundSplash = MinervaSplash.twilightTerrace
 
     private var steps: [String] {
         #if os(macOS)
@@ -434,82 +458,56 @@ struct EmptyLibraryView: View {
         #endif
     }
 
+    private var activeSplash: MinervaSplash {
+        backgroundStyle == .single ? backgroundSplash : nav.activeSplash
+    }
+
     var body: some View {
-        let stacked = metrics.isCompact || metrics.isShort
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 24)) : AnyLayout(HStackLayout(spacing: 56))
-        // A phone held upright keeps the posters small, so the actions show without scrolling.
-        let posters: CGFloat = metrics.isShort ? 170 : metrics.isCompact ? 150 : 240
+        let isPortrait = metrics.size.height > metrics.size.width
+        let topPadding: CGFloat = isPortrait ? max(180, metrics.size.height * 0.34) : (metrics.isShort ? 72 : 104)
         ScrollView {
-            layout {
-                PosterStack()
-                    .frame(width: posters, height: posters)
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Add your first game").font(.display(metrics.isCompact ? 28 : 36))
-                    if !hub.localArchives.isEmpty {
-                        ReadyToImportList(archives: hub.localArchives)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        HubButton(target: .addGame, kind: .primary) { Label("Add game", systemImage: "plus").fixedSize() }
-                        HStack(spacing: 12) {
-                            HubButton(target: .openFolder) { Label(FileBrowser.openTitle, systemImage: "folder.fill").fixedSize() }
-                            HubButton(target: .rescan) { Label("Rescan", systemImage: "arrow.clockwise").fixedSize() }
-                                .disabled(nav.rescanning)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text("\(index + 1)")
-                                    .font(.system(size: 13, weight: .heavy).width(.expanded))
-                                    .frame(width: 26, height: 26)
-                                    .background(Theme.accent.opacity(0.9), in: .circle)
-                                Text(step).font(.system(size: 16)).foregroundStyle(.white.opacity(0.86))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    .padding(.top, 6)
-                    Text("Add game unpacks a zip, RAR, 7z, or ISO file, or a GOG installer, into the library.")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.tertiaryText)
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Add your first game").font(.display(metrics.isCompact ? 28 : 36))
+                if !hub.localArchives.isEmpty {
+                    ReadyToImportList(archives: hub.localArchives)
                 }
-                .frame(maxWidth: 520, alignment: .leading)
+                VStack(alignment: .leading, spacing: 12) {
+                    HubButton(target: .addGame, kind: .primary) { Label("Add game", systemImage: "plus").fixedSize() }
+                    HStack(spacing: 12) {
+                        HubButton(target: .openFolder) { Label(FileBrowser.openTitle, systemImage: "folder.fill").fixedSize() }
+                        HubButton(target: .rescan) { Label("Rescan", systemImage: "arrow.clockwise").fixedSize() }
+                            .disabled(nav.rescanning)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("\(index + 1)")
+                                .font(.system(size: 13, weight: .heavy).width(.expanded))
+                                .frame(width: 26, height: 26)
+                                .background(Theme.accent.opacity(0.9), in: .circle)
+                            Text(step).font(.system(size: 16)).foregroundStyle(.white.opacity(0.9))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.top, 6)
+                Text("Add game unpacks a zip, RAR, 7z, or ISO file, or a GOG installer, into the library.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.secondaryText)
             }
+            .frame(maxWidth: isPortrait ? 520 : min(500, metrics.size.width * 0.54), alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: isPortrait ? .center : .leading)
             .padding(.horizontal, metrics.padding)
-            .padding(.top, stacked ? 72 : 90)
-            .padding(.bottom, stacked ? 40 : 90)
-            .frame(maxWidth: .infinity, minHeight: metrics.size.height)
+            .padding(.top, topPadding)
+            .padding(.bottom, isPortrait ? 44 : 80)
+            .frame(maxWidth: .infinity, minHeight: metrics.size.height, alignment: isPortrait ? .bottom : .center)
         }
         .scrollIndicators(.hidden)
         .balancedHorizontalSafeArea(metrics)
         .refreshable { await hub.refreshLibrary() }
         .background {
-            RadialGradient(colors: [Theme.accent.opacity(0.22), Theme.background], center: .init(x: 0.3, y: 0.35),
-                           startRadius: 0, endRadius: max(metrics.size.width, metrics.size.height) * 0.7)
-                .ignoresSafeArea()
+            MinervaBackdrop(splash: activeSplash, emphasis: .empty)
         }
-    }
-}
-
-/// Three fanned generated posters, standing in for the library the user is about to add.
-private struct PosterStack: View {
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width * 0.5
-            ZStack {
-                ForEach(Array(["Your VN", "Your RPG", "Your Game"].enumerated()), id: \.offset) { index, title in
-                    PlaceholderArt(title: title)
-                        .frame(width: width, height: width * 1.5)
-                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.15)) }
-                        .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
-                        .rotationEffect(.degrees(Double(index - 1) * 12), anchor: .bottom)
-                        .offset(x: CGFloat(index - 1) * width * 0.42, y: index == 1 ? -8 : 0)
-                        .zIndex(index == 1 ? 1 : 0)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .accessibilityHidden(true)
     }
 }

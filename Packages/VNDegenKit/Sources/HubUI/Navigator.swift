@@ -120,6 +120,7 @@ final class Navigator {
         /// that shows all of them or fewer.
         case pageScreenshot(Int), pageScreenshotsMore
         case settingsPage(SettingsPage)
+        case libraryBackground, backgroundSplash
         /// Settings pickers, iOS only. Confirm and left and right step through the values.
         case controlMethod, controllerMouse, mouseStyle, playOrientation, sideCameraPicture
         case engineOption(EngineID?)
@@ -235,6 +236,7 @@ final class Navigator {
     /// Whether the game page's screenshot grid shows every screenshot rather than its first rows. Each page starts collapsed.
     var showsAllScreenshots = false
     private(set) var rescanning = false
+    private(set) var activeSplash = MinervaSplash.random()
     /// Settings' SoundFont file picker is open.
     var pickingSoundFont = false
     /// Settings' folder picker for a new library folder is open.
@@ -384,7 +386,9 @@ final class Navigator {
         case .settings:
             var rows = [Row(id: "settings-back", items: [.back]), Row(id: "settings-openFolder", items: [.openFolder])]
             rows += hub.library.folders.map { Row(id: "settings-folder-\($0.id)", items: [.showLibraryFolder($0.id), .removeLibraryFolder($0.id)]) }
-            var items: [Target] = [.addLibraryFolder, .rescan, .settingsPage(.metadata), .settingsPage(.lock), .settingsPage(.saves)]
+            var items: [Target] = [.addLibraryFolder, .rescan, .libraryBackground]
+            if LibraryBackgroundStyle.setting == .single { items.append(.backgroundSplash) }
+            items += [.settingsPage(.metadata), .settingsPage(.lock), .settingsPage(.saves)]
             #if os(iOS)
             let method = ControlMethod.setting
             items.append(.controlMethod)
@@ -567,7 +571,7 @@ final class Navigator {
         case let .importArchive(url): openImport([url])
         case .openFolder: FileBrowser.open(hub.library.paths.gamesRoot, create: true)
         case .rescan: rescan()
-        case .controlMethod, .controllerMouse, .mouseStyle, .playOrientation, .sideCameraPicture: stepSetting(target, by: 1)
+        case .libraryBackground, .backgroundSplash, .controlMethod, .controllerMouse, .mouseStyle, .playOrientation, .sideCameraPicture: stepSetting(target, by: 1)
         case .layoutButton: layout = layout.next
         case .settingsButton: push(.settings)
         case .lockButton: toggleLibraryLock()
@@ -932,9 +936,32 @@ final class Navigator {
         }
     }
 
+    func rotateSplash() {
+        activeSplash = MinervaSplash.random(excluding: activeSplash)
+    }
+
+    func setLibraryBackgroundStyle(_ style: LibraryBackgroundStyle) {
+        UserDefaults.standard.set(style.rawValue, forKey: LibraryBackgroundStyle.storageKey)
+        if focus == .backgroundSplash, style != .single {
+            setFocus(.libraryBackground)
+        }
+    }
+
     /// Steps a settings picker through its values. Returns false for targets that are not pickers.
     @discardableResult
     private func stepSetting(_ target: Target, by step: Int) -> Bool {
+        switch target {
+        case .libraryBackground:
+            let values = LibraryBackgroundStyle.allCases
+            let index = values.firstIndex(of: LibraryBackgroundStyle.setting) ?? 0
+            setLibraryBackgroundStyle(values[(index + step + values.count) % values.count])
+            return true
+        case .backgroundSplash:
+            cycle(MinervaSplash.storageKey, fallback: MinervaSplash.setting, by: step)
+            return true
+        default:
+            break
+        }
         #if os(iOS)
         switch target {
         case .controlMethod: setControlMethod(ControlMethod.setting.stepped(by: step))
@@ -959,6 +986,7 @@ final class Navigator {
             setFocus(.controlMethod)
         }
     }
+    #endif
 
     /// Writes the next value to the defaults key that the settings screen's `@AppStorage` reads.
     private func cycle<Value: CaseIterable & RawRepresentable<String> & Equatable>(_ key: String, fallback: Value, by step: Int) {
@@ -967,7 +995,6 @@ final class Navigator {
         let index = values.firstIndex(of: current) ?? 0
         UserDefaults.standard.set(values[(index + step + values.count) % values.count].rawValue, forKey: key)
     }
-    #endif
 
     /// Bumped when an engine option changes, so views that show one read it again. The engine keeps it outside the
     /// library.

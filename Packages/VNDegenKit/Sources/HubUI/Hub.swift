@@ -14,6 +14,11 @@ public final class Hub {
     public enum Screen {
         case library
         case playing(GameID, any EngineSession)
+
+        var isPlaying: Bool {
+            if case .playing = self { return true }
+            return false
+        }
     }
 
     public let library: LibraryStore
