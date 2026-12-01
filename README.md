@@ -7,13 +7,13 @@ VNDegen runs PC visual novels and RPG Maker games natively on Mac, iPhone, iPhon
 The games run unmodified. VNDegen does not convert or repack them. For RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, Construct 3, and Ren'Py games you can choose [Remove engine files](docs/library.md#removing-engine-files) to delete the PC runtime files VNDegen doesn't use and save space, after which that folder no longer runs on a PC. Most engines keep their saves in the PC version's own files, so saves move between VNDegen and a PC copy of the game. RealLive games use VNDegen's own save format, and Twine and Construct saves move between your devices but not to a PC. [docs/engines.md](docs/engines.md) has each engine's details.
 
 <p align="center">
-  <img src="docs/screenshots/hub-ipad.jpg" width="820" alt="The library on iPad in Capsule rows, the iPad default: a Recently played shelf with Siren's Call, CLANNAD, planetarian HD, Kamidori Alchemy Meister, and the placeholder tile VNDegen draws for Princess Colette's Great Adventure, which has no artwork, above the All games shelf with Tsukihime, Sabbat of the Witch, Asher, Barely Working, and a placeholder tile for Cornelica, Town of Succubi">
+  <img src="docs/screenshots/hub-ipad.jpg" width="820" alt="The library on iPad in Capsule rows, the iPad default: a Recently played shelf with Siren's Call, CLANNAD, planetarian HD, Kamidori Alchemy Meister, and the placeholder tile VNDegen draws for Princess Colette's Great Adventure, which has no artwork, above the All games shelf, scrolled along to a placeholder tile for Cornelica, Town of Succubi, Give an Imp a Chance!, Kichikuou Rance, Sabbat of the Witch, and a placeholder tile for Shogun Princess Christianne">
   <br><sub>iPad: Capsule rows</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hub-iphone.jpg" width="260" alt="The library on iPhone in portrait, in Header list, the iPhone default: header art for Siren's Call and CLANNAD, a placeholder tile for Princess Colette's Great Adventure, which has no artwork, and planetarian HD">
-  <img src="docs/screenshots/hub-mac.jpg" width="560" alt="The library on Mac in Featured, the Mac default: Siren's Call's hero art and logo, a VN Maker badge, its description, and Play and Details buttons above the Recently played shelf, with CLANNAD, planetarian HD, Kamidori Alchemy Meister, a placeholder tile for Princess Colette's Great Adventure, and False Myth 2">
+  <img src="docs/screenshots/hub-iphone.jpg" width="260" alt="The library on iPhone in portrait, in Header list, the iPhone default: header art for Barely Working, Siren's Call, CLANNAD, and planetarian HD">
+  <img src="docs/screenshots/hub-mac.jpg" width="560" alt="The library on Mac in Featured, the Mac default: Siren's Call's hero art and Steam logo, a VN Maker badge, its description, and Play and Details buttons above the Recently played shelf, with CLANNAD, planetarian HD, Kamidori Alchemy Meister, a placeholder tile for Princess Colette's Great Adventure, and False Myth 2">
   <br><sub>iPhone in portrait: Header list &nbsp;·&nbsp; Mac: Featured</sub>
 </p>
 
@@ -45,7 +45,7 @@ The view button in the top bar switches between Header list, Capsule rows, Featu
 Header list by default, in portrait as at the top of this page and in landscape.
 
 <p align="center">
-  <img src="docs/screenshots/hub-iphone-landscape.jpg" width="820" alt="iPhone in landscape in Featured: Barely Working's hero art and logo, a Godot badge, and Play and Details buttons above the Recently played shelf">
+  <img src="docs/screenshots/hub-iphone-landscape.jpg" width="820" alt="iPhone in landscape in Featured: Barely Working's hero art and Steam logo, a Godot badge, and Play and Details buttons above the Recently played shelf">
   <br><sub>iPhone in landscape: Featured</sub>
 </p>
 
@@ -54,7 +54,7 @@ Header list by default, in portrait as at the top of this page and in landscape.
 Capsule rows by default, full screen or in a window of any size, in either orientation.
 
 <p align="center">
-  <img src="docs/screenshots/hub-ipad-featured.jpg" width="820" alt="iPad in Featured: CLANNAD, a RealLive game, with its hero art, logo, description, and Play and Details buttons above the Recently played shelf">
+  <img src="docs/screenshots/hub-ipad-featured.jpg" width="820" alt="iPad in Featured: CLANNAD, a RealLive game, with its hero art, Steam logo, description, and Play and Details buttons above the Recently played shelf">
   <br><sub>iPad: Featured</sub>
 </p>
 
@@ -63,19 +63,19 @@ Capsule rows by default, full screen or in a window of any size, in either orien
 The iPhone Duo starts on Header list, like the iPhone, and arranges each display its own way. Closed, the front display puts the library's buttons in a side bar below the camera, upright or on its side. Open, the inner display shows an even number of columns, so the fold falls between two, and keeps its buttons in a side bar when held like a book. Closed and held on its side, a game uses the front display's full width by default, and the Game picture setting can fit it clear of the camera instead. Opening and closing the Duo keeps the library's place and a running game. [Library](docs/library.md#iphone-duo)
 
 <p align="center">
-  <img src="docs/screenshots/duo-front-portrait-library.jpg" width="300" alt="iPhone Duo closed and held upright, on the front display, in Header list: one column of header art with Siren's Call, CLANNAD, and a placeholder tile for Princess Colette's Great Adventure, with the Add game, view, lock, and Settings buttons in a side bar below the camera">
+  <img src="docs/screenshots/duo-front-portrait-library.jpg" width="300" alt="iPhone Duo closed and held upright, on the front display, in Header list: one column of header art with Siren's Call, CLANNAD, and planetarian HD, with the Add game, view, lock, and Settings buttons in a side bar below the camera">
   <img src="docs/screenshots/duo-front-portrait-game.jpg" width="300" alt="iPhone Duo closed and held upright, playing Asher, a Twine story, in portrait: the first page of Act I, a verse in a framed panel over a dark drawing of a clock and a vase, filling the front display">
   <br><sub>iPhone Duo closed, front display upright: library &nbsp;·&nbsp; Asher with in-game orientation set to Portrait</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/duo-front-landscape-library.jpg" width="410" alt="iPhone Duo closed and held on its side, on the front display, in Header list: two columns of header art with Tsukihime, Kamidori Alchemy Meister, Asher, and Siren's Call, with the side bar of buttons below the camera on the left">
+  <img src="docs/screenshots/duo-front-landscape-library.jpg" width="410" alt="iPhone Duo closed and held on its side, on the front display, in Header list: two columns of header art with Siren's Call, CLANNAD, planetarian HD, and Kamidori Alchemy Meister, with the side bar of buttons below the camera on the left">
   <img src="docs/screenshots/duo-front-landscape-game.jpg" width="410" alt="iPhone Duo closed and held on its side, playing Kamidori Alchemy Meister, an Eushully AGE game, on its title screen: the game fills the full width with the camera over its top left corner, and the touch gamepad's D-pad, A B X Y, shoulder, and home buttons, labelled with the clicks and keys they send, sit over it across the full width">
   <br><sub>iPhone Duo closed, front display on its side: library &nbsp;·&nbsp; Kamidori Alchemy Meister at Full width with the touch gamepad</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/duo-inner-library.jpg" width="410" alt="iPhone Duo open and held like a book, on the inner display, in Header list: two columns of header art with CLANNAD, Tsukihime, Kamidori Alchemy Meister, Asher, Siren's Call, and a placeholder tile for Princess Colette's Great Adventure, with the side bar of buttons on the right">
+  <img src="docs/screenshots/duo-inner-library.jpg" width="410" alt="iPhone Duo open and held like a book, on the inner display, in Header list: two columns of header art with Siren's Call, CLANNAD, planetarian HD, Kamidori Alchemy Meister, a placeholder tile for Princess Colette's Great Adventure, and False Myth 2, with the side bar of buttons on the right">
   <img src="docs/screenshots/duo-inner-game.jpg" width="410" alt="iPhone Duo open and held like a book, playing CLANNAD, a RealLive game: the tree-lined road up the hill to the school, with the opening credits and a line of narration in the message box, filling the inner display">
   <br><sub>iPhone Duo open, inner display held like a book: library &nbsp;·&nbsp; CLANNAD</sub>
 </p>
@@ -85,7 +85,7 @@ The iPhone Duo starts on Header list, like the iPhone, and arranges each display
 Featured by default, as at the top of this page, in a window of any size or full screen.
 
 <p align="center">
-  <img src="docs/screenshots/hub-mac-headers.jpg" width="820" alt="A wide Mac window in Header list: fifteen games in five columns, from Sabbat of the Witch (KiriKiri), CLANNAD (RealLive), planetarian HD (SiglusEngine), Kamidori Alchemy Meister (Eushully AGE), False Myth 2 (Wolf RPG Editor), Tsukihime (NScripter), Siren's Call (Visual Novel Maker), Asher (Twine), Barely Working and Warding Witches (Godot), Give an Imp a Chance! (Ren'Py), and Kichikuou Rance (AliceSoft System 3), to placeholder tiles for Princess Colette's Great Adventure, Cornelica, Town of Succubi, and Shogun Princess Christianne, which have no artwork">
+  <img src="docs/screenshots/hub-mac-headers.jpg" width="820" alt="A wide Mac window in Header list: fifteen games in five columns, from Siren's Call (Visual Novel Maker), CLANNAD (RealLive), planetarian HD (SiglusEngine), Kamidori Alchemy Meister (Eushully AGE), False Myth 2 (Wolf RPG Editor), Barely Working and Warding Witches (Godot), Asher (Twine), Give an Imp a Chance! (Ren'Py), Kichikuou Rance (AliceSoft System 3), Sabbat of the Witch (KiriKiri), and Tsukihime (NScripter), to placeholder tiles for Princess Colette's Great Adventure, Cornelica, Town of Succubi, and Shogun Princess Christianne, which have no artwork">
   <br><sub>Mac, wide window: Header list</sub>
 </p>
 
@@ -156,7 +156,7 @@ Put each game in its own folder, named as you want it to appear. The folder name
 VNDegen rescans on launch, on pull to refresh, and when you return to the app. [docs/library.md](docs/library.md) covers archives VNDegen can't open directly, other folders, removing games, and more.
 
 <p align="center">
-  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="No Socks RPG's game page on Mac: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, play time, folder, and the detected RPG Maker MZ engine">
+  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="No Socks RPG's game page on Mac: Steam hero banner and logo, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, play time, folder, and the detected RPG Maker MZ engine">
   <img src="docs/screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on Siren's Call, a Visual Novel Maker game, on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, Remove engine files, and Remove from library">
   <br><sub>Mac: a game page &nbsp;·&nbsp; iPhone: a game's long-press menu</sub>
 </p>
@@ -207,7 +207,7 @@ A controller's Home button, the touch gamepad's house button, the small menu but
 This section is here because I really like the game and Socks is hot. No Socks RPG, an RPG Maker MZ game, needs no setup in VNDegen. Its Steam art, description, screenshots, and trailer arrive on their own through keyless Steam metadata, and the game runs unmodified from its PC folder, with its own save files.
 
 <p align="center">
-  <img src="docs/screenshots/nosocks-ipad-game-page.jpg" width="820" alt="No Socks RPG's game page on iPad in landscape: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Open in Files, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, the detected RPG Maker MZ engine, and the in-game orientation">
+  <img src="docs/screenshots/nosocks-ipad-game-page.jpg" width="820" alt="No Socks RPG's game page on iPad in landscape: Steam hero banner and logo, Play, Artwork, Find metadata, Saves, Hide, Open in Files, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, the detected RPG Maker MZ engine, and the in-game orientation">
   <br><sub>iPad: No Socks RPG's game page, with its Steam trailer ahead of the screenshots</sub>
 </p>
 
