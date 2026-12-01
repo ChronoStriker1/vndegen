@@ -273,8 +273,9 @@ struct GamePageView: View {
             if let genres = metadata?.genres, !genres.isEmpty {
                 FlowTags(tags: genres)
             }
-            if let screenshots = metadata?.screenshots, !screenshots.isEmpty {
-                ScreenshotGrid(screenshots: screenshots)
+            let screenshots = metadata?.screenshots ?? [], videos = metadata?.videos ?? []
+            if !screenshots.isEmpty || !videos.isEmpty {
+                ScreenshotGrid(videos: videos, screenshots: screenshots)
                     .padding(.top, 6)
             }
         }
@@ -311,7 +312,7 @@ struct GamePageView: View {
     /// banner back into view.
     static func scrollsToCenter(_ target: Navigator.Target) -> Bool {
         switch target {
-        case .pageEngine, .pageVariant, .pageOrientation, .pageControls, .pageMapping, .pageScreenshot, .pageScreenshotsMore: true
+        case .pageEngine, .pageVariant, .pageOrientation, .pageControls, .pageMapping, .pageScreenshot, .pageVideo, .pageScreenshotsMore: true
         // In a short window the actions can sit below the screen, so they scroll into view rather than to the banner.
         case .pageArtwork, .pageMetadata, .pageSaves, .pageLock, .pageShowFolder, .pageEngineFiles, .pageRemove: true
         default: false

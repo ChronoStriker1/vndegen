@@ -134,9 +134,9 @@ public final class MetadataService {
     }
 
     /// Brings the About section of a game matched before it took Steam's text and screenshots first up to date.
-    /// Does nothing once the game has a screenshot list, even an empty one.
     public func fillAbout(_ id: GameID, in library: LibraryStore) async {
-        guard let metadata = library.game(id)?.metadata, metadata.screenshots == nil else { return }
+        guard let metadata = library.game(id)?.metadata else { return }
+        guard metadata.screenshots == nil else { return await fillVideos(id, metadata: metadata, in: library) }
         let refs = aboutRefs(metadata.refs)
         var details = await details(refs)
         // An IGDB entry can name the game's Steam app, which outranks it.
@@ -148,6 +148,15 @@ public final class MetadataService {
             guard var current = game.metadata, current.refs == metadata.refs, current.screenshots == nil else { return }
             current.refs += found
             game.metadata = Self.preferringAbout(current, details: details, asked: known)
+        }
+    }
+
+    private func fillVideos(_ id: GameID, metadata: GameMetadata, in library: LibraryStore) async {
+        guard metadata.videos == nil, let steam = metadata.refs.first(where: { $0.source == .steam }) else { return }
+        guard let answer = await details([steam])[.steam] else { return }
+        library.update(id) { game in
+            guard game.metadata?.refs == metadata.refs, game.metadata?.videos == nil else { return }
+            game.metadata?.videos = answer.videos ?? []
         }
     }
 
@@ -226,6 +235,7 @@ public final class MetadataService {
         var result = metadata
         if let summary = ordered.lazy.compactMap({ details[$0]?.summary }).first(where: { !$0.isEmpty }) { result.summary = summary }
         if let genres = ordered.lazy.compactMap({ details[$0]?.genres }).first(where: { !$0.isEmpty }) { result.genres = genres }
+        result.videos = asked.contains(.steam) ? details[.steam]?.videos : []
         result.screenshots = []
         for source in ordered {
             guard let answer = details[source] else {

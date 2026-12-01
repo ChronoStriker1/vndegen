@@ -36,7 +36,12 @@ struct SteamProvider: MetadataProvider {
             genres: (data.genres ?? []).map(\.description),
             rating: data.metacritic.map { Double($0.score) },
             refs: [Self.ref(id)],
-            screenshots: (data.screenshots ?? []).map { Screenshot(url: $0.path_full, thumbnail: $0.path_thumbnail) }
+            screenshots: (data.screenshots ?? []).map { Screenshot(url: $0.path_full, thumbnail: $0.path_thumbnail) },
+            videos: (data.movies ?? []).compactMap { movie in
+                (movie.hls_h264 ?? movie.mp4?["max"] ?? movie.mp4?["480"]).map {
+                    Video(title: movie.name.map(Self.decodeEntities), url: $0, thumbnail: movie.thumbnail)
+                }
+            }
         )
     }
 
@@ -104,6 +109,12 @@ private struct AppDetails: Decodable {
             var path_thumbnail: URL
             var path_full: URL
         }
+        struct Movie: Decodable {
+            var name: String?
+            var thumbnail: URL
+            var hls_h264: URL?
+            var mp4: [String: URL]?
+        }
         var name: String
         var short_description: String?
         var developers: [String]?
@@ -112,6 +123,7 @@ private struct AppDetails: Decodable {
         var genres: [Genre]?
         var metacritic: Metacritic?
         var screenshots: [Shot]?
+        var movies: [Movie]?
     }
     var success: Bool
     var data: App?

@@ -47,7 +47,18 @@
    "release_date": {
     "coming_soon": false,
     "date": "Jul 27, 2026"
-   }
+   },
+   "movies": [
+    {
+     "id": 257371229,
+     "name": "No Socks RPG Trailer",
+     "thumbnail": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/257371229/d861111bf5cc0d2b78c2d6d20ad8d04036d80cb6/movie_600x337.jpg?t=1784005639",
+     "dash_av1": "https://video.akamai.steamstatic.com/store_trailers/4929970/784648290/a9f72ee179e79876cf9582c30d557408470a8eb4/1783305300/dash_av1.mpd?t=1784005639",
+     "dash_h264": "https://video.akamai.steamstatic.com/store_trailers/4929970/784648290/a9f72ee179e79876cf9582c30d557408470a8eb4/1783305300/dash_h264.mpd?t=1784005639",
+     "hls_h264": "https://video.akamai.steamstatic.com/store_trailers/4929970/784648290/a9f72ee179e79876cf9582c30d557408470a8eb4/1783305300/hls_264_master.m3u8?t=1784005639",
+     "highlight": true
+    }
+   ]
   }
  }
 }

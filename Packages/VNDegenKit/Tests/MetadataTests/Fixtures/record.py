@@ -57,11 +57,12 @@ def steam_search(term):
 save("steam-search-ddlc", steam_search("Doki Doki Literature Club"))
 save("steam-search-nosocks", steam_search("No Socks RPG"))
 KEEP = {"type", "name", "steam_appid", "short_description", "developers", "publishers", "release_date", "genres",
-        "metacritic", "header_image", "screenshots"}
+        "metacritic", "header_image", "screenshots", "movies"}
 for app in ("698780", "4929970"):
     details = fetch(f"https://store.steampowered.com/api/appdetails?appids={app}&cc=us&l=english")
     details[app]["data"] = {k: v for k, v in details[app]["data"].items() if k in KEEP}
     details[app]["data"]["screenshots"] = details[app]["data"].get("screenshots", [])[:3]
+    details[app]["data"]["movies"] = details[app]["data"].get("movies", [])[:3]
     save(f"steam-appdetails-{app}", details)
     input_json = json.dumps({"ids": [{"appid": int(app)}], "context": {"language": "english", "country_code": "US"},
                              "data_request": {"include_assets": True}}, separators=(",", ":"))

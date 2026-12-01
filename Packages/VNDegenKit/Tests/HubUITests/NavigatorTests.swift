@@ -461,6 +461,55 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
 }
 
 @MainActor
+@Test func videosLeadTheMediaGridAndTheirPlayerTogglesOnConfirmAndStopsWhenClosed() async throws {
+    let (nav, id) = try await makeNavigator()
+    let shots = (0..<4).map { Screenshot(url: URL(string: "https://example.com/\($0).jpg")!, thumbnail: URL(string: "https://example.com/\($0)-t.jpg")!) }
+    let videos = (0..<2).map {
+        Video(title: "Trailer \($0)", url: URL(filePath: "/nonexistent/\($0).mp4"), thumbnail: URL(string: "https://example.com/v\($0).jpg")!)
+    }
+    nav.hub.library.update(id) { $0.metadata = GameMetadata(screenshots: shots, videos: videos) }
+    nav.screenshotColumns = 3
+
+    press(nav, .down)
+    #expect(nav.focus == .pageVideo(0))
+    press(nav, .right, .right)
+    #expect(nav.focus == .pageScreenshot(0))
+    press(nav, .down)
+    #expect(nav.focus == .pageScreenshot(3))
+    press(nav, .up, .left)
+    #expect(nav.focus == .pageVideo(1))
+
+    press(nav, .confirm)
+    guard case let .video(playback)? = nav.sheet else { Issue.record("no video player"); return }
+    #expect(playback.video == videos[1])
+    #expect(nav.presentedSheet == nil, "the player is an overlay, not a presented sheet")
+    #expect(playback.isPlaying)
+    press(nav, .confirm)
+    #expect(!playback.isPlaying)
+    press(nav, .confirm)
+    #expect(playback.isPlaying)
+    nav.hover(.pageScreenshot(0))
+    #expect(nav.focus != .pageScreenshot(0), "tiles behind the player can't take focus")
+
+    press(nav, .cancel)
+    #expect(nav.sheet == nil)
+    #expect(playback.player.currentItem == nil)
+    #expect(!playback.isPlaying)
+    #expect(nav.focus == .pageVideo(1))
+
+    nav.select(.pageVideo(0))
+    guard case let .video(replaced)? = nav.sheet else { Issue.record("no video player"); return }
+    nav.activate(.pageEngine)
+    #expect(replaced.player.currentItem == nil, "a sheet that replaces the player stops it too")
+
+    nav.back()
+    nav.hub.library.update(id) { $0.metadata?.videos = nil }
+    #expect(nav.focus == .pageVideo(0))
+    nav.screenshotColumns = 2
+    #expect(nav.focus == .pageScreenshot(3), "a video that went away hands focus to the last tile")
+}
+
+@MainActor
 @Test func aVerticalBarStacksItsButtonsSoUpAndDownMoveThroughThem() async throws {
     let (nav, id) = try await makeNavigator()
     nav.back()

@@ -51,6 +51,7 @@ final class Navigator {
         /// A game page's screenshots full screen. It covers the hub as an overlay rather than a sheet, so it can fill the
         /// screen on every platform.
         case screenshots(ScreenshotViewer)
+        case video(VideoPlayback)
 
         var id: String {
             switch self {
@@ -70,6 +71,7 @@ final class Navigator {
             case let .confirm(confirmation): "confirm:\(confirmation.id)"
             case let .gameMenu(id): "gameMenu:\(id)"
             case let .screenshots(viewer): "screenshots:\(viewer.gameID)"
+            case let .video(playback): "video:\(playback.gameID):\(playback.video.url)"
             }
         }
 
@@ -84,6 +86,7 @@ final class Navigator {
             case let .launchSaves(model): model.game
             case let .confirm(confirmation): confirmation.gameID
             case let .screenshots(viewer): viewer.gameID
+            case let .video(playback): playback.gameID
             case .unlock, .settingsPage, .importGame, .license: nil
             }
         }
@@ -119,6 +122,7 @@ final class Navigator {
         /// A screenshot in the game page's grid, by its index in the game's screenshots, and the button under the grid
         /// that shows all of them or fewer.
         case pageScreenshot(Int), pageScreenshotsMore
+        case pageVideo(Int)
         case settingsPage(SettingsPage)
         case libraryBackground, backgroundSplash
         /// Settings pickers, iOS only. Confirm and left and right step through the values.
@@ -172,6 +176,7 @@ final class Navigator {
             if case let .importGame(model, _)? = oldValue, sheet == nil { model.close() }
             // A license sheet closed by Done or a swipe declines it. Accept answers first, so this does nothing then.
             if case let .license(request)? = oldValue { request.respond(false) }
+            if case let .video(playback)? = oldValue, sheet?.id != oldValue?.id { playback.stop() }
             // The viewer hands focus to the screenshot it showed last, so the player carries on from there in the grid.
             // A metadata match applied meanwhile can change the page's screenshots, so it is found again by URL.
             if case let .screenshots(viewer)? = oldValue, sheet == nil, pageGameID == viewer.gameID {
@@ -201,7 +206,12 @@ final class Navigator {
     /// The sheet SwiftUI presents: every sheet but the screenshot viewer, which fills the screen, something a sheet can't
     /// do on a Mac or an iPad, so the library shows it as an overlay.
     var presentedSheet: Sheet? {
-        get { if case .screenshots? = sheet { nil } else { sheet } }
+        get {
+            switch sheet {
+            case .screenshots?, .video?: nil
+            default: sheet
+            }
+        }
         set { sheet = newValue }
     }
     @ObservationIgnored private var focusBeforeSheet: Target?
@@ -325,7 +335,7 @@ final class Navigator {
                     ? [Row(id: "confirm-action", items: [.confirmAction]), Row(id: "confirm-cancel", items: [.confirmCancel])]
                     : [Row(id: "confirm", items: [.confirmAction, .confirmCancel])]
             // These take controller input through their own models.
-            case .unlock, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .screenshots: return []
+            case .unlock, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .screenshots, .video: return []
             }
         }
         switch route {
@@ -361,11 +371,11 @@ final class Navigator {
             }
             // The screenshots sit under the actions in a narrow window, and in the column beside the details in a wide one.
             // Either way they come before the engine row, so a controller reaches them straight from Play.
-            let screenshots = pageScreenshots
+            let media = pageMedia
             let columns = max(1, screenshotColumns)
-            let shown = Self.shownScreenshots(screenshots.count, columns: columns, showsAll: showsAllScreenshots)
-            let screenshotRows = Self.gridRows("page-screenshots", (0..<shown).map { Target.pageScreenshot($0) }, columns: columns)
-                + (Self.collapsesScreenshots(screenshots.count, columns: columns) ? [Row(id: "page-screenshots-more", items: [.pageScreenshotsMore])] : [])
+            let shown = Self.shownScreenshots(media.count, columns: columns, showsAll: showsAllScreenshots)
+            let screenshotRows = Self.gridRows("page-screenshots", Array(media.prefix(shown)), columns: columns)
+                + (Self.collapsesScreenshots(media.count, columns: columns) ? [Row(id: "page-screenshots-more", items: [.pageScreenshotsMore])] : [])
             let engineFiles: [Target] = pageGameID.map(hub.library.offersEngineFiles) == true ? [.pageEngineFiles] : []
             let secondary: [Target] = [.pageArtwork, .pageMetadata, .pageSaves, .pageLock, .pageShowFolder] + engineFiles + [.pageRemove]
             // The rows as the page draws them.
@@ -417,6 +427,14 @@ final class Navigator {
         pageGameID.flatMap { hub.library.game($0)?.metadata?.screenshots } ?? []
     }
 
+    var pageVideos: [Video] {
+        pageGameID.flatMap { hub.library.game($0)?.metadata?.videos } ?? []
+    }
+
+    private var pageMedia: [Target] {
+        pageVideos.indices.map { .pageVideo($0) } + pageScreenshots.indices.map { .pageScreenshot($0) }
+    }
+
     /// How many of `total` screenshots the game page's grid shows at `columns`: the first two rows until the player asks
     /// for all, unless three rows hold them all, since hiding a few behind a button saves little.
     static func shownScreenshots(_ total: Int, columns: Int, showsAll: Bool) -> Int {
@@ -430,15 +448,16 @@ final class Navigator {
     /// widened. A screenshot the grid no longer shows makes it show all of them, and a Show all button that went away,
     /// because the grid no longer collapses, hands focus to the last screenshot.
     private func shownScreenshotTarget(_ target: Target?) -> Target? {
-        let total = pageScreenshots.count
+        let media = pageMedia
         switch target {
-        case let .pageScreenshot(index)? where index >= total:
-            return total > 0 ? .pageScreenshot(total - 1) : .pagePlay
-        case let .pageScreenshot(index)? where index >= Self.shownScreenshots(total, columns: screenshotColumns, showsAll: showsAllScreenshots):
-            showsAllScreenshots = true
+        case let target? where target.isPageMedia:
+            guard let position = media.firstIndex(of: target) else { return media.last ?? .pagePlay }
+            if position >= Self.shownScreenshots(media.count, columns: screenshotColumns, showsAll: showsAllScreenshots) {
+                showsAllScreenshots = true
+            }
             return target
-        case .pageScreenshotsMore? where !Self.collapsesScreenshots(total, columns: screenshotColumns):
-            return total > 0 ? .pageScreenshot(total - 1) : .pagePlay
+        case .pageScreenshotsMore? where !Self.collapsesScreenshots(media.count, columns: screenshotColumns):
+            return media.last ?? .pagePlay
         default:
             return target
         }
@@ -592,6 +611,11 @@ final class Navigator {
                 sheet = .screenshots(ScreenshotViewer(gameID: id, screenshots: screenshots, index: index))
             }
         case .pageScreenshotsMore: showsAllScreenshots.toggle()
+        case let .pageVideo(index):
+            let videos = pageVideos
+            if let id = pageGameID, videos.indices.contains(index) {
+                sheet = .video(VideoPlayback(gameID: id, video: videos[index]))
+            }
         case let .settingsPage(page):
             // These pages start from the stored settings and the top each time. The Ludusavi page keeps what was typed
             // into it, like the service it shows.
@@ -1163,7 +1187,7 @@ final class Navigator {
             return [Choice(target: .controlMethodOption(nil), title: "Use default", detail: "Currently \(ControlMethod.setting.title), from Settings")] + fixed
         case let .gameMenu(id):
             return gameActions(id).map { Choice(target: .gameAction($0.action), title: $0.title, systemImage: $0.systemImage) }
-        case .unlock, .artwork, .metadata, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .license, .confirm, .screenshots:
+        case .unlock, .artwork, .metadata, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .license, .confirm, .screenshots, .video:
             return []
         }
     }
@@ -1174,7 +1198,7 @@ final class Navigator {
         case let .variant(id): .variantOption(variants(id)?.selected)
         case let .orientation(id): .orientationOption(hub.library.game(id)?.orientation)
         case let .controlMethod(id): .controlMethodOption(hub.library.game(id)?.controlMethod)
-        case .unlock, .artwork, .metadata, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .license, .confirm, .gameMenu, .screenshots: nil
+        case .unlock, .artwork, .metadata, .saves, .launchSaves, .settingsPage, .importGame, .mapping, .license, .confirm, .gameMenu, .screenshots, .video: nil
         }
     }
 
@@ -1187,7 +1211,10 @@ final class Navigator {
             let offer = await hub.saveSync.launchOffer(id)
             checkingSaves = nil
             // The screenshot viewer can open while the saves are checked, and it mustn't stay over the game.
-            if case .screenshots? = sheet { sheet = nil }
+            switch sheet {
+            case .screenshots?, .video?: sheet = nil
+            default: break
+            }
             guard let offer else { return hub.launch(id) }
             sheet = .launchSaves(LaunchSavesModel(service: hub.saveSync, game: id, offer: offer) { [weak self] start in
                 self?.sheet = nil
@@ -1295,6 +1322,15 @@ final class Navigator {
             default: break
             }
             return
+        case let .video(playback)?:
+            switch button {
+            case .confirm: playback.togglePlay()
+            case .left, .pageUp: playback.skip(-10)
+            case .right, .pageDown: playback.skip(10)
+            case .cancel: back()
+            default: break
+            }
+            return
         case let .importGame(model, _)?:
             if let button = ArchiveImportModel.Button(button) { model.handle(button) }
             return
@@ -1353,6 +1389,13 @@ extension Navigator.Target {
         default: nil
         }
     }
+
+    var isPageMedia: Bool {
+        switch self {
+        case .pageScreenshot, .pageVideo: true
+        default: false
+        }
+    }
 }
 
 #if DEBUG
@@ -1369,6 +1412,7 @@ extension Navigator {
             detail = " mapping=\(editor.picking.map { "\($0)" } ?? "list"):\(editor.focus.map { "\($0)" } ?? "none") translatesKeyboard=\(hub.input.translatesKeyboard)"
         }
         if case let .screenshots(viewer)? = self.sheet { detail = " screenshot=\(viewer.index)" }
+        if case let .video(playback)? = self.sheet { detail = " video=\(playback.isPlaying ? "playing" : "paused")" }
         NSLog("HUBNAV route=%@ sheet=%@ focus=%@ keyboard=%@ alert=%@%@", route, sheet, focus.map { "\($0)" } ?? "none", keyboard,
               hub.launchError ?? "none", detail)
     }

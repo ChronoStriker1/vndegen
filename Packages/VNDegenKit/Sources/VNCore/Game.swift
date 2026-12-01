@@ -61,6 +61,18 @@ public struct Screenshot: Codable, Hashable, Sendable {
     }
 }
 
+public struct Video: Codable, Hashable, Sendable {
+    public var title: String?
+    public var url: URL
+    public var thumbnail: URL
+
+    public init(title: String? = nil, url: URL, thumbnail: URL) {
+        self.title = title
+        self.url = url
+        self.thumbnail = thumbnail
+    }
+}
+
 public struct GameMetadata: Codable, Hashable, Sendable {
     public var title: String?
     public var summary: String?
@@ -74,10 +86,11 @@ public struct GameMetadata: Codable, Hashable, Sendable {
     public var refs: [ExternalRef]
     /// Nil until a lookup finishes, so games matched before screenshots existed fetch them once.
     public var screenshots: [Screenshot]?
+    public var videos: [Video]?
 
     public init(title: String? = nil, summary: String? = nil, developers: [String] = [], publishers: [String] = [],
                 releaseDate: String? = nil, genres: [String] = [], rating: Double? = nil, refs: [ExternalRef] = [],
-                screenshots: [Screenshot]? = nil) {
+                screenshots: [Screenshot]? = nil, videos: [Video]? = nil) {
         self.title = title
         self.summary = summary
         self.developers = developers
@@ -87,6 +100,7 @@ public struct GameMetadata: Codable, Hashable, Sendable {
         self.rating = rating
         self.refs = refs
         self.screenshots = screenshots
+        self.videos = videos
     }
 
     public init(from decoder: any Decoder) throws {
@@ -100,6 +114,7 @@ public struct GameMetadata: Codable, Hashable, Sendable {
         rating = container.lenient(Double.self, forKey: .rating)
         refs = container.lenient([Lossy<ExternalRef>].self, forKey: .refs)?.compactMap(\.value) ?? []
         screenshots = container.lenient([Lossy<Screenshot>].self, forKey: .screenshots)?.compactMap(\.value)
+        videos = container.lenient([Lossy<Video>].self, forKey: .videos)?.compactMap(\.value)
     }
 }
 

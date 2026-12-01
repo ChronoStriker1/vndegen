@@ -96,6 +96,7 @@ private func storedURL(_ slot: ArtworkSlot, _ id: GameID, _ library: LibraryStor
     #expect(metadata.genres == ["Casual", "Free To Play", "Indie"])
     #expect(metadata.screenshots?.count == 3)
     #expect(metadata.screenshots?.first?.url.host == "shared.akamai.steamstatic.com")
+    #expect(metadata.videos?.map(\.title) == ["Launch Trailer"])
     #expect(metadata.developers == ["Team Salvato"])
     #expect(metadata.publishers.contains("Team Salvato"))
     #expect(metadata.releaseDate == "2017-09-22")
@@ -192,6 +193,91 @@ private func storedURL(_ slot: ArtworkSlot, _ id: GameID, _ library: LibraryStor
     library.update(id) { $0.metadata?.summary = "kept"; $0.metadata?.screenshots = [] }
     await service.fillAbout(id, in: library)
     #expect(library.game(id)?.metadata?.summary == "kept", "a game with a screenshot list, even an empty one, is left alone")
+}
+
+@Test func steamDetailsListTheStoreTrailers() async throws {
+    let metadata = try await SteamProvider(http: StubNetwork().http).details("4929970")
+
+    #expect(metadata.videos == [Video(
+        title: "No Socks RPG Trailer",
+        url: URL(string: "https://video.akamai.steamstatic.com/store_trailers/4929970/784648290/a9f72ee179e79876cf9582c30d557408470a8eb4/1783305300/hls_264_master.m3u8?t=1784005639")!,
+        thumbnail: URL(string: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/257371229/d861111bf5cc0d2b78c2d6d20ad8d04036d80cb6/movie_600x337.jpg?t=1784005639")!
+    )])
+}
+
+@Test func steamTrailersWithoutHLSPlayTheirMP4AndOthersAreSkipped() async throws {
+    let body = #"""
+    {"7": {"success": true, "data": {"name": "Old", "movies": [
+     {"id": 1, "name": "Teaser &amp; Gameplay", "thumbnail": "https://cdn.example/1.jpg",
+      "webm": {"480": "https://cdn.example/1-480.webm", "max": "https://cdn.example/1-max.webm"},
+      "mp4": {"480": "https://cdn.example/1-480.mp4", "max": "https://cdn.example/1-max.mp4"}},
+     {"id": 2, "name": "Small", "thumbnail": "https://cdn.example/2.jpg", "mp4": {"480": "https://cdn.example/2-480.mp4"}},
+     {"id": 3, "name": "DASH only", "thumbnail": "https://cdn.example/3.jpg", "dash_h264": "https://cdn.example/3.mpd",
+      "webm": {"max": "https://cdn.example/3.webm"}}
+    ]}}}
+    """#
+    let http = HTTP { request in
+        (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    let videos = try await SteamProvider(http: http).details("7").videos
+
+    #expect(videos == [
+        Video(title: "Teaser & Gameplay", url: URL(string: "https://cdn.example/1-max.mp4")!, thumbnail: URL(string: "https://cdn.example/1.jpg")!),
+        Video(title: "Small", url: URL(string: "https://cdn.example/2-480.mp4")!, thumbnail: URL(string: "https://cdn.example/2.jpg")!),
+    ])
+}
+
+@Test @MainActor func fillAboutAddsSteamTrailersToAGameWithScreenshotsAndKeepsTheRest() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys), http: network.http)
+    let id = GameID("No Socks RPG")
+    let library = try await makeLibrary([id.rawValue])
+    let kept = GameMetadata(summary: "kept", genres: ["Mine"], refs: [ExternalRef(source: .steam, id: "4929970")], screenshots: [])
+    library.update(id) { $0.metadata = kept }
+
+    await service.fillAbout(id, in: library)
+
+    let metadata = try #require(library.game(id)?.metadata)
+    #expect(metadata.videos?.map(\.title) == ["No Socks RPG Trailer"])
+    var withoutVideos = metadata
+    withoutVideos.videos = nil
+    #expect(withoutVideos == kept)
+
+    library.update(id) { $0.metadata?.videos = [] }
+    await service.fillAbout(id, in: library)
+    #expect(library.game(id)?.metadata?.videos == [], "a known video list, even an empty one, is left alone")
+}
+
+@Test @MainActor func trailersStayUnknownWhileSteamFailsAndNeedSteam() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys), http: network.http)
+    let library = try await makeLibrary(["Broken", "Not on Steam"])
+    library.update(GameID("Broken")) {
+        $0.metadata = GameMetadata(refs: [ExternalRef(source: .steam, id: StubNetwork.failingAppID)], screenshots: [])
+    }
+    library.update(GameID("Not on Steam")) {
+        $0.metadata = GameMetadata(refs: [ExternalRef(source: .igdb, id: "411478")], screenshots: [])
+    }
+
+    await service.fillAbout(GameID("Broken"), in: library)
+    await service.fillAbout(GameID("Not on Steam"), in: library)
+
+    #expect(library.game(GameID("Broken"))?.metadata?.videos == nil)
+    #expect(library.game(GameID("Not on Steam"))?.metadata?.videos == nil)
+    #expect(network.requests(to: "api.igdb.com").isEmpty)
+}
+
+@Test @MainActor func aboutFromIGDBAloneHasNoTrailers() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys), http: network.http)
+    let id = GameID("Not on Steam")
+    let library = try await makeLibrary([id.rawValue])
+    library.update(id) { $0.metadata = GameMetadata(refs: [ExternalRef(source: .igdb, id: StubNetwork.igdbOnlyGameID)]) }
+
+    await service.fillAbout(id, in: library)
+
+    #expect(library.game(id)?.metadata?.videos == [])
 }
 
 @Test @MainActor func screenshotsStayUnknownWhileSteamFails() async throws {

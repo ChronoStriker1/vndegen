@@ -7,6 +7,7 @@ struct ScreenshotGrid: View {
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
     @Environment(\.displayScale) private var displayScale
+    let videos: [Video]
     let screenshots: [Screenshot]
     @State private var width: CGFloat = 0
 
@@ -14,21 +15,27 @@ struct ScreenshotGrid: View {
         let columns = metrics.screenshotColumns(in: width)
         let spacing = metrics.tileSpacing
         let tileWidth = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
-        let shown = Navigator.shownScreenshots(screenshots.count, columns: columns, showsAll: nav.showsAllScreenshots)
+        let total = videos.count + screenshots.count
+        let shown = Navigator.shownScreenshots(total, columns: columns, showsAll: nav.showsAllScreenshots)
         VStack(alignment: .leading, spacing: 16) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
-                ForEach(0..<shown, id: \.self) { index in
-                    ScreenshotTile(screenshot: screenshots[index], index: index, count: screenshots.count,
-                                   sharp: tileWidth * displayScale > Self.thumbnailWidth)
+                ForEach(0..<shown, id: \.self) { position in
+                    if position < videos.count {
+                        VideoTile(video: videos[position], index: position)
+                    } else {
+                        let index = position - videos.count
+                        ScreenshotTile(screenshot: screenshots[index], index: index, count: screenshots.count,
+                                       sharp: tileWidth * displayScale > Self.thumbnailWidth)
+                    }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            if Navigator.collapsesScreenshots(screenshots.count, columns: columns) {
+            if Navigator.collapsesScreenshots(total, columns: columns) {
                 HubButton(target: .pageScreenshotsMore, kind: .secondary) {
                     if nav.showsAllScreenshots {
                         Label("Show fewer", systemImage: "chevron.up")
                     } else {
-                        Label("Show all \(screenshots.count)", systemImage: "chevron.down")
+                        Label("Show all \(total)", systemImage: "chevron.down")
                     }
                 }
             }
@@ -64,6 +71,50 @@ private struct ScreenshotTile: View {
         .onHover { if $0 { nav.hover(target) } }
         .id(target)
         .accessibilityLabel("Screenshot \(index + 1) of \(count)")
+    }
+}
+
+private struct VideoTile: View {
+    @Environment(Navigator.self) private var nav
+    let video: Video
+    let index: Int
+
+    var body: some View {
+        let target = Navigator.Target.pageVideo(index)
+        Button { nav.select(target) } label: {
+            Color.clear
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay { ScreenshotImage(url: video.thumbnail, contentMode: .fill) }
+                .overlay {
+                    LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom)
+                }
+                .overlay {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.white)
+                        .offset(x: 2)
+                        .frame(width: 52, height: 52)
+                        .background(.ultraThinMaterial, in: .circle)
+                        .overlay { Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1.5) }
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let title = video.title {
+                        Text(title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 8)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .contentShape(.rect(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(TileButtonStyle(focused: nav.isFocused(target)))
+        .onHover { if $0 { nav.hover(target) } }
+        .id(target)
+        .accessibilityLabel("Play video, \(video.title ?? "trailer")")
     }
 }
 
@@ -195,7 +246,7 @@ struct ScreenshotViewerView: View {
 }
 
 /// A round button on the viewer's material, outside the focus table because the viewer reads the controller itself.
-private struct CircleButton: View {
+struct CircleButton: View {
     let systemImage: String
     let label: String
     let action: () -> Void
