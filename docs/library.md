@@ -55,7 +55,7 @@ Remove from library, in a game's menu or on its page, deletes the game's folder 
 
 ## Removing engine files
 
-RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, and Ren'Py games ship PC engine files that VNDegen doesn't use. Remove engine files, in a game's menu or on its page, lists them with the space they take and asks before removing anything. An archive you import asks once, when the game it adds has any. The game keeps running in VNDegen, but it won't run on a PC from that folder afterwards.
+RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, Construct 3, and Ren'Py games ship PC engine files that VNDegen doesn't use. Remove engine files, in a game's menu or on its page, lists them with the space they take and asks before removing anything. An archive you import asks once, when the game it adds has any. The game keeps running in VNDegen, but it won't run on a PC from that folder afterwards.
 
 | Engine | Average saved per game | What goes |
 |---|---|---|
@@ -63,9 +63,10 @@ RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, and Ren'Py games ship PC 
 | RPG Maker MV | 148 MB | NW.js |
 | TyranoScript | 183 MB | NW.js or Electron |
 | Visual Novel Maker | 202 MB, one game | NW.js or Electron |
+| Construct 3 | 150 MB, two games: 299 MB for Dungeon Vixens and 0.9 MB for Transpile Girl Rescue Operation! | NW.js, or the WebView2 wrapper's `.exe` and DLLs |
 | Ren'Py | 88 MB | The Windows, Linux, and Mac libraries in `lib/`, and the `.exe` and `.app` launchers |
 
-The averages come from the maintainer's library. Each plugin names exactly what it may remove, and anything else stays, including saves, the game's own data, and whatever a mod or a translation added, such as a picture or a settings file left in `lib/`. The exception is a program, Python, or certificate file a mod put in one of Ren'Py's `lib/` folders, which VNDegen can't tell from the engine's own. VNDegen loads nothing from those folders, so the game runs as before, but the mod's file is gone. An `.exe` under another name goes only when it's the one file of 30 MB or more beside the runtime's files. A game packed entirely inside its `.exe` isn't detected as these engines and offers nothing. Nothing is offered without the game's data on disk, and no `.exe` of 250 MB or more is offered. Known limit: a smaller `.exe` that holds more of the game than its loose files is treated as the runtime. No library game is laid out that way. An RPG Maker, TyranoScript, or Visual Novel Maker game inside wrapper folders, or a Visual Novel Maker web export, offers nothing either, so its runtime stays. The other engines list nothing, because VNDegen reads their `.exe` and `.dll` files or names to recognize or run a game, or because there is little to gain.
+The averages come from the maintainer's library. Each plugin names exactly what it may remove, and anything else stays, including saves, the game's own data, and whatever a mod or a translation added, such as a picture or a settings file left in `lib/`. The exception is a program, Python, or certificate file a mod put in one of Ren'Py's `lib/` folders, which VNDegen can't tell from the engine's own. VNDegen loads nothing from those folders, so the game runs as before, but the mod's file is gone. An `.exe` under another name goes only when it's the one file of 30 MB or more beside the runtime's files. A Construct WebView2 game's wrapper `.exe` goes when it's the only `.exe` and under 10 MB. A game packed entirely inside its `.exe` isn't detected as these engines and offers nothing. Nothing is offered without the game's data on disk, and no `.exe` of 250 MB or more is offered. Known limit: a smaller `.exe` that holds more of the game than its loose files is treated as the runtime. No library game is laid out that way. An RPG Maker, TyranoScript, Visual Novel Maker, or Construct game inside wrapper folders, a Visual Novel Maker web export, or a Construct HTML5 export, offers nothing either, so its runtime stays. The other engines list nothing, because VNDegen reads their `.exe` and `.dll` files or names to recognize or run a game, or because there is little to gain.
 
 Where the files go depends on where the game is:
 
@@ -110,7 +111,7 @@ Opening, closing, and folding keep the library's place, an open sheet, a game pa
 A long press on a game in any library layout, a right click on a Mac, or X on a controller opens a menu with Play, Open game page, Change artwork, Find metadata, Hide or Unhide, Show in Finder or Open in Files, Remove engine files for the engines that list any, and Remove from library.
 
 <p align="center">
-  <img src="screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on a library game on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, and Remove from library">
+  <img src="screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on Siren's Call, a Visual Novel Maker game, on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, Remove engine files, and Remove from library">
 </p>
 
 ## Hidden games

@@ -3,8 +3,8 @@
 Touch, mouse and keyboard, and game controllers all drive both the hub and the games. A controller alone reaches every screen, including Settings, the controller layout sheet, adding a game, and the lock screen, and its text fields open an on-screen keyboard the controller types on.
 
 <p align="center">
-  <img src="screenshots/touch-controls.jpg" width="560" alt="On-screen gamepad overlay with a cross D-pad, Xbox A B X Y buttons, LB RB LT RT shoulder buttons, a home button, and View and Menu buttons over No Socks RPG gameplay, with the player on the beach map">
-  <img src="screenshots/unlock.jpg" width="200" alt="Passcode keypad for unlocking hidden games, with a controller focus ring on one key">
+  <img src="screenshots/touch-controls.jpg" width="560" alt="The touch gamepad on iPhone in landscape, with a cross D-pad, Xbox A B X Y buttons, LB RB LT RT shoulder buttons, a home button, and View and Menu buttons, beside and over a story scene in False Myth 2, a Wolf RPG Editor game">
+  <img src="screenshots/unlock.jpg" width="200" alt="Passcode keypad for unlocking hidden games on iPhone, with a controller focus ring on the 4 key">
 </p>
 
 ## Control methods
