@@ -156,7 +156,7 @@ Put each game in its own folder, named as you want it to appear. The folder name
 VNDegen rescans on launch, on pull to refresh, and when you return to the app. [docs/library.md](docs/library.md) covers archives VNDegen can't open directly, other folders, removing games, and more.
 
 <p align="center">
-  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="planetarian HD's game page on Mac: hero banner and logo, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, and Remove buttons, a Siglus badge, the Steam description, tags, and screenshots, and a details card with developer, publisher, release date, play time, and the detected SiglusEngine engine">
+  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="No Socks RPG's game page on Mac: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description, tags, and screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, play time, folder, and the detected RPG Maker MZ engine">
   <img src="docs/screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on Siren's Call, a Visual Novel Maker game, on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, Remove engine files, and Remove from library">
   <br><sub>Mac: a game page &nbsp;·&nbsp; iPhone: a game's long-press menu</sub>
 </p>
