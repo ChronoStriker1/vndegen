@@ -221,6 +221,11 @@ No Socks RPG, an RPG Maker MZ game, needs no setup in VNDegen. Its Steam art, de
   <br><sub>iPhone: the VNDegen menu over No Socks RPG</sub>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/nosocks-skates.gif" width="360" alt="An animated clip from No Socks RPG, looping: a woman with animal ears seen from behind, her hands behind her head, swaying from side to side, with the bottom of the picture blurred">
+  <br><sub>No Socks RPG's Skates clips, two of the game's see-through movies, which VNDegen converts the first time they play</sub>
+</p>
+
 ## Documentation
 
 - [library.md](docs/library.md): adding games, library folders, layouts, hidden games, and metadata sources
