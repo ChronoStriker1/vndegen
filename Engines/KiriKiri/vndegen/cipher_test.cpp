@@ -286,6 +286,73 @@ static void encryptBanded(uint32_t hash, Bytes &data)
     }
 }
 
+struct CxKeys {
+    uint32_t hash, base;
+    uint8_t before, after;
+    std::vector<std::pair<uint32_t, uint8_t>> special;
+};
+
+static const CxKeys sabbatKeys[] = {
+    {0xc8201539, 842, 36, 0, {}},
+    {0x3f354029, 586, 100, 0, {}},
+    {0x95ab948b, 682, 177, 0, {}},
+    {0x2e962928, 842, 154, 0, {{107, 199}}},
+    {0xe53ee1a4, 962, 220, 1, {{0, 129}}},
+    {0xec88e628, 586, 95, 226, {{164, 100}}},
+    {0x14adf3e3, 1026, 219, 222, {}},
+    {0xec6e844d, 618, 16, 227, {}},
+    {0x489819c6, 994, 108, 84, {}},
+    {0xf8d6d8ed, 778, 184, 102, {{8682, 91}, {65426, 225}}},
+};
+
+static void encryptSabbat(uint32_t hash, Bytes &data)
+{
+    for (const CxKeys &keys : sabbatKeys) {
+        if (keys.hash != hash)
+            continue;
+        for (size_t i = 0; i < data.size(); i++) {
+            uint8_t k = i < keys.base ? keys.before : keys.after;
+            for (auto [position, special] : keys.special)
+                if (position == i)
+                    k = special;
+            data[i] ^= k;
+        }
+    }
+}
+
+static void writeYuzuArchive(const std::string &path)
+{
+    struct Named {
+        std::u16string name;
+        std::string md5, text;
+    };
+    const Named named[] = {
+        {u"startup.tjs", "d09b15e74c06935873a0d5706d086018", "real startup"},
+        {u"Main/Config.TJS", "df12338c864b857d035bcc1415df7bfa", "config"},
+        {u"image/\u30dc\u30bf\u30f3.png", "622be42d857c8dec86e0a7328ef61130", "button"},
+    };
+    Bytes contents, index;
+    for (const Named &entry : named) {
+        Bytes body;
+        put(body, adler(Bytes(entry.text.begin(), entry.text.end())), 4);
+        put(body, entry.name.size(), 2);
+        for (char16_t c : entry.name)
+            put(body, c, 2);
+        chunk(index, "yuzu", body);
+    }
+    auto add = [&](const std::string &name, const std::string &text) {
+        Bytes data(text.begin(), text.end());
+        uint64_t start = headerSize + contents.size();
+        contents.insert(contents.end(), data.begin(), data.end());
+        Bytes file = fileChunk(name, data.size(), data.size(), {{false, start, data.size(), data.size()}}, adler(data));
+        index.insert(index.end(), file.begin(), file.end());
+    };
+    add("startup.tjs", "decoy startup");
+    for (const Named &entry : named)
+        add(entry.md5, entry.text);
+    writeXP3(path, contents, index);
+}
+
 // An archive file held in memory: blobs at their offsets, and filler bytes everywhere else, so an
 // entry can be far larger than the test's memory. It counts the bytes read from it.
 class SyntheticArchive : public tTJSBinaryStream {
@@ -450,6 +517,22 @@ static int runTests()
     check(ring && cipherName(ring) == "xorByChecksumRing", "a key ring archive is detected");
     check(ring && readsPlain(ring, entries), "a key ring archive decrypts to its plain contents");
 
+    writeArchive(path("sabbat.xp3"), entries, encryptSabbat, adler);
+    tTVPXP3Archive *sabbat = openArchive(path("sabbat.xp3"));
+    check(sabbat && cipherName(sabbat) == "cxSabbatOfTheWitch", "a Sabbat of the Witch archive is detected");
+    check(sabbat && readsPlain(sabbat, entries), "a Sabbat of the Witch archive decrypts to its plain contents");
+
+    writeYuzuArchive(path("yuzu.xp3"));
+    tTVPXP3Archive *yuzu = openArchive(path("yuzu.xp3"));
+    std::map<std::string, std::string> yuzuContents;
+    for (tjs_uint i = 0; yuzu && i < yuzu->GetCount(); i++) {
+        Bytes data = readEntry(yuzu, i);
+        yuzuContents[yuzu->GetName(i).AsStdString()] = std::string(data.begin(), data.end());
+    }
+    const std::map<std::string, std::string> yuzuExpected = {
+        {"startup.tjs", "real startup"}, {"main/config.tjs", "config"}, {"image/\u30dc\u30bf\u30f3.png", "button"}};
+    check(yuzuContents == yuzuExpected, "yuzu chunks name the hashed entries, and the plain startup.tjs gives way to the named one");
+
     tTVPXP3Archive *decoy = openArchive(path("decoy.xp3"));
     check(decoy && cipherName(decoy) == "xorByChecksum", "an archive with a made-up checksum on one entry is still detected");
 
@@ -541,7 +624,8 @@ static int runTests()
     checkDetectionWork();
 
     for (tTVPXP3Archive *archive :
-         {plain, xorArchive, banded, decoy, largeArchive, longArchive, placeholder, unknown, overflow, hugeArchive, packed})
+         {plain, xorArchive, banded, sabbat, yuzu, decoy, largeArchive, longArchive, placeholder, unknown, overflow, hugeArchive,
+          packed})
         if (archive)
             archive->Release();
     std::filesystem::remove_all(dir);

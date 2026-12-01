@@ -114,6 +114,7 @@ staged="$artifact_stage/outputs"
 mkdir -p "$staged/mac/Res" "$staged/ios"
 cp -p "$src/krkrsdl3/LICENSE" "$artifact_stage/licenses/KiriKiri - krkrsdl3.txt"
 cp -p "$src/AOSP-LICENSE.txt" "$artifact_stage/licenses/KiriKiri - Android Open Source Project.txt"
+cp -p "$src/GARBRO-LICENSE.txt" "$artifact_stage/licenses/KiriKiri - GARbro.txt"
 for copyright in "$work/ios/vcpkg_installed/arm64-ios/share"/*/copyright; do
   cp -p "$copyright" "$artifact_stage/licenses/KiriKiri - $(basename "$(dirname "$copyright")").txt"
 done

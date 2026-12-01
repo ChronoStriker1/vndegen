@@ -1,5 +1,7 @@
 #include "ncbind/ncbind.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "FreeTypeFontRasterizer.h"
@@ -238,6 +240,9 @@ struct CharacterInfo
 
     ttstr text = TJS_N("");
 
+    RgbColor edgeColor = 0x00;
+    RgbColor shadowColor = 0x00;
+
     // -------------------------------------------------------------- //
 
     tTJSVariant serialize() const
@@ -257,6 +262,8 @@ struct CharacterInfo
         setprop_t(dict, color, static_cast<tjs_int>);
         setprop_opt_t(dict, edge, static_cast<tjs_int>);
         setprop_opt_t(dict, shadow, static_cast<tjs_int>);
+        setprop_t(dict, edgeColor, static_cast<tjs_int>);
+        setprop_t(dict, shadowColor, static_cast<tjs_int>);
 
         setprop(dict, text);
 
@@ -287,6 +294,8 @@ struct CharacterInfo
         getprop_t(dict, color, static_cast<tjs_int>);
         getprop_opt_t(dict, edge, static_cast<tjs_int>);
         getprop_opt_t(dict, shadow, static_cast<tjs_int>);
+        getprop_t(dict, edgeColor, static_cast<tjs_int>);
+        getprop_t(dict, shadowColor, static_cast<tjs_int>);
 
         getprop_ensure_deref(dict, text, AsStringNoAddRef());
     }
@@ -341,6 +350,11 @@ public:
     void setRenderSize(int width, int height);
     void setDefault(tTJSVariant defaultSettings);
     void setOption(tTJSVariant options);
+    void setFont(tTJSVariant font);
+    void setOwner(iTJSDispatch2* owner)
+    {
+        m_owner = owner;
+    }
     tTJSVariant getCharacters(int start, int end);
     void clear();
     void done();
@@ -358,13 +372,22 @@ public:
     property_accessor(italic, bool, m_state.italic);
     property_accessor_string(face, m_state.face);
     property_accessor(fontSize, int, m_state.fontsize);
-    property_accessor(fontScale, double, m_state.fontscale);
+    double get_fontScale() const
+    {
+        return m_state.fontscale;
+    }
+    void set_fontScale(double v)
+    {
+        m_state.fontscale = v;
+        updateFont();
+    }
     property_accessor_cast(chColor, RgbColor, tjs_int, m_state.chColor);
     property_accessor(rubySize, int, m_state.rubySize);
     property_accessor(rubyOffset, int, m_state.rubyOffset);
     property_accessor(shadow, bool, m_state.shadow);
     property_accessor_cast(shadowColor, RgbColor, tjs_int, m_state.shadowColor);
     property_accessor(edge, bool, m_state.edge);
+    property_accessor_cast(edgeColor, RgbColor, tjs_int, m_state.edgeColor);
     property_accessor(lineSpacing, int, m_state.lineSpacing);
     property_accessor(pitch, int, m_state.pitch);
     property_accessor(lineSize, int, m_state.lineSize);
@@ -394,12 +417,17 @@ public:
     property_accessor(defaultShadow, bool, m_default.shadow);
     property_accessor_cast(defaultShadowColor, RgbColor, tjs_int, m_default.shadowColor);
     property_accessor(defaultEdge, bool, m_default.edge);
+    property_accessor_cast(defaultEdgeColor, RgbColor, tjs_int, m_default.edgeColor);
     property_accessor(defaultLineSpacing, int, m_default.lineSpacing);
     property_accessor(defaultPitch, int, m_default.pitch);
     property_accessor(defaultLineSize, int, m_default.lineSize);
     property_accessor(defaultValign, int, m_default.valign);
 
 private:
+    iTJSDispatch2* m_owner = nullptr;
+    std::optional<int> scriptTextWidth(const ttstr& text, int size);
+    void notifyFontChange();
+
     // 可渲染区域
     int m_boxLeft = 0;
     int m_boxTop = 0;
@@ -438,6 +466,8 @@ private:
     void performLinebreak();
     void flush(bool force = false);
     void updateFont();
+    int scaledFontSize() const;
+    void resetState();
 };
 
 enum TextRenderAlignment
@@ -986,6 +1016,8 @@ void TextRenderBase::pushGraphicalCharacter(ttstr const& graph)
         (m_state.edge ? m_state.edgeColor : 0),
         (m_state.shadow ? m_state.shadowColor : 0),
         (ttstr(graph)),
+        m_state.edgeColor,
+        m_state.shadowColor,
     };
 
     m_buffer.push_back(std::move(info));
@@ -1023,7 +1055,10 @@ void TextRenderBase::pushCharacter(const tjs_char* ch)
 
     int advance_width = 0, advance_height = 0;
 
-    rasterizer->GetTextExtent(chwd, advance_width, advance_height);
+    if (auto width = scriptTextWidth(ttstr(ch, utf8_char_len(ch)), scaledFontSize()))
+        advance_width = *width;
+    else
+        rasterizer->GetTextExtent(chwd, advance_width, advance_height);
 
     CharacterInfo info{
         m_state.bold,
@@ -1034,11 +1069,13 @@ void TextRenderBase::pushCharacter(const tjs_char* ch)
         0,
         0,
         advance_width,
-        m_state.fontsize,
+        scaledFontSize(),
         m_state.chColor,
         (m_state.edge ? m_state.edgeColor : 0),
         (m_state.shadow ? m_state.shadowColor : 0),
         (ttstr(ch, utf8_char_len(ch))),
+        m_state.edgeColor,
+        m_state.shadowColor,
     };
 
     m_buffer.push_back(std::move(info));
@@ -1249,7 +1286,7 @@ void TextRenderBase::clear()
 {
     m_characters.clear();
 
-    m_state = m_default;
+    resetState();
     m_overflow = false;
 
     curr_x = 0;
@@ -1264,7 +1301,7 @@ void TextRenderBase::clear()
     else if (m_state.valign == kTextRenderAlignmentRight)
     {
         // 从底部开始
-        curr_y = m_boxTop + m_boxHeight - m_state.fontsize;
+        curr_y = m_boxTop + m_boxHeight - scaledFontSize();
         m_renderTop = m_boxTop + m_boxHeight;
         m_renderBottom = m_boxTop + m_boxHeight;
     }
@@ -1300,11 +1337,63 @@ void TextRenderBase::clear()
     updateFont();
 }
 
+std::optional<int> TextRenderBase::scriptTextWidth(const ttstr& text, int size)
+{
+    if (!m_owner)
+        return std::nullopt;
+    tTJSVariant str(text), height(size), result;
+    tTJSVariant* args[] = {&str, &height};
+    if (TJS_FAILED(m_owner->FuncCall(0, TJS_N("onGetTextWidth"), nullptr, &result, 2, args, m_owner)) ||
+        (result.Type() != tvtInteger && result.Type() != tvtReal))
+        return std::nullopt;
+    return static_cast<int>(result.AsInteger());
+}
+
+void TextRenderBase::notifyFontChange()
+{
+    if (!m_owner)
+        return;
+    iTJSDispatch2* dict = TJSCreateDictionaryObject();
+    tTJSVariant face(m_state.face), bold((tjs_int)m_state.bold), italic((tjs_int)m_state.italic);
+    dict->PropSet(TJS_MEMBERENSURE, TJS_N("face"), nullptr, &face, dict);
+    dict->PropSet(TJS_MEMBERENSURE, TJS_N("bold"), nullptr, &bold, dict);
+    dict->PropSet(TJS_MEMBERENSURE, TJS_N("italic"), nullptr, &italic, dict);
+    tTJSVariant elm(dict, dict);
+    dict->Release();
+    tTJSVariant* args[] = {&elm};
+    m_owner->FuncCall(0, TJS_N("onFontChange"), nullptr, nullptr, 1, args, m_owner);
+}
+
+void TextRenderBase::setFont(tTJSVariant font)
+{
+    iTJSDispatch2* dict = font.AsObjectNoAddRef();
+    tTJSVariant v;
+    if (TJS_SUCCEEDED(dict->PropGet(0, TJS_N("face"), nullptr, &v, dict)) && v.Type() != tvtVoid)
+        m_state.face = ttstr(v);
+    if (TJS_SUCCEEDED(dict->PropGet(0, TJS_N("bold"), nullptr, &v, dict)) && v.Type() != tvtVoid)
+        m_state.bold = v.AsInteger() != 0;
+    if (TJS_SUCCEEDED(dict->PropGet(0, TJS_N("italic"), nullptr, &v, dict)) && v.Type() != tvtVoid)
+        m_state.italic = v.AsInteger() != 0;
+    updateFont();
+}
+
+void TextRenderBase::resetState()
+{
+    double scale = m_state.fontscale;
+    m_state = m_default;
+    m_state.fontscale = scale;
+}
+
+int TextRenderBase::scaledFontSize() const
+{
+    return std::max(1, static_cast<int>(std::lround(m_state.fontsize * m_state.fontscale)));
+}
+
 void TextRenderBase::updateFont()
 {
     auto rasterizer = GetCurrentRasterizer();
     auto font = tTVPFont{
-        m_state.fontsize, // height of text
+        scaledFontSize(), // height of text
         static_cast<tjs_uint32>((m_state.bold ? TVP_TF_BOLD : 0) |
                                 (m_state.italic ? TVP_TF_ITALIC : 0)),
         0,
@@ -1312,6 +1401,7 @@ void TextRenderBase::updateFont()
                       // forcing the fallback font (in most cases)
     };
     rasterizer->ApplyFont(font);
+    notifyFontChange();
 }
 
 void TextRenderBase::done()
@@ -1321,12 +1411,12 @@ void TextRenderBase::done()
 
 void TextRenderBase::resetFont()
 {
-    m_state = m_default;
+    resetState();
 }
 
 void TextRenderBase::resetStyle()
 {
-    m_state = m_default;
+    resetState();
 }
 
 tTJSVariant TextRenderBase::getKeyWait()
@@ -1343,9 +1433,17 @@ int TextRenderBase::calcShowCount()
 }
 
 // register the class
+static tjs_error TextRenderBaseFactory(TextRenderBase** result, tjs_int, tTJSVariant**, iTJSDispatch2* objthis)
+{
+    *result = new TextRenderBase();
+    (*result)->setOwner(objthis);
+    return TJS_S_OK;
+}
+
 NCB_REGISTER_CLASS(TextRenderBase)
 {
-    Constructor();
+    Factory(TextRenderBaseFactory);
+    NCB_METHOD(setFont);
 
     NCB_METHOD(render);
     NCB_METHOD(setRenderSize);
@@ -1379,7 +1477,9 @@ NCB_REGISTER_CLASS(TextRenderBase)
     property_delegate(rubySize);
     property_delegate(rubyOffset);
     property_delegate(shadow);
+    property_delegate(shadowColor);
     property_delegate(edge);
+    property_delegate(edgeColor);
     property_delegate(lineSpacing);
     property_delegate(pitch);
     property_delegate(lineSize);
@@ -1393,7 +1493,9 @@ NCB_REGISTER_CLASS(TextRenderBase)
     property_delegate(defaultRubySize);
     property_delegate(defaultRubyOffset);
     property_delegate(defaultShadow);
+    property_delegate(defaultShadowColor);
     property_delegate(defaultEdge);
+    property_delegate(defaultEdgeColor);
     property_delegate(defaultLineSpacing);
     property_delegate(defaultPitch);
     property_delegate(defaultLineSize);

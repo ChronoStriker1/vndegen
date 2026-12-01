@@ -4,11 +4,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 #include <sys/stat.h>
 #include "TVPSettings.h"
+#include "exe_options.h"
 
 #include "TVPWindow.h"
 
@@ -333,14 +335,11 @@ static bool TVPConfigOptionIgnored(const ttstr& option)
 
 // A game's <exe>.cf holds options as on Windows: a NAME="VALUE" line each, the value a TJS
 // string, and comments starting with ';'. They rank below the command line.
-static void TVPReadConfigFileOptions(const ttstr& config)
+static void TVPApplyConfigOptions(std::istream& lines, const tjs_char* source)
 {
-    std::ifstream file(config.AsStdString());
-    if (!file)
-        return;
     ttstr applied, ignored;
     std::string line;
-    while (std::getline(file, line))
+    while (std::getline(lines, line))
     {
         if (!line.empty() && line.back() == '\r')
             line.pop_back();
@@ -355,9 +354,25 @@ static void TVPReadConfigFileOptions(const ttstr& config)
         applied += ttstr(TJS_N(" ")) + option;
         TVPProgramArguments.push_back(option);
     }
-    TVPAddImportantLog(ttstr(TJS_N("(info) Options from the .cf file :")) + applied);
+    TVPAddImportantLog(ttstr(TJS_N("(info) Options from the ")) + source + TJS_N(" :") + applied);
     if (!ignored.IsEmpty())
-        TVPAddImportantLog(ttstr(TJS_N("(info) Ignored options from the .cf file :")) + ignored);
+        TVPAddImportantLog(ttstr(TJS_N("(info) Ignored options from the ")) + source + TJS_N(" :") + ignored);
+}
+
+static void TVPReadConfigFileOptions(const ttstr& config)
+{
+    std::ifstream file(config.AsStdString());
+    if (file)
+        TVPApplyConfigOptions(file, TJS_N(".cf file"));
+}
+
+static void TVPReadExecutableOptions(const ttstr& exe)
+{
+    std::string text = VNKKExecutableOptions(exe.AsStdString());
+    if (text.empty())
+        return;
+    std::istringstream lines(text);
+    TVPApplyConfigOptions(lines, TJS_N(".exe"));
 }
 
 // <exe>.cfu in the data folder holds what the game's own Display menu chose, in the .cf format. It ranks above the
@@ -507,6 +522,8 @@ bool TVPParseArguments(int argc, char* argv[])
         TVPNativeGameExe = TVPFindGameExe(TVPNativeProjectDir, config);
         if (!config.IsEmpty())
             TVPReadConfigFileOptions(config);
+        if (!TVPNativeGameExe.IsEmpty())
+            TVPReadExecutableOptions(TVPNativeGameExe);
     }
     else if (TVPCheckExistentLocalFolder(TVPNativeProjectData))
     {

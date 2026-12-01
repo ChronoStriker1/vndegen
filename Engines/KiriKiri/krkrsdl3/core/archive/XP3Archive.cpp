@@ -1,4 +1,5 @@
 #include <unordered_map>
+#include <unordered_set>
 #include <cstring>
 //---------------------------------------------------------------------------
 /*
@@ -22,6 +23,7 @@
 #include "TVPArchive.h"
 #include "PlatformMutex.h"
 #include "ciphers.h"
+#include "md5.h"
 
 #include <zlib.h>
 
@@ -190,6 +192,8 @@ void tTVPXP3Archive::Init(tTJSBinaryStream* st, tjs_int64 off, bool normalizeNam
         TVPFormatMessage(TVPInfoTryingToReadXp3VirtualFileSystemInformationFrom, ArchiveName));
 
     int segmentcount = 0;
+    std::unordered_set<std::string> yuzuNamed;
+    std::vector<bool> fromYuzu;
     try
     {
         // retrieve archive offset
@@ -266,6 +270,7 @@ void tTVPXP3Archive::Init(tTJSBinaryStream* st, tjs_int64 off, bool normalizeNam
             // Hashed-name archives put each real name in an eliF chunk right
             // before its File chunk, whose own name is an MD5 of it.
             std::unordered_map<tjs_uint, ttstr> eliFNames; // keyed by File body offset
+            std::unordered_map<std::string, ttstr> yuzuNames;
             {
                 ttstr pending;
                 for (tjs_uint pos = 0; pos + 12 <= index_size;)
@@ -279,6 +284,27 @@ void tTVPXP3Archive::Init(tTJSBinaryStream* st, tjs_int64 off, bool normalizeNam
                         if (6 + (tjs_uint64)len * 2 <= csize)
                             pending = TVPStringFromBMPUnicode(
                                 (const tjs_uint16*)(indexdata + pos + 18), len);
+                    }
+                    else if (!memcmp(indexdata + pos, "yuzu", 4) && csize >= 6)
+                    {
+                        tjs_int len = (tjs_uint16)ReadI16FromMem(indexdata + pos + 16);
+                        if (6 + (tjs_uint64)len * 2 <= csize)
+                        {
+                            const tjs_uint8* chars = indexdata + pos + 18;
+                            std::vector<tjs_uint8> lower(chars, chars + len * 2);
+                            for (tjs_int i = 0; i < len; i++)
+                                if (lower[i * 2 + 1] == 0 && lower[i * 2] >= 'A' && lower[i * 2] <= 'Z')
+                                    lower[i * 2] += 'a' - 'A';
+                            md5_state_t state;
+                            md5_byte_t digest[16];
+                            md5_init(&state);
+                            md5_append(&state, lower.data(), (int)lower.size());
+                            md5_finish(&state, digest);
+                            char hex[33];
+                            for (int i = 0; i < 16; i++)
+                                snprintf(hex + i * 2, 3, "%02x", digest[i]);
+                            yuzuNames[hex] = TVPStringFromBMPUnicode((const tjs_uint16*)chars, len);
+                        }
                     }
                     else if (!memcmp(indexdata + pos, "File", 4))
                     {
@@ -370,15 +396,25 @@ void tTVPXP3Archive::Init(tTJSBinaryStream* st, tjs_int64 off, bool normalizeNam
                 // read 'aldr' sub-chunk
                 item.FileHash = ReadI32FromMem(indexdata + ch_adlr_start);
                 auto eliF = eliFNames.find(ch_file_start);
+                bool renamed = false;
                 if (eliF != eliFNames.end())
                 {
                     item.Name = eliF->second;
                     if (normalizeName)
                         NormalizeInArchiveStorageName(item.Name);
                 }
+                else if (auto yuzu = yuzuNames.find(name.AsStdString()); yuzu != yuzuNames.end())
+                {
+                    item.Name = yuzu->second;
+                    if (normalizeName)
+                        NormalizeInArchiveStorageName(item.Name);
+                    yuzuNamed.insert(item.Name.AsStdString());
+                    renamed = true;
+                }
 
                 // push information
                 ItemVector.push_back(item);
+                fromYuzu.push_back(renamed);
 
                 // to next file
                 ch_file_start += ch_file_size;
@@ -388,6 +424,16 @@ void tTVPXP3Archive::Init(tTJSBinaryStream* st, tjs_int64 off, bool normalizeNam
 
             if (!(index_flag & TVP_XP3_INDEX_CONTINUE))
                 break; // continue reading index when the bit sets
+        }
+
+        if (!yuzuNamed.empty())
+        {
+            size_t kept = 0;
+            for (size_t i = 0; i < ItemVector.size(); i++)
+                if (fromYuzu[i] || !yuzuNamed.count(ItemVector[i].Name.AsStdString()))
+                    ItemVector[kept++] = ItemVector[i];
+            Count -= (tjs_int)(ItemVector.size() - kept);
+            ItemVector.resize(kept);
         }
 
         // sort item vector by its name (required for tTVPArchive specification)
