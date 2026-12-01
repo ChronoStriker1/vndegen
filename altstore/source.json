@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.62.4",
+          "buildVersion": "4096",
+          "date": "2026-12-01T22:51:06Z",
+          "localizedDescription": "Steam store trailers now play from each game's page.\n\n## Downloads\n\n- `VNDegen-0.62.4-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.62.4.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.62.4-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## New\n\n- **Steam trailers on the game page:** a game matched on Steam now shows its store trailers ahead of its screenshots, as cards with a play button and the trailer's name. Selecting one plays it full screen in Apple's own player, streamed from Steam, on Mac, iPhone, iPhone Duo, and iPad. A, Return, or Space pauses and plays, left and right or LB and RB skip ten seconds, and B, Escape, or the close button stop it and go back to the page. Games matched before this release fetch their trailers the next time their page opens, and keep the rest of their details.\n- **No Socks RPG in the README:** a new section shows No Socks RPG's game page on iPad, its gameplay with the touch gamepad and the VNDegen menu on iPhone, and one of its see-through clips.\n\n## What wasn't tested\n\n- Trailer playback was checked in the Mac app and on the iPad simulator. It wasn't checked on the iPhone or iPhone Duo simulators, or on physical devices.\n- No code review was done on this release.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.62.4/VNDegen-0.62.4.ipa",
+          "size": 149084825,
+          "sha256": "fe0aa73edeb7ddde8672fa2a1b7f8222809b9b08c9247df1374698df363f549e",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.62.3",
           "buildVersion": "4089",
           "date": "2026-12-01T21:49:35Z",
