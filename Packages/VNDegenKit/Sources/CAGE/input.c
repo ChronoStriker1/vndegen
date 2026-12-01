@@ -275,9 +275,15 @@ static int op_cursor_set(AG *g) {
     return OP_NEXT;
 }
 
+enum { LATCH_POLL_GAP_MS = 200 };
+
 static int op_buttons(AG *g) {
-    arg_set_i(g, 1, (i32)(g->in.buttons | g->in.latch));
-    g->in.latch = 0;
+    Input *in = &g->in;
+    u32 now = vm_now(g);
+    if (now - in->pollAt > LATCH_POLL_GAP_MS) in->latch = 0;
+    in->pollAt = now;
+    arg_set_i(g, 1, (i32)(in->buttons | in->latch));
+    in->latch = 0;
     return OP_NEXT;
 }
 

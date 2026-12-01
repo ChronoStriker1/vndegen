@@ -35,6 +35,9 @@ The original `age.exe` ran under Wine in its own prefix, offline, on its own X d
   at the same turn. A save the runtime wrote is listed by the original with its date, play time and thumbnail, and
   loads there at the same turn.
 - **History tail.** The original's tail decodes to 203 entries and 928 records that consume it exactly.
+- **Button presses between polls.** From a save on the turn before an enemy phase, one click made while the enemies
+  were acting did nothing when the player's turn came, and a button held from the enemy phase into the player's turn
+  acted when it was released. The button poll's rule for a press that ended while no script was polling follows that.
 
 ## Opcodes confirmed
 

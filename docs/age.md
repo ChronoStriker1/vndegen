@@ -54,6 +54,12 @@ down.
   shared Windows substitutes (`docs/fonts.md`).
 - **Input.** Logical actions from keys, mouse buttons and the wheel as the game maps them, the mouse and joystick
   callbacks, hotspots with enter, leave and click callbacks and bound keys, and the text wait's click, skip and auto.
+  The button poll reports the buttons held at that moment. A press that began and ended between two polls of a loop
+  that is running is reported once, so a tap shorter than a frame is not lost. A press that ended while no script
+  was polling (more than 200 ms since the last poll) is dropped, as the original drops it. On Unexplored Ruins a
+  click made during the enemy phase did nothing in the original, and a button still held when the player's turn
+  began was taken as a click on its release. Before this VNDegen kept such a click and moved the next unit with it
+  when the player's turn came, about ten seconds later.
 - **Sound.** Thirteen channels (effects, music on 11, voices on 12), fades, delayed starts, routes and volumes.
 - **Movies.** Through the shared MPEG-1 decoder, modal (logos and opening) or into a surface (cut-ins); the shared
   pl_mpeg decodes the cut-ins' Layer I sound (`Engines/Shared/UPSTREAM.md`).
