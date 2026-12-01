@@ -20,6 +20,19 @@ extension PlayOrientation {
         case .followDevice: "Follow device"
         }
     }
+
+    func shows(in window: CGSize) -> Bool {
+        let isLandscape = window.width > window.height
+        return switch self {
+        case .landscape: isLandscape
+        case .portrait: !isLandscape
+        case .followDevice: true
+        }
+    }
+
+    func needsRotation(window: CGSize, screen: CGSize) -> Bool {
+        !shows(in: window) && window == screen
+    }
 }
 
 enum SideCameraPicture: String, CaseIterable {
@@ -159,15 +172,9 @@ struct SceneOrientationLock: UIViewControllerRepresentable {
         func update() {
             guard let window = view.window, let scene = window.windowScene else { return }
             let size = window.bounds.size
-            let isLandscape = size.width > size.height
-            let shows = switch wanted {
-            case .landscape: isLandscape
-            case .portrait: !isLandscape
-            case .followDevice: true
-            }
-            setLocked(wanted != .followDevice && shows)
+            setLocked(wanted != .followDevice && wanted.shows(in: size))
             // In a window the game follows the window, so only a full-screen scene asks to be turned.
-            let rotate = !shows && size == scene.screen.bounds.size
+            let rotate = wanted.needsRotation(window: size, screen: scene.screen.bounds.size)
             if rotate != needsRotation {
                 needsRotation = rotate
                 // Layout runs inside SwiftUI's update, which must not change state.

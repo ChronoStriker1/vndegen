@@ -33,6 +33,10 @@ void TVPSetXP3ArchiveExtractionFilter(tTVPXP3ArchiveExtractionFilter filter)
 {
     TVPXP3ArchiveExtractionFilter = filter;
 }
+bool TVPHasXP3ArchiveExtractionFilter()
+{
+    return TVPXP3ArchiveExtractionFilter != nullptr;
+}
 
 static tTVPXP3ArchiveContentFilter TVPXP3ArchiveContentFilter = nullptr;
 void TVPSetXP3ArchiveContentFilter(tTVPXP3ArchiveContentFilter filter)

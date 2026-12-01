@@ -54,6 +54,7 @@ typedef tjs_int (*tTVPXP3ArchiveContentFilter)(const ttstr& filepath,
 /*]*/
 //---------------------------------------------------------------------------
 void TVPSetXP3ArchiveExtractionFilter(tTVPXP3ArchiveExtractionFilter filter);
+bool TVPHasXP3ArchiveExtractionFilter();
 void TVPSetXP3ArchiveContentFilter(tTVPXP3ArchiveContentFilter filter);
 //---------------------------------------------------------------------------
 

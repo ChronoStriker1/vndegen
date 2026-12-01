@@ -26,7 +26,7 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            SessionViewHost(session: session)
+            SessionViewHost(session: session, orientation: orientation)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gameFrame = $0 }
                 .modifier(GamePane(height: gamePaneHeight, top: gamePaneTop, clearance: metrics.gameClearance(picture, pictureSize: pictureSize)))
             if !menu.isOpen, !isCovered, !session.drawsOwnMenu {
@@ -756,12 +756,37 @@ private struct GamePane: ViewModifier {
 #if canImport(UIKit)
 private struct SessionViewHost: UIViewRepresentable {
     let session: any EngineSession
-    func makeUIView(context: Context) -> UIView { session.view }
-    func updateUIView(_ view: UIView, context: Context) {}
+    let orientation: PlayOrientation
+    func makeUIView(context: Context) -> SessionContainer { SessionContainer(game: session.view, orientation: orientation) }
+    func updateUIView(_ view: SessionContainer, context: Context) {}
+}
+
+private final class SessionContainer: UIView {
+    private let game: UIView
+    private let orientation: PlayOrientation
+
+    init(game: UIView, orientation: PlayOrientation) {
+        self.game = game
+        self.orientation = orientation
+        super.init(frame: .zero)
+        backgroundColor = .black
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard game.superview == nil, let window,
+              !orientation.needsRotation(window: window.bounds.size, screen: window.screen.bounds.size) else { return }
+        game.frame = bounds
+        game.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(game)
+    }
 }
 #else
 private struct SessionViewHost: NSViewRepresentable {
     let session: any EngineSession
+    let orientation: PlayOrientation
     func makeNSView(context: Context) -> NSView { session.view }
     func updateNSView(_ view: NSView, context: Context) {}
 }
