@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.62.3",
+          "buildVersion": "4089",
+          "date": "2026-12-01T21:49:35Z",
+          "localizedDescription": "Added 10 Minerva splash backgrounds for the empty library and optional library views, portrait-centered framing, an Appearance setting to switch between game artwork and rotating or single Minerva backgrounds, and a new Minerva top-bar wordmark badge.\n\n## Downloads\n\n- `VNDegen-0.62.3-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.62.3.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.62.3-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## New\n\n- **Minerva empty-library backgrounds:** 10 high-resolution (`2560×1440`) visual novel and JRPG Minerva splash backgrounds (Twilight Terrace, Gyaru Night, Moonlit Mage, Late-Night Cozy, Guild Counter, Cyber Rooftop, Moonlit Onsen, Kitsune Shrine, Gothic Ballroom, and Twilight Beach) rotate across launches and returns to the library, with per-scene portrait focal framing that keeps Minerva centered in portrait layouts and framed to the right in landscape. Full 4K (`3840×2160`) bonus wallpapers are available in [wallpapers/](https://github.com/ChronoStriker1/vndegen/tree/main/wallpapers).\n- **Library background setting:** Settings now includes an Appearance section to choose `Game artwork`, `Minerva (Rotating)`, or `Minerva (Single)` with a picker for any of the 10 scenes across the library views, controllable by touch, mouse, keyboard, and gamepad.\n- **Top-bar wordmark badge:** Replaced the pink play square beside `VNDEGEN` with the Minerva fox-ear and cyber-fin play badge.\n\n## What wasn't tested\n\n- Physical iOS and macOS devices have not been checked yet; `HubUITests` (73 tests) passed on macOS.\n- No code review was done on this release.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.62.3/VNDegen-0.62.3.ipa",
+          "size": 149045652,
+          "sha256": "825adae3f599be68a34e36d0ac005974fd8f069563f4867edd9447c1b0780cf4",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.62.2",
           "buildVersion": "4078",
           "date": "2026-12-01T20:46:18Z",
