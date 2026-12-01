@@ -172,6 +172,53 @@ import VNCore
         }
     }
 
+    private let leftButton: Int32 = 1
+
+    private func pollsAfterSleeping(_ ms: UInt32, wantsPress: Bool) -> [UInt32] {
+        let never: UInt32 = 0xffff_ffff
+        let branch: [UInt32] = wantsPress ? [0xa0, 3, 5, 0, never, 0, 17] : [0xa0, 3, 5, 0, 17, 0, never]
+        return [0x108, 3, 5, 0xc8, 0, ms, 0x108, 3, 5] + branch + [0x2, 0x3ff]
+    }
+
+    private func runsToItsEnd(_ engine: OpaquePointer) -> Bool {
+        for _ in 0..<20 {
+            if !vnage_frame(engine, 100) { return vnage_problem(engine) == nil }
+        }
+        return false
+    }
+
+    @Test func dropsAClickMadeWhileTheScriptWasNotPolling() throws {
+        let root = try makeGame(code: pollsAfterSleeping(1000, wantsPress: false))
+        var problem = [CChar](repeating: 0, count: 256)
+        let engine = try #require(open(root, problem: &problem))
+        #expect(vnage_frame(engine, 16))
+        vnage_mouse_button(engine, leftButton, true)
+        vnage_mouse_button(engine, leftButton, false)
+        #expect(runsToItsEnd(engine))
+        vnage_close(engine)
+    }
+
+    @Test func reportsAButtonStillHeldWhenPollingResumes() throws {
+        let root = try makeGame(code: pollsAfterSleeping(1000, wantsPress: true))
+        var problem = [CChar](repeating: 0, count: 256)
+        let engine = try #require(open(root, problem: &problem))
+        #expect(vnage_frame(engine, 16))
+        vnage_mouse_button(engine, leftButton, true)
+        #expect(runsToItsEnd(engine))
+        vnage_close(engine)
+    }
+
+    @Test func keepsATapMadeBetweenTwoPolls() throws {
+        let root = try makeGame(code: pollsAfterSleeping(16, wantsPress: true))
+        var problem = [CChar](repeating: 0, count: 256)
+        let engine = try #require(open(root, problem: &problem))
+        #expect(vnage_frame(engine, 16))
+        vnage_mouse_button(engine, leftButton, true)
+        vnage_mouse_button(engine, leftButton, false)
+        #expect(runsToItsEnd(engine))
+        vnage_close(engine)
+    }
+
     @Test func openRefusesAFolderWithoutAGame() {
         var problem = [CChar](repeating: 0, count: 256)
         let engine = open(URL(fileURLWithPath: "/nonexistent"), problem: &problem)

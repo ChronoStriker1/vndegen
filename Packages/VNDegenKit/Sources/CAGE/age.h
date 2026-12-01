@@ -330,6 +330,7 @@ typedef struct Input {
     u32 buttons;
     u32 buttonsPrev;
     u32 latch;
+    u32 pollAt;
     int wheel;
     u8 keys[256];
     u8 keyAction[256];
