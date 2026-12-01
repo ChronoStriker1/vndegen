@@ -67,6 +67,10 @@ for app in ("698780", "4929970"):
                              "data_request": {"include_assets": True}}, separators=(",", ":"))
     save(f"steam-assets-{app}", fetch("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?"
                                       + urllib.parse.urlencode({"input_json": input_json})))
+    info = fetch(f"https://api.steamcmd.net/v1/info/{app}")
+    logo = info["data"][app]["common"]["library_assets_full"]["library_logo"]
+    save(f"steamcmd-info-{app}", {"data": {app: {"common": {"library_assets_full": {"library_logo": logo}}}},
+                                  "status": info["status"]})
 
 
 def sgdb(path):

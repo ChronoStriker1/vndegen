@@ -64,6 +64,7 @@ public final class MetadataService {
     @ObservationIgnored private let keyless: [any MetadataProvider]
     private var providers: [any MetadataProvider] = []
     @ObservationIgnored private var unmatched: [GameID: String] = [:]
+    @ObservationIgnored private var logoLookups: [GameID: [ExternalRef]] = [:]
 
     public convenience init() {
         self.init(credentials: KeychainCredentials(), http: .live())
@@ -149,6 +150,14 @@ public final class MetadataService {
             current.refs += found
             game.metadata = Self.preferringAbout(current, details: details, asked: known)
         }
+    }
+
+    public func fillLogo(_ id: GameID, in library: LibraryStore) async {
+        guard let game = library.game(id), game.artwork[.logo] == nil, let refs = game.metadata?.refs, logoLookups[id] != refs,
+              refs.contains(where: { Self.artworkPriority[.logo]?.contains($0.source) == true }) else { return }
+        logoLookups[id] = refs
+        await fill(.logo, id, refs: refs, in: library)
+        if Task.isCancelled, logoLookups[id] == refs { logoLookups[id] = nil }
     }
 
     /// Every image for `slot` from sources that know the game, best source first, each picture once.
@@ -309,13 +318,17 @@ public final class MetadataService {
 
     private func fillEmptyArtwork(_ id: GameID, refs: [ExternalRef], in library: LibraryStore) async {
         for slot in ArtworkSlot.allCases where library.game(id)?.artwork[slot] == nil {
-            for candidate in await candidates(slot, refs: refs) {
-                do {
-                    try await store(candidate, for: id, in: library, onlyIfEmpty: true)
-                    break
-                } catch {
-                    log.error("\(candidate.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-                }
+            await fill(slot, id, refs: refs, in: library)
+        }
+    }
+
+    private func fill(_ slot: ArtworkSlot, _ id: GameID, refs: [ExternalRef], in library: LibraryStore) async {
+        for candidate in await candidates(slot, refs: refs) {
+            do {
+                try await store(candidate, for: id, in: library, onlyIfEmpty: true)
+                return
+            } catch {
+                log.error("\(candidate.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

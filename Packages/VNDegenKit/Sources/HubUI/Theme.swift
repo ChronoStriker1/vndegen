@@ -189,11 +189,15 @@ struct HubMetrics: Equatable {
         return min(780, max(300, size.height * share))
     }
     var logoMaxSize: CGSize {
-        if isShort { return CGSize(width: size.width * 0.34, height: 76) }
-        if isCompact { return CGSize(width: size.width * 0.72, height: 120) }
-        return CGSize(width: min(520, size.width * 0.38), height: min(190, size.height * 0.2))
+        let height = min(180, stageHeight * 0.3)
+        if isShort { return CGSize(width: size.width * 0.34, height: height) }
+        if isCompact { return CGSize(width: size.width * 0.55, height: height) }
+        return CGSize(width: min(520, size.width * 0.38), height: height)
     }
     var bannerHeight: CGFloat { min(540, max(180, size.width / (3840.0 / 1240.0))) }
+    var pageLogoMaxSize: CGSize {
+        CGSize(width: min(520, size.width * (isCompact ? 0.55 : 0.4)), height: bannerHeight * 0.36)
+    }
     var titleSize: CGFloat { isCompact ? 30 : (isShort ? 30 : 44) }
 }
 
