@@ -331,6 +331,7 @@ add_library(kirikiri_engine OBJECT
     # The movie decoder the framework exports for other engines, such as NekoSDK. KiriKiri itself doesn't call it.
     ${KIRIKIRI_SHARED}/vnffmovie.cpp
     vndegen/ciphers.cpp
+    vndegen/exe_options.cpp
     vndegen/extrans2.cpp
     vndegen/game_menu.cpp
     vndegen/menubar_scan.cpp
@@ -511,6 +512,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 
     # Checks which script lines count as a test for a hidden menu bar. Built on demand, like KiriKiriCipherTest.
     add_executable(KiriKiriMenuBarScanTest EXCLUDE_FROM_ALL vndegen/menubar_scan_test.cpp vndegen/menubar_scan.cpp)
+    add_executable(KiriKiriExeOptionsTest EXCLUDE_FROM_ALL vndegen/exe_options_test.cpp vndegen/exe_options.cpp)
 
     add_executable(KiriKiriRestart EXCLUDE_FROM_ALL vndegen/restart_main.mm vndegen/vnkk.mm)
     set_source_files_properties(vndegen/restart_main.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)

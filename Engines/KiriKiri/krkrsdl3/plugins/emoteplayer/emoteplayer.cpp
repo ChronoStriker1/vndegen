@@ -198,6 +198,7 @@ NCB_REGISTER_SUBCLASS(Player)
     PROPERTY(motion);
     PROPERTY(chara);
     PROPERTY(variableKeys);
+    NCB_PROPERTY_RO(varibleKeys, get_variableKeys);
     PROPERTY(tags);
     PROPERTY(useD3D); // 脚本侧判断 D3D emote 可用性（见 AffineSourceMotion）
 }

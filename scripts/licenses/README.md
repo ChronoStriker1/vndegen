@@ -13,7 +13,7 @@ runtime script writes its own:
   runtime itself. The app bundles the folder for its platform.
 - `scripts/kirikiri-engine.sh` writes `build/kirikiri/licenses/` for KiriKiri.framework and FFmpeg.framework:
   krkrsdl3's license, the Android Open Source Project's Apache-2.0 text for the bundled fallback font and the velocity
-  tracker, and each vcpkg dependency's `copyright` file.
+  tracker, GARbro's MIT license for the Cx archive cipher ported from it, and each vcpkg dependency's `copyright` file.
 - `scripts/rgss-ruby.sh` writes `build/rgss/licenses/`: Ruby's BSD license and its LEGAL file, and the texts in
   `Engines/RGSSRuntime/licenses/` for the code VNDegen's RGSS runtime vendors (stb, dr_libs) and the tile tables it
   takes from RPG Maker MV's corescript.

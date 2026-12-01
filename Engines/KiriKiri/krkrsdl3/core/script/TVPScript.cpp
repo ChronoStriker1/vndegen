@@ -53,6 +53,8 @@
 #include "tjsNativeMenuItem.h"
 #include "TVPSettings.h"
 #include "TVPStorage.h"
+#include "vnkk.h"
+#include "XP3Archive.h"
 #include <cstring>
 #include <fstream>
 
@@ -1116,6 +1118,8 @@ void TVPExecuteStartupScript()
     try
     {
         ttstr place(TVPSearchPlacedPath(TVPStartupScriptName));
+        if (const char *problem = vnkk_problem(); problem && !TVPHasXP3ArchiveExtractionFilter())
+            TVPThrowExceptionMessage(ttstr(problem).c_str());
         TVPAddLog(TJS_N("(info) Loading startup script : ") + place);
         TVPStartupSuccess = false;
         try
