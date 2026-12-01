@@ -217,6 +217,11 @@ This section is here because I really like the game and Socks is hot. No Socks R
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/nosocks-duo-portrait.jpg" width="420" alt="No Socks RPG in portrait on the iPhone Duo's inner display, loaded from a save in the snowy town of Frostwind with log cabins, wreaths, a candy cane, two nutcracker guards, and a pig, with the game across the top of the screen and the touch gamepad below it: LT, LB, home, View, Menu, RB, and RT buttons, a cross D-pad, and Xbox A B X Y buttons, with RT labelled Space">
+  <br><sub>iPhone Duo inner display in portrait: No Socks RPG in Frostwind, with the touch gamepad below the game</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/nosocks-iphone-menu.jpg" width="820" alt="The VNDegen menu over No Socks RPG on iPhone in landscape: Resume, Cheats, and Quit to library, and the Controls section with Auto, Gamepad, Mouse, and Controller, and Controller layout">
   <br><sub>iPhone: the VNDegen menu over No Socks RPG</sub>
 </p>
