@@ -21,7 +21,7 @@ The games run unmodified. VNDegen does not convert or repack them. For RPG Maker
 
 - **PC games on their own engines**, including RPG Maker, Ren'Py, KiriKiri, Godot, and Flash. See [Supported engines](#supported-engines).
 - **Engine detection.** VNDegen recognizes each game by its files and shows which file identified it. You can assign an engine by hand. [Engines](docs/engines.md)
-- **Artwork and metadata** from Steam, SteamGridDB, IGDB, and VNDB, and any art slot can be replaced. [Library](docs/library.md#artwork-and-metadata)
+- **Artwork and metadata** from Steam, SteamGridDB, IGDB, and VNDB, with Steam's screenshots and trailers on each game's page, and any art slot can be replaced. [Library](docs/library.md#artwork-and-metadata)
 - **Four library layouts**, Header list, Capsule rows, Featured, and Grid, that fit iPhone in portrait and landscape, iPhone Duo on its front display or open, iPad full screen or in a window, and Mac windows of any size. [Layouts](#layouts-on-each-device)
 - **Touch, mouse and keyboard, and controllers** drive the hub and the games, with a library of controller layouts you can pick per game, edit, and add to, and a layout suggested from an RPG Maker MV, MZ, Godot, Artemis, or Wolf RPG Editor game's own files. [Controls](docs/controls.md)
 - **More than one games folder**, such as an external drive or a server, and archives unpack straight into the library. [Library](docs/library.md#adding-games)
@@ -156,7 +156,7 @@ Put each game in its own folder, named as you want it to appear. The folder name
 VNDegen rescans on launch, on pull to refresh, and when you return to the app. [docs/library.md](docs/library.md) covers archives VNDegen can't open directly, other folders, removing games, and more.
 
 <p align="center">
-  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="No Socks RPG's game page on Mac: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description, tags, and screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, play time, folder, and the detected RPG Maker MZ engine">
+  <img src="docs/screenshots/game-page-mac.jpg" width="560" alt="No Socks RPG's game page on Mac: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Show in Finder, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, play time, folder, and the detected RPG Maker MZ engine">
   <img src="docs/screenshots/game-menu.jpg" width="260" alt="The menu a long press opens on Siren's Call, a Visual Novel Maker game, on iPhone: Play, Open game page, Change artwork, Find metadata, Hide, Open in Files, Remove engine files, and Remove from library">
   <br><sub>Mac: a game page &nbsp;·&nbsp; iPhone: a game's long-press menu</sub>
 </p>
@@ -200,6 +200,25 @@ A controller's Home button, the touch gamepad's house button, the small menu but
 <p align="center">
   <img src="docs/screenshots/touch-controls.jpg" width="560" alt="The touch gamepad on iPhone in landscape, with a cross D-pad, Xbox A B X Y buttons, LB RB LT RT shoulder buttons, a home button, and View and Menu buttons, beside and over a story scene in False Myth 2, a Wolf RPG Editor game. LT and View show the Esc and V keys its suggested layout sends">
   <br><sub>iPhone in landscape: the touch gamepad over False Myth 2</sub>
+</p>
+
+## No Socks RPG on every device
+
+No Socks RPG, an RPG Maker MZ game, needs no setup in VNDegen. Its Steam art, description, screenshots, and trailer arrive on their own through keyless Steam metadata, and the game runs unmodified from its PC folder, with its own save files.
+
+<p align="center">
+  <img src="docs/screenshots/nosocks-ipad-game-page.jpg" width="820" alt="No Socks RPG's game page on iPad in landscape: Steam hero banner, Play, Artwork, Find metadata, Saves, Hide, Open in Files, Engine files, and Remove buttons, an RPG Maker MZ badge, the Steam description and tags, the Steam trailer as a card with a play button ahead of the Steam screenshots, with part of one screenshot blurred, and a details card with developer, publisher, release date, the detected RPG Maker MZ engine, and the in-game orientation">
+  <br><sub>iPad: No Socks RPG's game page, with its Steam trailer ahead of the screenshots</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/nosocks-iphone-touch.jpg" width="820" alt="No Socks RPG in landscape on iPhone, loaded from a save on the beach map beside a tent and market stall, with the touch gamepad over it: LT, LB, home, View, Menu, RB, and RT buttons, a cross D-pad, and Xbox A B X Y buttons, with RT labelled Space">
+  <br><sub>iPhone in landscape: No Socks RPG on the beach with the touch gamepad</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/nosocks-iphone-menu.jpg" width="820" alt="The VNDegen menu over No Socks RPG on iPhone in landscape: Resume, Cheats, and Quit to library, and the Controls section with Auto, Gamepad, Mouse, and Controller, and Controller layout">
+  <br><sub>iPhone: the VNDegen menu over No Socks RPG</sub>
 </p>
 
 ## Documentation

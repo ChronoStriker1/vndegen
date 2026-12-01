@@ -126,13 +126,15 @@ On iPhone, games lock to landscape by default. On iPad the lock applies only whe
 
 ## Artwork and metadata
 
-VNDegen fetches capsule, hero, logo, header, and icon art plus descriptions, developers, release dates, genres, and screenshots from the Steam store, SteamGridDB, IGDB, and VNDB. Every artwork slot can be replaced with another source's image or one imported from Photos or Files.
+VNDegen fetches capsule, hero, logo, header, and icon art plus descriptions, developers, release dates, genres, screenshots, and trailers from the Steam store, SteamGridDB, IGDB, and VNDB. Every artwork slot can be replaced with another source's image or one imported from Photos or Files.
 
 Steam and VNDB work without setup. SteamGridDB and IGDB need keys, entered in Settings, Metadata Sources. The keys are stored in the Keychain.
 
 - **SteamGridDB.** An API key from your SteamGridDB profile preferences.
 - **IGDB.** The client ID and secret of a Twitch developer application.
 
-A game page's About section takes its description, genres, and screenshots from Steam, or from IGDB when Steam has none. The match you confirm in Find metadata supplies the other details, and the remaining sources fill any gaps.
+A game page's About section takes its description, genres, and screenshots from Steam, or from IGDB when Steam has none, and its trailers from Steam. The match you confirm in Find metadata supplies the other details, and the remaining sources fill any gaps. A game matched before trailers existed gets them the next time its page opens, and keeps the rest of its details.
 
-The screenshots fill a grid whose column count follows the window: two on an iPhone held upright, and more on an iPad or a wide Mac window, where tiles drawn wider than Steam's thumbnails load the full-size image. A long list shows two rows and a Show all button. A tap, a click, or A on a screenshot opens it full screen. Swipes, the arrow buttons and keys, and a controller's left and right move between screenshots, and B, Escape, or the close button go back to the page.
+The trailers and screenshots fill a grid whose column count follows the window: two on an iPhone held upright, and more on an iPad or a wide Mac window, where tiles drawn wider than Steam's thumbnails load the full-size image. Trailers come first, each a card with a play button and the trailer's name. A long list shows two rows and a Show all button. A tap, a click, or A on a screenshot opens it full screen. Swipes, the arrow buttons and keys, and a controller's left and right move between screenshots, and B, Escape, or the close button go back to the page.
+
+A tap, a click, or A on a trailer plays it full screen in Apple's own player, streamed from Steam, with the player's controls for touch and the pointer. A, Return, or Space pauses and plays, a controller's left and right, LB and RB, or the arrow keys skip back and forward ten seconds, and B, Escape, or the close button stop the trailer and go back to the page.
