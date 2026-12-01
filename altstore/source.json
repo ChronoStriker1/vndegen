@@ -49,6 +49,16 @@
       },
       "versions": [
         {
+          "version": "0.62.2",
+          "buildVersion": "4078",
+          "date": "2026-12-01T20:46:18Z",
+          "localizedDescription": "New app icon featuring Minerva leaning over a visual novel dialogue box, with native Light, Dark, and Tinted appearances on iOS 18 and updated macOS and AltStore icons.\n\n## Downloads\n\n- `VNDegen-0.62.2-macOS.zip` for Mac (macOS 15 or later). It is ad-hoc signed: right-click VNDegen and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/VNDegen.app`.\n- `VNDegen-0.62.2.ipa` for iPhone and iPad (iOS 18 or later). Update it from the AltStore or SideStore source (`https://raw.githubusercontent.com/ChronoStriker1/vndegen/main/altstore/source.json`), or sideload it with Sideloadly.\n- `VNDegen-0.62.2-LGPL-sources.tar`: the exact source of the LGPL libraries in this release. [docs/relinking.md](https://github.com/ChronoStriker1/vndegen/blob/main/docs/relinking.md) says how to replace one.\n\n## Changed\n\n- **App icon:** replaced the generic card-and-play icon with Minerva leaning over a frosted-glass `VNDegen` visual novel dialogue box.\n- **iOS 18 icon appearances:** added dedicated Light (daytime sakura), Dark (twilight neon), and Tinted (high-contrast monochrome) variants to `AppIcon.appiconset`.\n- **macOS, AltStore, and README icons:** updated `AppIcon-macOS.png`, `altstore/icon.png`, and the README header icon to match.\n\n## What wasn't tested\n\n- Physical iOS and macOS Home Screen/Dock appearance is ready for on-device verification with this release.\n- No code review was done on this release.",
+          "downloadURL": "https://github.com/ChronoStriker1/vndegen/releases/download/v0.62.2/VNDegen-0.62.2.ipa",
+          "size": 142871756,
+          "sha256": "3316afbd5567314c6fd8cbd3f808eb916e163f0e321a0c517124b53c032072ce",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.62.1",
           "buildVersion": "4074",
           "date": "2026-11-30T21:40:07Z",
