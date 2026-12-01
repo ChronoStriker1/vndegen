@@ -71,6 +71,7 @@ struct GamePageView: View {
         // The game's engine decides which runtime packages it needs, and an install finishing changes which are missing.
         .task(id: "\(game.id)|\(game.engine?.rawValue ?? "")") { await nav.runtimes.refresh(game.id) }
         .task(id: game.id) { await hub.metadata.fillAbout(game.id, in: hub.library) }
+        .task(id: game.id) { await hub.metadata.fillLogo(game.id, in: hub.library) }
         .runtimeFolderImporter(nav.runtimes, game: game.id)
         .background {
             GeometryReader { geo in
@@ -125,7 +126,7 @@ struct GamePageView: View {
             .mask(LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .bottomLeading) {
-                GameLogo(game: game, maxSize: metrics.logoMaxSize)
+                GameLogo(game: game, maxSize: metrics.pageLogoMaxSize)
                     .padding(.leading, metrics.leading)
                     .padding(.bottom, 8)
             }

@@ -298,6 +298,7 @@ private struct HeroStage: View {
                     let folder = hub.library.folder(for: game.id), data = hub.library.paths.dataDirectory(for: game.id)
                     playLabel = await Task.detached { [game] in plugin?.playLabel(for: game, folder: folder, dataDirectory: data) }.value
                 }
+                .task(id: game.id) { await hub.metadata.fillLogo(game.id, in: hub.library) }
             }
         }
         .animation(Theme.heroAnimation, value: game?.id)

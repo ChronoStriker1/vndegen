@@ -133,3 +133,75 @@ private let duoOnItsSide = CGSize(width: 594, height: 432)
     #expect(right.menuButtonClearance(.topTrailing, in: screen) == .zero)
     #expect(left.menuButtonClearance(.topLeading, in: CGRect(x: 84, y: 0, width: 594, height: 432)) == .zero)
 }
+
+@MainActor private var logoScreens: KeyValuePairs<String, HubMetrics> {
+    ["Mac": HubMetrics(size: CGSize(width: 1440, height: 972)),
+     "small Mac window": HubMetrics(size: CGSize(width: 1024, height: 692)),
+     "iPad Pro 13 landscape": HubMetrics(size: CGSize(width: 1376, height: 988)),
+     "iPad Pro 13 portrait": HubMetrics(size: CGSize(width: 1032, height: 1332)),
+     "iPhone portrait": HubMetrics(size: CGSize(width: 402, height: 778)),
+     "iPhone landscape": HubMetrics(size: CGSize(width: 750, height: 381)),
+     "closed Duo": HubMetrics(size: CGSize(width: 466, height: 610)),
+     "open Duo": HubMetrics(size: CGSize(width: 951, height: 601), foldable: true)]
+}
+
+private func fitted(_ aspect: CGFloat, in box: CGSize) -> CGSize {
+    aspect > box.width / box.height ? CGSize(width: box.width, height: box.width / aspect) : CGSize(width: box.height * aspect, height: box.height)
+}
+
+@MainActor
+@Test func aGamePageLogoLeavesMostOfTheBannerArtClear() {
+    for (screen, metrics) in logoScreens {
+        let box = metrics.pageLogoMaxSize
+        #expect((0.28...0.38).contains(box.height / metrics.bannerHeight), "\(screen)")
+        for aspect: CGFloat in [1.97, 3.22] {
+            let logo = fitted(aspect, in: box)
+            #expect(logo.width / metrics.size.width <= (metrics.isCompact ? 0.55 : 0.4), "\(screen), aspect \(aspect)")
+            #expect(logo.height / metrics.bannerHeight >= 0.3, "\(screen), aspect \(aspect)")
+        }
+    }
+}
+
+@MainActor
+@Test func aHomeHeroLogoTakesUnderAThirdOfTheStage() {
+    for (screen, metrics) in logoScreens {
+        let box = metrics.logoMaxSize
+        #expect(box.height / metrics.stageHeight <= 0.31, "\(screen)")
+        #expect(box.height >= 64, "\(screen)")
+        #expect(box.width / metrics.size.width <= (metrics.isCompact ? 0.55 : 0.4), "\(screen)")
+    }
+}
+
+@MainActor
+@Test func logoBoxesOnAnIPhoneHeldUpright() {
+    let metrics = HubMetrics(size: CGSize(width: 402, height: 778))
+    #expect(close(metrics.pageLogoMaxSize.width, 221.1))
+    #expect(close(metrics.pageLogoMaxSize.height, 64.8))
+    #expect(close(metrics.logoMaxSize.width, 221.1))
+    #expect(close(metrics.logoMaxSize.height, 93.36))
+}
+
+private func logoImage(width: Int, height: Int, ink: CGRect?, faint: CGRect? = nil) -> CGImage {
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let flip = { (rect: CGRect) in CGRect(x: rect.minX, y: CGFloat(height) - rect.maxY, width: rect.width, height: rect.height) }
+    if let faint {
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 0.02)
+        context.fill(flip(faint))
+    }
+    if let ink {
+        context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        context.fill(flip(ink))
+    }
+    return context.makeImage()!
+}
+
+@Test func inkBoundsSkipTransparentPaddingMeasuredFromTheTopLeft() throws {
+    let image = logoImage(width: 100, height: 50, ink: CGRect(x: 10, y: 5, width: 50, height: 10), faint: CGRect(x: 0, y: 40, width: 100, height: 10))
+    let bounds = try #require(ArtworkCache.inkBounds(image))
+    #expect(close(bounds.minX, 0.1))
+    #expect(close(bounds.minY, 0.1))
+    #expect(close(bounds.width, 0.5))
+    #expect(close(bounds.height, 0.2))
+    #expect(ArtworkCache.inkBounds(logoImage(width: 20, height: 20, ink: nil)) == nil)
+}

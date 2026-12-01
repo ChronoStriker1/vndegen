@@ -8,6 +8,7 @@ final class StubNetwork: Sendable {
     static let steamGridDBKey = "test-key"
     /// A Steam app whose store page answers with a server error.
     static let failingAppID = "500"
+    static let logolessAppID = "404"
     /// An IGDB game that names no Steam app: No Socks RPG's entry without its external games.
     static let igdbOnlyGameID = "1"
     private let log = Mutex<[URLRequest]>([])
@@ -26,6 +27,7 @@ final class StubNetwork: Sendable {
         HTTP { [self] request in
             log.withLock { $0.append(request) }
             await beforeAnswer(request)
+            try Task.checkCancellation()
             let (status, mime, body) = images(request.url!).map { (200, "image/png", $0) } ?? Self.route(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
                                            headerFields: mime.map { ["Content-Type": $0] } ?? [:])!
@@ -63,7 +65,13 @@ final class StubNetwork: Sendable {
             return appID == failingAppID ? (500, nil, Data()) : json("steam-appdetails-\(appID)")
         case "api.steampowered.com":
             let input = query.first { $0.name == "input_json" }!.value!
-            return json(input.contains("698780") ? "steam-assets-698780" : "steam-assets-4929970")
+            if let app = ["698780", "4929970"].first(where: { input.contains($0) }) { return json("steam-assets-\(app)") }
+            return (200, "application/json", Data(#"{"response":{}}"#.utf8))
+        case "api.steamcmd.net":
+            let appID = url.lastPathComponent
+            if appID == failingAppID { return (500, nil, Data()) }
+            if ["698780", "4929970"].contains(appID) { return json("steamcmd-info-\(appID)") }
+            return (200, "application/json", Data(#"{"data":{"\#(appID)":{}},"status":"success"}"#.utf8))
         case "www.steamgriddb.com":
             guard request.value(forHTTPHeaderField: "Authorization") == "Bearer \(steamGridDBKey)" else {
                 return (401, "application/json", Data(#"{"success":false,"errors":["Invalid key"]}"#.utf8))
@@ -93,7 +101,7 @@ final class StubNetwork: Sendable {
             return (200, "application/json", Data("[]".utf8))
         default:
             // Steam's classic logo path is missing for No Socks RPG, as it is live.
-            if url.path.hasSuffix("4929970/logo.png") { return missing }
+            if url.path.hasSuffix("4929970/logo.png") || url.path.contains("/apps/\(logolessAppID)/") { return missing }
             let mime = url.pathExtension == "png" ? "image/png" : "image/jpeg"
             return (200, mime, request.httpMethod == "HEAD" ? Data() : Data(url.absoluteString.utf8))
         }

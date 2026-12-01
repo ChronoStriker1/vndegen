@@ -48,27 +48,60 @@ struct SteamProvider: MetadataProvider {
     func artwork(_ id: String, slot: ArtworkSlot) async throws -> [ArtworkCandidate] {
         guard slot != .icon else { return [] }
         guard let appID = Int(id) else { throw MetadataError.notFound }
-        var url = URLComponents(string: "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")!
-        let input = #"{"ids":[{"appid":\#(appID)}],"context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}}"#
-        url.queryItems = [.init(name: "input_json", value: input)]
-        let result = try await http.decode(StoreBrowse.self, .get(url.url!))
-        guard let assets = result.response.store_items?.first?.assets else { return [] }
+        if slot == .logo { return await logo(appID) }
+        guard let assets = try await storeAssets(appID) else { return [] }
 
         let (files, thumbnail): ([String?], String?) = switch slot {
         case .capsule: ([assets.library_capsule_2x, assets.library_capsule], assets.library_capsule)
         case .hero: ([assets.library_hero_2x, assets.library_hero], assets.library_hero)
         case .header: ([assets.header_2x, assets.header], assets.header)
-        // The asset list has no logo, but most apps still serve one at the classic path.
-        case .logo: (["logo.png"], nil)
-        case .icon: ([], nil)
+        case .logo, .icon: ([], nil)
         }
-        let image = { (file: String) in URL(string: Self.assetRoot + assets.asset_url_format.replacing("${FILENAME}", with: file)) }
+        let image = { (file: String) in Self.image(file, format: assets.asset_url_format) }
         for url in files.compactMap({ $0 }).compactMap(image) {
             if await http.exists(url) {
                 return [ArtworkCandidate(slot: slot, source: .steam, url: url, thumbnail: thumbnail.flatMap(image))]
             }
         }
         return []
+    }
+
+    private func storeAssets(_ appID: Int) async throws -> StoreBrowse.Assets? {
+        var url = URLComponents(string: "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")!
+        let input = #"{"ids":[{"appid":\#(appID)}],"context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}}"#
+        url.queryItems = [.init(name: "input_json", value: input)]
+        return try await http.decode(StoreBrowse.self, .get(url.url!)).response.store_items?.first?.assets
+    }
+
+    private func logo(_ appID: Int) async -> [ArtworkCandidate] {
+        async let format = try? await storeAssets(appID)?.asset_url_format
+        async let info = try? await http.decode(AppInfo.self, .get(URL(string: "https://api.steamcmd.net/v1/info/\(appID)")!))
+        let logo = await info?.data[String(appID)]?.common?.library_assets_full?.library_logo
+        let pathFormat = await format ?? "steam/apps/\(appID)/${FILENAME}"
+        var seen: Set<URL> = []
+        for (file, thumbnail) in Self.logoFiles(logo) {
+            guard let url = Self.image(file, format: pathFormat), seen.insert(url).inserted else { continue }
+            if await http.exists(url) {
+                return [ArtworkCandidate(slot: .logo, source: .steam, url: url,
+                                         thumbnail: thumbnail.flatMap { Self.image($0, format: pathFormat) })]
+            }
+        }
+        return []
+    }
+
+    private static func logoFiles(_ logo: AppInfo.Logo?) -> [(file: String, thumbnail: String?)] {
+        let large = logo?.image2x ?? [:], small = logo?.image ?? [:]
+        let languages = ["english"] + Set(large.keys).union(small.keys).subtracting(["english"]).sorted()
+        var files: [(file: String, thumbnail: String?)] = []
+        for language in languages {
+            if let file = large[language] { files.append((file, small[language])) }
+            if let file = small[language] { files.append((file, nil)) }
+        }
+        return files + [("logo_2x.png", "logo.png"), ("logo.png", nil)]
+    }
+
+    private static func image(_ file: String, format: String) -> URL? {
+        URL(string: assetRoot + format.replacing("${FILENAME}", with: file))
     }
 
     /// Steam formats US store dates as "Sep 22, 2017".
@@ -127,6 +160,17 @@ private struct AppDetails: Decodable {
     }
     var success: Bool
     var data: App?
+}
+
+private struct AppInfo: Decodable {
+    struct App: Decodable { var common: Common? }
+    struct Common: Decodable { var library_assets_full: LibraryAssets? }
+    struct LibraryAssets: Decodable { var library_logo: Logo? }
+    struct Logo: Decodable {
+        var image: [String: String]?
+        var image2x: [String: String]?
+    }
+    var data: [String: App]
 }
 
 private struct StoreBrowse: Decodable {

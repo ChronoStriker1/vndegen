@@ -307,9 +307,123 @@ private func storedURL(_ slot: ArtworkSlot, _ id: GameID, _ library: LibraryStor
     #expect(game.metadata?.releaseDate == "2026-07-27")
     #expect(try storedURL(.capsule, game.id, library)?.contains("4929970/8ebdd91b3872955a97fc3cf7e79b035c75f95f74/library_capsule_2x.jpg") == true)
     #expect(try storedURL(.hero, game.id, library)?.contains("/library_hero_2x.jpg") == true)
-    #expect(game.artwork[.logo] == nil, "Steam has no logo at the classic path for this app")
+    #expect(try storedURL(.logo, game.id, library) == noSocksAssets + "b7793f518738a29978a03394e4c967e336df6766/logo_2x.png?t=1785651574")
     #expect(library.game(GameID("Socks"))?.metadata == nil)
     #expect(library.game(GameID("Socks"))?.artwork.isEmpty == true)
+}
+
+private let noSocksAssets = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4929970/"
+
+private func libraryLogo(_ logo: String) -> String {
+    #"{"data":{"4929970":{"common":{"library_assets_full":{"library_logo":\#(logo)}}}},"status":"success"}"#
+}
+
+private func steamLogo(info: String?, storeAnswers: Bool = true, existing: Set<String>) async throws -> [ArtworkCandidate] {
+    let http = HTTP { request in
+        let url = request.url!
+        let (status, body): (Int, Data) = switch url.host {
+        case "api.steamcmd.net": info.map { (200, Data($0.utf8)) } ?? (500, Data())
+        case "api.steampowered.com": storeAnswers ? (200, StubNetwork.fixture("steam-assets-4929970")) : (500, Data())
+        default: existing.contains(url.absoluteString) ? (200, Data()) : (404, Data())
+        }
+        return (body, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+    return try await SteamProvider(http: http).artwork("4929970", slot: .logo)
+}
+
+@Test func steamLogoComesFromTheAppsLibraryAssets() async throws {
+    let hashed = noSocksAssets + "b7793f518738a29978a03394e4c967e336df6766/"
+    let info = libraryLogo(#"{"image":{"english":"b7793f518738a29978a03394e4c967e336df6766/logo.png"},"image2x":{"english":"b7793f518738a29978a03394e4c967e336df6766/logo_2x.png"}}"#)
+
+    let both = try await steamLogo(info: info, existing: [hashed + "logo_2x.png?t=1785651574", hashed + "logo.png?t=1785651574"])
+    #expect(both.map(\.url.absoluteString) == [hashed + "logo_2x.png?t=1785651574"])
+    #expect(both.first?.thumbnail?.absoluteString == hashed + "logo.png?t=1785651574")
+    #expect(both.first?.slot == .logo)
+
+    let small = try await steamLogo(info: info, existing: [hashed + "logo.png?t=1785651574"])
+    #expect(small.map(\.url.absoluteString) == [hashed + "logo.png?t=1785651574"])
+    #expect(small.first?.thumbnail == nil)
+}
+
+@Test func steamLogoPrefersEnglishThenOtherLanguagesByName() async throws {
+    let everything = Set(["zh_2x.png", "zh.png", "en.png", "ko_2x.png", "ja_2x.png", "ja.png"].map { noSocksAssets + $0 + "?t=1785651574" })
+
+    let english = try await steamLogo(info: libraryLogo(#"{"image":{"english":"en.png","schinese":"zh.png"},"image2x":{"schinese":"zh_2x.png"}}"#),
+                                      existing: everything)
+    #expect(english.map(\.url.absoluteString) == [noSocksAssets + "en.png?t=1785651574"])
+
+    let japanese = try await steamLogo(info: libraryLogo(#"{"image":{"japanese":"ja.png"},"image2x":{"koreana":"ko_2x.png","japanese":"ja_2x.png"}}"#),
+                                       existing: everything)
+    #expect(japanese.map(\.url.absoluteString) == [noSocksAssets + "ja_2x.png?t=1785651574"])
+    #expect(japanese.first?.thumbnail?.absoluteString == noSocksAssets + "ja.png?t=1785651574")
+}
+
+@Test func steamLogoFallsBackToTheClassicPathsWhenTheLibraryAssetsAreUnknown() async throws {
+    let classic = try await steamLogo(info: nil, existing: [noSocksAssets + "logo_2x.png?t=1785651574"])
+    #expect(classic.map(\.url.absoluteString) == [noSocksAssets + "logo_2x.png?t=1785651574"])
+    #expect(classic.first?.thumbnail?.absoluteString == noSocksAssets + "logo.png?t=1785651574")
+
+    let noLogo = try await steamLogo(info: libraryLogo("{}"), existing: [noSocksAssets + "logo.png?t=1785651574"])
+    #expect(noLogo.map(\.url.absoluteString) == [noSocksAssets + "logo.png?t=1785651574"])
+
+    let unhashed = try await steamLogo(info: nil, storeAnswers: false, existing: [noSocksAssets + "logo.png"])
+    #expect(unhashed.map(\.url.absoluteString) == [noSocksAssets + "logo.png"])
+
+    #expect(try await steamLogo(info: nil, storeAnswers: false, existing: []).isEmpty)
+}
+
+@Test @MainActor func fillLogoFetchesTheLogoOfAGameMatchedEarlier() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(), http: network.http)
+    let id = GameID("No Socks RPG")
+    let library = try await makeLibrary([id.rawValue])
+    library.update(id) { $0.metadata = GameMetadata(refs: [ExternalRef(source: .steam, id: "4929970")], screenshots: []) }
+
+    await service.fillLogo(id, in: library)
+
+    #expect(try storedURL(.logo, id, library) == noSocksAssets + "b7793f518738a29978a03394e4c967e336df6766/logo_2x.png?t=1785651574")
+    #expect(library.game(id).map { Array($0.artwork.keys) } == [.logo], "only the missing logo is fetched")
+}
+
+@Test @MainActor func fillLogoAsksOncePerSetOfRefs() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(), http: network.http)
+    let library = try await makeLibrary(["Logoless", "VNDB only"])
+    let id = GameID("Logoless")
+    library.update(id) { $0.metadata = GameMetadata(refs: [ExternalRef(source: .steam, id: StubNetwork.logolessAppID)]) }
+    library.update(GameID("VNDB only")) { $0.metadata = GameMetadata(refs: [ExternalRef(source: .vndb, id: "v21905")]) }
+
+    await service.fillLogo(GameID("VNDB only"), in: library)
+    #expect(network.requests(to: "api.steamcmd.net").isEmpty, "a game no logo source knows is not looked up")
+
+    await service.fillLogo(id, in: library)
+    await service.fillLogo(id, in: library)
+    #expect(network.requests(to: "api.steamcmd.net").count == 1)
+    #expect(library.game(id)?.artwork[.logo] == nil)
+
+    library.update(id) { $0.metadata?.refs = [ExternalRef(source: .steam, id: "4929970")] }
+    await service.fillLogo(id, in: library)
+    #expect(network.requests(to: "api.steamcmd.net").count == 2)
+    #expect(library.game(id)?.artwork[.logo] != nil)
+
+    await service.fillLogo(id, in: library)
+    #expect(network.requests(to: "api.steamcmd.net").count == 2, "a game with a logo is left alone")
+}
+
+@Test @MainActor func aCancelledLogoLookupIsTriedAgain() async throws {
+    let network = StubNetwork()
+    let service = MetadataService(credentials: MemoryCredentials(), http: network.http)
+    let id = GameID("No Socks RPG")
+    let library = try await makeLibrary([id.rawValue])
+    library.update(id) { $0.metadata = GameMetadata(refs: [ExternalRef(source: .steam, id: "4929970")]) }
+
+    let cancelled = Task { await service.fillLogo(id, in: library) }
+    cancelled.cancel()
+    await cancelled.value
+    #expect(library.game(id)?.artwork[.logo] == nil)
+
+    await service.fillLogo(id, in: library)
+    #expect(library.game(id)?.artwork[.logo] != nil)
 }
 
 @Test func theResponseMemoKeepsAtMostItsCapacity() async {

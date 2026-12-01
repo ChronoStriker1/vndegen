@@ -48,14 +48,60 @@ final class ArtworkCache {
         let rect = CGRect(x: ((CGFloat(image.width) - visible.width) / 2).rounded(.down),
                           y: ((CGFloat(image.height) - visible.height) / 2).rounded(.down),
                           width: visible.width.rounded(.down), height: visible.height.rounded(.down))
+        return copy(image, rect) ?? image
+    }
+
+    nonisolated private static func copy(_ image: CGImage, _ rect: CGRect) -> CGImage? {
         guard let cropped = image.cropping(to: rect),
               let context = CGContext(data: nil, width: cropped.width, height: cropped.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return image }
+        else { return nil }
         // Drawing into a new bitmap drops the reference to the full-size backing store that cropping(to:) keeps.
         context.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
-        return context.makeImage() ?? image
+        return context.makeImage()
+    }
+
+    nonisolated private static let wholeImage = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    nonisolated static func inkBounds(_ image: CGImage) -> CGRect? {
+        let width = image.width, height = image.height
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data
+        else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where pixels[(y * width + x) * 4 + 3] > 8 {
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        return CGRect(x: CGFloat(minX) / CGFloat(width), y: CGFloat(minY) / CGFloat(height),
+                      width: CGFloat(maxX - minX + 1) / CGFloat(width), height: CGFloat(maxY - minY + 1) / CGFloat(height))
+    }
+
+    nonisolated private static func trim(_ image: CGImage, to ink: CGRect) -> CGImage {
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let rect = CGRect(x: ink.minX * bounds.width, y: ink.minY * bounds.height,
+                          width: ink.width * bounds.width, height: ink.height * bounds.height).integral.intersection(bounds)
+        guard rect != bounds, !rect.isEmpty else { return image }
+        return copy(image, rect) ?? image
+    }
+
+    nonisolated private static func thumbnail(_ source: CGImageSource, maxPixel: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ] as CFDictionary)
     }
 
     nonisolated private static let blurContext = CIContext(options: [.cacheIntermediates: false])
@@ -75,12 +121,9 @@ final class ArtworkCache {
     /// from measuring the demo library's Steam logos: OMORI has no dark pixels, Steins;Gate about half.
     nonisolated private static func makeHalo(_ url: URL) -> LogoHalo? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let logo = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 256,
-              ] as CFDictionary)
+              let probe = thumbnail(source, maxPixel: 256)
         else { return nil }
+        let logo = trim(probe, to: inkBounds(probe) ?? wholeImage)
         let width = logo.width, height = logo.height
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -124,21 +167,21 @@ final class ArtworkCache {
               let sourceHeight = properties[kCGImagePropertyPixelHeight] as? CGFloat,
               sourceWidth > 0, sourceHeight > 0 else { return nil }
         let scale: CGFloat
+        var ink = wholeImage
         switch rendering {
         case let .fill(width, height): scale = max(CGFloat(width) / sourceWidth, CGFloat(height) / sourceHeight)
-        case let .fit(width, height): scale = min(CGFloat(width) / sourceWidth, CGFloat(height) / sourceHeight)
+        case let .fit(width, height):
+            ink = thumbnail(source, maxPixel: 256).flatMap(inkBounds) ?? wholeImage
+            scale = min(CGFloat(width) / (sourceWidth * ink.width), CGFloat(height) / (sourceHeight * ink.height))
         case .blurred: scale = 160 / max(sourceWidth, sourceHeight)
         }
         let maxPixel = max(1, Int((max(sourceWidth, sourceHeight) * min(scale, 1)).rounded(.up)))
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        if case let .fill(width, height) = rendering { return cropToVisible(image, width: width, height: height) }
-        guard rendering == .blurred else { return image }
+        guard let image = thumbnail(source, maxPixel: maxPixel) else { return nil }
+        switch rendering {
+        case let .fill(width, height): return cropToVisible(image, width: width, height: height)
+        case .fit: return trim(image, to: ink)
+        case .blurred: break
+        }
         let input = CIImage(cgImage: image)
         let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: 7).cropped(to: input.extent)
         return blurContext.createCGImage(blurred, from: input.extent)
