@@ -52,7 +52,6 @@ bool sa_insn_decode(const u8 *c, u32 size, u32 at, Insn *in) {
     if ((in->op == 0x1a || in->op == 0x1c) && p + 2 <= size && p + 2 + 2u * c[p + 1] <= size) {
         Operand *o = &in->o[in->count++];
         o->kind = OPD_COND;
-        o->condKind = c[p];
         o->strLen = c[p + 1];
         o->strOffset = p + 2;
         p += 2 + 2u * o->strLen;

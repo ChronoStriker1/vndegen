@@ -85,27 +85,15 @@ public:
     }
     // Whether the face itself has the character, before any fallback.
     bool has(uint32_t cp) {
-        UniChar chars[2] = {UniChar(cp), 0};
-        CFIndex n = 1;
-        if (cp >= 0x10000) {
-            chars[0] = UniChar(0xD800 + ((cp - 0x10000) >> 10));
-            chars[1] = UniChar(0xDC00 + ((cp - 0x10000) & 0x3FF));
-            n = 2;
-        }
+        UniChar chars[2] = {};
+        CFIndex n = CFStringGetSurrogatePairForLongCharacter(cp, chars) ? 2 : 1;
         CGGlyph glyphs[2] = {0, 0};
         CTFontRef font = fontFor(16);
         return font && CTFontGetGlyphsForCharacters(font, chars, glyphs, n) && glyphs[0];
     }
     bool glyph(uint32_t cp, int px, bool bold, GlyphImage &out) {
-        UniChar chars[2];
-        CFIndex n = 1;
-        if (cp >= 0x10000) {
-            chars[0] = UniChar(0xD800 + ((cp - 0x10000) >> 10));
-            chars[1] = UniChar(0xDC00 + ((cp - 0x10000) & 0x3FF));
-            n = 2;
-        } else {
-            chars[0] = UniChar(cp);
-        }
+        UniChar chars[2] = {};
+        CFIndex n = CFStringGetSurrogatePairForLongCharacter(cp, chars) ? 2 : 1;
         CGGlyph glyphs[2] = {0, 0};
         CTFontRef font = fontFor(px), use = nullptr, fallback = nullptr;
         if (font && CTFontGetGlyphsForCharacters(font, chars, glyphs, n) && glyphs[0]) use = font;

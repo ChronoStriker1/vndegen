@@ -12,5 +12,6 @@ int charLength(const std::string &s, size_t i);
 bool isLeadByte(unsigned char c);
 // Unicode code point of the character at s[i], with its length in *len.
 char32_t decodeAt(const std::string &s, size_t i, int *len);
+void putUtf8(std::string &out, char32_t cp);
 
 }  // namespace neko::sjis

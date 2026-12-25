@@ -79,7 +79,6 @@ void yr_var_declare(YR *y, YVar *v, u8 t, u8 ndim, const u32 *dims, const YVal *
         if (count > (1u << 26)) count = 1u << 26;
     }
     v->count = (u32)count;
-    v->declared = 1;
     switch (t) {
     case YT_INT: {
         v->ints = yr_alloc(sizeof(i64) * v->count);
@@ -197,16 +196,12 @@ static bool parse(YR *y, const u8 *d, size_t size, bool flagByte, bool commit) {
             v->initNdim = nd;
             memcpy(v->initDims, dims, sizeof dims);
             if (t) yr_var_declare(y, v, t, nd, dims, &init);
-            v->declared = 0;
-        } else {
-            yv_free(&init);
         }
     }
     return o == size;
 }
 
-bool yr_vars_open(YR *y, const u8 *d, size_t size, u32 version) {
-    (void)version;
+bool yr_vars_open(YR *y, const u8 *d, size_t size) {
     if (!d || size < 10 || memcmp(d, "YSVR", 4)) return false;
     // The highest id decides the table size; read it with whichever entry layout parses the whole file.
     bool flag = parse(y, d, size, true, false);
@@ -236,7 +231,6 @@ void yr_vars_init_strings(YR *y) {
         v->init = yv_str_own(yv_as_str(&val));
         yv_free(&val);
         yr_var_declare(y, v, YT_STR, v->initNdim, v->initDims, &v->init);
-        v->declared = 0;
     }
 }
 

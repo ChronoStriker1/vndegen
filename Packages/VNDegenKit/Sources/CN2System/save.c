@@ -10,16 +10,11 @@
 #include "n2_casepath.h"
 
 #include <dirent.h>
-#include <errno.h>
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
-
-#define NPS_TAG 0xf1f2b5c5u
 
 static const u8 kTable[256] = {
     0x85,0xa5,0xd2,0x76,0x97,0x79,0x02,0x45,0x4f,0xa4,0x35,0xf7,0x74,0xa9,0x4d,0x42,
@@ -56,8 +51,6 @@ static void put32(u8 *p, u32 v) {
     p[2] = (u8)(v >> 16);
     p[3] = (u8)(v >> 24);
 }
-
-static u32 get32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 bool npsf_write(const char *path, const u8 *data, size_t size) {
     uLongf cap = compressBound((uLong)size);
@@ -100,7 +93,7 @@ u8 *npsf_read(const char *path, size_t *size) {
         free(raw);
         return NULL;
     }
-    u32 usize = get32(raw + 4), enc = get32(raw + 8), comp = get32(raw + 12);
+    u32 usize = rd32(raw + 4), enc = rd32(raw + 8), comp = rd32(raw + 12);
     u8 *body = raw + 16;
     size_t blen = (size_t)n - 16;
     if (enc) {
@@ -151,19 +144,6 @@ static char *save_path(N2 *n, const char *path) {
 
 static char *slot_dir(N2 *n, int slot) { return n2_fmt("%s/%04d", n->saveDir, slot); }
 
-static void mkdir_p(const char *path) {
-    char *p = n2_strdup(path);
-    for (char *q = p + 1; *q; q++) {
-        if (*q == '/') {
-            *q = 0;
-            mkdir(p, 0755);
-            *q = '/';
-        }
-    }
-    mkdir(p, 0755);
-    free(p);
-}
-
 u8 *save_read_file(N2 *n, const char *path, size_t *size) {
     char *p = save_path(n, path);
     u8 *d = npsf_read(p, size);
@@ -176,7 +156,7 @@ void save_write_file(N2 *n, const char *path, const u8 *data, size_t size) {
     char *slash = strrchr(p, '/');
     if (slash) {
         *slash = 0;
-        mkdir_p(p);
+        n2_mkdirs(p);
         *slash = '/';
     }
     if (!npsf_write(p, data, size)) n2_log(n, "can't write %s", p);
@@ -201,7 +181,6 @@ static Buf write_vars(N2 *n, char sigil, const char *magic) {
     for (int i = 0; i < n->vars.cap; i++) {
         MapEntry *e = &n->vars.entries[i];
         if (!e->key || !e->value || e->key[0] != sigil) continue;
-        // The save path is the PC engine's own; VNDegen sets it at start.
         refs[count++] = (VarRef){e->key, e->value};
     }
     qsort(refs, (size_t)count, sizeof(VarRef), by_order);
@@ -238,7 +217,7 @@ static Buf write_vars(N2 *n, char sigil, const char *magic) {
 
 static void read_vars(N2 *n, const u8 *d, size_t size) {
     if (size < 16) return;
-    u32 count = get32(d + 12);
+    u32 count = rd32(d + 12);
     for (u32 i = 0; i < count && 16 + (size_t)(i + 1) * 1024 <= size; i++) {
         const u8 *r = d + 16 + (size_t)i * 1024;
         const u8 *nul = memchr(r + 1, 0, 1023);
@@ -272,7 +251,7 @@ static void read_vars(N2 *n, const u8 *d, size_t size) {
 
 void save_globals(N2 *n) {
     char *dir = n2_fmt("%s/common", n->saveDir);
-    mkdir_p(dir);
+    n2_mkdirs(dir);
     Buf b = write_vars(n, '#', "NPSG");
     char *path = n2_fmt("%s/val.npf", dir);
     if (!npsf_write(path, b.data, b.len)) n2_log(n, "can't write %s", path);
@@ -302,7 +281,7 @@ Image *save_read_thumbnail(N2 *n, const char *path) {
         free(d);
         return NULL;
     }
-    u32 w = get32(d + 10), h = get32(d + 18);
+    u32 w = rd32(d + 10), h = rd32(d + 18);
     if (w == 0 || h == 0 || w > 4096 || h > 4096 || 26 + (size_t)w * h * 4 > size) {
         free(d);
         return NULL;
@@ -390,7 +369,7 @@ static bool write_slot_file(N2 *n, const char *dir, const char *name, Buf *b) {
 
 bool save_slot(N2 *n, int slot) {
     char *dir = slot_dir(n, slot);
-    mkdir_p(dir);
+    n2_mkdirs(dir);
     int procs = 0;
     bool rewound = false;
     Buf script = slot_script_write(n, &procs, &rewound);
@@ -455,14 +434,12 @@ bool load_slot(N2 *n, int slot) {
     return ok;
 }
 
-void slot_read_vars(N2 *n, const u8 *d, size_t size) { read_vars(n, d, size); }
-
 // ---- read text, for skip ----
 
 void save_conquest(N2 *n) {
     if (!n->saveDir) return;
     char *dir = n2_fmt("%s/common", n->saveDir);
-    mkdir_p(dir);
+    n2_mkdirs(dir);
     char *path = n2_fmt("%s/conquest.txt", dir);
     char *tmp = n2_fmt("%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
@@ -511,7 +488,7 @@ void conquest_mark(N2 *n, Script *s, TextBlock *b) {
     free(key);
 }
 
-bool conquest_read(N2 *n, const char *file, const char *scene) {
+bool conquest_read(N2 *n, const char *file) {
     // Whether every text block of the file has been shown.
     Script *s = n2_load_script(n, file);
     if (!s || !s->blockCount) return false;

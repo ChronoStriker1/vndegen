@@ -5,7 +5,7 @@
 #include "hostpng.h"
 #include "sa.h"
 
-static void h_text(void *c, const char *t, bool nl) { printf("  %s\n", t); }
+static void h_text(void *c, const char *t) { printf("  %s\n", t); }
 static void h_speaker(void *c, const char *n, const char *v, const char *f) { printf("[%s %s %s]\n", n, v, f); }
 static void h_page(void *c) { printf("  --\n"); }
 static void h_log(void *c, const char *m) { printf("!! %s\n", m); }
@@ -134,11 +134,11 @@ int main(int argc, char **argv) {
             rc = 1;
         } else {
             Mixer *m = sa_mixer_new(44100, &v);
-            sa_play(m, CH_VOICE, 0, argv[3], false);
+            sa_play(m, CH_VOICE, argv[3]);
             static float buf[2048];
             long frames = 0;
             fseek(f, 44, SEEK_SET);
-            while (sa_playing(m, CH_VOICE, 0) && frames < 44100L * 600) {
+            while (sa_playing(m, CH_VOICE) && frames < 44100L * 600) {
                 sa_mixer_mix(m, buf, 1024, false);
                 int16_t s16[2048];
                 for (int i = 0; i < 2048; i++) s16[i] = (int16_t)(buf[i] * 32767.0f);

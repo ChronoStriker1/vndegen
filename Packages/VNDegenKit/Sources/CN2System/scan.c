@@ -198,11 +198,9 @@ static int params(Scan *s, ScanRecord *r, int p) {
             n++;
             if (n > 0x3f || t[p] == ')' || t[p] == ',' || (t[p] == '"' && quoted)) break;
         }
-        if (r->paramCount < 16) {
-            r->params[r->paramCount] = n2_strndup((const char *)t + a, (size_t)n);
-            r->paramQuoted[r->paramCount] = quoted;
-            r->paramCount++;
-        }
+        r->params[r->paramCount] = n2_strndup((const char *)t + a, (size_t)n);
+        r->paramQuoted[r->paramCount] = quoted;
+        r->paramCount++;
         if (t[p] == '"') {
             p++;
             while (t[p] && ws(t, p)) p++;

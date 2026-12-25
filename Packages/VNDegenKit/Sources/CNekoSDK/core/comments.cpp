@@ -177,7 +177,7 @@ void CommentStream::lines(PartHost &host, const std::vector<std::string> &texts)
 // The comments go, those on their way too, and no more start. The parameter is the group that last played (111 7 after
 // group 7, 111 10 after group 10): on Test Game 96's PC, 111 10 came while group 10 still sent comments, and none was
 // left three seconds on, where those on their way would have taken six (lead, under Wine).
-void CommentStream::end(PartHost &host, int) {
+void CommentStream::end(PartHost &host) {
     if (!live_.empty()) host.redraw();
     ended_ = true;
     playing_.clear();

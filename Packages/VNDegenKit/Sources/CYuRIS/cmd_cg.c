@@ -72,9 +72,7 @@ static int cg(YCall *c) {
     char *id = yc_str(c, "ID");
     if (!id) return YR_NEXT;
     bool hasFile = yc_has(c, "FILE");
-    size_t n = strlen(id);
-    bool set = n && id[n - 1] == '/';
-    YLayer *l = yr_layer(y, id, true, set);
+    YLayer *l = yr_layer(y, id, true);
     if (!l) { free(id); return YR_NEXT; }
     YLayer before = *l;
     bool changed = false;
@@ -98,7 +96,6 @@ static int cg(YCall *c) {
     inum(c, "T", &l->t);
     inum(c, "TA", &l->ta);
     if (yc_has(c, "TID")) changed |= set_if_new(&l->tid, yc_str(c, "TID"));
-    if (yc_has(c, "MID")) changed |= set_if_new(&l->mid, yc_str(c, "MID"));
     double lint = (double)l->lint, lint2 = (double)l->lint2;
     if (num(c, "LINT", lint, &lint)) l->lint = yr_flt_to_int(lint);
     if (num(c, "LINT2", lint2, &lint2)) l->lint2 = yr_flt_to_int(lint2);
@@ -132,7 +129,7 @@ static int cg(YCall *c) {
 static int cgend(YCall *c) {
     char *id = yc_str(c, "ID");
     if (!id) return YR_NEXT;
-    YLayer *l = yr_layer(c->y, id, false, false);
+    YLayer *l = yr_layer(c->y, id, false);
     if (l && l->parent) yr_layer_remove(c->y, l);
     free(id);
     return YR_NEXT;
@@ -150,7 +147,7 @@ static int cginfo(YCall *c) {
     YRef out;
     if (!yc_ref(c, "LET", &out)) return YR_NEXT;
     char *id = yc_str(c, "ID");
-    YLayer *l = id ? yr_layer(y, id, false, false) : NULL;
+    YLayer *l = id ? yr_layer(y, id, false) : NULL;
     YVal r = yv_int(0);
     if (yc_int_or(c, "EXIST", 0)) r = yv_int(l != NULL);
     else if (!l) r = yv_int(0);
@@ -223,20 +220,11 @@ static void copy_attrs(YLayer *d, const YLayer *s) {
     d->frx = s->frx; d->fry = s->fry; d->frz = s->frz;
 }
 
-// The source as an image: an image layer's own pixels, or a set rendered as it shows.
-static uint32_t *source_pixels(YR *y, YLayer *l, int *w, int *h, bool *owned) {
-    if (!l->isSet) { *w = l->w; *h = l->h; *owned = false; return l->px; }
-    *w = l->sx > 0 ? l->sx : y->width;
-    *h = l->sy > 0 ? l->sy : y->height;
-    *owned = true;
-    return yr_render_set(y, l, *w, *h);
-}
-
 // The layer that receives a result: ID2 when given (made when missing), else the source itself.
 static YLayer *target(YCall *c, YLayer *src) {
     char *id2 = yc_str(c, "ID2");
     if (!id2) return src;
-    YLayer *d = yr_layer(c->y, id2, true, false);
+    YLayer *d = yr_layer(c->y, id2, true);
     free(id2);
     return d && !d->isSet ? d : src;
 }
@@ -257,7 +245,6 @@ static void scale(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh
             if (iy >= sh - 1) iy = sh - 2;
             double ax = fx - ix, ay = fy - iy;
             double acc[4] = { 0 };
-            double wa = 0;
             for (int q = 0; q < 4; q++) {
                 u32 p = s[(size_t)(iy + (q >> 1)) * sw + ix + (q & 1)];
                 double w = ((q & 1) ? ax : 1 - ax) * ((q >> 1) ? ay : 1 - ay), a = (p >> 24) * w;
@@ -265,49 +252,45 @@ static void scale(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh
                 acc[1] += ((p >> 8) & 0xff) * a;
                 acc[2] += ((p >> 16) & 0xff) * a;
                 acc[3] += a;
-                wa += w;
             }
             u32 out = 0;
             if (acc[3] > 0) {
                 out = (u32)(acc[0] / acc[3] + 0.5) | (u32)(acc[1] / acc[3] + 0.5) << 8 | (u32)(acc[2] / acc[3] + 0.5) << 16 |
-                      (u32)(acc[3] / (wa > 0 ? wa : 1) + 0.5) << 24;
+                      (u32)(acc[3] + 0.5) << 24;
             }
             d[(size_t)Y * dw + X] = out;
         }
 }
 
-static void per_pixel(YLayer *l, Rect r, void (*fn)(u32 *p, i64 set, i64 set2), i64 set, i64 set2) {
+static void per_pixel(YLayer *l, Rect r, void (*fn)(u32 *p, i64 set), i64 set) {
     for (int Y = r.y0; Y < r.y1; Y++)
-        for (int X = r.x0; X < r.x1; X++) fn(&l->px[(size_t)Y * l->w + X], set, set2);
+        for (int X = r.x0; X < r.x1; X++) fn(&l->px[(size_t)Y * l->w + X], set);
 }
 
 static u32 clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : (u32)v; }
 
-static void fx_paint_rgb(u32 *p, i64 c, i64 n) { (void)n; *p = (*p & 0xff000000u) | (u32)((c >> 16) & 0xff) | (u32)(c & 0xff00) | (u32)((c & 0xff) << 16); }
-static void fx_paint_alpha(u32 *p, i64 c, i64 n) { (void)n; *p = (*p & 0xffffffu) | (u32)(c & 0xff) << 24; }
-static void fx_paint_argb(u32 *p, i64 c, i64 n) { (void)n; *p = (u32)((c >> 16) & 0xff) | (u32)(c & 0xff00) | (u32)((c & 0xff) << 16) | (u32)((c >> 24) & 0xff) << 24; }
-static void fx_reverse(u32 *p, i64 a, i64 b) { (void)a; (void)b; *p = (*p & 0xff000000u) | (~*p & 0xffffffu); }
+static void fx_paint_rgb(u32 *p, i64 c) { *p = (*p & 0xff000000u) | (u32)((c >> 16) & 0xff) | (u32)(c & 0xff00) | (u32)((c & 0xff) << 16); }
+static void fx_paint_alpha(u32 *p, i64 c) { *p = (*p & 0xffffffu) | (u32)(c & 0xff) << 24; }
+static void fx_paint_argb(u32 *p, i64 c) { *p = (u32)((c >> 16) & 0xff) | (u32)(c & 0xff00) | (u32)((c & 0xff) << 16) | (u32)((c >> 24) & 0xff) << 24; }
+static void fx_reverse(u32 *p, i64 a) { (void)a; *p = (*p & 0xff000000u) | (~*p & 0xffffffu); }
 
-static void fx_akarusa(u32 *p, i64 v, i64 n) {
+static void fx_akarusa(u32 *p, i64 v) {
     // Brightness: 256 leaves the image as it is, 0 is black, 512 white.
-    (void)n;
     int r = *p & 0xff, g = (*p >> 8) & 0xff, b = (*p >> 16) & 0xff;
     if (v <= 256) { r = r * (int)v / 256; g = g * (int)v / 256; b = b * (int)v / 256; }
     else { int k = (int)v - 256; r += (255 - r) * k / 256; g += (255 - g) * k / 256; b += (255 - b) * k / 256; }
     *p = (*p & 0xff000000u) | clamp8(r) | clamp8(g) << 8 | clamp8(b) << 16;
 }
 
-static void fx_meido(u32 *p, i64 c, i64 n) {
+static void fx_meido(u32 *p, i64 c) {
     // Per-channel lightness: 0x80 in a channel leaves it, 0xff doubles it, 0 makes it black.
-    (void)n;
     int r = *p & 0xff, g = (*p >> 8) & 0xff, b = (*p >> 16) & 0xff;
     int kr = (int)((c >> 16) & 0xff), kg = (int)((c >> 8) & 0xff), kb = (int)(c & 0xff);
     *p = (*p & 0xff000000u) | clamp8(r * kr / 128) | clamp8(g * kg / 128) << 8 | clamp8(b * kb / 128) << 16;
 }
 
-static void fx_saido(u32 *p, i64 v, i64 n) {
+static void fx_saido(u32 *p, i64 v) {
     // Saturation: 256 leaves the image as it is, 0 is gray.
-    (void)n;
     int r = *p & 0xff, g = (*p >> 8) & 0xff, b = (*p >> 16) & 0xff;
     int l = (r * 77 + g * 151 + b * 28) >> 8;
     r = l + (r - l) * (int)v / 256;
@@ -316,8 +299,7 @@ static void fx_saido(u32 *p, i64 v, i64 n) {
     *p = (*p & 0xff000000u) | clamp8(r) | clamp8(g) << 8 | clamp8(b) << 16;
 }
 
-static void fx_mono(u32 *p, i64 t, i64 n) {
-    (void)n;
+static void fx_mono(u32 *p, i64 t) {
     int l = ((*p & 0xff) * 77 + ((*p >> 8) & 0xff) * 151 + ((*p >> 16) & 0xff) * 28) >> 8;
     u32 v = l >= t ? 255 : 0;
     *p = (*p & 0xff000000u) | v | v << 8 | v << 16;
@@ -339,7 +321,6 @@ static void merge(YLayer *src, YLayer *dst, bool bothAlpha, int ox, int oy) {
             u32 da = *d >> 24;
             if (bothAlpha) da = (da * (u32)(dst->a > 256 ? 256 : dst->a)) >> 8;
             u32 oa = sa + yr_mul8(da, 255 - sa);
-            if (!oa) { *d = 0; continue; }
             u32 rgb = 0;
             for (int ch = 0; ch < 3; ch++) {
                 u32 sc = (s >> (8 * ch)) & 0xff, dc = (*d >> (8 * ch)) & 0xff;
@@ -355,8 +336,8 @@ static void merge(YLayer *src, YLayer *dst, bool bothAlpha, int ox, int oy) {
 static void transition(YCall *c, YLayer *src) {
     YR *y = c->y;
     char *ruleId = yc_str(c, "ID2"), *outId = yc_str(c, "ID3");
-    YLayer *rule = ruleId ? yr_layer(y, ruleId, false, false) : NULL;
-    YLayer *out = outId ? yr_layer(y, outId, true, false) : NULL;
+    YLayer *rule = ruleId ? yr_layer(y, ruleId, false) : NULL;
+    YLayer *out = outId ? yr_layer(y, outId, true) : NULL;
     free(ruleId);
     free(outId);
     if (!out || out->isSet || out == src || src->isSet || !src->px) return;
@@ -389,13 +370,13 @@ static int cgact(YCall *c) {
     YR *y = c->y;
     char *id = yc_str(c, "ID");
     if (!id) return YR_NEXT;
-    YLayer *l = yr_layer(y, id, false, false);
+    YLayer *l = yr_layer(y, id, false);
     free(id);
     y->gfx->dirty = true;
     if (yc_int_or(c, "TEXT", 0)) {
         if (!l) {   // drawing text makes the layer
             char *nid = yc_str(c, "ID");
-            l = yr_layer(y, nid, true, false);
+            l = yr_layer(y, nid, true);
             free(nid);
         }
         if (l && !l->isSet) {
@@ -410,7 +391,7 @@ static int cgact(YCall *c) {
         bool attrs = yc_int_or(c, "COPY", 0) != 0;
         int sw, sh;
         bool owned;
-        uint32_t *src = source_pixels(y, l, &sw, &sh, &owned);
+        uint32_t *src = yr_source_pixels(y, l, &sw, &sh, &owned);
         YLayer tmp = *l;
         tmp.w = sw;
         tmp.h = sh;
@@ -448,7 +429,7 @@ static int cgact(YCall *c) {
         yc_int_or(c, "SIZE5", 0)) {
         int sw, sh;
         bool owned;
-        uint32_t *src = source_pixels(y, l, &sw, &sh, &owned);
+        uint32_t *src = yr_source_pixels(y, l, &sw, &sh, &owned);
         int dw = (int)yc_int_or(c, "SX", sw), dh = (int)yc_int_or(c, "SY", sh);
         YLayer *d = target(c, l);
         if (dw > 0 && dh > 0 && sw > 0 && sh > 0 && src) {
@@ -509,15 +490,15 @@ static int cgact(YCall *c) {
         copy_attrs(d, l);
     }
     Rect r = area(c, d);
-    i64 set = yc_int_or(c, "SET", 0), set2 = yc_int_or(c, "SET2", 0);
-    if (yc_int_or(c, "RECTPAINT", 0)) per_pixel(d, r, fx_paint_rgb, set, 0);
-    else if (yc_int_or(c, "RECTPAINT2", 0)) per_pixel(d, r, fx_paint_alpha, set, 0);
-    else if (yc_int_or(c, "RECTPAINT3", 0)) per_pixel(d, r, fx_paint_argb, set, 0);
-    else if (yc_int_or(c, "REVERSE", 0)) per_pixel(d, r, fx_reverse, 0, 0);
-    else if (yc_int_or(c, "AKARUSA", 0)) per_pixel(d, r, fx_akarusa, set, 0);
-    else if (yc_int_or(c, "MEIDO", 0)) per_pixel(d, r, fx_meido, set, 0);
-    else if (yc_int_or(c, "SAIDO", 0)) per_pixel(d, r, fx_saido, set, 0);
-    else if (yc_int_or(c, "MONO", 0)) per_pixel(d, r, fx_mono, set, 0);
+    i64 set = yc_int_or(c, "SET", 0);
+    if (yc_int_or(c, "RECTPAINT", 0)) per_pixel(d, r, fx_paint_rgb, set);
+    else if (yc_int_or(c, "RECTPAINT2", 0)) per_pixel(d, r, fx_paint_alpha, set);
+    else if (yc_int_or(c, "RECTPAINT3", 0)) per_pixel(d, r, fx_paint_argb, set);
+    else if (yc_int_or(c, "REVERSE", 0)) per_pixel(d, r, fx_reverse, 0);
+    else if (yc_int_or(c, "AKARUSA", 0)) per_pixel(d, r, fx_akarusa, set);
+    else if (yc_int_or(c, "MEIDO", 0)) per_pixel(d, r, fx_meido, set);
+    else if (yc_int_or(c, "SAIDO", 0)) per_pixel(d, r, fx_saido, set);
+    else if (yc_int_or(c, "MONO", 0)) per_pixel(d, r, fx_mono, set);
     else if (yc_int_or(c, "VERTICAL", 0)) {
         for (int Y = 0; Y < d->h / 2; Y++)
             for (int X = 0; X < d->w; X++) {
@@ -564,7 +545,6 @@ static int cgact(YCall *c) {
     } else {
         yc_unknown(c, "CGACT form");
     }
-    (void)set2;
     yr_layer_check_opaque(d);
     return YR_NEXT;
 }

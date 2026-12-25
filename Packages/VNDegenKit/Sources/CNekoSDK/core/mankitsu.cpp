@@ -44,6 +44,7 @@
 
 #include "parts.h"
 #include "save.h"
+#include "ui.h"
 
 namespace neko {
 namespace {
@@ -119,11 +120,6 @@ const std::vector<const char *> kFinal[4] = {
 constexpr int kPhaseEnd[kPhases] = {60, 84, 110, 142, 146, 171, 176, 196, 210, 220};
 constexpr int kCardNumber[kPhases] = {0, 81, 0, 140, 0, 170, 0, 195, 0, 0};
 constexpr int kFinalFirst = 261, kFinalStep = 5, kFinalSecond = 275;
-
-struct Rect {
-    int x, y, w, h;
-    bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
-};
 
 // A face slot's picture, or its flipbook of emotion marks.
 struct Face {
@@ -276,12 +272,12 @@ public:
         if (layer == Layer::UnderWindow) menuFrame_ = false;
         if (layer == Layer::MenuUnder) menuFrame_ = true;
         if (layer == Layer::MenuUnder && framed()) drawMenuTrims(host, out);
-        if (layer == Layer::Menu && framed()) put(host, out, "obj\\e000_001.bmp", 4, 6, 6, 1, menuPlate(), 0);
+        if (layer == Layer::Menu && framed()) partCell(host, out, "obj\\e000_001.bmp", 6, 1, menuPlate(), 0, 4, 6);
         if (layer == Layer::ButtonRow) drawLiquid(host, out);
         if (layer == Layer::Window && !selecting_) {
             // The drink gauge at the window's right, a still picture on the PC at rest: msg_button.ini's `#openmenu` panel,
             // 94 left of the screen's right edge and 2 above the window's top (set 1, fitted on a PC shot).
-            put(host, out, "obj\\h000_002.bmp", 1186, 510);
+            partPut(host, out, "obj\\h000_002.bmp", 1186, 510);
             drawFaces(host, out);
         }
         if (layer == Layer::OverWindow) drawSlide(host, out);
@@ -413,7 +409,7 @@ public:
             int after = std::clamp(var(kHeartVar + cs.heroine), 0, kHeartCap);
             before = after > kMaxHearts ? kMaxHearts : std::max(0, after - 1);
             for (int k = 0; k < 2; k++)
-                if (normalizedName(d.scene) == std::string("scr\\") + kLate[cs.heroine][k] + ".txt") before = kMaxHearts + k;
+                if (lower(d.scene) == std::string("scr\\") + kLate[cs.heroine][k] + ".txt") before = kMaxHearts + k;
         }
         int ending = 0;
         if (ph == kPhases - 1)
@@ -581,7 +577,7 @@ private:
         if (ImageRef bottom = host.image("obj\\e004_001.bmp"))
             for (int x = moved % bottom->w - bottom->w; x < out.w; x += bottom->w) drawPart(out, *bottom, x, 662, 0, 0, bottom->w, bottom->h, 1);
         // Config's first tab has the Questionnaire Privilege panel over the bottom trim, under its buttons.
-        if (menu_ == "config") put(host, out, "sys_3\\j200_000.bmp", 53, 653);
+        if (menu_ == "config") partPut(host, out, "sys_3\\j200_000.bmp", 53, 653);
     }
 
     // The red liquid behind the lower row of message buttons (set 1, from a 60 fps recording under Wine): three wave
@@ -634,14 +630,14 @@ private:
             return host.image(path);
         };
         // The pink under it all, which the backgrounds' holes show as the silhouettes (within 0.24 of 255).
-        put(host, out, "obj\\d000_000.bmp", 0, 0);
+        partPut(host, out, "obj\\d000_000.bmp", 0, 0);
         drawSparkles(host, out, t);
         if (ImageRef now = bg(shown)) drawPart(out, *now, 0, 0, 0, 0, now->w, now->h, 1);
         if (shown > 0 && into < kTitleFadeMs)
             if (ImageRef before = bg(shown - 1)) drawPart(out, *before, 0, 0, 0, 0, before->w, before->h, 1 - float(into) / kTitleFadeMs);
-        put(host, out, six ? "obj\\d009_000.bmp" : "obj\\d005_000.bmp", 0, 0);
-        put(host, out, six ? "obj\\d011_000.bmp" : "obj\\d007_000.bmp", 24, 363);
-        put(host, out, six ? "obj\\d999_003.bmp" : "obj\\d999_002.bmp", six ? 45 : 36, 662);
+        partPut(host, out, six ? "obj\\d009_000.bmp" : "obj\\d005_000.bmp", 0, 0);
+        partPut(host, out, six ? "obj\\d011_000.bmp" : "obj\\d007_000.bmp", 24, 363);
+        partPut(host, out, six ? "obj\\d999_003.bmp" : "obj\\d999_002.bmp", six ? 45 : 36, 662);
         // The top trim, a strip that repeats every 600 pixels, moving left; the bottom one still.
         if (ImageRef top = host.image(six ? "obj\\d010_000.bmp" : "obj\\d006_000.bmp")) {
             int shift = int(t * kTitleTrimSpeed / 1000 % kTitleTrimPeriod);
@@ -649,9 +645,9 @@ private:
         }
         if (ImageRef bottom = host.image(six ? "obj\\d010_001.bmp" : "obj\\d006_001.bmp"))
             for (int x = -kTitleBottomShift; x < out.w; x += bottom->w) drawPart(out, *bottom, x, 720 - bottom->h, 0, 0, bottom->w, bottom->h, 1);
-        put(host, out, "obj\\d000_001.bmp", 16, 5);
-        if (disc) put(host, out, "obj\\d300_001.bmp", 16, 5);
-        put(host, out, six ? "obj\\d010_002.bmp" : "obj\\d006_002.bmp", 842, 694);
+        partPut(host, out, "obj\\d000_001.bmp", 16, 5);
+        if (disc) partPut(host, out, "obj\\d300_001.bmp", 16, 5);
+        partPut(host, out, six ? "obj\\d010_002.bmp" : "obj\\d006_002.bmp", 842, 694);
         drawNews(host, out, t);
     }
 
@@ -690,7 +686,7 @@ private:
             int from = std::max(x, kNewsX), to = std::min(x + text->w, kNewsX + kNewsW);
             if (to > from) drawPart(out, *text, from, 91, from - x, 0, to - from, text->h, 1);
         }
-        put(host, out, "sys_2\\obj\\d401_002.bmp", kNewsX, 84);
+        partPut(host, out, "sys_2\\obj\\d401_002.bmp", kNewsX, 84);
     }
 
     static std::string lower(std::string text) {
@@ -721,15 +717,6 @@ private:
             std::string sound;
             if (words >> n >> sound >> volume && sound.rfind("//", 0) != 0) flipSounds_[lower(path)] = {sound, volume};
         }
-    }
-
-    // A flipbook's picture: the first's name with its last number counted on.
-    static std::string flipPicture(const std::string &first, int index) {
-        size_t dot = first.rfind('.');
-        if (dot == std::string::npos || dot < 3) return first;
-        char digits[8];
-        std::snprintf(digits, sizeof digits, "%03d", index);
-        return first.substr(0, dot - 3) + digits + first.substr(dot);
     }
 
     void drawFaces(PartHost &host, Canvas &out) {
@@ -880,11 +867,6 @@ private:
     static Rect noRect() { return {339, 380, 592, 72}; }
 
     static int chapterNumber(int phase, int card, int heartsBefore, int ending) { return 1000 * (phase + 1) + 100 * card + 10 * heartsBefore + ending; }
-    static std::string normalizedName(const std::string &cp932) {
-        std::string out = cp932;
-        for (char &c : out) c = char(std::tolower(uint8_t(c)));
-        return out;
-    }
 
     int phase(PartHost &host) const { return std::clamp(2 * std::clamp(host.variable(1, kWeekVar), 0, kPhases) + std::clamp(host.variable(1, kHalfVar), 0, kPhases), 0, kPhases - 1); }
     int hearts(PartHost &host, int heroine) const { return std::clamp(host.variable(1, kHeartVar + heroine), 0, kHeartCap); }
@@ -927,9 +909,7 @@ private:
             std::istringstream in(std::string(bytes->begin(), bytes->end()));
             for (std::string line; std::getline(in, line);) {
                 if (size_t c = line.find("//"); c != std::string::npos) line.erase(c);
-                std::istringstream words(line);
-                std::vector<std::string> w;
-                for (std::string word; words >> word;) w.push_back(word);
+                auto w = words(line);
                 if (!w.empty()) out.push_back(w);
             }
             return out;
@@ -952,13 +932,6 @@ private:
         }
     }
 
-    static void put(PartHost &host, Canvas &out, const std::string &path, int x, int y, int cols = 1, int rows = 1, int col = 0, int row = 0) {
-        ImageRef img = host.image(path);
-        if (!img) return;
-        int w = img->w / cols, h = img->h / rows;
-        drawPart(out, *img, x, y, col * w, row * h, w, h, 1);
-    }
-
     void drawSelect(PartHost &host, Canvas &out) {
         readInis(host);
         int ph = phase(host);
@@ -966,10 +939,10 @@ private:
         if (confirming_ < 0)
             for (int c = 0; c < 4; c++)
                 if (cardRect(c).contains(px_, py_)) hover = c;
-        put(host, out, "obj\\n000_000.bmp", 0, 0);
+        partPut(host, out, "obj\\n000_000.bmp", 0, 0);
         for (int c : kDrawOrder) {
-            put(host, out, "obj\\n003_002.bmp", kCardX[c] - 16, kCardY[c] + 155);
-            put(host, out, "obj\\n003_001.bmp", kCardX[c] + 66, kCardY[c] + 207);
+            partPut(host, out, "obj\\n003_002.bmp", kCardX[c] - 16, kCardY[c] + 155);
+            partPut(host, out, "obj\\n003_001.bmp", kCardX[c] + 66, kCardY[c] + 207);
         }
         for (int c : kDrawOrder) {
             const Card &card = phaseCards_[size_t(ph)][size_t(c)];
@@ -977,33 +950,33 @@ private:
             int x = kCardX[c], y = kCardY[c] - (lifted ? kLift : 0);
             char place[32];
             std::snprintf(place, sizeof place, "obj\\n004_%03d.bmp", placeOf(host, card));
-            put(host, out, place, x + 23, y + 28);
-            put(host, out, "obj\\n003_000.bmp", x, y, 1, 5, 0, c == confirming_ ? 2 : lifted ? 1 : 0);
-            put(host, out, "obj\\n005_000.bmp", x + 257, y - 41, 8, 5, card.character, lifted ? 1 : 0);
+            partPut(host, out, place, x + 23, y + 28);
+            partCell(host, out, "obj\\n003_000.bmp", 1, 5, 0, c == confirming_ ? 2 : lifted ? 1 : 0, x, y);
+            partCell(host, out, "obj\\n005_000.bmp", 8, 5, card.character, lifted ? 1 : 0, x + 257, y - 41);
             if (card.character <= 2) {
-                put(host, out, "obj\\n006_000.bmp", x + 246, y + 157);
-                for (int k = 0; k < std::min(hearts(host, card.character), kMaxHearts); k++) put(host, out, "obj\\n006_001.bmp", x + 250 + 44 * k, y + 161);
+                partPut(host, out, "obj\\n006_000.bmp", x + 246, y + 157);
+                for (int k = 0; k < std::min(hearts(host, card.character), kMaxHearts); k++) partPut(host, out, "obj\\n006_001.bmp", x + 250 + 44 * k, y + 161);
             }
         }
-        put(host, out, "obj\\n001_000.bmp", 0, 30);
-        put(host, out, "obj\\n001_001.bmp", 32, 29, 10, 1, (ph / 2 + 1) % 10, 0);
-        put(host, out, "obj\\n001_002.bmp", 183, 29, 2, 1, ph % 2, 0);
-        put(host, out, "obj\\n002_000.bmp", 0, 104);
+        partPut(host, out, "obj\\n001_000.bmp", 0, 30);
+        partCell(host, out, "obj\\n001_001.bmp", 10, 1, (ph / 2 + 1) % 10, 0, 32, 29);
+        partCell(host, out, "obj\\n001_002.bmp", 2, 1, ph % 2, 0, 183, 29);
+        partPut(host, out, "obj\\n002_000.bmp", 0, 104);
         if (hover >= 0) {
             int x = kCardX[hover] + 37, y = kCardY[hover] + 261;
-            put(host, out, "obj\\n007_000.bmp", x, y);
-            put(host, out, "obj\\n007_001.bmp", x + 63, y + 8, 12, 1, placeOf(host, phaseCards_[size_t(ph)][size_t(hover)]), 0);
+            partPut(host, out, "obj\\n007_000.bmp", x, y);
+            partCell(host, out, "obj\\n007_001.bmp", 12, 1, placeOf(host, phaseCards_[size_t(ph)][size_t(hover)]), 0, x + 63, y + 8);
         }
         for (int k = 0; k < 4; k++) {
             bool over = confirming_ < 0 && sideRect(k).contains(px_, py_);
-            put(host, out, "obj\\e001_000.bmp", kSideX, kSideY + kSideStep * k, 9, 5, kSideColumns[k], over ? 1 : 0);
-            if (over) put(host, out, "obj\\e001_002.bmp", 1026, kSideY + kSideStep * k - 104, 9, 1, kSideColumns[k], 0);
+            partCell(host, out, "obj\\e001_000.bmp", 9, 5, kSideColumns[k], over ? 1 : 0, kSideX, kSideY + kSideStep * k);
+            if (over) partCell(host, out, "obj\\e001_002.bmp", 9, 1, kSideColumns[k], 0, 1026, kSideY + kSideStep * k - 104);
         }
         if (confirming_ >= 0) {
             tintFrame(out, 0, 0, 0, 155);
-            put(host, out, "obj\\a003_001.bmp", 325, 228);
-            put(host, out, "obj\\a004_000.bmp", 339, 293, 2, 5, 0, yesRect().contains(px_, py_) ? 1 : 0);
-            put(host, out, "obj\\a004_000.bmp", 339, 380, 2, 5, 1, noRect().contains(px_, py_) ? 1 : 0);
+            partPut(host, out, "obj\\a003_001.bmp", 325, 228);
+            partCell(host, out, "obj\\a004_000.bmp", 2, 5, 0, yesRect().contains(px_, py_) ? 1 : 0, 339, 293);
+            partCell(host, out, "obj\\a004_000.bmp", 2, 5, 1, noRect().contains(px_, py_) ? 1 : 0, 339, 380);
         }
     }
 

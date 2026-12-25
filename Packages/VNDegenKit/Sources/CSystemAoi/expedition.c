@@ -69,7 +69,6 @@ enum {
     AREA_TEXT_Y = 16,
     AREA_SIZE = 22,
     AREA_SPACING = 4,
-    F_SEEN = 731,
     BADGE_DY = 12,
     BACK_X = 444,
     BACK_Y = 640,
@@ -102,12 +101,7 @@ enum {
     F_SYMBOL_MAX = 19,
     F_GROUP_WEIGHTS = 32,
     F_MORE_GROUPS = 35,
-    F_CHESTS = 36,
 };
-
-#define NO_EDGE 0xffffffffu
-
-static const char *text(const Table *t, int r, int c) { return sa_table_text(t, r, c); }
 
 void sa_exp_init(SA *s) {
     Expedition *e = &s->exp;
@@ -161,9 +155,7 @@ static int floor_row(const Expedition *e, int dungeon, int floor) {
 
 static bool flag_on(const SA *s, int flag) { return flag == 0 || (flag > 0 && flag < SA_F_VARS && s->vm.f[flag]); }
 
-static int open_dungeons(const SA *s, int *out);
-
-static int open_dungeons_list(const SA *s, int *out) {
+static int open_dungeons(const SA *s, int *out) {
     int n = 0;
     for (int r = 0; r < s->exp.dungeons.rows && n < EXP_DUNGEONS; r++) {
         int flag = sa_table_int(&s->exp.dungeons, r, D_OPEN_FLAG);
@@ -185,8 +177,6 @@ static bool dungeon_seen(const SA *s, int dungeon) {
         if (floor_seen(s, dungeon, f)) return true;
     return false;
 }
-
-static int open_dungeons(const SA *s, int *out) { return open_dungeons_list(s, out); }
 
 static int area_top(const SA *s) {
     int ids[EXP_DUNGEONS], n = open_dungeons(s, ids);
@@ -240,7 +230,7 @@ static void draw_select(SA *s) {
             sa_blit_rect(fb, plate, 0, frame * PLATE_H, PLATE_W, PLATE_H, AREA_X, y);
             int floor = sa_table_int(&e->floors, rows[i], F_FLOOR);
             sa_blit(fb, floor_seen(s, e->picked, floor) ? e->seen : e->badge, AREA_X + BADGE_DX, y + BADGE_DY);
-            const char *name = text(&e->floors, rows[i], F_NAME);
+            const char *name = sa_table_text(&e->floors, rows[i], F_NAME);
             sa_font_set_spacing(AREA_SPACING);
             int w = sa_text_width(name, -1, AREA_SIZE);
             sa_text_draw(fb, SA_W, SA_H, name, -1, AREA_X + (PLATE_W - w) / 2, y + AREA_TEXT_Y, AREA_SIZE, 0xffffff, 0x0b0d0a);
@@ -330,19 +320,12 @@ static void finish_after(SA *s) {
         s->dirty = true;
         break;
     case AFTER_HOME:
-        e->last[0] = 0;
-        for (int i = 0; i < 4; i++) {
-            s->vm.c[C_RESIDENTS + i] += s->vm.c[C_FIND0 + i];
-            s->vm.c[C_FIND0 + i] = 0;
-        }
-        e->active = false;
-        sa_dungeon_end_expedition(&s->dungeon);
-        s->mode = MODE_TOWN;
-        sa_end_turn(s);
-        break;
     case AFTER_LOST:
         e->last[0] = 0;
-        for (int i = 0; i < 4; i++) s->vm.c[C_FIND0 + i] = 0;
+        for (int i = 0; i < 4; i++) {
+            if (after == AFTER_HOME) s->vm.c[C_RESIDENTS + i] += s->vm.c[C_FIND0 + i];
+            s->vm.c[C_FIND0 + i] = 0;
+        }
         e->active = false;
         sa_dungeon_end_expedition(&s->dungeon);
         s->mode = MODE_TOWN;
@@ -403,7 +386,7 @@ static void sync_steps(SA *s) {
     s->dungeon.steps = s->exp.steps;
 }
 
-static int distances(const Dungeon *d, int x, int y, int *dist) {
+static void distances(const Dungeon *d, int x, int y, int *dist) {
     int queue[DUN_CELLS], head = 0, tail = 0;
     for (int c = 0; c < DUN_CELLS; c++) dist[c] = -1;
     dist[y * DUN_SIDE + x] = 0;
@@ -417,7 +400,6 @@ static int distances(const Dungeon *d, int x, int y, int *dist) {
             queue[tail++] = n;
         }
     }
-    return tail;
 }
 
 static bool free_cell(const Dungeon *d, int c) {
@@ -440,7 +422,7 @@ static int pick_cell(const Dungeon *d, int fromX, int fromY, int minDist, u32 h)
 
 static const char *group_name(SA *s, int party) {
     for (int r = 0; r < s->battle.groups.rows; r++)
-        if (sa_table_int(&s->battle.groups, r, 0) == party) return text(&s->battle.groups, r, 2);
+        if (sa_table_int(&s->battle.groups, r, 0) == party) return sa_table_text(&s->battle.groups, r, 2);
     return NULL;
 }
 
@@ -452,7 +434,7 @@ static int group_symbol(SA *s, int party) {
 
 static int group_id(SA *s, const char *name) {
     for (int r = 0; r < s->battle.groups.rows; r++)
-        if (!strcmp(text(&s->battle.groups, r, 2), name)) return sa_table_int(&s->battle.groups, r, 0);
+        if (!strcmp(sa_table_text(&s->battle.groups, r, 2), name)) return sa_table_int(&s->battle.groups, r, 0);
     return -1;
 }
 
@@ -562,7 +544,7 @@ static void spawn_group(SA *s, const char *name, int route, int away) {
     g->y = c < 0 ? d->y : c / DUN_SIDE;
     sa_battle_roll(&s->battle, name, sa_vm_random(&s->vm), g->cells);
     for (int r = 0; r < s->battle.groups.rows; r++)
-        if (sa_table_int(&s->battle.groups, r, 0) == id) g->stay = !strcmp(text(&s->battle.groups, r, P_MOVE), "停止");
+        if (sa_table_int(&s->battle.groups, r, 0) == id) g->stay = !strcmp(sa_table_text(&s->battle.groups, r, P_MOVE), "停止");
     next_dest(s, g);
     if (routed && g->stay) {
         g->flags = STAY_FLAGS;
@@ -575,11 +557,11 @@ const char *sa_exp_backdrop(SA *s, int dungeon, int floor) {
     int r = floor_row(&s->exp, dungeon, floor);
     if (r < 0) r = s->exp.row;
     s->exp.backdrop = true;
-    return text(&s->exp.floors, r, F_BACKDROP);
+    return sa_table_text(&s->exp.floors, r, F_BACKDROP);
 }
 
 int sa_exp_place_code(SA *s) {
-    const char *bg = text(&s->exp.floors, s->exp.row, F_BACKDROP);
+    const char *bg = sa_table_text(&s->exp.floors, s->exp.row, F_BACKDROP);
     int n = 0;
     return sscanf(bg, "bg%3d", &n) == 1 ? n + PLACE_BASE : PLACE_BASE + 21;
 }
@@ -599,7 +581,7 @@ static int split_names(const char *list, char *buf, size_t size, char **names) {
 
 static int fixed_route_base(SA *s) {
     char buf[256], *names[EXP_GROUPS];
-    return s->dungeon.routeCount - split_names(text(&s->exp.floors, s->exp.row, F_GROUP_LISTS), buf, sizeof buf, names);
+    return s->dungeon.routeCount - split_names(sa_table_text(&s->exp.floors, s->exp.row, F_GROUP_LISTS), buf, sizeof buf, names);
 }
 
 void sa_exp_add_group(SA *s, const char *name) {
@@ -629,7 +611,7 @@ static int *boss_info(SA *s) {
 }
 
 static const char *boss_name(SA *s, int k) {
-    const char *boss = text(&s->exp.floors, s->exp.row, F_BOSSES + 2 * k);
+    const char *boss = sa_table_text(&s->exp.floors, s->exp.row, F_BOSSES + 2 * k);
     return *boss && strcmp(boss, "*") ? boss : NULL;
 }
 
@@ -645,7 +627,7 @@ static void spawn_floor_groups(SA *s) {
     Expedition *e = &s->exp;
     e->groupCount = 0;
     char buf[256], *names[EXP_GROUPS];
-    int bosses = 0, base = fixed_route_base(s), n = split_names(text(&e->floors, e->row, F_GROUP_LISTS), buf, sizeof buf, names);
+    int bosses = 0, base = fixed_route_base(s), n = split_names(sa_table_text(&e->floors, e->row, F_GROUP_LISTS), buf, sizeof buf, names);
     for (int k = 0; k < BOSS_SLOTS; k++)
         if (boss_name(s, k)) bosses = k + 1;
     for (int i = 0; i < n; i++) spawn_group(s, names[i], base + i >= bosses ? base + i : -1, 1);
@@ -659,13 +641,13 @@ static void spawn_floor_groups(SA *s) {
         spawn_group(s, boss_name(s, k), k, 1);
     }
     e->nextRoute = bosses;
-    n = split_names(text(&e->floors, e->row, F_GROUP_LISTS + 1), buf, sizeof buf, names);
+    n = split_names(sa_table_text(&e->floors, e->row, F_GROUP_LISTS + 1), buf, sizeof buf, names);
     for (int i = 0; i < sa_table_int(&e->floors, e->row, F_SYMBOLS) && n; i++) spawn_group(s, names[sa_vm_random(&s->vm) % (u32)n], -1, 1);
 }
 
 static void maybe_spawn_symbol(SA *s) {
     Expedition *e = &s->exp;
-    const char *list = text(&e->floors, e->row, F_GROUP_LISTS + 1);
+    const char *list = sa_table_text(&e->floors, e->row, F_GROUP_LISTS + 1);
     if (!*list || !strcmp(list, "*") || e->groupCount >= EXP_GROUPS) return;
     int alive = 0;
     for (int i = 0; i < e->groupCount; i++) alive += e->group[i].alive;
@@ -749,8 +731,8 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
     char set[24], platform[24];
     snprintf(set, sizeof set, "m%03dset.pvm", sa_table_int(&e->floors, r, F_SET));
     snprintf(platform, sizeof platform, "m%03dbt1a.agf", dungeon - 1);
-    if (!sa_dungeon_load(&s->dungeon, &s->vfs, set, text(&e->floors, r, F_MAP))) {
-        sa_log(s, "can't load %s with %s", text(&e->floors, r, F_MAP), set);
+    if (!sa_dungeon_load(&s->dungeon, &s->vfs, set, sa_table_text(&e->floors, r, F_MAP))) {
+        sa_log(s, "can't load %s with %s", sa_table_text(&e->floors, r, F_MAP), set);
         return false;
     }
     sa_dungeon_art(&s->dungeon, &s->vfs, platform);
@@ -819,9 +801,9 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
     if (!s->vm.c[C_MAP_RANGE]) s->vm.c[C_MAP_RANGE] = MAP_RANGE;
     s->vm.c[C_EXP_DUNGEON_BGM] = dungeon;
     sync_position(s);
-    sa_log(s, "expedition: %s %s", text(&e->dungeons, dungeon - 1, 1), text(&e->floors, r, F_NAME));
+    sa_log(s, "expedition: %s %s", sa_table_text(&e->dungeons, dungeon - 1, 1), sa_table_text(&e->floors, r, F_NAME));
     s->mode = MODE_DUNGEON;
-    if (autosave) sa_autosave(s);
+    if (autosave) sa_autosave_at(s, AUTOSAVE_TRAVEL);
     return true;
 }
 
@@ -880,13 +862,8 @@ void sa_exp_warp(SA *s, int dungeon, int floor, int x, int y, int dir) {
 void sa_exp_names(SA *s, int dungeon, int floor, const char **dungeonName, const char **floorName) {
     const Expedition *e = &s->exp;
     int r = floor_row(e, dungeon, floor);
-    *dungeonName = dungeon > 0 && dungeon <= e->dungeons.rows ? text(&e->dungeons, dungeon - 1, 1) : NULL;
-    *floorName = r >= 0 ? text(&e->floors, r, F_NAME) : NULL;
-}
-
-const char *sa_exp_floor_map(SA *s, int dungeon, int floor) {
-    int r = floor_row(&s->exp, dungeon, floor);
-    return r >= 0 ? text(&s->exp.floors, r, F_MAP) : NULL;
+    *dungeonName = dungeon > 0 && dungeon <= e->dungeons.rows ? sa_table_text(&e->dungeons, dungeon - 1, 1) : NULL;
+    *floorName = r >= 0 ? sa_table_text(&e->floors, r, F_NAME) : NULL;
 }
 
 void sa_exp_place_names(SA *s, const char **dungeon, const char **floor) {
@@ -898,7 +875,7 @@ static void pick_group(SA *s, char *out, size_t size) {
     static const int lists[3] = {F_GROUP_LISTS, F_MORE_GROUPS, F_GROUP_LISTS + 1};
     int weight[3], total = 0;
     for (int i = 0; i < 3; i++) {
-        const char *l = text(&s->exp.floors, s->exp.row, lists[i]);
+        const char *l = sa_table_text(&s->exp.floors, s->exp.row, lists[i]);
         weight[i] = *l && strcmp(l, "*") ? sa_table_int(&s->exp.floors, s->exp.row, F_GROUP_WEIGHTS + i) : 0;
         total += weight[i];
     }
@@ -907,7 +884,7 @@ static void pick_group(SA *s, char *out, size_t size) {
         int roll = (int)(sa_vm_random(&s->vm) % (u32)total);
         for (which = 0; which < 2 && roll >= weight[which]; which++) roll -= weight[which];
     }
-    const char *list = text(&s->exp.floors, s->exp.row, lists[which]);
+    const char *list = sa_table_text(&s->exp.floors, s->exp.row, lists[which]);
     int n = 1;
     for (const char *p = list; *p; p++) n += *p == '|';
     int k = (int)(sa_vm_random(&s->vm) % (u32)n);
@@ -960,7 +937,7 @@ static void begin_battle(SA *s, const char *group, const int *cells) {
         f->stat[STAT_EVASION] -= s->exp.curse[1];
     }
     memset(s->exp.curse, 0, sizeof s->exp.curse);
-    sa_battle_set_names(&s->battle, text(&s->exp.dungeons, s->exp.dungeon - 1, 1), text(&s->exp.floors, s->exp.row, F_NAME));
+    sa_battle_set_names(&s->battle, sa_table_text(&s->exp.dungeons, s->exp.dungeon - 1, 1), sa_table_text(&s->exp.floors, s->exp.row, F_NAME));
     sa_log(s, "battle: %s, %d fighters", group, s->battle.count);
     s->vm.c[C_EXP_RESULT] = 1;
     s->vm.c[C_EXP_GROUP] = sa_table_int(&s->battle.groups, s->battle.group, 0);
@@ -1038,7 +1015,7 @@ void sa_exp_battle_over(SA *s, int result) {
         sync_marks(s);
     }
     e->groupScript[0] = 0;
-    const char *script = text(&s->battle.groups, s->battle.group, P_AFTER_SCRIPT);
+    const char *script = sa_table_text(&s->battle.groups, s->battle.group, P_AFTER_SCRIPT);
     if (*script && strcmp(script, "*")) {
         snprintf(e->groupScript, sizeof e->groupScript, "%s", script);
         e->groupEntry = sa_table_int(&s->battle.groups, s->battle.group, P_AFTER_SCRIPT + 1);
@@ -1140,7 +1117,7 @@ static int area_at(SA *s, int dx, int dy) {
     Expedition *e = &s->exp;
     for (int r = 0; r < e->floors.rows; r++) {
         if (sa_table_int(&e->floors, r, F_DUNGEON) != e->dungeon) continue;
-        const char *name = text(&e->floors, r, F_NAME), *of = strstr(name, "の");
+        const char *name = sa_table_text(&e->floors, r, F_NAME), *of = strstr(name, "の");
         int x = 0, y = 0, lx = 0, ly = 0;
         if (!of) {
             if (sa_table_int(&e->floors, r, F_FLOOR) != 1) continue;
@@ -1175,7 +1152,7 @@ static bool area_pos(SA *s, int row, int *px, int *py) {
 static int map_has_passage(SA *s, int row, int side, int along) {
     Dungeon probe;
     memset(&probe, 0, sizeof probe);
-    if (!sa_dungeon_read_map(&probe, &s->vfs, text(&s->exp.floors, row, F_MAP))) return false;
+    if (!sa_dungeon_read_map(&probe, &s->vfs, sa_table_text(&s->exp.floors, row, F_MAP))) return false;
     return sa_dungeon_has_passage(&probe, side, along);
 }
 
@@ -1193,7 +1170,7 @@ static void cross_area(SA *s, int side) {
         sa_log(s, "no area beyond side %d at %d", side, along);
         return;
     }
-    sa_log(s, "expedition: to %s", text(&e->floors, to, F_NAME));
+    sa_log(s, "expedition: to %s", sa_table_text(&e->floors, to, F_NAME));
     e->arriveSide = back;
     e->arriveAlong = along;
     e->resumeX = -1;
@@ -1221,7 +1198,7 @@ static void follow_link(SA *s, const DunLink *l) {
 static void change_floor(SA *s) {
     DunLink l;
     if (sa_dungeon_link(&s->dungeon, DUN_LINK_STAIRS, &l)) follow_link(s, &l);
-    else sa_log(s, "no stairs to follow from %s", text(&s->exp.floors, s->exp.row, F_NAME));
+    else sa_log(s, "no stairs to follow from %s", sa_table_text(&s->exp.floors, s->exp.row, F_NAME));
 }
 
 enum { TRAP_HAZARD, TRAP_BLIND, TRAP_MAP, TRAP_RESIDENTS, TRAP_SUPPORT, TRAP_PURGE, TRAP_SGP, TRAP_ALARM, TRAP_PHANTOM, TRAP_CURSE, TRAP_TELEPORT, TRAP_SPIN, TRAP_HEAL };
@@ -1400,8 +1377,6 @@ static bool spring_trap(SA *s) {
     return false;
 }
 
-static bool run_step_hook(SA *s);
-
 static int encounter_percent(SA *s) {
     int percent = 100;
     if (party_has(s, "警戒心"))
@@ -1422,15 +1397,6 @@ static int encounter_percent(SA *s) {
     return percent > 0 ? percent : 0;
 }
 
-static void blend(u32 *fb, const u32 *from, size_t n, u32 a) {
-    for (size_t i = 0; i < n; i++) {
-        u32 p = fb[i], q = from[i];
-        u32 rb = (((p & 0xff00ff) * a + (q & 0xff00ff) * (256 - a)) >> 8) & 0xff00ff;
-        u32 g = (((p & 0xff00) * a + (q & 0xff00) * (256 - a)) >> 8) & 0xff00;
-        fb[i] = 0xff000000u | rb | g;
-    }
-}
-
 static void note_hidden_door(SA *s) {
     Dungeon *d = &s->dungeon;
     int from = d->passCell, side = d->passSide;
@@ -1443,7 +1409,7 @@ static void open_hidden_door(SA *s) {
     s->exp.hiddenDoor = 0;
     if (k < 0) return;
     int c = k / 4, side = k % 4;
-    sa_dungeon_set(&s->dungeon, "壁", WALL_OPEN, c % DUN_SIDE, c / DUN_SIDE, 0, side);
+    sa_dungeon_set(&s->dungeon, "壁", WALL_OPEN, c % DUN_SIDE, c / DUN_SIDE, side);
     sa_log(s, "hidden door opened at %d,%d side %d", c % DUN_SIDE, c / DUN_SIDE, side);
     s->dirty = true;
 }
@@ -1623,7 +1589,7 @@ bool sa_exp_frame(SA *s, u32 ms) {
     }
     if (s->mode == MODE_DUNGEON && s->dirty) {
         sa_exp_draw_view(s, s->fb);
-        if (s->exp.fadeDur) blend(s->fb, s->from, (size_t)SA_W * SA_H, s->exp.fadeMs * 256 / s->exp.fadeDur);
+        if (s->exp.fadeDur) sa_blend_fb(s->fb, s->from, (size_t)SA_W * SA_H, s->exp.fadeMs * 256 / s->exp.fadeDur);
         s->serial++;
         s->dirty = false;
     }

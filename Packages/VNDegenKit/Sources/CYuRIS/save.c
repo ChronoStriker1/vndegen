@@ -5,8 +5,6 @@
 #include <sys/stat.h>
 #include <zlib.h>
 
-static u32 file_version(YR *y);
-
 enum { SLOTS = 1024, KIND_VAR = 0, KIND_LAYER = 1, KIND_GROUP = 2 };
 
 typedef struct Rec {
@@ -67,9 +65,7 @@ static const LayerFormat layerFormats[] = {
     { 479, 1536, 112, 116, fields479, 6 },
 };
 
-u32 yr_save_version(YR *y) { return file_version(y); }
-
-static u32 file_version(YR *y) {
+u32 yr_save_version(YR *y) {
     u32 v = y->scriptVersion;
     if (v < 470) return 192;
     if (v < 480) return 312;
@@ -80,7 +76,7 @@ static u32 file_version(YR *y) {
 static bool uses_snappy(YR *y) { return y->scriptVersion == 481 || y->scriptVersion >= 500; }
 
 static const LayerFormat *layer_format(YR *y) {
-    u32 version = file_version(y);
+    u32 version = yr_save_version(y);
     if (y->scriptVersion >= 500) return &layerFormats[3];
     if (version == 312 && y->scriptVersion < 474) return &layerFormats[4];
     if (version == 312 && y->scriptVersion > 474) return &layerFormats[6];
@@ -297,7 +293,7 @@ static Buf group_payload(YR *y, u8 cls, u8 type) {
         Buf part = var_payload(v, -1);
         u32 clen;
         u8 *z = pack(part.p, part.n, uses_snappy(y), &clen);
-        u16 vid = file_version(y) >= 480 ? (u16)id : 0;
+        u16 vid = yr_save_version(y) >= 480 ? (u16)id : 0;
         u8 head[12] = { KIND_VAR, 1, (u8)vid, (u8)(vid >> 8) };
         memcpy(head + 4, &(u32){ (u32)clen }, 4);
         memcpy(head + 8, &(u32){ (u32)part.n }, 4);
@@ -342,17 +338,8 @@ static Buf layer_payload(YR *y, YLayer *l) {
     const LayerFormat *f = layer_format(y);
     int w = 0, h = 0;
     bool owned = false;
-    uint32_t *px = NULL;
-    if (l->isSet) {
-        w = l->sx > 0 ? l->sx : y->width;
-        h = l->sy > 0 ? l->sy : y->height;
-        px = yr_render_set(y, l, w, h);
-        owned = true;
-    } else if (l->px) {
-        w = l->w;
-        h = l->h;
-        px = l->px;
-    }
+    uint32_t *px = yr_source_pixels(y, l, &w, &h, &owned);
+    if (!px) w = h = 0;
     u8 *attr = yr_alloc(f->attrLen);
     for (int i = 0; i < f->nfields; i++) memcpy(attr + f->fields[i][0], &f->fields[i][1], 4);
     memcpy(attr + f->wOff, &(u32){ (u32)w }, 4);
@@ -385,7 +372,7 @@ static void apply_layer(YR *y, const u8 *d, u32 n, const char *id) {
         if (a && b && a <= 8192 && b <= 8192 && (u64)a * b * 4 == pixLen) { w = a; h = b; break; }
     }
     if (!w) return;
-    YLayer *l = yr_layer(y, id, true, false);
+    YLayer *l = yr_layer(y, id, true);
     if (!l || l->isSet) return;
     yr_layer_pixels(l, (int)w, (int)h);
     const u8 *p = attr + attrLen;
@@ -405,7 +392,7 @@ static char *sd_path(YR *y, const char *file) {
 static Buf build_file(YR *y, const RecList *l) {
     Buf b = { 0 };
     put(&b, "YSSD", 4);
-    put32(&b, file_version(y));
+    put32(&b, yr_save_version(y));
     put32(&b, (u32)l->n);
     put32(&b, SLOTS);
     size_t table = b.n;
@@ -419,7 +406,7 @@ static Buf build_file(YR *y, const RecList *l) {
         memcpy(head, &r->dno, 4);
         head[4] = r->kind;
         head[5] = 1;
-        u16 vid = file_version(y) >= 480 ? r->vid : 0;
+        u16 vid = yr_save_version(y) >= 480 ? r->vid : 0;
         head[6] = (u8)vid;
         head[7] = (u8)(vid >> 8);
         if (r->kind == KIND_GROUP || r->dno == MEM_DNO) {
@@ -567,7 +554,7 @@ int yr_cmd_save(YCall *c, int id) {
             Buf b = { 0 };
             char *lid = yc_str(c, "ID");
             if (lid) {
-                YLayer *l = yr_layer(y, lid, false, false);
+                YLayer *l = yr_layer(y, lid, false);
                 if (l) b = layer_payload(y, l);
                 r->kind = KIND_LAYER;
                 free(lid);

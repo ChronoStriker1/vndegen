@@ -2,13 +2,13 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 
 #include "sjis.h"
 
 namespace neko {
-namespace {
 
 std::vector<std::string> words(const std::string &line) {
     std::vector<std::string> out;
@@ -17,6 +17,16 @@ std::vector<std::string> words(const std::string &line) {
     while (in >> word) out.push_back(word);
     return out;
 }
+
+std::string flipPicture(const std::string &first, int index) {
+    size_t dot = first.rfind('.');
+    if (dot == std::string::npos || dot < 3) return first;
+    char digits[8];
+    std::snprintf(digits, sizeof digits, "%03d", index);
+    return first.substr(0, dot - 3) + digits + first.substr(dot);
+}
+
+namespace {
 
 int number(const std::string &s) { return std::atoi(s.c_str()); }
 
@@ -164,19 +174,9 @@ std::map<std::string, Screen> parseScreens(const char *table, Images &images, co
                 at = 8;
             }
             while (at < w.size()) {
-                // `random` takes no value, and can come last.
-                if (w[at] == "random") {
-                    p.randomAlways = true;
-                    at++;
-                    continue;
-                }
-                if (w[at] == "overdim") {
-                    p.overDim = true;
-                    at++;
-                    continue;
-                }
-                if (w[at] == "underwindow") {
-                    p.underWindow = true;
+                bool *flag = w[at] == "random" ? &p.randomAlways : w[at] == "overdim" ? &p.overDim : w[at] == "underwindow" ? &p.underWindow : nullptr;
+                if (flag) {
+                    *flag = true;
                     at++;
                     continue;
                 }

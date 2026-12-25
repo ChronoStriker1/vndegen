@@ -218,8 +218,6 @@ void sa_option_open(SA *s) {
     s->dirty = true;
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static bool in_game(const SA *s) { return s->opt.back != MODE_TITLE && s->opt.back != MODE_EXTRA; }
 
 static bool button_shown(const SA *s, int b) { return b != BTN_GAME || in_game(s); }
@@ -227,18 +225,18 @@ static bool button_shown(const SA *s, int b) { return b != BTN_GAME || in_game(s
 static int hit(SA *s, int x, int y) {
     OptionScreen *o = &s->opt;
     if (o->ask != ASK_NONE) {
-        if (in(x, y, YES_X, YES_Y, YES_W, YES_H)) return HOVER_YES;
-        if (in(x, y, NO_X, YES_Y, YES_W, YES_H)) return HOVER_NO;
+        if (sa_in(x, y, YES_X, YES_Y, YES_W, YES_H)) return HOVER_YES;
+        if (sa_in(x, y, NO_X, YES_Y, YES_W, YES_H)) return HOVER_NO;
         return -1;
     }
     for (int i = 0; i < CHOICES; i++)
-        if (in(x, y, choices[i].x, choices[i].y, choices[i].w, ROW_H)) return HOVER_CHOICE + i;
+        if (sa_in(x, y, choices[i].x, choices[i].y, choices[i].w, ROW_H)) return HOVER_CHOICE + i;
     for (int i = 0; i < 4; i++) {
-        if (in(x, y, DOWN_X, volumes[i].y, ARROW_W, ROW_H)) return HOVER_ARROW + i * 2;
-        if (in(x, y, UP_X, volumes[i].y, ARROW_W, ROW_H)) return HOVER_ARROW + i * 2 + 1;
+        if (sa_in(x, y, DOWN_X, volumes[i].y, ARROW_W, ROW_H)) return HOVER_ARROW + i * 2;
+        if (sa_in(x, y, UP_X, volumes[i].y, ARROW_W, ROW_H)) return HOVER_ARROW + i * 2 + 1;
     }
     for (int i = 0; i < BUTTONS; i++)
-        if (button_shown(s, i) && in(x, y, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h)) return HOVER_BUTTON + i;
+        if (button_shown(s, i) && sa_in(x, y, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h)) return HOVER_BUTTON + i;
     return -1;
 }
 

@@ -134,8 +134,6 @@ enum {
     CLOSE_Y = 1,
 };
 
-#define NO_EDGE 0xffffffffu
-
 Image *sa_load_image(Vfs *vfs, const char *name) {
     size_t n;
     u8 *d = sa_vfs_read(vfs, name, &n);
@@ -415,7 +413,7 @@ void sa_draw_int(u32 *fb, const Image *font, int v, bool sign, int right, int y,
     sa_draw_number(fb, font, buf, right, y, row, cw, ch);
 }
 
-static Image *row_art(Town *t, Vfs *vfs, int area, int index) {
+static Image *row_art(Vfs *vfs, int area, int index) {
     static Image *cache[10][12];
     static Vfs *owner;
     if (owner != vfs) {
@@ -469,14 +467,13 @@ static WinFrame frame_of(const Town *t, int w) {
     }
 }
 
-static bool window_open(const Town *t, const VM *vm, int w) {
+static bool window_open(const VM *vm, int w) {
     if (w == TW_MAZE || w == TW_MAZE_ROLES) return vm->f[F_MAZE] != 0;
     if (w == TW_ROLES) return vm->f[F_POSTS] != 0;
-    (void)t;
     return true;
 }
 
-static bool window_shown(const Town *t, const VM *vm, int w) { return window_open(t, vm, w) && !t->shut[w]; }
+static bool window_shown(const Town *t, const VM *vm, int w) { return window_open(vm, w) && !t->shut[w]; }
 
 static int first_button(const Town *t, int w) { return t->folded[w] || w == TW_MAZE ? 1 : 0; }
 
@@ -524,7 +521,7 @@ static void draw_window(Town *t, Vfs *vfs, const VM *vm, u32 *fb, int w, int tit
             bool known = count || (flag >= 0 && flag < SA_F_VARS && vm->f[flag]);
             if (!known || shut) continue;
             int ry = y + HEADER_H + slot * ROW_H;
-            sa_blit(fb, row_art(t, vfs, area, index), x, ry);
+            sa_blit(fb, row_art(vfs, area, index), x, ry);
             char buf[16];
             snprintf(buf, sizeof buf, "%d", working);
             sa_draw_number(fb, t->ui[UI_SMALLDIGITS], buf, x + 117, ry + 5, count && !working ? 1 : 0, 10, 13);
@@ -569,7 +566,7 @@ static bool targets(const Town *t, const VM *vm, int *out) {
     return false;
 }
 
-static void draw_goal(Town *t, const VM *vm, u32 *fb) {
+void sa_town_draw_status_goal(Town *t, const VM *vm, u32 *fb) {
     sa_blit(fb, t->ui[UI_GOAL], GOAL_X, GOAL_Y);
     char s[16];
     snprintf(s, sizeof s, "%d", vm->c[C_MISSION_DUE]);
@@ -695,7 +692,7 @@ static void draw_roles(Town *t, const VM *vm, u32 *fb, int w) {
 static void draw_tabs(Town *t, const VM *vm, u32 *fb) {
     sa_blit(fb, t->ui[UI_BAR], BAR_X, BAR_Y);
     for (int w = 0; w < TOWN_WINDOWS; w++) {
-        if (!window_open(t, vm, w)) continue;
+        if (!window_open(vm, w)) continue;
         int k = TOWN_TAB0 + w;
         sa_blit_rect(fb, t->ui[UI_TAB0 + w], t->shut[w] ? 0 : TAB_W, t->hover == k ? TAB_H : 0, TAB_W, TAB_H, TAB_X + w * TAB_DX, TAB_Y);
     }
@@ -781,7 +778,7 @@ void sa_town_draw_map(Town *t, Vfs *vfs, const VM *vm, u32 *fb) {
 void sa_town_draw(Town *t, Vfs *vfs, const VM *vm, u32 *fb) {
     sa_town_draw_map(t, vfs, vm, fb);
     if (t->mapOnly) {
-        draw_goal(t, vm, fb);
+        sa_town_draw_status_goal(t, vm, fb);
         return;
     }
     Placed p[24];
@@ -797,7 +794,7 @@ void sa_town_draw(Town *t, Vfs *vfs, const VM *vm, u32 *fb) {
     if (window_shown(t, vm, TW_FAC2)) draw_window(t, vfs, vm, fb, TW_FAC2, UI_FAC2, fac2Areas, 3);
     if (window_shown(t, vm, TW_MAZE)) draw_maze(t, vm, fb);
     if (window_shown(t, vm, TW_INFO)) draw_info(t, vm, fb, true);
-    draw_goal(t, vm, fb);
+    sa_town_draw_status_goal(t, vm, fb);
     if (window_shown(t, vm, TW_ROLES)) draw_roles(t, vm, fb, TW_ROLES);
     if (window_shown(t, vm, TW_MAZE_ROLES)) draw_roles(t, vm, fb, TW_MAZE_ROLES);
 }
@@ -806,10 +803,6 @@ void sa_town_draw_status(Town *t, const VM *vm, u32 *fb) {
     sa_town_draw_info(t, vm, fb);
     sa_town_draw_status_goal(t, vm, fb);
 }
-
-void sa_town_draw_status_goal(Town *t, const VM *vm, u32 *fb) { draw_goal(t, vm, fb); }
-
-static bool inside(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
 
 static int window_height(const Town *t, int w) {
     switch (w) {
@@ -826,9 +819,9 @@ static int windows_hit(const Town *t, const VM *vm, const int *order, int count,
         if (!window_shown(t, vm, w)) continue;
         WinFrame f = frame_of(t, w);
         for (int b = first_button(t, w); b < 3; b++)
-            if (inside(x, y, f.btnX + b * 20, f.btnY, 20, 19)) return TOWN_WINBTN0 + w * 3 + b;
+            if (sa_in(x, y, f.btnX + b * 20, f.btnY, 20, 19)) return TOWN_WINBTN0 + w * 3 + b;
         if (t->folded[w]) {
-            if (inside(x, y, f.x + f.w - FOLD_W, f.y, FOLD_W, 32)) return TOWN_NONE;
+            if (sa_in(x, y, f.x + f.w - FOLD_W, f.y, FOLD_W, 32)) return TOWN_NONE;
             continue;
         }
         if (w == TW_FAC1 || w == TW_FAC2 || w == TW_INFO) {
@@ -836,12 +829,12 @@ static int windows_hit(const Town *t, const VM *vm, const int *order, int count,
             int n = w == TW_FAC1 ? 4 : w == TW_FAC2 ? 3 : 4, sy = w == TW_INFO ? INFO_Y + 29 : SEC_Y;
             for (int a = 0; a < n; a++) {
                 int h = section_height(t, t->vfs, w, a, w == TW_INFO ? 0 : areas[a]);
-                if (inside(x, y, f.x, sy, f.w, t->sectionFolded[w][a] ? h : HEADER_H)) return TOWN_SECTION0 + w * TOWN_SECTIONS + a;
+                if (sa_in(x, y, f.x, sy, f.w, t->sectionFolded[w][a] ? h : HEADER_H)) return TOWN_SECTION0 + w * TOWN_SECTIONS + a;
                 sy += h;
             }
             continue;
         }
-        if (inside(x, y, f.x, f.y, f.w, window_height(t, w))) return TOWN_NONE;
+        if (sa_in(x, y, f.x, f.y, f.w, window_height(t, w))) return TOWN_NONE;
     }
     return -1;
 }
@@ -860,7 +853,7 @@ static int window_hit(const Town *t, const VM *vm, int x, int y) {
     int h = windows_hit(t, vm, order, TOWN_WINDOWS, x, y);
     if (h >= 0) return h;
     for (int w = 0; w < TOWN_WINDOWS; w++)
-        if (window_open(t, vm, w) && inside(x, y, TAB_X + w * TAB_DX, TAB_Y, TAB_W, TAB_H)) return TOWN_TAB0 + w;
+        if (window_open(vm, w) && sa_in(x, y, TAB_X + w * TAB_DX, TAB_Y, TAB_W, TAB_H)) return TOWN_TAB0 + w;
     return -1;
 }
 

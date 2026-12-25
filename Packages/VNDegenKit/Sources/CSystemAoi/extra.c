@@ -1,7 +1,5 @@
 #include "sa_private.h"
 
-#define NO_EDGE 0xffffffffu
-
 enum { PAGE_MENU, PAGE_CG, PAGE_VIEW, PAGE_SCENES, PAGE_SCENARIOS, PAGE_MUSIC, PAGE_HINT, PAGE_UNITS, PAGE_ITEMS, PAGE_MAZES };
 enum { ITEM_CG, ITEM_SCENES, ITEM_MUSIC, ITEM_SCENARIOS, ITEM_UNITS, ITEM_ITEMS, ITEM_MAZES, ITEM_QUIZ, ITEM_HINT, ITEMS };
 
@@ -50,10 +48,8 @@ enum {
     PREVIEW_Y = 118,
     COUNT_Y = 22,
     COUNT_SEEN_RIGHT = 1122,
-    COUNT_SLASH_X = 1126,
     COUNT_TOTAL_X = 1143,
     COUNT_PERCENT_RIGHT = 1241,
-    COUNT_SIGN_X = 1247,
     DIGIT_W = 12,
     DIGIT_H = 19,
     TRACK_X = 13,
@@ -113,8 +109,7 @@ enum {
     ART_MUSIC_PLUS,
     ART_MUSIC_MINUS,
     ART_MUSIC_DIGITS,
-    ART_TRACK,
-    ART_TOTAL = ART_TRACK + TRACKS
+    ART_TRACK
 };
 
 enum {
@@ -313,7 +308,7 @@ void sa_extra_seen_picture(SA *s, const char *name) {
 }
 
 static void stop_music(SA *s) {
-    if (s->extra.playing >= 0) sa_stop(s->mix, CH_BGM, 0, 300);
+    if (s->extra.playing >= 0) sa_stop(s->mix, CH_BGM, 300);
     s->extra.playing = -1;
 }
 
@@ -343,15 +338,13 @@ bool sa_extra_script_done(SA *s) {
     if (!e->resume) return false;
     e->resume = false;
     sa_reset_scene(s);
-    sa_stop(s->mix, CH_VOICE, 0, 0);
-    sa_stop(s->mix, CH_BGM, 0, 500);
+    sa_stop(s->mix, CH_VOICE, 0);
+    sa_stop(s->mix, CH_BGM, 500);
     int page = e->page, scroll = e->scroll;
     show_page(s, page);
     e->scroll = scroll;
     return true;
 }
-
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
 
 static int track_x(int i) { return i < TRACK_NARROW ? TRACK_X + i % TRACK_COLS * TRACK_DX : TRACK_X; }
 
@@ -364,36 +357,36 @@ static int hit(SA *s, int x, int y) {
     switch (e->page) {
     case PAGE_MENU:
         for (int i = 0; i < ITEMS; i++)
-            if (in(x, y, MENU_X, MENU_Y + i * MENU_H, MENU_W, MENU_H)) return HOVER_ITEM + i;
+            if (sa_in(x, y, MENU_X, MENU_Y + i * MENU_H, MENU_W, MENU_H)) return HOVER_ITEM + i;
         break;
     case PAGE_CG:
-        if (in(x, y, CG_BAR_X, CG_UP_Y, CG_ARROW_W, CG_ARROW_H)) return HOVER_UP;
-        if (in(x, y, CG_BAR_X, CG_DOWN_Y, CG_ARROW_W, CG_ARROW_H)) return HOVER_DOWN;
-        if (in(x, y, CG_BAR_X, CG_TRACK_Y, CG_ARROW_W, CG_TRACK_H)) return HOVER_TRACK_BAR;
+        if (sa_in(x, y, CG_BAR_X, CG_UP_Y, CG_ARROW_W, CG_ARROW_H)) return HOVER_UP;
+        if (sa_in(x, y, CG_BAR_X, CG_DOWN_Y, CG_ARROW_W, CG_ARROW_H)) return HOVER_DOWN;
+        if (sa_in(x, y, CG_BAR_X, CG_TRACK_Y, CG_ARROW_W, CG_TRACK_H)) return HOVER_TRACK_BAR;
         for (int r = 0; r < CG_ROWS; r++)
             for (int c = 0; c < CG_COLS; c++)
-                if (in(x, y, CG_X + c * CG_W, CG_Y + r * CG_H, CG_W, CG_H)) {
+                if (sa_in(x, y, CG_X + c * CG_W, CG_Y + r * CG_H, CG_W, CG_H)) {
                     int i = (e->scroll + r) * CG_COLS + c;
                     return i < cg_count(e) ? HOVER_CELL + r * CG_COLS + c : -1;
                 }
         break;
     case PAGE_SCENES:
     case PAGE_SCENARIOS:
-        if (in(x, y, LIST_BAR_X, LIST_UP_Y, LIST_ARROW_W, LIST_ARROW_H)) return HOVER_UP;
-        if (in(x, y, LIST_BAR_X, LIST_DOWN_Y, LIST_ARROW_W, LIST_ARROW_H)) return HOVER_DOWN;
-        if (in(x, y, LIST_BAR_X, LIST_TRACK_Y, LIST_ARROW_W, LIST_TRACK_H)) return HOVER_TRACK_BAR;
+        if (sa_in(x, y, LIST_BAR_X, LIST_UP_Y, LIST_ARROW_W, LIST_ARROW_H)) return HOVER_UP;
+        if (sa_in(x, y, LIST_BAR_X, LIST_DOWN_Y, LIST_ARROW_W, LIST_ARROW_H)) return HOVER_DOWN;
+        if (sa_in(x, y, LIST_BAR_X, LIST_TRACK_Y, LIST_ARROW_W, LIST_TRACK_H)) return HOVER_TRACK_BAR;
         for (int r = 0; r < LIST_ROWS; r++)
-            if (in(x, y, LIST_X, LIST_Y + r * LIST_H, LIST_W, LIST_H)) return e->scroll + r < list_count(s) ? HOVER_ROW + r : -1;
+            if (sa_in(x, y, LIST_X, LIST_Y + r * LIST_H, LIST_W, LIST_H)) return e->scroll + r < list_count(s) ? HOVER_ROW + r : -1;
         break;
     case PAGE_MUSIC:
         for (int i = 0; i < TRACKS; i++)
-            if (in(x, y, track_x(i), track_y(i), track_w(i), TRACK_H)) return HOVER_SONG + i;
-        if (in(x, y, 1050, PLAYER_Y, 68, PLAYER_H)) return HOVER_PREV;
-        if (in(x, y, 1115, PLAYER_Y, 92, PLAYER_H)) return HOVER_PLAY;
-        if (in(x, y, 1204, PLAYER_Y, 68, PLAYER_H)) return HOVER_NEXT;
-        if (in(x, y, 1115, PLAYER_STOP_Y, 92, PLAYER_H)) return HOVER_STOP;
-        if (in(x, y, PLUS_X, VOL_Y, PM_W, VOL_H)) return HOVER_PLUS;
-        if (in(x, y, MINUS_X, VOL_Y, PM_W, VOL_H)) return HOVER_MINUS;
+            if (sa_in(x, y, track_x(i), track_y(i), track_w(i), TRACK_H)) return HOVER_SONG + i;
+        if (sa_in(x, y, 1050, PLAYER_Y, 68, PLAYER_H)) return HOVER_PREV;
+        if (sa_in(x, y, 1115, PLAYER_Y, 92, PLAYER_H)) return HOVER_PLAY;
+        if (sa_in(x, y, 1204, PLAYER_Y, 68, PLAYER_H)) return HOVER_NEXT;
+        if (sa_in(x, y, 1115, PLAYER_STOP_Y, 92, PLAYER_H)) return HOVER_STOP;
+        if (sa_in(x, y, PLUS_X, VOL_Y, PM_W, VOL_H)) return HOVER_PLUS;
+        if (sa_in(x, y, MINUS_X, VOL_Y, PM_W, VOL_H)) return HOVER_MINUS;
         break;
     case PAGE_UNITS:
     case PAGE_ITEMS:
@@ -402,7 +395,7 @@ static int hit(SA *s, int x, int y) {
     default:
         return -1;
     }
-    if (in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
     return -1;
 }
 
@@ -793,17 +786,7 @@ static void book_sort(SA *s) {
 }
 
 static Image *item_icon(SA *s, int row, bool big) {
-    int n = sa_table_int(&s->extra.book.items, row, 3);
-    if (n < 0 || n >= 100) return NULL;
-    Image **slot = big ? &s->extra.book.bigIcon[n] : &s->extra.book.icon[n];
-    if (!*slot) {
-        char name[16];
-        snprintf(name, sizeof name, "item%02d.agf", n);
-        Image *im = sa_load_image(&s->vfs, name);
-        *slot = im && !big ? sa_image_scale(im, ITEM_ICON, ITEM_ICON) : im;
-        if (im && !big) sa_image_free(im);
-    }
-    return *slot;
+    return sa_item_icon(&s->vfs, big ? s->extra.book.bigIcon : s->extra.book.icon, 100, sa_table_int(&s->extra.book.items, row, 3), big ? 0 : ITEM_ICON);
 }
 
 static void book_free_art(BookScreen *b) {
@@ -818,13 +801,6 @@ static void book_free_art(BookScreen *b) {
         sa_image_free(b->mapIcon[i]);
         b->mapIcon[i] = NULL;
     }
-}
-
-static Image *scale2(Image *im) {
-    if (!im) return NULL;
-    Image *out = sa_image_scale(im, im->w * 2, im->h * 2);
-    sa_image_free(im);
-    return out;
 }
 
 static void book_load_art(SA *s, int page) {
@@ -849,13 +825,13 @@ static void book_load_art(SA *s, int page) {
     if (page == PAGE_MAZES) {
         for (int i = 0; i < MAP_OBJECTS; i++) {
             snprintf(n, sizeof n, "mmf%04d.agf", mapObjects[i][1]);
-            b->mapIcon[i] = scale2(sa_load_image(&s->vfs, n));
+            b->mapIcon[i] = sa_image_scale2(sa_load_image(&s->vfs, n));
         }
-        b->mapIcon[MAP_FLOOR_TILE] = scale2(sa_load_image(&s->vfs, "mmf0000.agf"));
+        b->mapIcon[MAP_FLOOR_TILE] = sa_image_scale2(sa_load_image(&s->vfs, "mmf0000.agf"));
         for (int k = 0; k < 2; k++)
             for (int side = 0; side < 4; side++) {
                 snprintf(n, sizeof n, "mmw00%d%d.agf", k ? 4 : 0, side);
-                b->mapIcon[MAP_WALL_TILE + k * 4 + side] = scale2(sa_load_image(&s->vfs, n));
+                b->mapIcon[MAP_WALL_TILE + k * 4 + side] = sa_image_scale2(sa_load_image(&s->vfs, n));
             }
     }
 }
@@ -880,25 +856,25 @@ static int book_hit(SA *s, int x, int y) {
     bool maze = e->page == PAGE_MAZES;
     int bx = maze ? MAZE_BAR_X : BOOK_BAR_X, upY = maze ? MAZE_UP_Y : BOOK_UP_Y, downY = maze ? MAZE_DOWN_Y : BOOK_DOWN_Y;
     int trackY = maze ? MAZE_TRACK_Y : BOOK_TRACK_Y, trackH = maze ? MAZE_TRACK_H : BOOK_TRACK_H;
-    if (in(x, y, bx, upY, BOOK_ARROW_W, BOOK_ARROW_H)) return HOVER_UP;
-    if (in(x, y, bx, downY, BOOK_ARROW_W, BOOK_ARROW_H)) return HOVER_DOWN;
-    if (in(x, y, bx, trackY, BOOK_ARROW_W, trackH)) return HOVER_TRACK_BAR;
+    if (sa_in(x, y, bx, upY, BOOK_ARROW_W, BOOK_ARROW_H)) return HOVER_UP;
+    if (sa_in(x, y, bx, downY, BOOK_ARROW_W, BOOK_ARROW_H)) return HOVER_DOWN;
+    if (sa_in(x, y, bx, trackY, BOOK_ARROW_W, trackH)) return HOVER_TRACK_BAR;
     if (!maze)
         for (int k = 0; k < 3; k++)
-            if (in(x, y, 580 + k * 62, BOOK_SORT_Y, BOOK_SORT_W, BOOK_SORT_H)) return HOVER_SORT + k;
+            if (sa_in(x, y, 580 + k * 62, BOOK_SORT_Y, BOOK_SORT_W, BOOK_SORT_H)) return HOVER_SORT + k;
     if (e->page == PAGE_UNITS && b->shown && b->pick >= 0) {
-        if (in(x, y, UNIT_CARD_X + 194, UNIT_CARD_Y - 19, 72, 18)) return HOVER_TOGGLE;
+        if (sa_in(x, y, UNIT_CARD_X + 194, UNIT_CARD_Y - 19, 72, 18)) return HOVER_TOGGLE;
         bool enemy = is_enemy(s, b->pick);
         for (int k = 0; k < MOTIONS; k++) {
             int my = enemy ? MOTION_BACK_Y + k * MOTION_DY : MOTION_FRONT_Y + k * MOTION_DY;
-            if (in(x, y, MOTION_BTN_X, my, MOTION_W, MOTION_H)) return HOVER_MOTION + k + (enemy ? MOTIONS : 0);
+            if (sa_in(x, y, MOTION_BTN_X, my, MOTION_W, MOTION_H)) return HOVER_MOTION + k + (enemy ? MOTIONS : 0);
         }
-        if (!enemy && in(x, y, MOTION_BTN_X, MOTION_BACK_Y, MOTION_W, MOTION_H)) return HOVER_MOTION + MOTIONS;
+        if (!enemy && sa_in(x, y, MOTION_BTN_X, MOTION_BACK_Y, MOTION_W, MOTION_H)) return HOVER_MOTION + MOTIONS;
     }
     int rx = maze ? MAZE_ROW_X : BOOK_ROW_X, ry = maze ? MAZE_ROW_Y : e->page == PAGE_ITEMS ? ITEM_ROW_Y : BOOK_ROW_Y, rw = maze ? MAZE_ROW_W : BOOK_ROW_W, rh = maze ? MAZE_ROW_H : BOOK_ROW_H;
     for (int r = 0; r < book_shown(s); r++)
-        if (in(x, y, rx, ry + r * rh, rw, rh)) return e->scroll + r < b->count ? HOVER_ROW + r : -1;
-    if (in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
+        if (sa_in(x, y, rx, ry + r * rh, rw, rh)) return e->scroll + r < b->count ? HOVER_ROW + r : -1;
+    if (sa_in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
     return -1;
 }
 
@@ -910,16 +886,6 @@ static void book_text(u32 *fb, const char *t, int x, int y, int size, int spacin
 
 static void book_right(u32 *fb, const char *t, int right, int y, int size, u32 color) {
     sa_text_draw(fb, SA_W, SA_H, t, -1, right - sa_text_width(t, -1, size), y, size, color, NO_EDGE);
-}
-
-static void book_counter(const Image *sheet, u32 *fb, int seen, int total) {
-    char t[16];
-    snprintf(t, sizeof t, "%d", seen);
-    digits(sheet, fb, t, COUNT_SEEN_RIGHT - (int)strlen(t) * DIGIT_W, COUNT_Y);
-    snprintf(t, sizeof t, "%d", total);
-    digits(sheet, fb, t, COUNT_TOTAL_X, COUNT_Y);
-    snprintf(t, sizeof t, "%d", total ? seen * 100 / total : 0);
-    digits(sheet, fb, t, COUNT_PERCENT_RIGHT - (int)strlen(t) * DIGIT_W, COUNT_Y);
 }
 
 static void book_bar(SA *s, u32 *fb, int x, int upY, int trackY, int trackH, int downY) {
@@ -941,54 +907,6 @@ static void book_bar(SA *s, u32 *fb, int x, int upY, int trackY, int trackH, int
 static int unit_sp(const SA *s, int row, int level) {
     int sp = sa_table_int(&s->party.units, row, 37);
     return sa_table_int(&s->party.units, row, 0) < 1000 ? sp + 3 * (level - 1) : sp;
-}
-
-static void card_value(const Card *c, u32 *fb, int v, int right, int y) {
-    char t[16];
-    snprintf(t, sizeof t, "%d", v);
-    sa_draw_number(fb, c->digits, t, right, y, 0, 10, 13);
-}
-
-static void card_pair(const Card *c, u32 *fb, int a, int b, int right, int y) {
-    char t[24];
-    snprintf(t, sizeof t, "%d/%3d", a, b);
-    for (char *p = t; *p; p++)
-        if (*p == ' ') *p = '?';
-    sa_draw_number(fb, c->digits, t, right, y, 0, 10, 13);
-}
-
-static int card_icon(const char *attribute) {
-    static const char *const order[] = {"斬", "打", "射", "無", "光", "闇", "火", "水", "土", "風", "雷", "回", "異"};
-    for (size_t i = 0; i < sizeof order / sizeof order[0]; i++)
-        if (!strncmp(attribute, order[i], strlen(order[i]))) return (int)i;
-    return 3;
-}
-
-static void card_wrap(u32 *fb, const char *d, int x, int y, int width, int size, int pitch, int lines) {
-    int line = 0;
-    while (*d && line < lines) {
-        int n = 0, w = 0;
-        const char *q = d;
-        while (*q && *q != '|') {
-            u32 cp;
-            int len = sa_utf8_decode(q, &cp);
-            int cw = sa_char_width(cp, size);
-            if (n && w + cw > width) break;
-            w += cw;
-            q += len;
-            n++;
-        }
-        sa_text_draw(fb, SA_W, SA_H, d, n, x, y + line * pitch, size, 0x000000, NO_EDGE);
-        line++;
-        d = *q == '|' ? q + 1 : q;
-    }
-}
-
-static const char *ability_text(const SA *s, const char *name) {
-    const Table *a = &s->party.abilities;
-    for (int r = 0; r < a->rows; r++)
-        if (!strcmp(sa_table_text(a, r, 2), name)) return sa_table_text(a, r, 6);
-    return "";
 }
 
 static Image *motion_sprite(SA *s, int row, int motion) {
@@ -1024,12 +942,12 @@ static void draw_unit_card(SA *s, u32 *fb, int row, int motion) {
     sa_font_set_plain(true);
     if (c->showDetail) {
         sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, row, 2), -1, x + 28, y + 10, 16, 0x000000, NO_EDGE);
-        card_value(c, fb, level, x + 260, y + 11);
+        sa_card_value(c, fb, level, x + 260, y + 11);
         for (int k = 0; k < 3; k++) {
             const char *name = sa_table_text(u, row, 34 + k);
             int sy = y + 37 + k * 140;
             sa_text_draw(fb, SA_W, SA_H, name, -1, x + 81, sy, 15, 0x000000, NO_EDGE);
-            card_wrap(fb, ability_text(s, name), x + 12, sy + 24, 248, 14, 16, 6);
+            sa_card_wrap(fb, sa_card_ability_text(s, name), x + 12, sy + 24, 248, 14, 16, 6);
         }
         book_right(fb, "なし", x + 253, y + 477, 15, 0x000000);
     } else {
@@ -1037,54 +955,29 @@ static void draw_unit_card(SA *s, u32 *fb, int row, int motion) {
         sa_party_unit_stats(&s->party, row, level, v);
         sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, row, 2), -1, x + 28, y + 8, 16, 0x000000, NO_EDGE);
         sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, row, 4), -1, x + 27, y + 31, 15, 0x000000, NO_EDGE);
-        card_value(c, fb, level, x + 260, y + 9);
-        card_value(c, fb, s->battle.lvup.rows ? sa_battle_exp_needed(&s->battle, row, level) : 0, x + 262, y + 31);
-        const Image *attr = c->icon[card_icon(sa_table_text(u, row, 14))];
-        if (attr) sa_blit(fb, attr, x + 242, y + 208);
-        card_value(c, fb, sa_table_int(u, row, 15), x + 262, y + 72);
-        card_pair(c, fb, v[0], v[0], x + 262, y + 92);
-        card_pair(c, fb, v[1], v[1], x + 262, y + 112);
-        card_value(c, fb, unit_sp(s, row, level), x + 262, y + 132);
-        card_value(c, fb, v[2 + STAT_SPEED], x + 232, y + 152);
-        card_value(c, fb, v[2 + STAT_EVASION], x + 232, y + 172);
-        card_value(c, fb, v[2 + STAT_GOVERN], x + 102, y + 192);
-        card_value(c, fb, v[2 + STAT_COMMAND], x + 232, y + 192);
-        card_value(c, fb, v[2 + STAT_ATTACK], x + 102, y + 232);
-        card_value(c, fb, v[2 + STAT_MAGIC], x + 232, y + 232);
-        card_value(c, fb, v[2 + STAT_DEFENCE], x + 102, y + 252);
-        card_value(c, fb, v[2 + STAT_RESIST], x + 232, y + 252);
-        static const char fixedPrefix[] = "固定／";
-        bool fixed = !strncmp(sa_table_text(u, row, 41), fixedPrefix, strlen(fixedPrefix));
-        int known = 0;
-        for (int k = 0; k < 8 && known < 6 && (!fixed || known < 1); k++) {
-            const char *name = sa_table_text(u, row, 41 + k * 3);
-            if (!*name || !strcmp(name, "*")) continue;
-            int sr = -1;
-            for (int i = 0; i < s->battle.skills.rows && sr < 0; i++)
-                if (!strcmp(sa_table_text(&s->battle.skills, i, 1), name)) sr = i;
-            int ry = y + 276 + known * 20;
-            if (sr >= 0) {
-                const Image *ic = c->icon[card_icon(sa_table_text(&s->battle.skills, sr, 14))];
-                if (ic) sa_blit(fb, ic, x + 61, ry - 3);
-                card_value(c, fb, sa_table_int(&s->battle.skills, sr, 13), x + 256, ry + 1);
-            }
-            bool isFixed = !strncmp(name, fixedPrefix, strlen(fixedPrefix));
-            if (isFixed) sa_text_draw(fb, SA_W, SA_H, "★", -1, x + 48, ry, 15, 0x000000, NO_EDGE);
-            sa_text_draw(fb, SA_W, SA_H, isFixed ? name + strlen(fixedPrefix) : name, -1, x + 91, ry, 15, 0x000000, NO_EDGE);
-            known++;
-        }
-        char slots[16];
-        snprintf(slots, sizeof slots, "%d/%d", known, sa_table_int(u, row, 38) + (fixed ? 1 : 0));
-        sa_draw_number(fb, c->digits, slots, x + 8 + (int)strlen(slots) * 10, y + 395, 0, 10, 13);
-        for (int k = 0; k < 3; k++) book_right(fb, sa_table_text(u, row, 34 + k), x + 253, y + 417 + k * 20, 15, 0x000000);
-        book_right(fb, "なし", x + 253, y + 477, 15, 0x000000);
+        sa_card_value(c, fb, level, x + 260, y + 9);
+        sa_card_value(c, fb, s->battle.lvup.rows ? sa_battle_exp_needed(&s->battle, row, level) : 0, x + 262, y + 31);
+        sa_blit_rect(fb, c->icons, 0, sa_card_icon(sa_table_text(u, row, 14)) * 20, 20, 20, x + 242, y + 208);
+        sa_card_value(c, fb, sa_table_int(u, row, 15), x + 262, y + 72);
+        sa_card_pair(c, fb, v[0], v[0], x + 262, y + 92);
+        sa_card_pair(c, fb, v[1], v[1], x + 262, y + 112);
+        sa_card_value(c, fb, unit_sp(s, row, level), x + 262, y + 132);
+        sa_card_value(c, fb, v[2 + STAT_SPEED], x + 232, y + 152);
+        sa_card_value(c, fb, v[2 + STAT_EVASION], x + 232, y + 172);
+        sa_card_value(c, fb, v[2 + STAT_GOVERN], x + 102, y + 192);
+        sa_card_value(c, fb, v[2 + STAT_COMMAND], x + 232, y + 192);
+        sa_card_value(c, fb, v[2 + STAT_ATTACK], x + 102, y + 232);
+        sa_card_value(c, fb, v[2 + STAT_MAGIC], x + 232, y + 232);
+        sa_card_value(c, fb, v[2 + STAT_DEFENCE], x + 102, y + 252);
+        sa_card_value(c, fb, v[2 + STAT_RESIST], x + 232, y + 252);
+        sa_card_draw_skills(s, fb, row, x, y, NULL);
         const Image *im = motion_sprite(s, row, motion);
         if (im && b->frames > 0) {
             int i = (int)(b->ms / MOTION_MS % (u32)b->frames), cw = im->w / b->frames;
             sa_blit_rect(fb, im, i * cw, 0, cw, im->h, x + SPRITE_ANCHOR_X - cw / 2, y + SPRITE_ANCHOR_Y - im->h / 2);
         }
     }
-    card_wrap(fb, sa_table_text(u, row, 76), x + 8, y + 524, 250, 16, 17, 8);
+    sa_card_wrap(fb, sa_table_text(u, row, 76), x + 8, y + 524, 250, 16, 17, 8);
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
 }
@@ -1144,7 +1037,7 @@ static void draw_units(SA *s, u32 *fb) {
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
     book_bar(s, fb, BOOK_BAR_X, BOOK_UP_Y, BOOK_TRACK_Y, BOOK_TRACK_H, BOOK_DOWN_Y);
-    book_counter(b->art[BOOK_DIGITS], fb, seen, b->count);
+    counter(b->art[BOOK_DIGITS], fb, seen, b->count);
     int hovered = e->hover >= HOVER_ROW && e->hover < HOVER_ROW + BOOK_SHOWN && e->scroll + e->hover - HOVER_ROW < b->count ? b->order[e->scroll + e->hover - HOVER_ROW] : -1;
     if (hovered >= 0 && unit_record(s, hovered) && hovered != b->pick) draw_unit_card(s, fb, hovered, MOTIONS);
     else draw_unit_card(s, fb, b->shown ? b->pick : -1, b->motion);
@@ -1170,8 +1063,8 @@ static void draw_item_card(SA *s, u32 *fb, int row) {
     book_right(fb, item_on_sale(s, row) ? v : "--", x + 1268, y + 199, 14, 0x000000);
     snprintf(v, sizeof v, "%d", item_price(s, row) / 4);
     book_right(fb, v, x + 1268, y + 219, 14, 0x000000);
-    card_wrap(fb, sa_table_text(t, row, 32), x + 978, y + 267, 290, 12, 16, 5);
-    card_wrap(fb, sa_table_text(t, row, 33), x + 978, y + 372, 290, 12, 16, 5);
+    sa_card_wrap(fb, sa_table_text(t, row, 32), x + 978, y + 267, 290, 12, 16, 5);
+    sa_card_wrap(fb, sa_table_text(t, row, 33), x + 978, y + 372, 290, 12, 16, 5);
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
 }
@@ -1211,7 +1104,7 @@ static void draw_items(SA *s, u32 *fb) {
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
     book_bar(s, fb, BOOK_BAR_X, BOOK_UP_Y, BOOK_TRACK_Y, BOOK_TRACK_H, BOOK_DOWN_Y);
-    book_counter(b->art[BOOK_DIGITS], fb, seen, b->count);
+    counter(b->art[BOOK_DIGITS], fb, seen, b->count);
     draw_item_card(s, fb, shown);
     sa_blit_rect(fb, b->art[BOOK_BACK], 0, e->hover == HOVER_BACK ? BACK_H : 0, BACK_W, BACK_H, BACK_X, BACK_Y);
 }
@@ -1291,7 +1184,7 @@ static void draw_mazes(SA *s, u32 *fb) {
     }
     sa_font_set_plain(false);
     book_bar(s, fb, MAZE_BAR_X, MAZE_UP_Y, MAZE_TRACK_Y, MAZE_TRACK_H, MAZE_DOWN_Y);
-    book_counter(b->art[BOOK_DIGITS], fb, done, b->count);
+    counter(b->art[BOOK_DIGITS], fb, done, b->count);
     sa_blit(fb, b->art[BOOK_MOTION_PANEL], MAZE_PANEL_X, MAZE_PANEL_Y);
     if (b->shown && b->pick >= 0 && floor_pct(s, b->pick) >= 100) draw_full_map(s, fb, b->pick);
     else {
@@ -1392,7 +1285,7 @@ static void play_track(SA *s, int i) {
     if (i >= TRACKS) i = 0;
     int id = i < TRACK_NARROW ? i + 2 : trackBgm[i - TRACK_NARROW];
     for (int k = 0; k < s->bgmCount; k++)
-        if (s->bgm[k].id == id) sa_play_loop(s->mix, CH_BGM, 0, s->bgm[k].file, s->bgm[k].loopTo, s->bgm[k].loopFrom);
+        if (s->bgm[k].id == id) sa_play_loop(s->mix, CH_BGM, s->bgm[k].file, s->bgm[k].loopTo, s->bgm[k].loopFrom);
     e->playing = e->track = i;
 }
 
@@ -1416,14 +1309,14 @@ static void scroll_to(SA *s, int y, int top, int h) {
     s->extra.scroll = clampi((y - top) * (scroll_max(s) + 1) / h, 0, scroll_max(s));
 }
 
-static void play_script(SA *s, const Table *t, int row) {
+static void play_script(SA *s, const char *name, int entry) {
     char box[32];
-    snprintf(box, sizeof box, "%s", sa_table_text(t, row, 2));
+    snprintf(box, sizeof box, "%s", name);
     s->extra.resume = true;
     sa_reset_scene(s);
     s->nextBox[0] = 0;
     s->afterScript = 0;
-    if (!sa_start_script(s, box, sa_table_int(t, row, 3))) sa_extra_script_done(s);
+    if (!sa_start_script(s, box, entry)) sa_extra_script_done(s);
 }
 
 static void pick_item(SA *s, int item) {
@@ -1442,11 +1335,7 @@ static void pick_item(SA *s, int item) {
         show_page(s, PAGE_MUSIC);
         break;
     case ITEM_QUIZ:
-        e->resume = true;
-        sa_reset_scene(s);
-        s->nextBox[0] = 0;
-        s->afterScript = 0;
-        if (!sa_start_script(s, "quiz.box", 0)) sa_extra_script_done(s);
+        play_script(s, "quiz.box", 0);
         break;
     case ITEM_UNITS:
         show_page(s, PAGE_UNITS);
@@ -1498,7 +1387,7 @@ static void click(SA *s, int h) {
         if (!row_open(s, i)) return;
         list_viewed(s)[i] = 1;
         s->vm.gDirty = true;
-        play_script(s, list_table(s), i);
+        play_script(s, sa_table_text(list_table(s), i, 2), sa_table_int(list_table(s), i, 3));
     } else if (h >= HOVER_CELL) {
         int i = e->scroll * CG_COLS + h - HOVER_CELL;
         if (!cg_open(s, i)) return;
@@ -1541,8 +1430,7 @@ bool sa_extra_frame(SA *s) {
     }
     if (s->rightClicked) {
         s->rightClicked = false;
-        if (e->page == PAGE_MENU) sa_go_title(s);
-        else click(s, e->page == PAGE_HINT || e->page == PAGE_VIEW ? -1 : HOVER_BACK);
+        click(s, HOVER_BACK);
         s->dirty = true;
     }
     if (s->clicked) {

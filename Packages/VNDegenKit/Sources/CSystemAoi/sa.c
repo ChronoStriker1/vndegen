@@ -5,10 +5,7 @@ enum { TOWN_HOOK = 1, COMMAND_HOOK = 31 };
 #include <stdarg.h>
 #include <dlfcn.h>
 #include <pthread.h>
-#include <sys/stat.h>
 #include <time.h>
-
-#include "vnfont.h"
 
 #define PAN_MS_PER_PX 25
 #define PAN_SKIP_SPEED 16
@@ -73,14 +70,18 @@ static void picture_clear(Picture *p) {
     memset(p, 0, sizeof *p);
 }
 
+static void clear_stage(SA *s) {
+    s->bgX = s->bgY = 0;
+    s->panDur = 0;
+    for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
+}
+
 void sa_show_frame_as_bg(SA *s, const u32 *px, const char *name) {
     picture_clear(&s->bg);
     s->bg.img = sa_image_new(SA_W, SA_H);
     memcpy(s->bg.img->px, px, sizeof(u32) * SA_W * SA_H);
     snprintf(s->bg.name, sizeof s->bg.name, "%s", name);
-    s->bgX = s->bgY = 0;
-    s->panDur = 0;
-    for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
+    clear_stage(s);
     s->dirty = true;
 }
 
@@ -91,21 +92,15 @@ static void clear_text(SA *s) {
     s->textMs = 0;
 }
 
-static int utf8_len(const char *t) {
-    int n = 0;
-    for (u32 cp; *t; n++) t += sa_utf8_decode(t, &cp);
-    return n;
-}
-
-static void host_text(void *ctx, const char *utf8, bool newLine) {
+static void host_text(void *ctx, const char *utf8) {
     SA *s = ctx;
     if (s->lineCount == MSG_LINES) return;
     s->lines[s->lineCount++] = sa_strdup(utf8);
-    s->total += utf8_len(utf8) + (s->lineCount > 1);
+    s->total += sa_utf8_len(utf8) + (s->lineCount > 1);
     if (s->voice[0]) {
         snprintf(s->lastVoice, sizeof s->lastVoice, "%s.aog", s->voice);
         snprintf(s->pageVoice, sizeof s->pageVoice, "%s", s->lastVoice);
-        sa_play(s->mix, CH_VOICE, 0, s->lastVoice, false);
+        sa_play(s->mix, CH_VOICE, s->lastVoice);
         s->voice[0] = 0;
     }
     s->dirty = true;
@@ -233,7 +228,7 @@ static void load_bgm_defs(SA *s) {
 static void play_bgm(SA *s, int id) {
     for (int i = 0; i < s->bgmCount; i++)
         if (s->bgm[i].id == id) {
-            sa_play_loop(s->mix, CH_BGM, 0, s->bgm[i].file, s->bgm[i].loopTo, s->bgm[i].loopFrom);
+            sa_play_loop(s->mix, CH_BGM, s->bgm[i].file, s->bgm[i].loopTo, s->bgm[i].loopFrom);
             return;
         }
     sa_log(s, "no BGM %d", id);
@@ -299,7 +294,7 @@ static void movie_start(SA *s, VM *vm, const char *name) {
         return;
     }
     sa_log(s, "movie %s %dx%d %.2f fps %.1f s, sound %d Hz", name, info.width, info.height, info.fps, info.duration, info.audioRate);
-    sa_stop(s->mix, CH_BGM, 0, 0);
+    sa_stop(s->mix, CH_BGM, 0);
     s->movieFile = f;
     s->movieTime = 0;
     s->movieW = info.width;
@@ -364,20 +359,18 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     switch (in->op) {
     case 0x4c: {
         char *n = opd_str(code, in, 0);
-        begin_transition(s, vm, in->count > 1 ? sa_vm_get(vm, code, &in->o[1]) : 0);
+        begin_transition(s, vm, in->count > 1 ? sa_vm_get(vm, &in->o[1]) : 0);
         picture_set(s, &s->bg, n, 0, 0);
         sa_extra_seen_picture(s, n);
-        s->bgX = s->bgY = 0;
-        s->panDur = 0;
-        for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
+        clear_stage(s);
         free(n);
         break;
     }
     case 0x52: {
         char *n = opd_str(code, in, 0);
-        int x = in->count > 1 ? sa_vm_get(vm, code, &in->o[1]) : 4;
-        int y = in->count > 2 ? sa_vm_get(vm, code, &in->o[2]) : 4;
-        begin_transition(s, vm, in->count > 3 ? sa_vm_get(vm, code, &in->o[3]) : 0);
+        int x = in->count > 1 ? sa_vm_get(vm, &in->o[1]) : 4;
+        int y = in->count > 2 ? sa_vm_get(vm, &in->o[2]) : 4;
+        begin_transition(s, vm, in->count > 3 ? sa_vm_get(vm, &in->o[3]) : 0);
         if (x >= 0 && x < STD_SLOTS) picture_set(s, &s->std[x], n, x, y);
         int fi = face_index_by_prefix(s, n);
         if (fi >= 0 && strlen(n) >= 8) snprintf(s->faceExpr[fi], 4, "%.3s", n + 5);
@@ -385,15 +378,15 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         break;
     }
     case 0x56: {
-        int x = in->count > 0 ? sa_vm_get(vm, code, &in->o[0]) : -1;
-        begin_transition(s, vm, in->count > 1 ? sa_vm_get(vm, code, &in->o[1]) : 0);
+        int x = in->count > 0 ? sa_vm_get(vm, &in->o[0]) : -1;
+        begin_transition(s, vm, in->count > 1 ? sa_vm_get(vm, &in->o[1]) : 0);
         for (int i = 0; i < STD_SLOTS; i++)
             if (x < 0 || x == i) picture_clear(&s->std[i]);
         s->dirty = true;
         break;
     }
     case 0x41:
-        if (in->count > 0) play_bgm(s, sa_vm_get(vm, code, &in->o[0]));
+        if (in->count > 0) play_bgm(s, sa_vm_get(vm, &in->o[0]));
         break;
     case 0x49: {
         char *n = opd_str(code, in, 0);
@@ -404,29 +397,22 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     case 0x42:
         break;
     case 0xf6:
-        sa_town_burst(&s->town, vm, in->count ? sa_vm_get(vm, code, &in->o[0]) : 0);
+        sa_town_burst(&s->town, vm, in->count ? sa_vm_get(vm, &in->o[0]) : 0);
         vm->state = VM_WAIT_TIME;
         s->waitMs = SA_TOWN_BURST_MS;
         s->dirty = true;
         break;
-    case 0xf5: {
+    case 0xf5:
         begin_transition(s, vm, 11);
-        picture_clear(&s->bg);
-        s->bg.img = sa_image_new(SA_W, SA_H);
-        sa_town_draw_map(&s->town, &s->vfs, vm, s->bg.img->px);
-        snprintf(s->bg.name, sizeof s->bg.name, "*town");
-        s->bgX = s->bgY = 0;
-        s->panDur = 0;
-        for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
-        s->dirty = true;
+        sa_town_draw_map(&s->town, &s->vfs, vm, s->fb);
+        sa_show_frame_as_bg(s, s->fb, "*town");
         break;
-    }
     case 0x50:
-        if (in->count >= 3 && sa_vm_get(vm, code, &in->o[2]) == 0) {
+        if (in->count >= 3 && sa_vm_get(vm, &in->o[2]) == 0) {
             s->panFromX = s->bgX;
             s->panFromY = s->bgY;
-            s->panToX = sa_vm_get(vm, code, &in->o[0]);
-            s->panToY = sa_vm_get(vm, code, &in->o[1]);
+            s->panToX = sa_vm_get(vm, &in->o[0]);
+            s->panToY = sa_vm_get(vm, &in->o[1]);
             int dx = abs(s->panToX - s->panFromX), dy = abs(s->panToY - s->panFromY);
             s->panMs = 0;
             s->panDur = (u32)(dx > dy ? dx : dy) * PAN_MS_PER_PX;
@@ -446,7 +432,7 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         int gain[4] = {0, 0, 0, 0}, before[4], after[4];
         bool any = false;
         for (int i = 0; i < 4 && i < in->count; i++) {
-            gain[i] = sa_vm_get(vm, code, &in->o[i]);
+            gain[i] = sa_vm_get(vm, &in->o[i]);
             any = any || gain[i];
         }
         int base = s->exp.active ? 0xd2 : C_RESIDENTS;
@@ -472,26 +458,24 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     }
     case 0x89:
         if (s->exp.active) {
-            int dungeon = in->count > 0 ? sa_vm_get(vm, code, &in->o[0]) : s->exp.dungeon;
-            int floor = in->count > 1 ? sa_vm_get(vm, code, &in->o[1]) : s->exp.floor;
-            begin_transition(s, vm, in->count > 3 ? sa_vm_get(vm, code, &in->o[3]) : 10);
+            int dungeon = in->count > 0 ? sa_vm_get(vm, &in->o[0]) : s->exp.dungeon;
+            int floor = in->count > 1 ? sa_vm_get(vm, &in->o[1]) : s->exp.floor;
+            begin_transition(s, vm, in->count > 3 ? sa_vm_get(vm, &in->o[3]) : 10);
             clear_text(s);
             s->name[0] = 0;
             picture_set(s, &s->bg, sa_exp_backdrop(s, dungeon, floor), 0, 0);
-            s->bgX = s->bgY = 0;
-            s->panDur = 0;
-            for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
+            clear_stage(s);
         }
         break;
     case 0xd4: {
         int v[8] = {0};
-        for (int i = 0; i < in->count && i < 8; i++) v[i] = sa_vm_get(vm, code, &in->o[i]);
+        for (int i = 0; i < in->count && i < 8; i++) v[i] = sa_vm_get(vm, &in->o[i]);
         StoryWarp w;
         if (sa_story_collapse(v, in->count, &w)) sa_exp_warp(s, w.dungeon, w.floor, w.x, w.y, w.dir);
         break;
     }
     case 0xbf:
-        if (in->count >= 2) sa_vm_set(vm, &in->o[0], sa_exp_floors_reached(s, sa_vm_get(vm, code, &in->o[1]) + 1));
+        if (in->count >= 2) sa_vm_set(vm, &in->o[0], sa_exp_floors_reached(s, sa_vm_get(vm, &in->o[1]) + 1));
         break;
     case 0xf3:
         if (in->count >= 5) {
@@ -515,20 +499,20 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         break;
     case 0xf1:
         if (in->count >= 1) {
-            s->town.stage = sa_vm_get(vm, code, &in->o[0]);
+            s->town.stage = sa_vm_get(vm, &in->o[0]);
             vm->c[C_TOWN_STAGE] = s->town.stage;
             s->dirty = true;
         }
         break;
     case 0xf2:
         if (in->count >= 1) {
-            vm->c[C_TOWN_MAP] = sa_vm_get(vm, code, &in->o[0]);
+            vm->c[C_TOWN_MAP] = sa_vm_get(vm, &in->o[0]);
             s->dirty = true;
         }
         break;
     case 0xf7:
         if (in->count >= 1) {
-            int loss = sa_vm_get(vm, code, &in->o[0]);
+            int loss = sa_vm_get(vm, &in->o[0]);
             for (int c = 0; c < TOWN_CELLS; c++)
                 if (s->town.cell[c].type) s->town.cell[c].exp = s->town.cell[c].exp > loss ? s->town.cell[c].exp - loss : 0;
         }
@@ -536,7 +520,7 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     case 0xee:
         if (in->count >= 2) {
             char *name = opd_str(code, in, 0);
-            int cell = sa_vm_get(vm, code, &in->o[1]);
+            int cell = sa_vm_get(vm, &in->o[1]);
             for (int r = 0; r < s->town.build.rows; r++)
                 if (!strcmp(sa_table_text(&s->town.build, r, 1), name) && cell >= 0 && cell < TOWN_CELLS) {
                     s->town.cell[cell].type = sa_table_int(&s->town.build, r, 0);
@@ -595,13 +579,13 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         break;
     case 0x94:
         if (in->count >= 1) {
-            int id = sa_vm_get(vm, code, &in->o[0]);
-            sa_party_add_item(&s->party, id, in->count > 1 ? sa_vm_get(vm, code, &in->o[1]) : 1);
+            int id = sa_vm_get(vm, &in->o[0]);
+            sa_party_add_item(&s->party, id, in->count > 1 ? sa_vm_get(vm, &in->o[1]) : 1);
             sa_records_item(s, id);
         }
         break;
     case 0x96:
-        if (in->count >= 2) sa_vm_set(vm, &in->o[0], sa_party_item_count(&s->party, sa_vm_get(vm, code, &in->o[1])));
+        if (in->count >= 2) sa_vm_set(vm, &in->o[0], sa_party_item_count(&s->party, sa_vm_get(vm, &in->o[1])));
         break;
     case 0xad:
         if (in->count >= 1) {
@@ -629,7 +613,7 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         break;
     }
     case 0xa1:
-        sa_mission_end(s, in->count >= 1 ? sa_vm_get(vm, code, &in->o[0]) : 0);
+        sa_mission_end(s, in->count >= 1 ? sa_vm_get(vm, &in->o[0]) : 0);
         break;
     case 0x01:
     case 0xdf:
@@ -638,8 +622,8 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     case 0xd7:
         if (in->count >= 5) {
             char *f = opd_str(code, in, 0);
-            sa_dungeon_edit(&s->dungeon, f, sa_vm_get(vm, code, &in->o[1]), sa_vm_get(vm, code, &in->o[2]), sa_vm_get(vm, code, &in->o[3]),
-                           sa_vm_get(vm, code, &in->o[4]), in->count > 5 ? sa_vm_get(vm, code, &in->o[5]) : 0);
+            sa_dungeon_edit(&s->dungeon, f, sa_vm_get(vm, &in->o[1]), sa_vm_get(vm, &in->o[2]), sa_vm_get(vm, &in->o[3]),
+                           sa_vm_get(vm, &in->o[4]), in->count > 5 ? sa_vm_get(vm, &in->o[5]) : 0);
             free(f);
             s->dirty = true;
         }
@@ -647,22 +631,22 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
     case 0xd8:
         if (in->count >= 5) {
             char *f = opd_str(code, in, 0);
-            sa_vm_set(vm, &in->o[1], sa_dungeon_get(&s->dungeon, f, sa_vm_get(vm, code, &in->o[2]), sa_vm_get(vm, code, &in->o[3]),
-                                                    sa_vm_get(vm, code, &in->o[4])));
+            sa_vm_set(vm, &in->o[1], sa_dungeon_get(&s->dungeon, f, sa_vm_get(vm, &in->o[2]), sa_vm_get(vm, &in->o[3]),
+                                                    sa_vm_get(vm, &in->o[4])));
             free(f);
         }
         break;
     case 0xa8: {
         char *g = opd_str(code, in, 0);
-        if (in->count >= 3) sa_exp_add_group_at(s, g, sa_vm_get(vm, code, &in->o[1]), sa_vm_get(vm, code, &in->o[2]));
+        if (in->count >= 3) sa_exp_add_group_at(s, g, sa_vm_get(vm, &in->o[1]), sa_vm_get(vm, &in->o[2]));
         else sa_exp_add_group(s, g);
         free(g);
         break;
     }
     case 0xef:
         if (in->count >= 2) {
-            int n = sa_vm_get(vm, code, &in->o[1]);
-            if (in->count >= 3 && sa_vm_get(vm, code, &in->o[2]) == 1) sa_town_grow_all(&s->town, vm, n);
+            int n = sa_vm_get(vm, &in->o[1]);
+            if (in->count >= 3 && sa_vm_get(vm, &in->o[2]) == 1) sa_town_grow_all(&s->town, vm, n);
             else
                 for (int c = 0; c < TOWN_CELLS; c++)
                     if (s->town.cell[c].type) s->town.cell[c].exp = s->town.cell[c].exp * (100 + n) / 100;
@@ -686,7 +670,7 @@ static void host_command(void *ctx, const u8 *code, const Insn *in, VM *vm) {
         vm->state = VM_DONE;
         break;
     case 0x2a: {
-        int n = in->count > 0 ? sa_vm_get(vm, code, &in->o[0]) : 0;
+        int n = in->count > 0 ? sa_vm_get(vm, &in->o[0]) : 0;
         if (n < 0) {
             s->waitClick = true;
             vm->state = VM_WAIT_TIME;
@@ -760,7 +744,7 @@ static void compose(SA *s) {
         int left = s->shown;
         for (int i = 0; i < s->lineCount && left > 0; i++) {
             if (i && --left <= 0) break;
-            int n = utf8_len(s->lines[i]);
+            int n = sa_utf8_len(s->lines[i]);
             sa_text_draw(fb, SA_W, SA_H, s->lines[i], n < left ? n : left, TEXT_X, TEXT_Y + i * TEXT_PITCH, TEXT_SIZE, 0xffffff, 0x000000);
             left -= n;
         }
@@ -777,20 +761,11 @@ static void compose(SA *s) {
         }
         sa_blit(fb, s->ui[UI_CHOICE_BOTTOM], x, choice_y(s, s->vm.choiceCount));
     }
-    if (s->dialog.open && s->bg.img && s->bg.name[0] != '*')
-        for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) fb[i] = 0xff000000u | (fb[i] >> 1 & 0x7f7f7f);
+    if (s->dialog.open && s->bg.img && s->bg.name[0] != '*') sa_battle_shade(fb, SA_W * SA_H);
     sa_dialog_draw(&s->dialog, fb);
     sa_mission_draw_confirm(s, fb);
     if (s->log.open) sa_log_draw(&s->log, fb, s->skipMode, s->autoMode);
-    if (s->transDur && s->transMs < s->transDur) {
-        u32 a = s->transMs * 256 / s->transDur;
-        for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) {
-            u32 p = fb[i], q = s->from[i];
-            u32 rb = (((p & 0xff00ff) * a + (q & 0xff00ff) * (256 - a)) >> 8) & 0xff00ff;
-            u32 g = (((p & 0xff00) * a + (q & 0xff00) * (256 - a)) >> 8) & 0xff00;
-            fb[i] = 0xff000000u | rb | g;
-        }
-    }
+    if (s->transDur && s->transMs < s->transDur) sa_blend_fb(fb, s->from, (size_t)SA_W * SA_H, s->transMs * 256 / s->transDur);
     s->serial++;
 }
 
@@ -811,13 +786,10 @@ static void compose_title(SA *s) {
 
 void sa_reset_scene(SA *s) {
     picture_clear(&s->bg);
-    s->bgX = s->bgY = 0;
-    s->panDur = 0;
+    clear_stage(s);
     picture_clear(&s->face);
-    for (int i = 0; i < STD_SLOTS; i++) picture_clear(&s->std[i]);
     clear_text(s);
     s->name[0] = 0;
-    picture_clear(&s->face);
     s->windowHidden = s->autoMode = s->skipMode = false;
     s->transDur = 0;
     s->waitClick = false;
@@ -836,8 +808,8 @@ void sa_go_title(SA *s) {
     sa_reset_scene(s);
     s->inGame = false;
     s->extra.resume = false;
-    sa_stop(s->mix, CH_VOICE, 0, 0);
-    sa_stop(s->mix, CH_BGM, 0, 500);
+    sa_stop(s->mix, CH_VOICE, 0);
+    sa_stop(s->mix, CH_BGM, 500);
     s->mode = MODE_TITLE;
     s->titleHover = -1;
     s->dirty = true;
@@ -906,7 +878,7 @@ static void next_turn(SA *s) {
         char box[32];
         snprintf(box, sizeof box, "%s", s->vm.boxSlot[TOWN_HOOK]);
         sa_town_draw_map(&s->town, &s->vfs, &s->vm, s->fb);
-        for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) s->fb[i] = 0xff000000u | (s->fb[i] >> 1 & 0x7f7f7f);
+        sa_battle_shade(s->fb, SA_W * SA_H);
         sa_show_frame_as_bg(s, s->fb, "*town");
         snprintf(s->nextBox, sizeof s->nextBox, "bo0000.box");
         s->nextEntry = 0;
@@ -1005,9 +977,6 @@ static void run_command(SA *s, int action) {
         sa_build_open(&s->build);
         s->town.mapOnly = true;
         break;
-    default:
-        sa_log(s, "town command %d not built yet", action);
-        break;
     }
     s->dirty = true;
 }
@@ -1019,10 +988,8 @@ static void town_action(SA *s, int action) {
         s->afterScript = action;
         sa_reset_scene(s);
         if (action == TOWN_CMD_MAZE) {
-            picture_clear(&s->bg);
-            s->bg.img = sa_image_new(SA_W, SA_H);
-            sa_maze_draw_scene(s, s->bg.img->px);
-            snprintf(s->bg.name, sizeof s->bg.name, "*maze");
+            sa_maze_draw_scene(s, s->fb);
+            sa_show_frame_as_bg(s, s->fb, "*maze");
         }
         const char *backdrop = action == TOWN_CMD_POLICY ? "bg010a0.agf"
                                : action == TOWN_CMD_DEPLOY || action == TOWN_CMD_EQUIP || action == TOWN_CMD_TRAIN || action == TOWN_CMD_SHOP ||
@@ -1054,9 +1021,6 @@ static void town_action(SA *s, int action) {
         break;
     case TOWN_NONE:
         if (s->town.hidden) s->town.hidden = false;
-        break;
-    default:
-        sa_log(s, "town action %d not built yet", action);
         break;
     }
     s->dirty = true;
@@ -1102,36 +1066,20 @@ const VNSystemAoiMovies *vnsystemaoi_find_movies(void) {
     static VNSystemAoiMovies movies;
     static bool found = false;
     if (found) return &movies;
-    const char *names[5] = {"vnffmovie_open", "vnffmovie_frame", "vnffmovie_audio", "vnffmovie_seek", "vnffmovie_close"};
-    void *ptrs[5];
-    for (int i = 0; i < 5; i++)
+    const char *names[4] = {"vnffmovie_open", "vnffmovie_frame", "vnffmovie_audio", "vnffmovie_close"};
+    void *ptrs[4];
+    for (int i = 0; i < 4; i++)
         if (!(ptrs[i] = dlsym(RTLD_DEFAULT, names[i]))) return NULL;
     movies.open = (void *(*)(VNSystemAoiMovieRead, void *, uint64_t, int, VNSystemAoiMovieInfo *, char *, size_t))ptrs[0];
     movies.frame = (const uint8_t *(*)(void *, double, int *, int *))ptrs[1];
     movies.audio = (size_t(*)(void *, float *, size_t))ptrs[2];
-    movies.seek = (void (*)(void *, double))ptrs[3];
-    movies.close = (void (*)(void *))ptrs[4];
+    movies.close = (void (*)(void *))ptrs[3];
     found = true;
     return &movies;
 }
 
-bool vnsystemaoi_probe(const char *gameDir, char *title, size_t titleSize) {
-    char *p = sa_fmt("%s/box.vfs", gameDir);
-    char real[2048];
-    bool ok = sa_path_resolve(p, real, sizeof real) == 1;
-    free(p);
-    if (!ok) return false;
-    Vfs v;
-    if (!sa_vfs_open(&v, gameDir)) return false;
-    ok = sa_vfs_find(&v, "init.box") && sa_vfs_find(&v, "pro.box");
-    sa_vfs_close(&v);
-    if (ok && title) snprintf(title, titleSize, "BUNNY BLACK 3");
-    return ok;
-}
-
 VNSystemAoi *vnsystemaoi_open(const VNSystemAoiConfig *config, char *err, size_t errSize) {
     SA *s = sa_alloc(sizeof *s);
-    s->cfg = *config;
     s->gameDir = sa_strdup(config->gameDir);
     s->saveDir = sa_strdup(config->saveDir ? config->saveDir : config->gameDir);
     if (config->logPath) s->logFile = fopen(config->logPath, "w");
@@ -1179,7 +1127,6 @@ VNSystemAoi *vnsystemaoi_open(const VNSystemAoiConfig *config, char *err, size_t
     sa_train_init(&s->train, &s->vfs);
     sa_deploy_init(&s->deploy, &s->vfs);
     sa_savescreen_init(&s->saves, &s->vfs);
-    snprintf(s->title, sizeof s->title, "BUNNY BLACK 3");
     s->host = (VMHost){.ctx = s, .text = host_text, .speaker = host_speaker, .page = host_page, .command = host_command, .log = host_log};
     s->hover = -1;
     s->vm.rng = config->seed ? config->seed : 0x2545f491u;
@@ -1367,7 +1314,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
         if (s->mode == MODE_TOWN && s->dirty) {
             if (s->town.mapOnly) {
                 sa_town_draw_map(&s->town, &s->vfs, &s->vm, s->fb);
-                for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) s->fb[i] = 0xff000000u | (s->fb[i] >> 1 & 0x7f7f7f);
+                sa_battle_shade(s->fb, SA_W * SA_H);
             } else
                 sa_town_draw(&s->town, &s->vfs, &s->vm, s->fb);
             sa_dialog_draw(&s->dialog, s->fb);
@@ -1458,7 +1405,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
     if (s->vm.state == VM_WAIT_CLICK && s->shown >= s->total) {
         s->featherMs += elapsedMs;
         s->dirty = true;
-        bool voice = sa_playing(s->mix, CH_VOICE, 0);
+        bool voice = sa_playing(s->mix, CH_VOICE);
         if (sa_option(s, OPT_AUTO_VOICE)) voice = false;
         if (s->skipMode || (s->autoMode && !voice && (s->autoMs += elapsedMs) >= sa_option_auto_ms(s, s->total - (s->lineCount > 1 ? s->lineCount - 1 : 0), s->lineCount))) {
             s->autoMs = 0;
@@ -1481,7 +1428,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
             s->clicked = false;
             char voice[40] = "";
             int act = sa_log_click(&s->log, s->mouseX, s->mouseY, voice, sizeof voice);
-            if (act == LOG_ACT_VOICE) sa_play(s->mix, CH_VOICE, 0, voice, false);
+            if (act == LOG_ACT_VOICE) sa_play(s->mix, CH_VOICE, voice);
             if (act == LOG_ACT_FAST || act == LOG_ACT_AUTO) {
                 s->log.open = false;
                 s->skipMode = act == LOG_ACT_FAST;
@@ -1528,7 +1475,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
             s->autoMode = false;
             break;
         case BTN_REPEAT:
-            if (s->lastVoice[0]) sa_play(s->mix, CH_VOICE, 0, s->lastVoice, false);
+            if (s->lastVoice[0]) sa_play(s->mix, CH_VOICE, s->lastVoice);
             break;
         case BTN_CLOSE:
             s->windowHidden = true;
@@ -1563,7 +1510,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
             clear_text(s);
             s->name[0] = 0;
             picture_clear(&s->face);
-            if (!sa_option(s, OPT_PAGE_VOICE)) sa_stop(s->mix, CH_VOICE, 0, 0);
+            if (!sa_option(s, OPT_PAGE_VOICE)) sa_stop(s->mix, CH_VOICE, 0);
             sa_vm_click(&s->vm);
         }
         s->dirty = true;
@@ -1582,9 +1529,6 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
             }
             sa_start_script(s, box, s->nextEntry);
         } else {
-            char *sav = sa_fmt("%s/Bunny3.sav", s->saveDir);
-            sa_mkdirs(sav);
-            free(sav);
             if (s->inGame && s->afterScript) {
                 int a = s->afterScript;
                 s->afterScript = 0;
@@ -1603,7 +1547,7 @@ bool vnsystemaoi_frame(VNSystemAoi *sa, uint32_t elapsedMs) {
                 s->dirty = true;
                 if (s->autosaveTurn) {
                     s->autosaveTurn = false;
-                    sa_autosave(s);
+                    sa_autosave_at(s, AUTOSAVE_TRAVEL);
                 }
             } else if (!sa_extra_script_done(s)) {
                 sa_go_title(s);
@@ -1734,12 +1678,6 @@ void vnsystemaoi_set_skip(VNSystemAoi *sa, bool on) {
     SA *s = (SA *)sa;
     s->forceSkip = on;
     s->dirty = true;
-}
-void vnsystemaoi_request_quit(VNSystemAoi *sa) { ((SA *)sa)->quit = true; }
-const char *vnsystemaoi_title(VNSystemAoi *sa) { return ((SA *)sa)->title; }
-const char *vnsystemaoi_problem(VNSystemAoi *sa) {
-    SA *s = (SA *)sa;
-    return s->problem[0] ? s->problem : NULL;
 }
 
 void sa_debug_battle(VNSystemAoi *sa, const char *group, const char *backdrop) {

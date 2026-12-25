@@ -58,7 +58,6 @@ enum : int {
     kStage = 15101,      // + heroine: 1..3, 4 when she's done
     kHour = 15104,
     kDay = 15105,
-    kSolved = 15106,     // right answers this truth
     kHoursLeft = 15107,
     kShown = 15108,      // the heroine on screen, 0 Ayano, 1 Misuzu, 2 Rina
     kEventDone = 15109,  // truth 1's 12:00 scene has played
@@ -272,14 +271,14 @@ public:
         if (!open_) return;
         loadQuestions(host);
         int shown = shownHeroine(host), stage = host.variable(1, kStage + shown);
-        put(host, out, "obj\\l000_000.bmp", 0, 0);
+        partPut(host, out, "obj\\l000_000.bmp", 0, 0);
         // The red rim and the dark vignette over it, fitted to the PC's hub at three quarters. The rim is wider than the
         // screen and may drift on the PC; it's held still here.
         if (ImageRef rim = host.image("obj\\l000_001.bmp")) drawPart(out, *rim, -125, 0, 0, 0, rim->w, rim->h, 0.75f);
         if (ImageRef dark = host.image("obj\\l000_002.bmp")) drawPart(out, *dark, 0, 0, 0, 0, dark->w, dark->h, 0.75f);
         // The dark band behind the clock and the line under it, as on the PC's hub.
-        put(host, out, "obj\\l000_003.bmp", 0, 0);
-        put(host, out, "obj\\l000_004.bmp", 244, 45);
+        partPut(host, out, "obj\\l000_003.bmp", 0, 0);
+        partPut(host, out, "obj\\l000_004.bmp", 244, 45);
         // The heroine shown, l006 sheet 2 * heroine: 16 frames 525 wide, frame 3 * (truth - 1) + (stage - 1), at x 0 (matched
         // on the PC's hub). The sheet after it is the same frames with her eyes closed; when the PC uses it isn't measured.
         cell(host, out, "obj\\l006_00" + std::to_string(2 * shown) + ".bmp", 0, 0,
@@ -288,9 +287,9 @@ public:
             moveBubbles(host);
             drawThoughts(host, out, shown, stage);
         }
-        put(host, out, "obj\\l001_000.bmp", 256, 21);
-        put(host, out, "obj\\l005_000.bmp", 0, 592);
-        put(host, out, "obj\\l004_001.bmp", 0, 667);  // 過去の自白内容を確認することが出来ます。
+        partPut(host, out, "obj\\l001_000.bmp", 256, 21);
+        partPut(host, out, "obj\\l005_000.bmp", 0, 592);
+        partPut(host, out, "obj\\l004_001.bmp", 0, 667);  // 過去の自白内容を確認することが出来ます。
         cell(host, out, "obj\\l004_000.bmp", kTreeButton[0], kTreeButton[1], 0, 0, 190, 95);
         drawClock(host, out);
         // The heroine tabs: row 2 for the one shown, 4 (grey) once she's done, else row 0.
@@ -299,14 +298,13 @@ public:
             cell(host, out, "obj\\l002_003.bmp", kTab[h][0], kTab[h][1], 118 * h, 58 * row, 118, 58);
         }
         drawMiniTree(host, out, shown);
-        put(host, out, "obj\\l002_002.bmp", 1002, 19);
+        partPut(host, out, "obj\\l002_002.bmp", 1002, 19);
         cell(host, out, "obj\\l001_001.bmp", 465, 21, 123 * (truth(host) - 1), 0, 123, 25);
         cell(host, out, "obj\\l005_001.bmp", 669, 625, 216 * (truth(host) - 1), 0, 216, 73);
         cell(host, out, "obj\\l005_002.bmp", 899, 607, 374 * (truth(host) - 1), 0, 374, 91);
         // A locked stage's questions are all dark, as asked ones are.
         bool shut = locked(host, shown);
         int bits = shut ? 7 : asked(host, shown);
-        if (stage <= 3) moveBubbles(host);
         float seconds = float(host.nowMs() - bubblesFrom_) / 1000;
         for (int q = 0; q < 3 && stage <= 3; q++) {
             // Frames: lit for a question still to ask, dark once asked (5 states down). Under the pointer, the frame's
@@ -318,7 +316,7 @@ public:
             if (ImageRef picture = bubblePicture(host, shown, stage, q, state))
                 drawImage(out, *picture, b.x, b.y, 1, 1, -degrees * kPi / 180, 1);
         }
-        if (shut) put(host, out, "obj\\l015_001.bmp", 326, 260);
+        if (shut) partPut(host, out, "obj\\l015_001.bmp", 326, 260);
     }
 
     // The plate's Auto and Skip are drawn disabled over the hub, as the PC draws them there (a PC shot under Wine with
@@ -524,11 +522,8 @@ private:
         int colour = std::min(3, std::max(1, stage)) - 1 + (b.w > 337 ? 3 : 0);
         ImageRef frame = host.image("obj\\l010_00" + std::to_string(colour) + ".bmp"), text = host.image(panel(host, heroine, stage, q));
         if (!frame || (q + 1) * b.w > frame->w || (state + 1) * b.h > frame->h) return pictures_[at] = nullptr;
-        auto picture = std::make_shared<Image>();
-        picture->w = b.w, picture->h = b.h, picture->opaque = false;
-        picture->rgba.resize(size_t(b.w) * size_t(b.h) * 4);
-        for (int y = 0; y < b.h; y++)
-            std::copy_n(&frame->rgba[(size_t(state * b.h + y) * size_t(frame->w) + size_t(q * b.w)) * 4], size_t(b.w) * 4, &picture->rgba[size_t(y) * size_t(b.w) * 4]);
+        auto picture = std::make_shared<Image>(cropImage(*frame, q * b.w, state * b.h, b.w, b.h));
+        picture->opaque = false;
         if (text && text->w <= b.w && text->h / 5 <= b.h) {
             int tw = text->w, th = text->h / 5, left = (b.w - tw) / 2, top = (b.h - th) / 2;
             for (int y = 0; y < th; y++)
@@ -562,7 +557,6 @@ private:
         host.setVariable(1, kTruth, t);
         for (int h = 0; h < 3; h++) host.setVariable(1, kStage + h, 1);
         for (int i = 0; i < 9; i++) host.setVariable(1, kAsked + 9 * (t - 1) + i, 0);
-        host.setVariable(1, kSolved, 0);
         host.setVariable(1, kPCLastAsked, 0);
         auto line = truthLine(host, t);
         host.setVariable(1, kHour, line.size() > 3 ? std::atoi(line[3].c_str()) : 8);
@@ -613,7 +607,6 @@ private:
 
     bool ask(PartHost &host, int heroine, int question) {
         int t = truth(host), stage = host.variable(1, kStage + heroine);
-        if (stage < 1 || stage > 3 || question < 0 || question > 2) return true;
         host.setVariable(1, kPCLastAsked, kPCAsked + 500 * heroine + 100 * (t - 1) + 10 * (stage - 1) + question);
         return finishWith(host, kPlay, 1000 * (heroine + 1) + 100 * (t - 1) + 10 * (stage - 1) + question);
     }
@@ -624,7 +617,6 @@ private:
         host.setVariable(1, askedVar(host, heroine), asked(host, heroine) | (1 << question));
         if (question == answer(host, heroine, stage)) {
             host.setVariable(1, kStage + heroine, stage + 1);
-            host.setVariable(1, kSolved, host.variable(1, kSolved) + 1);
             host.setVariable(1, kShown, openFrom(host, heroine));
         }
         // The answer that finishes the truth costs no hour: the PC's saves at a pick hold the clock from before it
@@ -666,11 +658,9 @@ private:
         host.setVariable(1, kDay, t);
         host.setVariable(1, kHour, host.variable(1, kPCHour));
         host.setVariable(1, kHoursLeft, host.variable(1, kPCHoursLeft));
-        int solved = 0;
         for (int h = 0; h < 3; h++) {
             int done = std::max(0, std::min(3, host.variable(1, kPCSolved + 5 * h + (t - 1))));
             host.setVariable(1, kStage + h, done + 1);
-            solved += done;
             for (int tt = 1; tt <= 5; tt++)
                 for (int stage = 1; stage <= 3; stage++) {
                     int bits = 0;
@@ -679,8 +669,7 @@ private:
                     host.setVariable(1, kAsked + 9 * (tt - 1) + 3 * h + (stage - 1), bits);
                 }
         }
-        host.setVariable(1, kSolved, solved);
-        // Truth 1's 12:00 scene has played once its clock is past noon, or at noon when it's the chapter last played.
+        // Truth 1's 12:00 scene counts as played once the clock is at noon or later.
         int last = host.variable(1, kPCChapter), hour = host.variable(1, kHour);
         host.setVariable(1, kEventDone, t > 1 || hour >= 12);
         // Whom to show: the heroine of the question last asked in this truth, as the PC's hub opens on her (a PC save at
@@ -719,18 +708,10 @@ private:
     }
     std::string panel(PartHost &host, int heroine, int stage, int q) {
         auto it = questions_.find(key(host, heroine, stage, "Panel" + std::to_string(q + 1)));
-        if (it == questions_.end()) return {};
-        std::string path;
-        for (size_t i = 0; i < it->second.size(); i++)
-            if (!(it->second[i] == '\\' && i + 1 < it->second.size() && it->second[i + 1] == '\\')) path += it->second[i];
-        return path;
+        return it == questions_.end() ? std::string{} : it->second;
     }
 
-    static void put(PartHost &host, Canvas &out, const std::string &path, int x, int y) {
-        if (ImageRef image = host.image(path)) drawPart(out, *image, x, y, 0, 0, image->w, image->h, 1);
-    }
     static void cell(PartHost &host, Canvas &out, const std::string &path, int x, int y, int cx, int cy, int w, int h) {
-        if (path.empty()) return;
         if (ImageRef image = host.image(path); image && cx + w <= image->w && cy + h <= image->h)
             drawPart(out, *image, x, y, cx, cy, w, h, 1);
     }
@@ -757,13 +738,13 @@ private:
     static void drawClock(PartHost &host, Canvas &out) {
         int day = host.variable(1, kDay), hour = host.variable(1, kHour), left = host.variable(1, kHoursLeft);
         digits(host, out, "obj\\o000_000.bmp", 32, 40, 14, 24, day, 1);
-        put(host, out, "obj\\o000_001.bmp", 46, 35);
+        partPut(host, out, "obj\\o000_001.bmp", 46, 35);
         digits(host, out, "obj\\o000_000.bmp", 32, 40, 104, 24, hour, 2);
         digits(host, out, "obj\\o000_000.bmp", 32, 40, 185, 24, 0, 2);
         if (left >= 10) digits(host, out, "obj\\o000_000.bmp", 32, 40, 297, 7, left, 2);
         else digits(host, out, "obj\\o000_000.bmp", 32, 40, 313, 7, std::max(0, left), 1);
         // "タイムリミット D日目 HH時": the limit is the truth's start plus its hours.
-        put(host, out, "obj\\l002_000.bmp", 257, 53);
+        partPut(host, out, "obj\\l002_000.bmp", 257, 53);
         int limit = hour + left;
         digits(host, out, "obj\\l002_001.bmp", 19, 21, 350, 48, day, 1);
         digits(host, out, "obj\\l002_001.bmp", 19, 21, 396, 48, limit, 2);
@@ -774,8 +755,8 @@ private:
     // pink). An asked question carries the red X (l003_006). A solved stage's unasked ones are dimmed, and its right
     // answer joins the row below by a stem (l003_003) and a bar over the three (l003_005). How dim isn't measured.
     void drawMiniTree(PartHost &host, Canvas &out, int heroine) {
-        put(host, out, "obj\\l003_000.bmp", 1073, 0);
-        put(host, out, "obj\\l003_001.bmp", 1116, 76);
+        partPut(host, out, "obj\\l003_000.bmp", 1073, 0);
+        partPut(host, out, "obj\\l003_001.bmp", 1116, 76);
         int t = truth(host), current = std::min(3, host.variable(1, kStage + heroine));
         for (int stage = 1; stage <= current; stage++) {
             int y = 100 + 28 * (stage - 1);
@@ -788,19 +769,19 @@ private:
                 int colour = !solved && q == hoverQ_ && heroine == shownHeroine(host) ? 4 : stage - 1;
                 if (ImageRef cells = host.image("obj\\l003_002.bmp"))
                     drawPart(out, *cells, x, y, 38 * colour, 0, 38, 18, solved && !asked ? 0.35f : 1);
-                if (asked) put(host, out, "obj\\l003_006.bmp", x + 9, y - 1);
+                if (asked) partPut(host, out, "obj\\l003_006.bmp", x + 9, y - 1);
             }
             if (solved && stage < 3) {
                 int right = answer(host, heroine, stage);
-                if (right >= 0) put(host, out, "obj\\l003_003.bmp", 1146 + 42 * right + 18, y + 15);
-                put(host, out, "obj\\l003_005.bmp", 1164, y + 22);
+                if (right >= 0) partPut(host, out, "obj\\l003_003.bmp", 1146 + 42 * right + 18, y + 15);
+                partPut(host, out, "obj\\l003_005.bmp", 1164, y + 22);
             }
         }
     }
 
     void drawAsk(PartHost &host, Canvas &out) const {
         int bandY = ask_ == 4 ? 205 : 316;
-        put(host, out, "obj\\a002_000.bmp", 0, bandY);
+        partPut(host, out, "obj\\a002_000.bmp", 0, bandY);
         cell(host, out, "obj\\t000_000.bmp", 438, bandY, 404 * (ask_ - 1), 0, 404, 38);
         if (ask_ == 4)
             for (int i = 0; i < 3; i++) cell(host, out, "obj\\t001_000.bmp", 390, 279 + 55 * i, 501 * i, (hoverAsk_ == i ? 1 : 0) * 39, 501, 39);
@@ -841,9 +822,9 @@ private:
         staffSeenMs_ = std::max<int64_t>(0, host.nowMs() - staffFrom_);
         return staffSeenMs_;
     }
-    int staffTail() const { return kStaffTailMs[std::max(1, std::min(3, staff_)) - 1]; }
+    int staffTail() const { return kStaffTailMs[staff_ - 1]; }
     int64_t staffEndMs() const {
-        return int64_t(std::max<size_t>(1, steps_.size()) - 1) * kStaffStepMs + staffTail() + kStaffFadeMs + kStaffBlackMs;
+        return int64_t(steps_.size() - 1) * kStaffStepMs + staffTail() + kStaffFadeMs + kStaffBlackMs;
     }
 
     void loadStaff(PartHost &host) {
@@ -870,12 +851,7 @@ private:
             post.date = lines[i + 3];
             for (i += 4; i < lines.size() && lines[i] != "##"; i++) {
                 if (lines[i].rfind("msg,", 0) == 0) post.lines.push_back(lines[i].substr(4));
-                if (lines[i].rfind("img,", 0) == 0) {
-                    const std::string raw = lines[i].substr(4);
-                    post.image.clear();
-                    for (size_t c = 0; c < raw.size(); c++)
-                        if (!(raw[c] == '\\' && c + 1 < raw.size() && raw[c + 1] == '\\')) post.image += raw[c];
-                }
+                if (lines[i].rfind("img,", 0) == 0) post.image = lines[i].substr(4);
             }
             post.height = kPostLine * (1 + int(post.lines.size()) + (post.image.empty() ? 0 : kImageLines));
             posts_.push_back(post);
@@ -886,7 +862,7 @@ private:
             for (int i = first; i <= count && i < total; i++) y += posts_[size_t(i)].height;
             return y;
         };
-        while (count < total && steps_.size() < size_t(4 * total + 4)) {
+        while (count < total) {
             StaffStep step;
             if (bottom() > kPageBottom && first < count) step.slid = posts_[size_t(first++)].height;
             if (bottom() <= kPageBottom || first == count) count++, step.appended = true;
@@ -920,14 +896,14 @@ private:
             staffText(out, line, kBodyX, y + kBodyDrop, 0, 0, 0);
             y += kPostLine;
         }
-        if (!post.image.empty()) put(host, out, post.image, kBodyX, y);
+        if (!post.image.empty()) partPut(host, out, post.image, kBodyX, y);
     }
 
     void drawStaff(PartHost &host, Canvas &out) {
         int64_t ms = staffMs(host);
         tintFrame(out, 0, 0, 0, 256);
         if (steps_.empty()) return;
-        put(host, out, "obj\\s000_002.bmp", kPageX, kPageY);
+        partPut(host, out, "obj\\s000_002.bmp", kPageX, kPageY);
         size_t at = std::min(size_t(ms / kStaffStepMs), steps_.size() - 1);
         const StaffStep &step = steps_[at];
         int64_t into = ms - int64_t(at) * kStaffStepMs;
@@ -946,8 +922,8 @@ private:
         char name[32];
         std::snprintf(name, sizeof name, "obj\\s001_%03d.bmp", panel);
         if (ImageRef image = host.image(name); image && shown > 0) drawPart(out, *image, kPanelX, kPanelY, 0, 0, image->w, image->h, shown * shown);
-        put(host, out, "obj\\s000_000.bmp", 0, 0);
-        put(host, out, "obj\\s000_001.bmp", kPageX, kScanY);
+        partPut(host, out, "obj\\s000_000.bmp", 0, 0);
+        partPut(host, out, "obj\\s000_001.bmp", kPageX, kScanY);
         int64_t fadeFrom = int64_t(steps_.size() - 1) * kStaffStepMs + staffTail();
         if (ms > fadeFrom) tintFrame(out, 0, 0, 0, int(std::min<int64_t>(256, (ms - fadeFrom) * 256 / kStaffFadeMs)));
     }
@@ -994,8 +970,7 @@ private:
             thought.truth = truth;
             thought.who = std::atoi(line.c_str());
             thought.stage = std::atoi(line.c_str() + first + 1) + 1;
-            for (size_t c = second + 1; c < line.size(); c++)
-                if (!(line[c] == '\\' && c + 1 < line.size() && line[c + 1] == '\\')) thought.picture += line[c];
+            thought.picture = line.substr(second + 1);
             thoughts_.push_back(thought);
         }
     }

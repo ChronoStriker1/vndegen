@@ -29,12 +29,7 @@ static const char *const artNames[LOG_ART_COUNT] = {"log_a00.agf", "log_a01.agf"
 void sa_log_init(Backlog *b, Vfs *vfs) {
     memset(b, 0, sizeof *b);
     b->hover = -1;
-    for (int i = 0; i < LOG_ART_COUNT; i++) {
-        size_t n;
-        u8 *d = sa_vfs_read(vfs, artNames[i], &n);
-        b->art[i] = d ? sa_agf_decode(d, n) : NULL;
-        free(d);
-    }
+    for (int i = 0; i < LOG_ART_COUNT; i++) b->art[i] = sa_load_image(vfs, artNames[i]);
 }
 
 static void entry_free(LogEntry *e) {
@@ -200,14 +195,14 @@ bool sa_log_town_frame(SA *s) {
         s->clicked = false;
         char voice[40] = "";
         int act = sa_log_click(b, s->mouseX, s->mouseY, voice, sizeof voice);
-        if (act == LOG_ACT_VOICE) sa_play(s->mix, CH_VOICE, 0, voice, false);
+        if (act == LOG_ACT_VOICE) sa_play(s->mix, CH_VOICE, voice);
         if (act == LOG_ACT_FAST || act == LOG_ACT_AUTO) b->open = false;
         s->dirty = true;
     }
     if (s->dirty) {
         sa_town_draw(&s->town, &s->vfs, &s->vm, s->fb);
         if (b->open) {
-            for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) s->fb[i] = 0xff000000u | (s->fb[i] >> 1 & 0x7f7f7f);
+            sa_battle_shade(s->fb, SA_W * SA_H);
             draw(b, s->fb, s->skipMode, s->autoMode, TOWN_PANEL_ALPHA);
         }
         s->serial++;

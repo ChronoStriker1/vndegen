@@ -68,8 +68,6 @@ static const char *const artNames[ART_COUNT] = {"dom_a00.agf", "dom_a04.agf", "d
                                                 "dom_a01.agf", "dom_a02.agf", "dom_a03.agf", "dom_b00.agf", "dom_c00.agf", "dom_d00.agf",
                                                 "dom_dz00.agf", "dom_dz01.agf", "dom_dz02.agf", "dom_dz03.agf", "dom_dz04.agf", "dom_dz05.agf"};
 
-#define NO_EDGE 0xffffffffu
-
 void sa_policy_init(Policy *p, Vfs *vfs) {
     memset(p, 0, sizeof *p);
     sa_table_load(&p->events, vfs, "DomeEvnt.obj");
@@ -151,22 +149,20 @@ static Image *picture(SA *s, int r) {
     return p->pictures[r];
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int hit(SA *s, int x, int y) {
     Policy *p = &s->policy;
     if (p->pick != -1) {
-        if (in(x, y, RUN_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_RUN;
-        if (in(x, y, CANCEL_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_CANCEL;
+        if (sa_in(x, y, RUN_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_RUN;
+        if (sa_in(x, y, CANCEL_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_CANCEL;
         return -1;
     }
-    if (in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
     int cats[POLICY_CATEGORIES], nc = list_categories(s, cats);
     for (int i = 0; i < nc; i++)
-        if (in(x, y, LIST_X, ROW_Y + i * ROW_H, LIST_W, ROW_H)) return HOVER_CATEGORY + cats[i];
+        if (sa_in(x, y, LIST_X, ROW_Y + i * ROW_H, LIST_W, ROW_H)) return HOVER_CATEGORY + cats[i];
     int rows[POLICY_ROWS], n = list_events(s, rows);
     for (int i = 0; i < n; i++)
-        if (in(x, y, ACT_X, ROW_Y + i * ROW_H, ACT_W, ROW_H)) return HOVER_ACTION + i;
+        if (sa_in(x, y, ACT_X, ROW_Y + i * ROW_H, ACT_W, ROW_H)) return HOVER_ACTION + i;
     return -1;
 }
 
@@ -202,26 +198,8 @@ static void text_block(u32 *fb, const Table *t, int r, int x, int y) {
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
     int line = 0;
-    for (int col = E_TEXT; col <= E_EFFECT; col++) {
-        const char *p = sa_table_text(t, r, col);
-        while (*p) {
-            int n = 0, w = 0;
-            const char *q = p;
-            while (*q && *q != '|') {
-                u32 cp;
-                int len = sa_utf8_decode(q, &cp);
-                int cw = sa_char_width(cp, TEXT_SIZE);
-                if (n && w + cw > TEXT_WIDTH) break;
-                w += cw;
-                q += len;
-                n++;
-            }
-            sa_text_draw(fb, SA_W, SA_H, p, n, x, y + line * TEXT_PITCH, TEXT_SIZE, 0x000000, NO_EDGE);
-            line++;
-            p = *q == '|' ? q + 1 : q;
-        }
-        line++;
-    }
+    for (int col = E_TEXT; col <= E_EFFECT; col++)
+        line += sa_card_wrap(fb, sa_table_text(t, r, col), x, y + line * TEXT_PITCH, TEXT_WIDTH, TEXT_SIZE, TEXT_PITCH, 99) + 1;
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
 }
@@ -247,7 +225,7 @@ static void draw(SA *s) {
     if (p->pick == -1 && p->hover >= HOVER_ACTION && p->hover < HOVER_ACTION + n)
         text_block(fb, &p->events, rows[p->hover - HOVER_ACTION], DESC_TEXT_X, DESC_TEXT_Y + dy);
     if (p->pick == -1) return;
-    for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) fb[i] = 0xff000000u | (fb[i] >> 1 & 0x7f7f7fu);
+    sa_battle_shade(fb, SA_W * SA_H);
     sa_blit(fb, p->art[ART_CONFIRM], CONFIRM_X, CONFIRM_Y);
     draw_row(s, fb, p->pick, 0, CONFIRM_X, CONFIRM_ROW_Y);
     text_block(fb, &p->events, p->pick, CONFIRM_TEXT_X, CONFIRM_TEXT_Y);

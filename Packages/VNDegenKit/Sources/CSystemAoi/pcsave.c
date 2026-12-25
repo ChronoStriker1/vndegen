@@ -18,7 +18,6 @@ enum {
     MEMBER_SIZE = 1296,
     MEMBERS_MAX = 64,
     FORM_AT = 998000,
-    FORM_COUNT = 7,
     FORM_TOP = 9,
     FORM_BOTTOM = 14,
     FORM_RESERVE = 23,
@@ -89,7 +88,6 @@ enum {
     PLACE_TOWN = 6,
     SEED_VAR = 6,
     DUNGEON_VAR = 70,
-    PLACE_DUNGEON = 62,
     POS_VAR = 73,
     LAST_AT = 998016,
     ENTRY_AT = 85972,
@@ -97,7 +95,6 @@ enum {
     GROUP_SIZE = 280,
     GROUPS_MAX = EXP_GROUPS,
     GROUP_CELLS = 6,
-    GROUP_RESERVE = 21,
     GROUP_TARGETS = 53,
     GROUP_FLAGS = 63,
     GROUP_CLOCK = 65,
@@ -326,14 +323,26 @@ static void read_maze(SA *s, const u8 *img) {
             for (int i = 0; i < 6; i++) s->maze.event[k][a][i] = at(img, MAZE_AT + 4 + (size_t)k * MAZE_FLOOR_SIZE + (size_t)(a * 6 + i) * 4);
 }
 
-bool sa_pcsave_read(SA *s, const char *path) {
-    size_t n, size;
+u8 *sa_unpack_sized(const char *path, size_t wanted, bool *wrongSize) {
+    if (wrongSize) *wrongSize = false;
+    size_t n, size = 0;
     u8 *file = sa_read_file(path, &n);
     u8 *img = file ? vnsystemaoi_unpack(file, n, &size) : NULL;
     free(file);
-    if (!img || size != IMAGE_SIZE) {
-        sa_log(s, "pc save %s: %s", path, img ? "unexpected size" : "unreadable");
+    if (!img) return NULL;
+    if (size != wanted) {
+        if (wrongSize) *wrongSize = true;
         free(img);
+        return NULL;
+    }
+    return img;
+}
+
+bool sa_pcsave_read(SA *s, const char *path) {
+    bool wrongSize = false;
+    u8 *img = sa_unpack_sized(path, IMAGE_SIZE, &wrongSize);
+    if (!img) {
+        sa_log(s, "pc save %s: %s", path, wrongSize ? "unexpected size" : "unreadable");
         return false;
     }
     memset(s->vm.c, 0, sizeof s->vm.c);
@@ -384,20 +393,6 @@ static const struct {
 } engineVars[] = {
     {0, 0x7fffffff}, {7, 100}, {8, 100}, {36, 1}, {37, 1}, {190, -1}, {191, -1}, {192, -1}, {193, -1}, {194, -1},
 };
-
-static int skill_row(SA *s, const char *name) {
-    const Table *k = &s->battle.skills;
-    for (int i = 0; i < k->rows; i++)
-        if (!strcmp(sa_table_text(k, i, 1), name)) return i;
-    return -1;
-}
-
-static int ability_id(SA *s, const char *name) {
-    const Table *a = &s->party.abilities;
-    for (int i = 0; i < a->rows; i++)
-        if (!strcmp(sa_table_text(a, i, 1), name)) return sa_table_int(a, i, 0);
-    return 0;
-}
 
 static int resist(const char *ability, const char *key) {
     const char *p = strstr(ability, key);
@@ -460,7 +455,7 @@ static int unit_skills(SA *s, int r, const Bench *b, bool enemy, int *rows, int 
     int n = 0;
     for (int k = 0; k < 8; k++) {
         const char *name = sa_table_text(u, r, 41 + k * 3);
-        int row = *name && strcmp(name, "*") ? skill_row(s, name) : -1;
+        int row = *name && strcmp(name, "*") ? sa_row_by_text(&s->battle.skills, 1, name) : -1;
         if (row < 0 || !sa_party_unit_knows(&s->party, r, enemy ? b->level : sa_party_skill_level(&s->party, b->unit, b->level), k)) continue;
         rows[n] = row;
         marks[n++] = strncmp(name, FIXED_SKILL, strlen(FIXED_SKILL)) ? 1 : FIXED_MARK;
@@ -494,7 +489,7 @@ static void write_unit(SA *s, u8 *img, size_t m, const Bench *b, bool enemy, con
             for (int i = 0; i < 4; i++) put(img, c + (size_t)(MEMBER_BONUS + i) * 4, at(img, c + (size_t)(MEMBER_BONUS + i) * 4) + item_bonus(s, b->equip, bonusKeys[i]));
         put(img, c + BLOCK_CRITICAL, resist(sa_table_text(u, r, 33), "必殺耐性"));
         put(img, c + BLOCK_AILMENT, resist(sa_table_text(u, r, 33), "異常耐性"));
-        for (int i = 0; i < 3; i++) put(img, c + BLOCK_ABILITIES + (size_t)i * 4, ability_id(s, sa_table_text(u, r, 34 + i)));
+        for (int i = 0; i < 3; i++) put(img, c + BLOCK_ABILITIES + (size_t)i * 4, sa_ability_col(&s->party.abilities, sa_table_text(u, r, 34 + i), 0));
         put(img, c + BLOCK_SLOTS, sa_table_int(u, r, 38));
     }
     if (b->equip) {
@@ -529,13 +524,6 @@ static const int govKindPost[GOV_KINDS] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 
 static const char *const areaResists[] = {"斬撃属性耐性／", "打撃属性耐性／", "射撃属性耐性／"};
 
-static int ability_col(SA *s, const char *name, int col) {
-    const Table *a = &s->party.abilities;
-    for (int i = 0; i < a->rows; i++)
-        if (!strcmp(sa_table_text(a, i, 1), name)) return sa_table_int(a, i, col);
-    return 0;
-}
-
 static void add(u8 *img, size_t off, int v) { put(img, off, at(img, off) + v); }
 
 static const char *const teamAbilities[TEAM_KINDS] = {"学", "魔法全体防御"};
@@ -544,7 +532,7 @@ static void team_bonus(SA *s, int n, const int *rows, const int *cols, int *team
     for (int k = 0; k < TEAM_KINDS; k++) {
         team[k] = 0;
         for (int i = 0; i < n; i++)
-            if (!strcmp(sa_table_text(&s->party.units, rows[i], cols[i]), teamAbilities[k])) team[k] += ability_col(s, teamAbilities[k], 4);
+            if (!strcmp(sa_table_text(&s->party.units, rows[i], cols[i]), teamAbilities[k])) team[k] += sa_ability_col(&s->party.abilities, teamAbilities[k], 4);
     }
 }
 
@@ -555,7 +543,7 @@ static void area_resists(SA *s, int n, const int *rows, const int *gr, const int
         for (int k = 0; k < 3; k++) {
             if (strncmp(name, areaResists[k], strlen(areaResists[k]))) continue;
             const char *range = name + strlen(areaResists[k]);
-            int value = ability_col(s, name, 4);
+            int value = sa_ability_col(&s->party.abilities, name, 4);
             for (int j = 0; j < n; j++)
                 if (!strcmp(range, "全") || (!strcmp(range, "前") && gr[j] == 0) || (!strcmp(range, "後") && gr[j] == 2) ||
                     (!strcmp(range, "縦") && gc[j] == gc[i]) || (!strcmp(range, "横") && gr[j] == gr[i]))
@@ -572,9 +560,9 @@ static void write_abilities(SA *s, u8 *img, size_t m, int unit, int place, const
         const char *name = sa_table_text(&p->units, r, place == PLACE_FIELD ? 34 : 35);
         for (size_t i = 0; i < sizeof activeSlots / sizeof activeSlots[0]; i++) {
             if (strcmp(name, activeSlots[i].name)) continue;
-            for (int k = 0; k < 3 && activeSlots[i].slot[k]; k++) add(img, c + (size_t)activeSlots[i].slot[k] * 4, ability_col(s, name, activeSlots[i].col[k]));
+            for (int k = 0; k < 3 && activeSlots[i].slot[k]; k++) add(img, c + (size_t)activeSlots[i].slot[k] * 4, sa_ability_col(&p->abilities, name, activeSlots[i].col[k]));
         }
-        int magic = team[TEAM_MAGIC] + (strcmp(name, "魔法耐性") ? 0 : ability_col(s, name, 4));
+        int magic = team[TEAM_MAGIC] + (strcmp(name, "魔法耐性") ? 0 : sa_ability_col(&p->abilities, name, 4));
         for (int i = BLOCK_MAGIC; i <= BLOCK_THUNDER; i++) add(img, c + (size_t)i * 4, magic);
         add(img, c + BLOCK_TEAM_EXP * 4, team[TEAM_EXP]);
         for (int k = 0; resists && k < 3; k++) add(img, c + (size_t)(BLOCK_RESIST + k) * 4, resists[k]);
@@ -582,7 +570,7 @@ static void write_abilities(SA *s, u8 *img, size_t m, int unit, int place, const
     }
     const char *gov = sa_table_text(&p->units, r, 36);
     for (size_t i = 0; i < sizeof govSlots / sizeof govSlots[0]; i++)
-        if (!strcmp(gov, govSlots[i].name)) put(img, c + (size_t)govSlots[i].slot * 4, ability_col(s, gov, 4));
+        if (!strcmp(gov, govSlots[i].name)) put(img, c + (size_t)govSlots[i].slot * 4, sa_ability_col(&p->abilities, gov, 4));
     for (int k = 0; k < GOV_KINDS; k++) put(img, c + (size_t)(BLOCK_GOV_KIND + k) * 4, sa_party_post_effect(p, unit, govKindPost[k]));
 }
 
@@ -912,14 +900,8 @@ bool sa_pcsave_write(SA *s, const char *path) {
 
 bool sa_pcsave_summary(SA *s, const char *path, SaveSummary *out) {
     memset(out, 0, sizeof *out);
-    size_t n, size;
-    u8 *file = sa_read_file(path, &n);
-    u8 *img = file ? vnsystemaoi_unpack(file, n, &size) : NULL;
-    free(file);
-    if (!img || size != IMAGE_SIZE) {
-        free(img);
-        return false;
-    }
+    u8 *img = sa_unpack_sized(path, IMAGE_SIZE, NULL);
+    if (!img) return false;
     const u8 *c = img + VM_AT;
     out->used = true;
     sa_save_comment_get(img, out);

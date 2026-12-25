@@ -2,6 +2,7 @@
 // menus, which its exe holds in code and so VNDegen holds as a table for each game (tables/, one file a game). Everything
 // draws from the game's own art.
 #pragma once
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <string>
@@ -22,7 +23,6 @@ struct Button {
     int cols = 1, rows = 5, column = 0;
     int normalRow = 0, hoverRow = 1;
     bool toggle = false;   // stays down until pressed again
-    bool always = false;   // reacts even when `disabled` asks otherwise
     int stage = 0;         // in a title with `menustages`, 2 for the menu a click brings up
     std::string group;     // shown only while the screen's submenu of this name, or one inside it, is open
     std::vector<int> needs;  // `if G,G...`: shown only once one of these global variables is set
@@ -130,5 +130,9 @@ struct MessageButtons {
     std::vector<Button> under, inner;
 };
 MessageButtons parseMessageButtons(const std::vector<uint8_t> &ini, Images &images);
+
+std::vector<std::string> words(const std::string &line);
+std::string flipPicture(const std::string &first, int index);
+inline int field(const std::vector<std::string> &line, size_t index) { return index < line.size() ? std::atoi(line[index].c_str()) : 0; }
 
 }  // namespace neko

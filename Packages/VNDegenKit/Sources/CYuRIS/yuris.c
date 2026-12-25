@@ -17,7 +17,6 @@ static void free_all(YR *y) {
     yr_fs_close(y);
     free(y->text);
     free(y->textFlag);
-    for (int i = 0; i < 1000; i++) free(y->sysStrs[i]);
     for (int i = 0; i < y->argc; i++) free(y->argv[i]);
     free(y->argv);
     free(y->screen);
@@ -147,13 +146,11 @@ void vny_mouse_button(VNY *v, int button, bool down) {
     YR *y = (YR *)v;
     int b = button == VNY_MOUSE_LEFT ? 0 : button == VNY_MOUSE_RIGHT ? 1 : 2;
     press(y, yr_code_mouse(b), down);
-    if (down) y->lastMouse = yr_code_mouse(b);
 }
 
 void vny_key(VNY *v, int vk, bool down) {
     YR *y = (YR *)v;
     press(y, yr_code_for_vk(vk), down);
-    if (down) y->lastKey = yr_code_for_vk(vk);
 }
 
 void vny_wheel(VNY *v, int notches) { ((YR *)v)->wheel += notches; }
@@ -166,5 +163,4 @@ void vny_audio(VNY *v, float *out, int frames) {
 
 void vny_set_paused(VNY *v, bool paused) { ((YR *)v)->paused = paused; }
 void vny_request_quit(VNY *v) { ((YR *)v)->quit = true; }
-const char *vny_title(VNY *v) { return ((YR *)v)->title; }
 const char *vny_problem(VNY *v) { YR *y = (YR *)v; return y->problem[0] ? y->problem : NULL; }

@@ -16,12 +16,6 @@
 namespace neko {
 namespace {
 
-uint32_t rd32(const uint8_t *p) {
-    uint32_t v;
-    std::memcpy(&v, p, 4);
-    return v;
-}
-
 void wr32(uint8_t *p, uint32_t v) { std::memcpy(p, &v, 4); }
 
 // The file without its OVER chunk, which decoders don't know, and the base that chunk names.

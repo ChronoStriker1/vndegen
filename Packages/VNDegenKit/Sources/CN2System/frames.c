@@ -5,11 +5,8 @@
 #include <string.h>
 #include <strings.h>
 
-#define NPS_TAG 0xf1f2b5c5u
 #define FRAME_REC 0x7800
 #define IDLE_CALLBACK 0x1001u
-
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 static bool call_is(const char *call, const char *fn) {
     size_t n = strlen(fn);
@@ -236,7 +233,6 @@ Buf frames_save(N2 *n, int procCount) {
         bool tex = call_is(o->createCall, "CreateTexture") || call_is(o->createCall, "CreateColor");
         bool win = call_is(o->createCall, "CreateWindow");
         bool snd = call_is(o->createCall, "CreateSound") && o->sound;
-        bool img = call_is(o->createCall, "LoadImage");
         bool choice = o->kind == OBJ_CHOICE;
         int created = o->kind == OBJ_NAME || choice ? 0 : 1;
         record_core(&r, o, o->prio, x, y, created);
@@ -265,13 +261,7 @@ Buf frames_save(N2 *n, int procCount) {
             buf_u32(&r, 0);
             buf_u32(&r, 0);
         }
-        buf_u32(&r, img);
-        if (img) {
-            buf_u32(&r, 0);
-            buf_u32(&r, 0);
-            buf_u32(&r, 0);
-        }
-        flags(&r, 1 + 6 + 2);
+        flags(&r, 1 + 1 + 6 + 2);
         SoundState st = {0};
         if (snd) sound_get_state(n, o->sound, &st);
         buf_u32(&r, snd);
@@ -351,7 +341,7 @@ bool n2_run_snippet(N2 *n, const char *sjisCode) {
     map_set(&n->scripts, key, s);
     free(key);
     Chunk *c = script_find(s, CHUNK_CHAPTER, "main");
-    Thread *t = thread_new(n, "restore");
+    Thread *t = thread_new(n);
     t->ctx = &n->root;
     Obj *saved = n->curRoot;
     n->curRoot = &n->root;
@@ -361,7 +351,7 @@ bool n2_run_snippet(N2 *n, const char *sjisCode) {
         thread_run(n, t);
     }
     n->curRoot = saved;
-    thread_kill(n, t);
+    thread_kill(t);
     for (int i = 0; i < n->threadCount; i++) {
         if (n->threads[i] == t) {
             n->threads[i] = n->threads[--n->threadCount];
@@ -404,16 +394,13 @@ static bool flag(Reader *R) {
 }
 
 typedef struct Geom {
-    int w, h, rz, zx, zy;
+    int rz, zx, zy;
 } Geom;
 
 static Geom read_geom(Reader *R, bool window) {
     Geom g = {0};
     ru(R);
-    skip(R, 12 * 8);
-    g.w = (i32)ru(R);
-    g.h = (i32)ru(R);
-    skip(R, 16 * 2 + 3 * 8);
+    skip(R, 12 * 8 + 8 + 16 * 2 + 3 * 8);
     ru(R);
     ru(R);
     g.rz = (i32)ru(R);

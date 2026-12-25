@@ -32,7 +32,7 @@ u32 yr_le32(const u8 *p);
 u64 yr_le64(const u8 *p);
 u32 yr_murmur2(const u8 *data, size_t len);
 u32 yr_crc32(const u8 *data, size_t len);
-// ASCII-only lowercase copy with backslashes turned to slashes, for file and label keys.
+// ASCII-only lowercase copy with backslashes turned to slashes, for file keys.
 void yr_key(int enc, char *out, size_t size, const char *s);
 // Finds dir/name whatever the case of name, as Windows does. Returns a malloc'd path or NULL.
 char *yr_find_file(const char *dir, const char *name);
@@ -149,7 +149,6 @@ typedef struct YVar {
     u8 t;
     u8 ndim;
     u8 scope;         // 1 global, 2 local or static, 3 file (newer engines)
-    u8 declared;
     u8 cls;
     u16 script;
     u32 dims[8];
@@ -164,7 +163,7 @@ typedef struct YVar {
     u8 initNdim;
 } YVar;
 
-bool yr_vars_open(YR *y, const u8 *ysv, size_t size, u32 version);
+bool yr_vars_open(YR *y, const u8 *ysv, size_t size);
 // Evaluates the string initial values, which are expressions that may read other variables.
 void yr_vars_init_strings(YR *y);
 void yr_vars_close(YR *y);
@@ -182,9 +181,8 @@ typedef enum YSys {
     S_TIME, S_OS_TIME, S_OS_VERSION, S_OS_DXVERSION, S_OS_SOUND, S_OS_MEMTOTAL, S_OS_MEMAVAIL, S_MEDIA_READONLY, S_PAI,
     S_DEBUGMODE, S_ARGV, S_ARGC, S_LC, S_PINT, S_PFLT, S_PSTR, S_PFLG, S_RINT, S_RFLT, S_RSTR, S_RFLG, S_SYSTEM_PATH,
     S_SAVE_PATH, S_APPDATA_PATH, S_PERSONAL_PATH, S_PROJECT_PATH, S_SYSTEM_VERSION, S_SCREEN_COLOR, S_SCREEN_SIZE_X,
-    S_SCREEN_SIZE_Y, S_WINDOW_EXEC_MAX, S_WINDOW_EXEC_CLOSE, S_WINDOW_EXEC_CAPTION, S_TEXT, S_TEXT_FLAG, S_TEXT_NUM,
-    S_MENUCODE, S_MOUSE_X, S_MOUSE_Y, S_MOUSE_X2, S_MOUSE_Y2, S_PAD_NUMBER, S_INP, S_KEY_ANY, S_KEYLAST, S_MOUSELAST,
-    S_CHR, S_DXMODE, S_TINT, S_TFLT, S_TSTR, S_VARTYPE,
+    S_SCREEN_SIZE_Y, S_TEXT, S_TEXT_FLAG,
+    S_MENUCODE, S_MOUSE_X, S_MOUSE_Y, S_PAD_NUMBER, S_INP, S_KEY_ANY, S_CHR,
     S_KEY,            // @_KEY_<name>: frames held, or released as a negative count
     S_KEYNUM,         // @_KEYNUM_<name>: presses
     S_CODE,           // @_CODE_<name>: button code for @_INP

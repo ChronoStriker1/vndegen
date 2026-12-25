@@ -1,6 +1,5 @@
 #include "yr.h"
 #include "vm.h"
-#include "vnfont.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,14 +135,10 @@ static void dump_script(YR *y, u32 si, u32 from, u32 to) {
 
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: yrdis <gameDir> [script [from to]] | --labels | --vars | --file NAME OUT\n"); return 2; }
-    VNYConfig cfg = { 0 };
-    cfg.gameDir = argv[1];
-    char err[512];
     YR *y = yr_alloc(sizeof(YR));
-    y->gameDir = yr_strdup(cfg.gameDir);
-    y->saveDir = yr_strdup(cfg.gameDir);
+    y->gameDir = yr_strdup(argv[1]);
+    y->saveDir = yr_strdup(argv[1]);
     if (!yr_fs_open(y) || !yr_script_open(y)) { fprintf(stderr, "open failed: %s\n", y->problem); return 1; }
-    (void)err;
     if (argc >= 3 && !strcmp(argv[2], "--labels")) {
         for (u32 l = 0; l < y->labelCount; l++) {
             char *u = yr_to_utf8(y->enc, y->labels[l].name);

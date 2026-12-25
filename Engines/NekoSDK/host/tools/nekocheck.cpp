@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <string>
 
 #include "archive.h"
@@ -18,7 +17,7 @@ using namespace neko;
 
 namespace {
 
-// The number after `key` in the node's readable string, or -1 when it isn't there.
+// The number after `key` in the node's readable string; returns false when it isn't there.
 bool field(const std::string &s, const char *key, long &out) {
     auto at = s.find(key);
     if (at == std::string::npos) return false;
@@ -216,8 +215,6 @@ int main(int argc, char **argv) {
                     argv[a], t.scripts, t.nodes, t.badParse, t.trailing, t.badNext, t.compared, t.differ);
         std::printf("%s: messages %ld, off the screen %ld, known %ld; scene scripts nothing names %ld, their messages off the screen %ld\n", argv[a], t.messages,
                     t.offScreen, t.knownLong, t.unnamed, t.unnamedOffScreen);
-        all.scripts += t.scripts;
-        all.nodes += t.nodes;
         all.badParse += t.badParse;
         all.trailing += t.trailing;
         all.badNext += t.badNext;

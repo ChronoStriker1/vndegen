@@ -70,19 +70,16 @@ static int list_rows(const Town *t, const VM *vm, int *rows) {
         if (flag > 0 && (flag >= SA_F_VARS || !vm->f[flag])) continue;
         rows[n++] = r;
     }
-    int order[40];
-    for (int i = 0; i < n; i++) order[i] = rows[i];
     for (int i = 0; i < n; i++)
         for (int j = i + 1; j < n; j++) {
-            int a = sa_table_int(&t->build, order[i], 0), c = sa_table_int(&t->build, order[j], 0);
+            int a = sa_table_int(&t->build, rows[i], 0), c = sa_table_int(&t->build, rows[j], 0);
             int ka = a == 99 ? -1 : a, kc = c == 99 ? -1 : c;
             if (kc < ka) {
-                int x = order[i];
-                order[i] = order[j];
-                order[j] = x;
+                int x = rows[i];
+                rows[i] = rows[j];
+                rows[j] = x;
             }
         }
-    for (int i = 0; i < n; i++) rows[i] = order[i];
     return n;
 }
 

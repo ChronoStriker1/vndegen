@@ -48,7 +48,6 @@ YTask *yr_task_new(YR *y, const char *id, int z, u16 script, u32 ip) {
 
 void yr_task_free(YTask *t) {
     for (int i = 0; i < t->depth; i++) { values_free(&t->frames[i].params); values_free(&t->frames[i].results); }
-    values_free(&t->tvals);
     free(t->frames);
     free(t->loops);
     free(t->id);
@@ -105,7 +104,6 @@ static void branch_on(YCall *c, u32 from) {
         if (!next || next >= s->count) { c->t->ip = from + 1; return; }
         int id = y->cmds[s->ins[next].cmd].id;
         if (id == C_ELSE) {
-            c->in = &s->ins[next];
             if (cond_true(c, &s->ins[next])) { c->t->ip = next + 1; return; }
             ip = next;
             continue;
@@ -116,7 +114,7 @@ static void branch_on(YCall *c, u32 from) {
 }
 
 // The IFEND that closes the chain an ELSE or IFBLEND belongs to.
-static u32 chain_end(YR *y, YScript *s, u32 ip) {
+u32 yr_chain_end(YR *y, YScript *s, u32 ip) {
     for (int guard = 0; guard < 100000; guard++) {
         u32 next = s->ins[ip].jump;
         if (!next || next >= s->count) return ip;
@@ -134,13 +132,7 @@ static int do_ifjump(YCall *c, bool cont) {
     u32 ip = c->t->ip;
     for (u32 i = ip; i-- > 0;) {
         if (y->cmds[s->ins[i].cmd].id != C_IF) continue;
-        u32 end = i;
-        for (int guard = 0; guard < 100000; guard++) {
-            u32 next = s->ins[end].jump;
-            if (!next || next >= s->count) break;
-            end = next;
-            if (y->cmds[s->ins[end].cmd].id == C_IFEND) break;
-        }
+        u32 end = yr_chain_end(y, s, i);
         if (end <= ip) continue;
         if (--lv > 0) continue;
         c->t->ip = cont ? i : end + 1;
@@ -149,8 +141,25 @@ static int do_ifjump(YCall *c, bool cont) {
     return YR_NEXT;
 }
 
+static void take_values(YCall *c, YValues *v, const char *ki, const char *kf, const char *ks) {
+    for (int k = 0; k < c->in->argc; k++) {
+        const YArg *a = &c->s->args[c->in->arg + k];
+        const char *key = yr_arg_key(c->y, c->in, a);
+        size_t li = strlen(ki);
+        char kind = !strncasecmp(key, ki, li) ? 'i' : !strncasecmp(key, kf, li) ? 'f' : !strncasecmp(key, ks, li) ? 's' : 0;
+        if (!kind) continue;
+        int n = key[li] ? atoi(key + li) : 1;
+        if (n < 1 || n >= YR_PARAMS) continue;
+        YVal x = yr_eval(c->y, c->t, a->data, a->size);
+        if (kind == 'i') v->i[n] = yv_as_int(&x);
+        else if (kind == 'f') v->f[n] = yv_as_flt(&x);
+        else { free(v->s[n]); v->s[n] = yv_as_str(&x); }
+        v->flag[n] = 1;
+        yv_free(&x);
+    }
+}
+
 static int do_return(YCall *c) {
-    YR *y = c->y;
     YTask *t = c->t;
     if (t->depth <= 1) { t->alive = false; return YR_STOP; }
     // RETURN's values go to the caller's level, where @_RINT and the like read them.
@@ -158,22 +167,7 @@ static int do_return(YCall *c) {
     YValues *r = &caller->results;
     values_free(r);
     memset(r, 0, sizeof *r);
-    for (int k = 0; k < c->in->argc; k++) {
-        const YArg *a = &c->s->args[c->in->arg + k];
-        const char *key = yr_arg_key(y, c->in, a);
-        int n = 1;
-        char kind = 0;
-        if (!strncasecmp(key, "RINT", 4)) { kind = 'i'; n = key[4] ? atoi(key + 4) : 1; }
-        else if (!strncasecmp(key, "RFLT", 4)) { kind = 'f'; n = key[4] ? atoi(key + 4) : 1; }
-        else if (!strncasecmp(key, "RSTR", 4)) { kind = 's'; n = key[4] ? atoi(key + 4) : 1; }
-        if (!kind || n < 1 || n >= YR_PARAMS) continue;
-        YVal v = yr_eval(y, t, a->data, a->size);
-        if (kind == 'i') r->i[n] = yv_as_int(&v);
-        else if (kind == 'f') r->f[n] = yv_as_flt(&v);
-        else r->s[n] = yv_as_str(&v);
-        r->flag[n] = 1;
-        yv_free(&v);
-    }
+    take_values(c, r, "RINT", "RFLT", "RSTR");
     t->loopDepth = callee->loopBase;
     t->script = callee->retScript;
     t->ip = callee->retIp;
@@ -186,27 +180,10 @@ static int do_return(YCall *c) {
 static int do_gosub(YCall *c) {
     YR *y = c->y;
     YTask *t = c->t;
-    char *label = NULL;
+    char *label = yc_str(c, "#");
     YValues p;
     memset(&p, 0, sizeof p);
-    for (int k = 0; k < c->in->argc; k++) {
-        const YArg *a = &c->s->args[c->in->arg + k];
-        const char *key = yr_arg_key(y, c->in, a);
-        YVal v = yr_eval(y, t, a->data, a->size);
-        if (!strcmp(key, "#")) { label = yv_as_str(&v); yv_free(&v); continue; }
-        int n = 0;
-        char kind = 0;
-        if (!strncasecmp(key, "PINT", 4)) { kind = 'i'; n = key[4] ? atoi(key + 4) : 1; }
-        else if (!strncasecmp(key, "PFLT", 4)) { kind = 'f'; n = key[4] ? atoi(key + 4) : 1; }
-        else if (!strncasecmp(key, "PSTR", 4)) { kind = 's'; n = key[4] ? atoi(key + 4) : 1; }
-        if (kind && n >= 1 && n < YR_PARAMS) {
-            if (kind == 'i') p.i[n] = yv_as_int(&v);
-            else if (kind == 'f') p.f[n] = yv_as_flt(&v);
-            else { free(p.s[n]); p.s[n] = yv_as_str(&v); }
-            p.flag[n] = 1;
-        }
-        yv_free(&v);
-    }
+    take_values(c, &p, "PINT", "PFLT", "PSTR");
     u32 ret = t->ip + 1;
     u16 script = t->script;
     const YLabel *l = label ? yr_label(y, label) : NULL;
@@ -253,9 +230,7 @@ static int do_go(YCall *c) {
 
 static int do_loop(YCall *c) {
     YTask *t = c->t;
-    i64 count = -1;
-    const YArg *set = yc_arg(c, "SET");
-    if (set && set->size) count = yc_int_or(c, "SET", -1);
+    i64 count = yc_int_or(c, "SET", -1);
     if (count == 0) { t->ip = c->in->jump + 1; return YR_JUMPED; }
     if (t->loopDepth >= t->loopCap) {
         while (t->loopDepth >= t->loopCap) t->loopCap = t->loopCap ? t->loopCap * 2 : 16;
@@ -308,7 +283,7 @@ static int exec(YR *y, YTask *t, YScript *s) {
         return YR_JUMPED;
     case C_ELSE:
     case C_IFBLEND:
-        t->ip = chain_end(y, s, t->ip) + 1;
+        t->ip = yr_chain_end(y, s, t->ip) + 1;
         return YR_JUMPED;
     case C_IFEND: return YR_NEXT;
     case C_IFBREAK: return do_ifjump(&c, false);
@@ -447,24 +422,6 @@ bool yr_vm_start(YR *y) {
 
 // ---- TASK, TASKEND, TASKINFO ----
 
-static void take_values(YCall *c, YValues *v, const char *ki, const char *kf, const char *ks) {
-    for (int k = 0; k < c->in->argc; k++) {
-        const YArg *a = &c->s->args[c->in->arg + k];
-        const char *key = yr_arg_key(c->y, c->in, a);
-        size_t li = strlen(ki);
-        char kind = !strncasecmp(key, ki, li) ? 'i' : !strncasecmp(key, kf, li) ? 'f' : !strncasecmp(key, ks, li) ? 's' : 0;
-        if (!kind) continue;
-        int n = key[li] ? atoi(key + li) : 1;
-        if (n < 1 || n >= YR_PARAMS) continue;
-        YVal x = yr_eval(c->y, c->t, a->data, a->size);
-        if (kind == 'i') v->i[n] = yv_as_int(&x);
-        else if (kind == 'f') v->f[n] = yv_as_flt(&x);
-        else { free(v->s[n]); v->s[n] = yv_as_str(&x); }
-        v->flag[n] = 1;
-        yv_free(&x);
-    }
-}
-
 int yr_cmd_task(YCall *c, int id) {
     YR *y = c->y;
     char *tid = yc_str(c, "ID");
@@ -477,9 +434,7 @@ int yr_cmd_task(YCall *c, int id) {
             if (!l) yr_log(y, "TASK: label not found: %s\n", label);
             else {
                 if (t && t != c->t) t->alive = false;   // a new task replaces one of the same ID
-                YTask *n = yr_task_new(y, tid ? tid : "", (int)yc_int_or(c, "Z", 1), l->script, l->ip);
-                take_values(c, &n->tvals, "TINT", "TFLT", "TSTR");
-                // A new task starts running at once, in this frame, after the tasks before it.
+                yr_task_new(y, tid ? tid : "", (int)yc_int_or(c, "Z", 1), l->script, l->ip);
                 free(label);
                 free(tid);
                 return YR_NEXT;

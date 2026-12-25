@@ -27,6 +27,37 @@ namespace {
 #include "tables/bandtest.inc"
 #include "tables/widgettest.inc"
 
+const char kCommonCfgSav[] = R"(
+screen cfgsav
+run 4 2 1
+run 16 2 50
+run 24 1 100
+run 36 1 100
+run 40 1 1
+run 48 1 2
+run 52 1 1
+run 76 1 1
+run 108 1 1
+run 116 1 60
+run 120 1 1
+run 168 1 1
+run 244 1 32
+run 280 1 9
+run 324 2 1
+run 340 1 1
+run 348 1 1
+run 360 6 1
+run 400 100 1
+run 848 1 1
+run 852 1 480
+run 860 1 1
+run 1996 1 1
+run 2000 1 100
+run 2004 8 80
+run 2120 9 1
+run 2160 1 1
+)";
+
 }  // namespace
 
 std::string &menuTablePrefix() {
@@ -35,17 +66,39 @@ std::string &menuTablePrefix() {
 }
 
 const char *menuTable(const std::string &folder) {
-    if (folder == "waffle\\x2019_retry") return kChristmas;
+    if (folder == "waffle\\x2019_retry") {
+        static const std::string table = std::string(kChristmas) + kCommonCfgSav;
+        return table.c_str();
+    }
     if (folder == "waffle\\alchemy") return kAlchemist;
-    if (folder == "waffle\\mother3") return kMother3;
-    if (folder == "waffle\\tmgb") return kTsumaGibo;
+    if (folder == "waffle\\mother3") {
+        static const std::string table = std::string(kMother3) + kCommonCfgSav;
+        return table.c_str();
+    }
+    if (folder == "waffle\\tmgb") {
+        static const std::string table = std::string(kTsumaGibo) + kCommonCfgSav;
+        return table.c_str();
+    }
     if (folder == "waffle\\funbagfantasy3") return kFunbagFantasy;
     if (folder == "waffle\\funbag4") return kFunbag4;
-    if (folder == "waffle\\moralorc") return kMoralOrc;
-    if (folder == "waffle\\animother") return kAniMother;
-    if (folder == "waffle\\隣人に壊されていく俺の妻") return kRinjin;
+    if (folder == "waffle\\moralorc") {
+        static const std::string table = std::string(kMoralOrc) + kCommonCfgSav;
+        return table.c_str();
+    }
+    if (folder == "waffle\\animother") {
+        static const std::string table = std::string(kAniMother) + kCommonCfgSav;
+        return table.c_str();
+    }
+    if (folder == "waffle\\隣人に壊されていく俺の妻") {
+        static const std::string table = std::string(kRinjin) + kCommonCfgSav;
+        return table.c_str();
+    }
     if (folder == "waffle\\funbagfantasy2") return kFunbag2;
-    if (folder == "waffle\\funbagfantasygaiden") return kFunbagGaiden;
+    if (folder == "waffle\\funbagfantasygaiden") {
+        static const std::string table = std::string(kFunbagGaiden) + kFunbagGaidenRollCredits + kFunbagGaidenRollB +
+                                         kFunbagGaidenRollCredits + kFunbagGaidenRollC + kFunbagGaidenRollCredits + kFunbagGaidenTail;
+        return table.c_str();
+    }
     if (folder == "waffle\\funbag_fantasy_sideboob_story_2") return kSideboob2;
     // Test Game 90 and its bonus story disc share every screen but the title and the story.
     if (folder == "waffle\\漫喫ハプニング") {

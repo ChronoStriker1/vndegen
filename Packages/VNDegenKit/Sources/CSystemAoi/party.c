@@ -45,10 +45,10 @@ static void half_into(const Image *im, int sx, int sy, int w, int h, Image *out,
         }
 }
 
-static Image *half_size(const Image *im, int sy, int h) {
+static Image *half_size(const Image *im, int h) {
     if (!im) return NULL;
     Image *out = sa_image_new(im->w / 2, h / 2);
-    half_into(im, 0, sy, im->w, h, out, 0, 0);
+    half_into(im, 0, 0, im->w, h, out, 0, 0);
     return out;
 }
 
@@ -76,17 +76,17 @@ static void build_small_bars(Party *p) {
     Image *bars = sa_image_new(w, h);
     paste(bars, p->gaugeFrame, 0, 0);
     paste(bars, p->gaugeFrame, 0, BARS_GAP);
-    p->smallBarEmpty = half_size(bars, 0, h);
+    p->smallBarEmpty = half_size(bars, h);
     paste(bars, p->hpGauge, 1, 1);
     paste(bars, p->mpGauge, 1, BARS_GAP + 1);
-    p->smallBarFull = half_size(bars, 0, h);
+    p->smallBarFull = half_size(bars, h);
     sa_image_free(bars);
 }
 
-static Image *crop(const Image *im, int sy, int h) {
-    if (!im || sy + h > im->h) return NULL;
+static Image *crop(const Image *im, int h) {
+    if (!im || h > im->h) return NULL;
     Image *out = sa_image_new(im->w, h);
-    memcpy(out->px, im->px + (size_t)sy * im->w, sizeof(u32) * (size_t)im->w * (size_t)h);
+    memcpy(out->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)h);
     return out;
 }
 
@@ -99,10 +99,10 @@ bool sa_party_init(Party *p, Vfs *vfs) {
     p->platform = sa_load_image(vfs, "m996bt1a.agf");
     Image *tiles = sa_load_image(vfs, "mfloor01.agf");
     p->tile = tiles;
-    p->smallTile = half_size(tiles, 0, TILE_H);
+    p->smallTile = half_size(tiles, TILE_H);
     p->gaugeFrame = sa_load_image(vfs, "bat_o00.agf");
     Image *hp = sa_load_image(vfs, "bat_o01.agf");
-    p->hpGauge = crop(hp, 0, 3);
+    p->hpGauge = crop(hp, 3);
     sa_image_free(hp);
     p->mpGauge = sa_load_image(vfs, "bat_o03.agf");
     build_small_bars(p);
@@ -469,8 +469,6 @@ int sa_party_member_badge(const Party *p, const Member *m) {
 int sa_party_max_hp(const Party *p, int slot) { return slot_value(p, slot, 0); }
 
 int sa_party_max_mp(const Party *p, int slot) { return slot_value(p, slot, 1); }
-
-int sa_party_stat(const Party *p, int slot, int stat) { return slot_value(p, slot, 2 + stat); }
 
 bool sa_party_join(Party *p, Vfs *vfs, const char *key) {
     int r = -1;

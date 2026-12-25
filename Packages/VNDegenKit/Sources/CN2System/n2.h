@@ -18,6 +18,9 @@ typedef uint64_t u64;
 
 #define N2_W 800
 #define N2_H 600
+#define NPS_TAG 0xf1f2b5c5u
+
+static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 // ---- utilities (util.c) ----
 
@@ -43,6 +46,7 @@ void buf_u8(Buf *b, u8 v);
 void buf_u32(Buf *b, u32 v);
 void buf_str(Buf *b, const char *s);  // without the terminator
 void buf_free(Buf *b);
+void put_utf8(Buf *b, u32 cp);
 
 // A name to pointer map that ignores ASCII case.
 typedef struct MapEntry {
@@ -68,7 +72,6 @@ typedef struct NpaEntry {
 } NpaEntry;
 
 typedef struct Npa {
-    char *path;
     FILE *file;
     bool compressed;
     const struct NpaScheme *scheme;
@@ -134,7 +137,6 @@ bool v_equal(const Value *a, const Value *b);
 // ---- scripts (script.c: lexer, parser, compiler) ----
 
 enum {
-    OP_NOP,
     OP_CONST,    // push consts[a]
     OP_NULL,
     OP_TRUE,
@@ -204,8 +206,6 @@ typedef struct TextBlock {
 
 struct Script {
     char *path;     // as loaded, lowercased with '/' separators, such as "nss/boot.nss"
-    char *source;   // UTF-8
-    size_t sourceLen;
     u8 *raw;        // the Shift-JIS bytes as read, which saves keep
     size_t rawLen;
     Chunk **chunks;
@@ -216,7 +216,7 @@ struct Script {
     int includeCount;
 };
 
-// Parses and compiles a file. Returns NULL and logs when it can't.
+// Parses and compiles a file. Returns NULL and fills err when it can't.
 Script *script_compile(const char *path, const u8 *raw, size_t rawLen, char *err, size_t errSize);
 void script_free(Script *s);
 Chunk *script_find(Script *s, int kind, const char *name);
@@ -247,19 +247,16 @@ enum {
     OBJ_SOUND,
     OBJ_PROCESS,
     OBJ_SCROLLBAR,
-    OBJ_IMAGE,      // LoadImage: an image kept by name, not drawn
-    OBJ_EFFECT,
     OBJ_BACKLOG,
 };
 
-enum { ANIM_FADE, ANIM_MOVE, ANIM_ZOOM, ANIM_ROTATE, ANIM_TRANSITION, ANIM_SHAKE, ANIM_VOLUME, ANIM_COUNT };
+enum { ANIM_FADE, ANIM_MOVE, ANIM_ZOOM, ANIM_ROTATE, ANIM_TRANSITION, ANIM_SHAKE, ANIM_COUNT };
 
 typedef struct Anim {
     bool active;
     double from[3], to[3];
     u32 start, duration;  // milliseconds of game time
     int ease;
-    char *mask;           // DrawTransition
     Image *maskImage;
     double feather;
 } Anim;
@@ -289,7 +286,7 @@ struct Obj {
     double rotX, rotY, rotZ;
     double transition;  // DrawTransition progress, 0 to 1000; < 0 when none
     double shakeX, shakeY;
-    bool locked, erased, hideable, disused, smoothing, unclickable, pushText, noLog;
+    bool locked, erased, hideable, disused, unclickable, pushText, noLog;
     int blend;  // 0 normal, 1 add, 2 subtract, 3 multiply
     Image *image;
     u32 color;  // OBJ_COLOR, 0xRRGGBB
@@ -299,8 +296,7 @@ struct Obj {
     Thread *thread;   // OBJ_PROCESS
     char *procTarget;
     // OBJ_CHOICE
-    int mouseState, lastMouseState;
-    bool pressed;
+    int mouseState;
     char *focusName[4];
     // OBJ_SCROLLBAR
     int sbX1, sbY1, sbX2, sbY2;
@@ -314,7 +310,7 @@ enum {
     WAIT_NONE,
     WAIT_TIME,     // until waitUntil
     WAIT_KEY,      // until a click or key, or waitUntil when > 0
-    WAIT_TEXT,     // until the text object waitText finishes
+    WAIT_TEXT,     // until the text object waitObj finishes
     WAIT_ANIM,     // until the animation waitAnim of every object matching waitQuery ends
     WAIT_FRAME,    // one frame
     WAIT_TEXTSEG,  // text thread: until the typewriter shows its segment
@@ -334,7 +330,6 @@ typedef struct Frame {
 } Frame;
 
 struct Thread {
-    char *name;
     Value *stack;
     int sp, stackCap;
     Frame *frames;
@@ -345,7 +340,6 @@ struct Thread {
     int waitAnim;
     Obj *waitObj;
     bool paused;
-    bool isMain;
     u32 gen;
     TextObj *textOwner;  // a text block's thread
     Obj *owner;          // the process or text object that keeps this thread
@@ -368,10 +362,8 @@ typedef struct Arr {
 } Arr;
 
 struct VNN2 {
-    VNN2Config cfg;
     char *saveDir;
     char *title;
-    char *productName, *productVersion;
     FILE *log;
     char problem[512];
     N2Fs fs;
@@ -393,7 +385,6 @@ struct VNN2 {
         char *script;
     } shortcuts[32];
     int shortcutCount;
-    Script *mainScript;   // the file of the running chapter or scene, for "@->"
     TextBlock *activeBlock;
     Script *activeBlockScript;
     u32 now;          // game time in milliseconds
@@ -407,7 +398,6 @@ struct VNN2 {
     bool mouseDown[3], mousePressed[3], mouseReleased[3];
     bool keyDown[256], keyPressed[256];
     int wheel;
-    bool anyPress;     // a click or key that advances text this frame
     bool clickOnButton;  // this frame's click landed on a button
     bool clickSpent;
     // text
@@ -415,7 +405,6 @@ struct VNN2 {
     char fontFace[64];
     int fontSize;
     u32 fontColor, fontOutline;
-    int fontWeight;
     char *outlineMode;
     // sound
     struct Mixer *mixer;
@@ -438,9 +427,12 @@ struct VNN2 {
 void n2_log(N2 *n, const char *fmt, ...);
 void n2_fail(N2 *n, const char *fmt, ...);
 const char *n2_ini(N2 *n, const char *section, const char *key);
+void n2_mkdirs(const char *path);
 
 // Variables
 Value *var_get(N2 *n, const char *name);  // NULL when unset
+bool var_flag(N2 *n, const char *name);
+double var_num(N2 *n, const char *name, double def);
 void var_set(N2 *n, const char *name, const Value *v);  // copies
 void vars_clear_slot(N2 *n);
 Arr *arr_get(N2 *n, const char *name, bool create);
@@ -448,11 +440,11 @@ Arr *arr_get(N2 *n, const char *name, bool create);
 // Scripts and threads
 Script *n2_load_script(N2 *n, const char *path);
 Chunk *n2_find_function(N2 *n, const char *name);
-Thread *thread_new(N2 *n, const char *name);
+Thread *thread_new(N2 *n);
 void thread_free(Thread *t);
 bool thread_call(N2 *n, Thread *t, Chunk *c, Value *args, int argc);
 void thread_run(N2 *n, Thread *t);  // runs until the thread waits or ends
-void thread_kill(N2 *n, Thread *t);
+void thread_kill(Thread *t);
 void vm_push(Thread *t, Value v);  // takes ownership
 
 // Built-ins (builtins.c). Returns true when the call made the thread wait.
@@ -467,7 +459,6 @@ int obj_query(N2 *n, const char *query, ObjVisit visit, void *ctx);  // returns 
 Obj *obj_find(N2 *n, const char *query);  // the first match
 void obj_set_alias(N2 *n, Obj *o, const char *alias);
 void obj_update_anims(N2 *n, Obj *o);
-bool obj_anim_running(Obj *o, int anim);
 double ease_apply(int ease, double t);
 int ease_from_name(const char *name);
 void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, int ease);
@@ -487,7 +478,7 @@ void n2_render(N2 *n);
 // Text (text.c)
 struct Font *font_open(const char *path, int index);
 void font_close(struct Font *f);
-TextObj *text_new(N2 *n, Obj *o, const char *markup, int w, int h, bool autoSize);
+TextObj *text_new(N2 *n, Obj *o, const char *markup, int w, bool autoSize);
 void text_free(TextObj *t);
 void text_update(N2 *n, Obj *o);   // typewriter
 bool text_segment_done(TextObj *t);
@@ -544,7 +535,7 @@ void text_enter(N2 *n, Obj *o);
 
 // Backlog (backlog.c)
 void backlog_attach(N2 *n, Obj *o);
-void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log);
+void backlog_set_scrollbar(N2 *n, Obj *bar);
 void backlog_forget_obj(N2 *n, Obj *o);
 void backlog_add(N2 *n, const char *text, const char *voice);
 void backlog_clear(N2 *n);
@@ -572,7 +563,7 @@ void scan_free(ScanRecord *recs, int count);
 Image *save_read_thumbnail(N2 *n, const char *path);
 u8 *save_read_file(N2 *n, const char *path, size_t *size);
 void save_write_file(N2 *n, const char *path, const u8 *data, size_t size);
-bool conquest_read(N2 *n, const char *file, const char *scene);
+bool conquest_read(N2 *n, const char *file);
 void conquest_mark(N2 *n, Script *s, TextBlock *b);
 void save_conquest(N2 *n);
 void load_conquest(N2 *n);
@@ -582,7 +573,6 @@ u32 slot_proc_serial(int proc);
 bool frames_load(N2 *n, const u8 *d, size_t size, bool *hadText);
 Buf frames_save(N2 *n, int procCount);
 bool n2_run_snippet(N2 *n, const char *sjisCode);
-void slot_read_vars(N2 *n, const u8 *d, size_t size);
 void n2_reset(N2 *n, bool restartMain);
 
 // Drawing helpers (draw.c)
@@ -590,7 +580,6 @@ void n2_blit(N2 *n, Obj *o, const Image *img, double x, double y, u32 alpha);
 void n2_render_to(N2 *n, u32 *dst, bool gameOnly);
 void backlog_draw(N2 *n, Obj *o);
 void backlog_input(N2 *n);
-void backlog_bar_request(N2 *n, Obj *bar, const char *act);
 void voice_se(N2 *n, const char *path);
 void sound_release_globals(N2 *n);
 struct Font *font_open_named(const char *face);

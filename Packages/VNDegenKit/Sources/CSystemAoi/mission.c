@@ -140,8 +140,6 @@ void sa_mission_end(SA *s, int result) {
     sa_log(s, "mission %d ended: %d", id, result);
 }
 
-static bool affordable(SA *s) { return met(s); }
-
 void sa_mission_open(SA *s) {
     s->missions.confirm = false;
     s->missions.hover = 0;
@@ -150,7 +148,7 @@ void sa_mission_open(SA *s) {
 }
 
 static int hit(SA *s, int x, int y) {
-    if (affordable(s) && x >= SUBMIT_X && x < SUBMIT_X + SUBMIT_W && y >= BTN_Y && y < BTN_Y + BTN_H) return HOVER_SUBMIT;
+    if (met(s) && x >= SUBMIT_X && x < SUBMIT_X + SUBMIT_W && y >= BTN_Y && y < BTN_Y + BTN_H) return HOVER_SUBMIT;
     if (x >= CANCEL_X && x < CANCEL_X + CANCEL_W && y >= BTN_Y && y < BTN_Y + BTN_H) return HOVER_CANCEL;
     return 0;
 }
@@ -205,7 +203,7 @@ static void draw(SA *s) {
     u32 *fb = s->fb;
     sa_blit(fb, m->art[ART_BG], 0, 0);
     draw_panel(s, fb);
-    if (affordable(s)) sa_blit_rect(fb, m->art[ART_SUBMIT], 0, m->hover == HOVER_SUBMIT ? BTN_H : 0, SUBMIT_W, BTN_H, SUBMIT_X, BTN_Y);
+    if (met(s)) sa_blit_rect(fb, m->art[ART_SUBMIT], 0, m->hover == HOVER_SUBMIT ? BTN_H : 0, SUBMIT_W, BTN_H, SUBMIT_X, BTN_Y);
     sa_blit_rect(fb, m->art[ART_CANCEL], 0, m->hover == HOVER_CANCEL ? BTN_H : 0, CANCEL_W, BTN_H, CANCEL_X, BTN_Y);
 }
 

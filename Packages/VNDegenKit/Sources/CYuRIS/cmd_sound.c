@@ -387,15 +387,7 @@ int yr_cmd_sound(YCall *c, int id) {
     case C_SOUNDINFO: return soundinfo(c);
     case C_SOUNDEND: return soundend(c);
     }
-    YR *y = c->y;
-    if (id >= 0 && id < C_COUNT && !y->unknownSeen[id]) {
-        y->unknownSeen[id] = true;
-        yc_unknown(c, "command");
-    }
-    YRef out;
-    if (yc_ref(c, "LET", &out)) {
-        YVal r = yv_int(0);
-        yr_ref_set(y, c->t, &out, &r);
-    }
+    yc_unknown_once(c, id);
+    yc_set_result(c, yv_int(0));
     return YR_NEXT;
 }
