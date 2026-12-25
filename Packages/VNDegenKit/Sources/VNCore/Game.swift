@@ -137,6 +137,7 @@ public struct Game: Identifiable, Codable, Hashable, Sendable {
     public var metadata: GameMetadata?
     /// Artwork file names inside the game's artwork directory.
     public var artwork: [ArtworkSlot: String]
+    public var interruptedArtwork: [ArtworkSlot: String]?
     /// Locked games stay hidden until the user unlocks the library with Face ID, Touch ID, or the passcode.
     public var isLocked: Bool
     public var addedAt: Date
@@ -183,6 +184,7 @@ public struct Game: Identifiable, Codable, Hashable, Sendable {
         artwork = container.lenient([ArtworkSlot: String].self, forKey: .artwork)
             ?? Self.known(container.lenient([String: Lossy<String>].self, forKey: .artwork), as: ArtworkSlot.self)
             ?? [:]
+        interruptedArtwork = container.lenient([ArtworkSlot: String].self, forKey: .interruptedArtwork)
         isLocked = container.lenient(Bool.self, forKey: .isLocked) ?? false
         addedAt = container.lenient(Date.self, forKey: .addedAt) ?? .now
         lastPlayedAt = container.lenient(Date.self, forKey: .lastPlayedAt)

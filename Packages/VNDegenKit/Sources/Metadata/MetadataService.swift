@@ -111,6 +111,10 @@ public final class MetadataService {
 
     /// Fetches full metadata for the confirmed match, stores it on the game, and fills empty artwork slots.
     public func apply(_ candidate: MetadataCandidate, to id: GameID, in library: LibraryStore) async throws {
+        try await apply(candidate, to: id, in: library, retrying: nil)
+    }
+
+    private func apply(_ candidate: MetadataCandidate, to id: GameID, in library: LibraryStore, retrying earlier: Game?) async throws {
         guard let primary = provider(for: candidate.ref.source) else { throw MetadataError.sourceUnavailable(candidate.ref.source) }
         let first = try await primary.details(candidate.ref.id)
         let refs = await resolveRefs(title: first.title ?? candidate.title, known: first.refs)
@@ -125,22 +129,42 @@ public final class MetadataService {
         let asked = Set(others.compactMap { provider(for: $0.source)?.source } + [candidate.ref.source])
         merged = Self.preferringAbout(merged, details: details, asked: asked)
 
+        if let earlier, library.game(id)?.metadata?.refs != earlier.metadata?.refs { return }
+        let replaceable = earlier?.interruptedArtwork ?? [:]
         library.update(id) { game in
             // A title still equal to the folder name was never chosen by anyone.
-            if game.title == game.id.rawValue, let title = merged.title { game.title = title }
-            game.metadata = merged.filling(from: game.metadata)
+            if earlier == nil, game.title == game.id.rawValue, let title = merged.title { game.title = title }
+            let before = game.metadata
+            game.metadata = merged.filling(from: before)
+            if earlier != nil {
+                game.metadata?.screenshots = merged.screenshots ?? before?.screenshots
+                game.metadata?.videos = merged.videos ?? before?.videos
+            }
+            game.interruptedArtwork = HTTP.background?.hasHappened == true ? replaceable : nil
         }
-        await fillEmptyArtwork(id, refs: merged.refs, in: library)
+        let applied = library.game(id)?.metadata?.refs
+        let filled = await fillArtwork(id, refs: merged.refs, replacing: replaceable, in: library)
+        guard HTTP.background?.hasHappened == true, library.game(id)?.metadata?.refs == applied else { return }
+        library.update(id) { $0.interruptedArtwork = replaceable.merging(filled) { $1 } }
     }
 
     /// Finds a match by title and applies it, for games that have no metadata yet.
     /// Only a confident match is applied. Anything less waits for the user to pick.
     public func autoMatch(_ id: GameID, in library: LibraryStore) async {
-        await HTTP.$background.withValue(true) { await matchUnattended(id, in: library) }
+        await HTTP.$background.withValue(Interruption()) { await matchUnattended(id, in: library) }
     }
 
     private func matchUnattended(_ id: GameID, in library: LibraryStore) async {
-        guard let game = library.game(id), game.metadata == nil, unmatched[id] != game.title else { return }
+        guard let game = library.game(id) else { return }
+        if game.interruptedArtwork != nil, let ref = game.metadata?.refs.first {
+            do {
+                try await apply(MetadataCandidate(ref: ref, title: game.title), to: id, in: library, retrying: game)
+            } catch {
+                log.error("retry of \(id.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+            return
+        }
+        guard game.metadata == nil, unmatched[id] != game.title else { return }
         let (found, complete) = await searchAll(game.title)
         guard let match = TitleMatch.confidentMatch(in: found, for: game.title) else {
             if !found.isEmpty, complete { unmatched[id] = game.title }
@@ -155,10 +179,6 @@ public final class MetadataService {
 
     /// Brings the About section of a game matched before it took Steam's text and screenshots first up to date.
     public func fillAbout(_ id: GameID, in library: LibraryStore) async {
-        await HTTP.$background.withValue(true) { await refreshAbout(id, in: library) }
-    }
-
-    private func refreshAbout(_ id: GameID, in library: LibraryStore) async {
         guard let metadata = library.game(id)?.metadata else { return }
         guard metadata.screenshots == nil else { return await fillVideos(id, metadata: metadata, in: library) }
         let refs = aboutRefs(metadata.refs)
@@ -188,7 +208,7 @@ public final class MetadataService {
         guard let game = library.game(id), game.artwork[.logo] == nil, let refs = game.metadata?.refs, logoLookups[id] != refs,
               refs.contains(where: { Self.artworkPriority[.logo]?.contains($0.source) == true }) else { return }
         logoLookups[id] = refs
-        await HTTP.$background.withValue(true) { await fill(.logo, id, refs: refs, in: library) }
+        _ = await fill(.logo, id, refs: refs, in: library)
         if Task.isCancelled, logoLookups[id] == refs { logoLookups[id] = nil }
     }
 
@@ -200,7 +220,8 @@ public final class MetadataService {
 
     /// Downloads the candidate and stores it in the slot.
     public func setArtwork(_ candidate: ArtworkCandidate, for id: GameID, in library: LibraryStore) async throws {
-        try await store(candidate, for: id, in: library, onlyIfEmpty: false)
+        let image = try await http.image(candidate.url)
+        try library.setArtwork(image.data, fileExtension: image.fileExtension, slot: candidate.slot, for: id)
     }
 
     // MARK: Keys
@@ -349,28 +370,32 @@ public final class MetadataService {
         }
     }
 
-    private func fillEmptyArtwork(_ id: GameID, refs: [ExternalRef], in library: LibraryStore) async {
-        for slot in ArtworkSlot.allCases where library.game(id)?.artwork[slot] == nil {
-            await fill(slot, id, refs: refs, in: library)
+    private func fillArtwork(_ id: GameID, refs: [ExternalRef], replacing: [ArtworkSlot: String],
+                             in library: LibraryStore) async -> [ArtworkSlot: String] {
+        var filled: [ArtworkSlot: String] = [:]
+        for slot in ArtworkSlot.allCases {
+            guard let current = library.game(id)?.artwork else { break }
+            guard current[slot] == nil || current[slot] == replacing[slot] else { continue }
+            filled[slot] = await fill(slot, id, refs: refs, replacing: replacing[slot], in: library)
         }
+        return filled
     }
 
-    private func fill(_ slot: ArtworkSlot, _ id: GameID, refs: [ExternalRef], in library: LibraryStore) async {
+    private func fill(_ slot: ArtworkSlot, _ id: GameID, refs: [ExternalRef], replacing: String? = nil,
+                      in library: LibraryStore) async -> String? {
         for candidate in await candidates(slot, refs: refs) {
             do {
-                try await store(candidate, for: id, in: library, onlyIfEmpty: true)
-                return
+                let image = try await http.image(candidate.url)
+                // The user may have picked art for this slot while the download ran.
+                let current = library.game(id)?.artwork[slot]
+                guard current == nil || current == replacing else { return nil }
+                try library.setArtwork(image.data, fileExtension: image.fileExtension, slot: slot, for: id)
+                return library.game(id)?.artwork[slot]
             } catch {
                 log.error("\(candidate.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             }
         }
-    }
-
-    private func store(_ candidate: ArtworkCandidate, for id: GameID, in library: LibraryStore, onlyIfEmpty: Bool) async throws {
-        let image = try await http.image(candidate.url)
-        // The user may have picked art for this slot while the download ran.
-        guard !onlyIfEmpty || library.game(id)?.artwork[candidate.slot] == nil else { return }
-        try library.setArtwork(image.data, fileExtension: image.fileExtension, slot: candidate.slot, for: id)
+        return nil
     }
 
     nonisolated private static func isOutage(_ error: any Error) -> Bool {
