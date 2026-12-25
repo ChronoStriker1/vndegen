@@ -101,3 +101,18 @@ private func game(in root: URL, title: String = "Test Cleaning! Version1.00") th
         #expect(PJADVLanguage.japanese.rawValue == 2)
     }
 }
+
+@Suite struct PJADVInputTests {
+    @Test func fractionalTrackpadNotchesAccumulate() {
+        var up = PJADVInputRouter()
+        #expect(up.scroll(notches: 0.4) == [])
+        #expect(up.scroll(notches: 0.4) == [])
+        #expect(up.scroll(notches: 0.4) == [.wheel(1)])
+        #expect(up.scroll(notches: 0.4) == [])
+        #expect(up.scroll(notches: 0.5) == [.wheel(1)])
+        var down = PJADVInputRouter()
+        #expect(down.scroll(notches: -0.4) == [])
+        #expect(down.scroll(notches: -0.4) == [])
+        #expect(down.scroll(notches: -0.4) == [.wheel(-1)])
+    }
+}
