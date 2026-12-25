@@ -357,17 +357,18 @@ static void counter(const Image *sheet, u32 *fb, int seen, int total) {
     digits(sheet, fb, t, COUNT_PERCENT_RIGHT - (int)strlen(t) * DIGIT_W, COUNT_Y);
 }
 
-static void bar(const ExtraScreen *e, u32 *fb, int up, int down, int track, int thumb, int x, int upY, int trackY, int trackH, int downY,
-                int w, int ah, int scroll, int max, int visible, int total) {
-    sa_blit_rect(fb, e->art[up], 0, e->hover == HOVER_UP ? ah : 0, w, ah, x, upY);
-    sa_blit_rect(fb, e->art[down], 0, e->hover == HOVER_DOWN ? ah : 0, w, ah, x, downY);
-    sa_blit(fb, e->art[track], x, trackY);
-    const Image *t = e->art[thumb];
+static void bar(const ExtraScreen *e, u32 *fb, Image *const *art, int up, int down, int track, int thumb, int x, int upY, int trackY, int trackH,
+                int downY, int w, int ah, int scroll, int max, int visible, int total, bool clipTrack, bool centerThumb) {
+    sa_blit_rect(fb, art[up], 0, e->hover == HOVER_UP ? ah : 0, w, ah, x, upY);
+    sa_blit_rect(fb, art[down], 0, e->hover == HOVER_DOWN ? ah : 0, w, ah, x, downY);
+    if (clipTrack) sa_blit_rect(fb, art[track], 0, 0, w, trackH, x, trackY);
+    else sa_blit(fb, art[track], x, trackY);
+    const Image *t = art[thumb];
     if (!t || total <= 0) return;
     int len = trackH * visible / (total > visible ? total : visible);
     if (len < 12) len = 12;
     int at = trackY + (max > 0 ? (trackH - len) * scroll / max : 0);
-    int tx = x + (w - t->w) / 2;
+    int tx = centerThumb ? x + (w - t->w) / 2 : x;
     sa_blit_rect(fb, t, 0, 0, t->w, len - 6, tx, at);
     sa_blit_rect(fb, t, 0, t->h - 6, t->w, 6, tx, at + len - 6);
 }
@@ -437,8 +438,8 @@ static void draw_cg(SA *s, u32 *fb) {
             if (open && !e->viewedCg[i]) label(fb, "NEW", x + 186, y + 3, 18, 0x00ffff, true);
             if (open && e->hover == HOVER_CELL + r * CG_COLS + c) tint_blue(fb, x, y, CG_W, CG_H - 1);
         }
-    bar(e, fb, ART_CG_UP, ART_CG_DOWN, ART_CG_TRACK, ART_CG_THUMB, CG_BAR_X, CG_UP_Y, CG_TRACK_Y, CG_TRACK_H, CG_DOWN_Y, CG_ARROW_W, CG_ARROW_H,
-        e->scroll, scroll_max(s), CG_ROWS, (n + CG_COLS - 1) / CG_COLS);
+    bar(e, fb, e->art, ART_CG_UP, ART_CG_DOWN, ART_CG_TRACK, ART_CG_THUMB, CG_BAR_X, CG_UP_Y, CG_TRACK_Y, CG_TRACK_H, CG_DOWN_Y, CG_ARROW_W,
+        CG_ARROW_H, e->scroll, scroll_max(s), CG_ROWS, (n + CG_COLS - 1) / CG_COLS, false, true);
     counter(e->art[ART_CG_DIGITS], fb, seen, n);
     sa_blit_rect(fb, e->art[ART_CG_BACK], 0, e->hover == HOVER_BACK ? BACK_H : 0, BACK_W, BACK_H, BACK_X, BACK_Y);
 }
@@ -474,11 +475,11 @@ static void draw_list(SA *s, u32 *fb) {
         }
     }
     if (scenes)
-        bar(e, fb, ART_SCENE_UP, ART_SCENE_DOWN, ART_SCENE_TRACK, ART_SCENE_THUMB, LIST_BAR_X, LIST_UP_Y, LIST_TRACK_Y, LIST_TRACK_H, LIST_DOWN_Y,
-            LIST_ARROW_W, LIST_ARROW_H, e->scroll, scroll_max(s), LIST_ROWS, n);
+        bar(e, fb, e->art, ART_SCENE_UP, ART_SCENE_DOWN, ART_SCENE_TRACK, ART_SCENE_THUMB, LIST_BAR_X, LIST_UP_Y, LIST_TRACK_Y, LIST_TRACK_H,
+            LIST_DOWN_Y, LIST_ARROW_W, LIST_ARROW_H, e->scroll, scroll_max(s), LIST_ROWS, n, false, true);
     else
-        bar(e, fb, ART_SCENARIO_UP, ART_SCENARIO_DOWN, ART_SCENARIO_TRACK, ART_SCENARIO_THUMB, LIST_BAR_X, LIST_UP_Y, LIST_TRACK_Y, LIST_TRACK_H,
-            LIST_DOWN_Y, LIST_ARROW_W, LIST_ARROW_H, e->scroll, scroll_max(s), LIST_ROWS, n);
+        bar(e, fb, e->art, ART_SCENARIO_UP, ART_SCENARIO_DOWN, ART_SCENARIO_TRACK, ART_SCENARIO_THUMB, LIST_BAR_X, LIST_UP_Y, LIST_TRACK_Y,
+            LIST_TRACK_H, LIST_DOWN_Y, LIST_ARROW_W, LIST_ARROW_H, e->scroll, scroll_max(s), LIST_ROWS, n, false, true);
     counter(e->art[ART_SCENE_DIGITS], fb, seen, n);
     sa_blit_rect(fb, e->art[ART_BACK], 0, e->hover == HOVER_BACK ? BACK_H : 0, BACK_W, BACK_H, BACK_X, BACK_Y);
 }
@@ -831,17 +832,8 @@ static void book_right(u32 *fb, const char *t, int right, int y, int size, u32 c
 static void book_bar(SA *s, u32 *fb, int x, int upY, int trackY, int trackH, int downY) {
     ExtraScreen *e = &s->extra;
     BookScreen *b = &e->book;
-    sa_blit_rect(fb, b->art[BOOK_UP], 0, e->hover == HOVER_UP ? BOOK_ARROW_H : 0, BOOK_ARROW_W, BOOK_ARROW_H, x, upY);
-    sa_blit_rect(fb, b->art[BOOK_DOWN], 0, e->hover == HOVER_DOWN ? BOOK_ARROW_H : 0, BOOK_ARROW_W, BOOK_ARROW_H, x, downY);
-    sa_blit_rect(fb, b->art[BOOK_TRACK], 0, 0, BOOK_ARROW_W, trackH, x, trackY);
-    const Image *t = b->art[BOOK_THUMB];
-    int shown = book_shown(s), n = b->count;
-    if (!t || n <= 0) return;
-    int len = trackH * shown / (n > shown ? n : shown), max = scroll_max(s);
-    if (len < 12) len = 12;
-    int at = trackY + (max > 0 ? (trackH - len) * e->scroll / max : 0);
-    sa_blit_rect(fb, t, 0, 0, t->w, len - 6, x, at);
-    sa_blit_rect(fb, t, 0, t->h - 6, t->w, 6, x, at + len - 6);
+    bar(e, fb, b->art, BOOK_UP, BOOK_DOWN, BOOK_TRACK, BOOK_THUMB, x, upY, trackY, trackH, downY, BOOK_ARROW_W, BOOK_ARROW_H, e->scroll,
+        scroll_max(s), book_shown(s), b->count, true, false);
 }
 
 static int unit_sp(const SA *s, int row, int level) {
