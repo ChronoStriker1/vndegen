@@ -773,6 +773,34 @@ static void test_windowinfo_caption_returns_game_encoding(void) {
     free_save_yr(y);
 }
 
+static void test_math_rnd_seeded_per_instance_from_start_time(void) {
+    YR *a = make_save_yr(480, "/tmp");
+    YR *b = make_save_yr(480, "/tmp");
+    YR *c = make_save_yr(480, "/tmp");
+    a->startUnix = 1767225600;
+    b->startUnix = 1767225600;
+    c->startUnix = 1767225601;
+
+    i64 sa[8], sb[8], sc[8];
+    ArgSpec rnd[] = { arg_int("RND", 1), arg_int("SET", 1), arg_int("SET2", 1000000), arg_var("LET", 1000) };
+    for (int i = 0; i < 8; i++) {
+        run_cmd(a, NULL, yr_cmd_vars, C_MATH, rnd, 4);
+        sa[i] = a->vars[1000].ints[0];
+    }
+    for (int i = 0; i < 8; i++) {
+        run_cmd(b, NULL, yr_cmd_vars, C_MATH, rnd, 4);
+        sb[i] = b->vars[1000].ints[0];
+        run_cmd(c, NULL, yr_cmd_vars, C_MATH, rnd, 4);
+        sc[i] = c->vars[1000].ints[0];
+    }
+    assert(memcmp(sa, sb, sizeof sa) == 0);
+    assert(memcmp(sa, sc, sizeof sa) != 0);
+
+    free_save_yr(a);
+    free_save_yr(b);
+    free_save_yr(c);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -782,6 +810,7 @@ int main(void) {
     test_corrupt_wav_chunk_does_not_hang();
     test_sound_negative_start_delay_uses_output_rate();
     test_windowinfo_caption_returns_game_encoding();
+    test_math_rnd_seeded_per_instance_from_start_time();
     puts("yuris_test: ok");
     return 0;
 }

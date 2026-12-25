@@ -94,6 +94,7 @@ struct YR {
     u64 clock;                  // game time in ms
     u64 frameNo;
     i64 startUnix;
+    u64 rngState;
     bool paused, quit;
     int fps;
     bool lexComment;

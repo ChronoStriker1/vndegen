@@ -3,14 +3,16 @@
 #include "vm.h"
 #include <math.h>
 
-static u64 rng_state = 0x9e3779b97f4a7c15ull;
-
-static u64 rng(void) {
-    u64 x = rng_state;
+static u64 rng(YR *y) {
+    u64 x = y->rngState;
+    if (!x) {
+        x = (u64)y->startUnix ^ 0x9e3779b97f4a7c15ull;
+        if (!x) x = 0x9e3779b97f4a7c15ull;
+    }
     x ^= x << 13;
     x ^= x >> 7;
     x ^= x << 17;
-    return rng_state = x;
+    return y->rngState = x;
 }
 
 // INT[@A(3,4)=7]: the first SET is the variable with its dimensions, the second its initial value.
@@ -324,7 +326,7 @@ static int math(YCall *c) {
         i64 lo = yr_flt_to_int(a), hi = yr_flt_to_int(b);
         if (!yc_has(c, "SET2")) { hi = lo; lo = 0; }
         if (hi < lo) { i64 t = hi; hi = lo; lo = t; }
-        r = yv_int((i64)((u64)lo + rng() % ((u64)hi - (u64)lo + 1)));
+        r = yv_int((i64)((u64)lo + rng(c->y) % ((u64)hi - (u64)lo + 1)));
     } else {
         double x;
         if (yc_int_or(c, "SIN", 0)) x = sin(a);
