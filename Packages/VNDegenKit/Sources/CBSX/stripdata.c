@@ -246,13 +246,14 @@ static void save_slot(BX *b, Strip *s, int k) {
     snprintf(dir, sizeof dir, "%s/save", b->saveDir);
     bx_mkdirs(dir);
     char *path = slot_path(b, k);
-    if (bx_write_file(path, d, px + stateSize)) bx_log(b, "saved %s", path);
+    bool ok = bx_write_file(path, d, px + stateSize);
+    bx_log(b, "%s %s", ok ? "saved" : "can't save", path);
     free(path);
     free(d);
     free(state);
     bx_image_free(t);
     load_slot_thumbs(b, s);
-    bx_snd_play(b, CH_SYS, RX_SYS, "done", false, 0);
+    if (ok) bx_snd_play(b, CH_SYS, RX_SYS, "done", false, 0);
 }
 
 static void load_slot(BX *b, Strip *s, int k) {

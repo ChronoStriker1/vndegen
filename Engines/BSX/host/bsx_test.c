@@ -1,4 +1,5 @@
 #include "bsx.h"
+#include "strip.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -1001,6 +1002,78 @@ static void test_script_rejects_oob_label_table(void) {
     rm_tree(dir);
 }
 
+static void test_strip_save_only_plays_done_on_success(void) {
+    char tmpl[] = "/tmp/bsx_strip_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Strip"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    size_t oggSize = 0;
+    u8 *ogg = bx_read_file(BX_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    BsaItem sItems[] = {{"done.ogg", ogg, oggSize}};
+    char *sPath = bx_fmt("%s/sesys.bsa", dir);
+    write_bsa(sPath, sItems, 1);
+    free(sPath);
+    free(ogg);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    char *blockDir = bx_fmt("%s/save/buex_ds00.dat", dir);
+    assert(bx_mkdirs(blockDir));
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+
+    Strip st;
+    memset(&st, 0, sizeof st);
+    st.slotCount = 1;
+    st.slotThumbPos[0][0] = 10;
+    st.slotThumbPos[0][1] = 10;
+    st.menuSlot = -1;
+
+    b->mx = 20;
+    b->my = 20;
+    b->click = true;
+    bx_strip_data_update(b, &st);
+    assert(!bx_snd_playing(b, CH_SYS));
+
+    assert(rmdir(blockDir) == 0);
+    free(blockDir);
+    st.slotUsed[0] = false;
+    b->mx = 20;
+    b->my = 20;
+    b->click = true;
+    bx_strip_data_update(b, &st);
+    assert(bx_snd_playing(b, CH_SYS));
+
+    bx_strip_data_close(&st);
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -1016,6 +1089,7 @@ int main(void) {
     test_load_play_once_bgm_and_save_roundtrip();
     test_missing_achievement_db_does_not_use_uninit_size();
     test_script_rejects_oob_label_table();
+    test_strip_save_only_plays_done_on_success();
     printf("all bsx tests passed\n");
     return 0;
 }
