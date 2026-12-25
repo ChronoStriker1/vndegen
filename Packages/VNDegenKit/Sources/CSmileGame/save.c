@@ -46,14 +46,14 @@ static void w_str(Wr *w, const char *s) {
     w_bytes(w, s, n);
 }
 
-static void put_i32(u8 *p, i32 v) {
+void put_i32(u8 *p, i32 v) {
     p[0] = (u8)v;
     p[1] = (u8)(v >> 8);
     p[2] = (u8)(v >> 16);
     p[3] = (u8)(v >> 24);
 }
 
-static i32 get_i32(const u8 *p) { return (i32)((u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24); }
+i32 get_i32(const u8 *p) { return (i32)((u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24); }
 
 static u8 *rd_dup(Rd *r, size_t n) {
     if (!rd_need(r, n)) return NULL;
@@ -368,13 +368,6 @@ char *sg_save_path(SG *g, int slot) {
     return p;
 }
 
-char *sg_settings_path(SG *g) {
-    char *dir = save_dir(g);
-    char *p = find_ci(dir, "settings.dat");
-    free(dir);
-    return p;
-}
-
 int sg_save_slots(SG *g, SaveSlot *out, int max) {
     int n = max < SAVE_SLOTS ? max : SAVE_SLOTS;
     for (int i = 0; i < n; i++) {
@@ -401,9 +394,6 @@ int sg_save_slots(SG *g, SaveSlot *out, int max) {
 }
 
 static const int kToSave[4] = {0, 3, 1, 2};
-static const int kFromSave[4] = {0, 2, 3, 1};
-
-SaveData *sg_save_state(SG *g) { return &g->e.save; }
 
 float sg_play_seconds(SG *g) { return (float)g->b.party.playMs / 1000.0f; }
 
@@ -689,10 +679,9 @@ static bool write_file(const char *path, const u8 *data, size_t size) {
 
 bool sg_save_write(SG *g, int slot) {
     SgE *e = &g->e;
-    if (!e || slot < 0 || slot >= SAVE_SLOTS) return false;
+    if (slot < 0 || slot >= SAVE_SLOTS) return false;
     if (!e->haveSave) sg_save_new_game(g);
     capture(g, &e->save);
-    e->save.map = g->field.loaded ? g->field.map.id : e->save.map;
     size_t size = 0;
     u8 *data = save_serialize(&e->save, &size);
     char *dir = save_dir(g);
@@ -751,11 +740,9 @@ bool sg_save_read(SG *g, int slot) {
     e->haveSave = true;
     if (!e->heroSize) e->heroSize = s.partyCount ? s.party[0].size : HERO_MIN;
     restore_party(g, &s);
-    g->fadeLevel = 0;
-    g->fadeTotal = 0;
     g->pendingTransfer = false;
     g->scene = SCENE_FIELD;
-    if (!field_load(g, s.map, s.x, s.z, kFromSave[s.dir & 3])) return false;
+    if (!field_load(g, s.map, s.x, s.z, sga_dir_from_code(s.dir & 3))) return false;
     Field *f = &g->field;
     f->player.y = floorf(s.playerY + 0.01f);
     ViewPose pose;
@@ -776,7 +763,7 @@ bool sg_save_read(SG *g, int slot) {
             a->x = a->tx = se->x;
             a->z = a->tz = se->z;
             a->y = floorf(se->y + 0.01f);
-            a->dir = kFromSave[se->dir & 3];
+            a->dir = sga_dir_from_code(se->dir & 3);
             if (i < st->evCount && st->ev[i].sheet >= 0) {
                 SgaEvent *ev = &st->ev[i];
                 if (!guid_zero(se->graphic) && !guid_eq(se->graphic, ev->sheets[ev->sheet].graphic)) {
@@ -794,7 +781,6 @@ bool sg_save_read(SG *g, int slot) {
             break;
         }
     sgi_pictures_load(g, &e->save);
-    st->started = true;
     menu_config_set(g, get_i32(s.config + 2), get_i32(s.config + 6), get_i32(s.config + 10));
     return true;
 }

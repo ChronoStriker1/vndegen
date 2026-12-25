@@ -350,7 +350,7 @@ static void test_colette(const char *dir) {
         CHECK(strstr(g->interp.pages[2], "ください\nっ。\n") != NULL);
     }
     CHECK(until_state(g, "field", 50));
-    CHECK(sga_item_count(g, guid("e33cea40-0c59-4f76-8d89-a4ccccc40c75")) == 1);
+    CHECK(party_item_count(&g->b.party, guid("e33cea40-0c59-4f76-8d89-a4ccccc40c75")) == 1);
     CHECK(g->vars[0] == 2);
     CHECK(walk_to(g, 10, 5));
     press_hold(g, VK_UP, 400);

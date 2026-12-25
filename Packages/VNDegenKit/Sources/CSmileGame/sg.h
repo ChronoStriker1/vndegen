@@ -121,6 +121,7 @@ enum {
 typedef struct Res {
     Guid id;
     u8 kind;
+    bool loop;
     char *name;
     char *path;
     i32 frames, frameMs, flagA, divisions;
@@ -151,15 +152,10 @@ typedef struct Settings {
     int partyCount;
     i32 startX, startZ;
     Guid startMap;
-    char **switchNames;
-    int switchCount;
-    char **varNames;
-    int varCount;
     Guid windowImage;
-    Guid titleImage, titleOverlay, titleBgm, titleCursor, logo;
+    Guid titleImage, titleOverlay, titleBgm, titleCursor;
     char *titleItems[3];
     i32 titleLayout;
-    u8 titlePlace[4];
     u32 titleColor;
     i32 screenW, screenH;
 } Settings;
@@ -201,7 +197,7 @@ typedef struct Map {
     MapStair *stairs;
     int stairCount;
     i32 colors[8];
-    Guid env, bgm;
+    Guid env, bgm, bgs;
     MapChip *chips;
     int chipCount;
 } Map;
@@ -275,10 +271,12 @@ typedef struct Game {
     Settings settings;
 } Game;
 
+bool load_sgr(Pack *p, const char *name, Sgr *out);
 bool game_load(SG *g, char *err, size_t errSize);
 void game_free(Game *d);
 const SgrRec *game_record(Game *d, u8 type, u8 sub, Guid id, Sgr **file);
-const SgrRec *game_hero(Game *d, Guid id);
+const SgrRec *resource_record(SG *g, int kind, Guid id);
+u32 next_rand(u32 *s);
 
 typedef struct Font Font;
 Font *font_load(const u8 *data, size_t size);
@@ -287,8 +285,11 @@ void font_set_fallback(Font *f, Font *fallback);
 int font_draw(Font *f, u32 *fb, int fw, int fh, int x, int y, int px, const char *utf8, u32 color);
 int font_width(Font *f, int px, const char *utf8);
 
+u32 blend(u32 dst, u32 src, int alpha);
 void blit(u32 *fb, int fw, int fh, const Image *im, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, int alpha);
 void fill_rect(u32 *fb, int fw, int fh, int x, int y, int w, int h, u32 color);
+void put_i32(u8 *p, i32 v);
+i32 get_i32(const u8 *p);
 
 typedef struct Vec3 {
     float x, y, z;
@@ -453,7 +454,6 @@ struct SG {
     u32 pointerMs;
     int titleCursor;
     int titleSaves;
-    u32 titleMs;
     Field field;
     Interp interp;
     u32 clockMs;
@@ -464,8 +464,6 @@ struct SG {
         u8 on[4];
     } *locals;
     int localCount;
-    float fadeLevel, fadeFrom, fadeTo;
-    u32 fadeMs, fadeTotal;
     Guid pendingMap;
     int pendingX, pendingZ, pendingDir;
     bool pendingTransfer;

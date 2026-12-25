@@ -122,7 +122,7 @@ static void escort(const char *dir, bool sword) {
     const ItemDef *it = item_named(&g->b.tables, "ロングソード");
     CHECK(it != NULL && g->b.party.count == 1);
     if (it) g->b.party.members[0].equip[SLOT_WEAPON] = sword ? it->id : (Guid){{0}};
-    CHECK(!it || sga_item_count(g, it->id) == 0);
+    CHECK(!it || party_item_count(&g->b.party, it->id) == 0);
     press48(g, VK_OK);
     for (int i = 0; i < 120 && g->interp.active && on_map(g, "城下町ルディアノ"); i++) {
         press48(g, VK_OK);

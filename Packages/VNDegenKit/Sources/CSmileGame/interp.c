@@ -183,12 +183,7 @@ void interp_free(Interp *ip) {
     SgaState *a = &ip->a;
     free(a->floor);
     free(a->under);
-    for (int i = 0; i < a->evCount; i++) {
-        for (int k = 0; k < a->ev[i].sheetCount; k++) free(a->ev[i].sheets[k].motion);
-        free(a->ev[i].sheets);
-        free(a->ev[i].motion);
-    }
-    free(a->ev);
+    free_events(a);
     for (int i = 0; i < a->faceCount; i++) {
         free(a->faces[i].key);
         img_free(a->faces[i].im);
@@ -219,7 +214,6 @@ void interp_start(SG *g, const Script *s) {
     ip->state = ST_RUN;
     ip->a.eventIndex = -2;
     ip->a.eventId = (Guid){{0}};
-    ip->a.trigger = s->trigger;
 }
 
 static int skip_to_end(const Script *s, int from, int nest) {
@@ -284,7 +278,7 @@ static bool eval_branch(SG *g, const Cmd *c) {
     }
     case CMD_IF_ITEM: {
         Guid id = cmd_guid(c, 0);
-        i32 have = sga_item_count(g, id);
+        i32 have = party_item_count(&g->b.party, id);
         const Party *p = &g->b.party;
         for (int i = 0; i < p->count && cmd_int(c, 2) == 0; i++)
             for (int k = 0; k < SLOT_COUNT; k++)
@@ -292,7 +286,7 @@ static bool eval_branch(SG *g, const Cmd *c) {
         bool holds = cmd_int(c, 3) == 1 ? have >= cmd_int(c, 1) : have == cmd_int(c, 1);
         return cmd_int(c, 2) == 1 ? !holds : holds;
     }
-    case CMD_IF_PARTY: return sga_in_party(g, cmd_guid(c, 0)) == (cmd_int(c, 1) == 0);
+    case CMD_IF_PARTY: return party_has_hero(&g->b.party, cmd_guid(c, 0)) == (cmd_int(c, 1) == 0);
     default: return false;
     }
 }
@@ -322,16 +316,26 @@ static void start_screen(SG *g, const Cmd *c, int header) {
     ip->state = ST_SCREEN;
 }
 
-static void start_message(SG *g, const Cmd *c) {
+static void open_message(SG *g, const char *text, int cmd, int pos) {
     Interp *ip = &g->interp;
     SgaState *a = &ip->a;
-    split_pages(g, ip, cmd_str(c, 0));
-    a->closeWindow = 0;
-    a->msgCmd = c->type;
-    a->msgPos = cmd_int(c, 1);
+    split_pages(g, ip, text);
+    a->msgCmd = cmd;
+    a->msgPos = pos;
     a->faceL = a->faceR = (Guid){{0}};
     a->exprL = a->exprR = 0;
     a->speaker = 0;
+    a->windowOpen = true;
+    a->textMs = 0;
+    ip->shownMs = 0;
+    ip->state = ST_MESSAGE;
+    sg_log(g, "message: %s", ip->pages[0]);
+}
+
+static void start_message(SG *g, const Cmd *c) {
+    SgaState *a = &g->interp.a;
+    a->closeWindow = 0;
+    open_message(g, cmd_str(c, 0), c->type, cmd_int(c, 1));
     if (c->type == CMD_FACE_MESSAGE) {
         a->faceL = cmd_guid(c, 3);
         a->exprL = cmd_int(c, 4);
@@ -339,11 +343,6 @@ static void start_message(SG *g, const Cmd *c) {
         a->exprR = cmd_int(c, 6);
         a->speaker = cmd_int(c, 7);
     }
-    a->windowOpen = true;
-    a->textMs = 0;
-    ip->shownMs = 0;
-    ip->state = ST_MESSAGE;
-    sg_log(g, "message: %s", ip->pages[0]);
 }
 
 static void start_choices(SG *g, const Cmd *c, int header) {
@@ -584,7 +583,7 @@ static void draw_lines(SG *g, const char *text, int x, int y, bool center, u32 c
         int lx = center ? (g->w - font_width(g->font, kTextPx, buf)) / 2 : x;
         int ly = y + line * kLinePx;
         if (ly > -kLinePx && ly < g->h) {
-            if (shadow) font_draw(g->font, g->fb, g->w, g->h, lx + 2, ly + 2, kTextPx, buf, 0xc0000000u);
+            if (shadow) font_draw(g->font, g->fb, g->w, g->h, lx + 2, ly + 2, kTextPx, buf, (0xc0u * (color >> 24) / 255) << 24);
             font_draw(g->font, g->fb, g->w, g->h, lx, ly, kTextPx, buf, color);
         }
         line++;
@@ -595,45 +594,17 @@ static void draw_lines(SG *g, const char *text, int x, int y, bool center, u32 c
     }
 }
 
-static void draw_lines_alpha(SG *g, const char *text, int y, u32 alpha) {
-    const char *p = text;
-    int line = 0;
-    while (*p) {
-        const char *e = p;
-        while (*e && *e != '\n' && *e != '\r') e++;
-        char buf[1024];
-        size_t n = (size_t)(e - p) < sizeof buf - 1 ? (size_t)(e - p) : sizeof buf - 1;
-        memcpy(buf, p, n);
-        buf[n] = 0;
-        int lx = (g->w - font_width(g->font, kTextPx, buf)) / 2, ly = y + line * kLinePx;
-        font_draw(g->font, g->fb, g->w, g->h, lx + 2, ly + 2, kTextPx, buf, (0xc0u * alpha / 255) << 24);
-        font_draw(g->font, g->fb, g->w, g->h, lx, ly, kTextPx, buf, alpha << 24 | 0xffffffu);
-        line++;
-        p = e;
-        if (*p == '\r') p++;
-        if (*p == '\n') p++;
-    }
-}
-
-static void darken(Image *src, u32 *fb, int fw, int fh, int dx, int dy, int dw, int dh, bool dim) {
-    if (!src) return;
-    for (int y = 0; y < dh; y++) {
+static void darken(SG *g, const Image *src, int dx, int dy, bool dim) {
+    for (int y = 0; y < src->h; y++) {
         int ty = dy + y;
-        if (ty < 0 || ty >= fh) continue;
-        int sy = y * src->h / dh;
-        for (int x = 0; x < dw; x++) {
+        if (ty < 0 || ty >= g->h) continue;
+        for (int x = 0; x < src->w; x++) {
             int tx = dx + x;
-            if (tx < 0 || tx >= fw) continue;
-            u32 s = src->px[(size_t)sy * (size_t)src->w + (size_t)(x * src->w / dw)];
-            u32 al = s >> 24;
-            if (!al) continue;
+            if (tx < 0 || tx >= g->w) continue;
+            u32 s = src->px[(size_t)y * (size_t)src->w + (size_t)x];
             if (dim) s = (s & 0xff000000u) | (((s >> 16 & 255) / 2) << 16) | (((s >> 8 & 255) / 2) << 8) | ((s & 255) / 2);
-            u32 *d = &fb[(size_t)ty * (size_t)fw + (size_t)tx];
-            u32 ia = 255 - al;
-            u32 r = ((s & 255) * al + (*d & 255) * ia) / 255;
-            u32 gg = ((s >> 8 & 255) * al + (*d >> 8 & 255) * ia) / 255;
-            u32 b = ((s >> 16 & 255) * al + (*d >> 16 & 255) * ia) / 255;
-            *d = 0xff000000u | b << 16 | gg << 8 | r;
+            u32 *d = &g->fb[(size_t)ty * (size_t)g->w + (size_t)tx];
+            *d = blend(*d, s, 255);
         }
     }
 }
@@ -649,8 +620,8 @@ static void draw_message(SG *g, const char *text, int shown) {
     SgaState *a = &ip->a;
     if (a->msgCmd == CMD_FACE_MESSAGE) {
         Image *l = sga_face(g, a->faceL, a->exprL), *r = sga_face(g, a->faceR, a->exprR);
-        if (l) darken(l, g->fb, g->w, g->h, 0, g->h - l->h, l->w, l->h, r && a->speaker == 1);
-        if (r) darken(r, g->fb, g->w, g->h, g->w - r->w, g->h - r->h, r->w, r->h, l && a->speaker == 0);
+        if (l) darken(g, l, 0, g->h - l->h, r && a->speaker == 1);
+        if (r) darken(g, r, g->w - r->w, g->h - r->h, l && a->speaker == 0);
     }
     int wy = window_y(g, a->msgPos);
     const Res *res = NULL;
@@ -754,7 +725,7 @@ void interp_draw(SG *g) {
                 int band = kCaptionBandPad + lines * kLinePx;
                 fill_rect(g->fb, g->w, g->h, 0, (g->h - band) / 2, g->w, band, (alpha / 2) << 24);
             }
-            draw_lines_alpha(g, ip->scrollText, y, alpha);
+            draw_lines(g, ip->scrollText, 0, y, true, alpha << 24 | 0xffffffu, true, -1);
         }
     } else if (ip->state == ST_SCROLL && ip->scrollText) {
         if (ip->a.scrollImage) {
@@ -788,17 +759,6 @@ void interp_draw_last_window(SG *g) {
 }
 
 void interp_show_text(SG *g, const char *text) {
-    Interp *ip = &g->interp;
-    if (!ip->active) return;
-    SgaState *a = &ip->a;
-    split_pages(g, ip, text);
-    a->msgCmd = CMD_MESSAGE;
-    a->msgPos = 2;
-    a->faceL = a->faceR = (Guid){{0}};
-    a->speaker = 0;
-    a->windowOpen = true;
-    a->textMs = 0;
-    ip->shownMs = 0;
-    ip->state = ST_MESSAGE;
-    sg_log(g, "message: %s", ip->pages[0]);
+    if (!g->interp.active) return;
+    open_message(g, text, CMD_MESSAGE, 2);
 }

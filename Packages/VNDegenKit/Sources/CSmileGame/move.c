@@ -6,11 +6,7 @@ static const float kStepCells[7] = {1.33f, 2.0f, 2.8f, 4.0f, 5.5f, 7.5f, 10.0f};
 static const u32 kPauseMs[7] = {1850, 1580, 1320, 1050, 700, 350, 0};
 
 u32 sgi_rand(SG *g, u32 n) {
-    u32 x = g->fi.rng ? g->fi.rng : 0x9e3779b9u;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    g->fi.rng = x;
+    u32 x = next_rand(&g->fi.rng);
     return n ? x % n : x;
 }
 
@@ -47,8 +43,6 @@ static bool occupies(const Actor *a, int x, int z) {
 
 bool sgi_cell_free(SG *g, int fromX, int fromZ, int x, int z, int self) {
     Field *f = &g->field;
-    const Map *m = &f->map;
-    if (x < 0 || z < 0 || x >= m->w || z >= m->h) return false;
     const Actor *me = self >= 0 && self < f->npcCount ? &f->npcs[self] : &f->player;
     int h0 = sg_floor_level(g, fromX, fromZ, (int)lroundf(me->y));
     return sg_step_free(g, fromX, fromZ, h0, x, z, self);

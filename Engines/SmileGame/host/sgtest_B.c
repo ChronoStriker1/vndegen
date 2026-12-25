@@ -164,7 +164,6 @@ static int shots(const char *which, const char *dir, const char *out) {
     }
     run(g, 100);
     g->interp.active = false;
-    g->fadeLevel = 0;
     keys(g, "X");
     ok = shot(g, out, "menu") && ok;
     keys(g, "O");

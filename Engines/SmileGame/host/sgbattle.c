@@ -94,8 +94,6 @@ int main(int argc, char **argv) {
         else if (strncmp(c, "party:", 6) == 0) {
             press(g, 0x0d);
             interp_free(&g->interp);
-            g->fadeLevel = g->fadeTo = 0;
-            g->fadeTotal = 0;
             if (!set_party(g, c + 6)) return 1;
         } else if (strncmp(c, "troop:", 6) == 0) {
             haveTroop = find_battle_script(g, c + 6, &setup);

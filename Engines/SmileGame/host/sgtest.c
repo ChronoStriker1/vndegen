@@ -111,8 +111,6 @@ static void test_colette(const char *dir) {
     CHECK(strcmp(s->name, "NewGame") == 0);
     CHECK(s->startX == 11 && s->startZ == 14);
     CHECK(guid_eq(s->startMap, guid("bd9a0e30-981c-4806-8b19-ae4ebce57a5b")));
-    CHECK(s->switchCount == 71 && strcmp(s->switchNames[1], "kasin0") == 0);
-    CHECK(s->varCount == 19 && strcmp(s->varNames[0], "プレイヤー進行度") == 0);
     CHECK(strcmp(s->titleItems[0], "はじめから") == 0 && strcmp(s->titleItems[1], "つづきから") == 0 && strcmp(s->titleItems[2], "コンフィグ") == 0);
     CHECK(s->titleLayout == 0 && s->screenW == 960 && s->screenH == 544);
     const Res *title = res_find(&g->res, s->titleImage);
@@ -233,7 +231,7 @@ static void test_sacred(const char *dir) {
     const Settings *s = &g->data.settings;
     CHECK(strcmp(s->name, "セイクリッド～砕かれた光の冠～") == 0);
     CHECK(s->startX == 14 && s->startZ == 11 && guid_eq(s->startMap, guid("30d66a54-95fd-4d0e-be08-8be2dc640e6a")));
-    CHECK(s->switchCount == 52 && s->varCount == 4 && s->titleLayout == 1);
+    CHECK(s->titleLayout == 1);
     const Res *overlay = res_find(&g->res, s->titleOverlay);
     CHECK(overlay && strcmp(overlay->name, "title01") == 0);
     const Res *bg = res_find(&g->res, s->titleImage);

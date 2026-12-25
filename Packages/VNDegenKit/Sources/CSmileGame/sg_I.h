@@ -31,7 +31,7 @@ void sgi_wander(SG *g, u32 ms);
 int sgi_turn(SG *g, int code, const Actor *self, const Actor *other);
 bool sgi_move_one(SG *g, const Cmd *c);
 void sgi_turn_command(SG *g, const Cmd *c, bool player);
-bool sgi_exec(SG *g, const Cmd *c, bool *busy);
+bool sgi_exec(SG *g, const Cmd *c);
 bool sgi_encounters_on(SG *g);
 void sgi_spins(SG *g, u32 ms);
 u32 sgi_fx_start(SG *g, Guid effect, int target, bool balloon);

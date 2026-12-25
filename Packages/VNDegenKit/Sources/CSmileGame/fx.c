@@ -20,7 +20,7 @@ static int balloon_icon(const char *name) {
     return 9;
 }
 
-static bool effect_header(SG *g, const EffectDef *e, Guid *res, u32 *ms) {
+static bool effect_header(const EffectDef *e, Guid *res, u32 *ms) {
     Rd r = rd_make(e->body, (size_t)e->size);
     rd_guid(&r);
     free(rd_str(&r));
@@ -31,7 +31,6 @@ static bool effect_header(SG *g, const EffectDef *e, Guid *res, u32 *ms) {
     i32 frames = rd_i32(&r);
     if (r.bad || frames <= 0 || frames > 6000) return false;
     *ms = (u32)frames * 1000u / 60u;
-    (void)g;
     return true;
 }
 
@@ -39,7 +38,7 @@ u32 sgi_fx_start(SG *g, Guid effect, int target, bool balloon) {
     const EffectDef *e = find_effect(g, effect);
     Guid resId;
     u32 ms = 0;
-    if (!e || !effect_header(g, e, &resId, &ms)) {
+    if (!e || !effect_header(e, &resId, &ms)) {
         sg_log(g, "effect not found");
         return balloon ? 1000 : 0;
     }
@@ -137,7 +136,7 @@ static void state_balloon(SG *g) {
         if (t->effects[i].name && strcmp(t->effects[i].name, "!Poison") == 0) e = &t->effects[i];
     Guid resId;
     u32 ms;
-    if (!e || !effect_header(g, e, &resId, &ms)) return;
+    if (!e || !effect_header(e, &resId, &ms)) return;
     const Res *res = res_find(&g->res, resId);
     Image *im = res ? sg_image(g, res->id) : NULL;
     float sx, sy;
