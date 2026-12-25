@@ -252,7 +252,7 @@ private nonisolated(unsafe) var realLiveElapsedTotal: UInt32 = 0
     session.step(at: 0)
     #expect(realLiveElapsedTotal == 16)
     realLiveElapsedTotal = 0
-    for i in 1...120 { session.step(at: Double(i) / 120.0) }
+    for i in 1...128 { session.step(at: Double(i) / 128.0) }
     #expect(realLiveElapsedTotal == 1000)
 
     session.setPaused(true)
