@@ -33,8 +33,8 @@
     {"ANDA", 0},  // 31
     {"ORA", 0},  // 32
     {"XORA", 0},  // 33
-    {"LSHIFTA", -1},  // 34
-    {"RSHIFTA", -1},  // 35
+    {"LSHIFTA", 0},  // 34
+    {"RSHIFTA", 0},  // 35
     {"F_ASSIGN", 0},  // 36
     {"F_PLUSA", 0},  // 37
     {"F_MINUSA", 0},  // 38
@@ -68,9 +68,9 @@
     {"S_POP", 0},  // 66
     {"S_ADD", 0},  // 67
     {"S_ASSIGN", 0},  // 68
-    {"S_PLUSA", -1},  // 69
+    {"S_PLUSA", 0},  // 69
     {"S_REF", 0},  // 70
-    {"S_REFREF", -1},  // 71
+    {"S_REFREF", 0},  // 71
     {"S_NOTE", 0},  // 72
     {"S_EQUALE", 0},  // 73
     {"SF_CREATE", -1},  // 74
@@ -116,7 +116,7 @@
     {"S_LTE", 0},  // 114
     {"S_GTE", 0},  // 115
     {"S_LENGTH2", 0},  // 116
-    {"S_LENGTHBYTE2", -1},  // 117
+    {"S_LENGTHBYTE2", 0},  // 117
     {"NEW", 0},  // 118
     {"DELETE", 0},  // 119
     {"CHECKUDO", 0},  // 120
@@ -126,7 +126,7 @@
     {"SP_INC", 0},  // 124
     {"SP_DEC", 0},  // 125
     {"ENDFUNC", 1},  // 126
-    {"R_EQUALE", -1},  // 127
+    {"R_EQUALE", 0},  // 127
     {"R_NOTE", 0},  // 128
     {"SH_LOCALCREATE", 2},  // 129
     {"SH_LOCALDELETE", 1},  // 130
@@ -164,14 +164,14 @@
     {"LI_ASSIGN", 0},  // 162
     {"LI_PLUSA", 0},  // 163
     {"LI_MINUSA", 0},  // 164
-    {"LI_MULA", -1},  // 165
-    {"LI_DIVA", -1},  // 166
-    {"LI_MODA", -1},  // 167
-    {"LI_ANDA", -1},  // 168
-    {"LI_ORA", -1},  // 169
-    {"LI_XORA", -1},  // 170
-    {"LI_LSHIFTA", -1},  // 171
-    {"LI_RSHIFTA", -1},  // 172
+    {"LI_MULA", 0},  // 165
+    {"LI_DIVA", 0},  // 166
+    {"LI_MODA", 0},  // 167
+    {"LI_ANDA", 0},  // 168
+    {"LI_ORA", 0},  // 169
+    {"LI_XORA", 0},  // 170
+    {"LI_LSHIFTA", 0},  // 171
+    {"LI_RSHIFTA", 0},  // 172
     {"LI_INC", 0},  // 173
     {"LI_DEC", 0},  // 174
     {"A_FIND", 0},  // 175

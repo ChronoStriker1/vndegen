@@ -78,10 +78,85 @@ void arrayByValue() {
     check(live == 2, "the callee's copy is freed: " + std::to_string(live) + " live slots, want 2");
 }
 
+void implementedOpcodes() {
+    Ain ain;
+    ain.globals.push_back({"x", {T_INT, -1, 0}});
+    ain.globals.push_back({"s", {T_STRING, -1, 0}});
+    ain.globals.push_back({"lenBytes", {T_INT, -1, 0}});
+    ain.globals.push_back({"refEq", {T_INT, -1, 0}});
+    ain.globals.push_back({"refNe", {T_INT, -1, 0}});
+    ain.globals.push_back({"srefPage", {T_INT, -1, 0}});
+    ain.globals.push_back({"li", {55, -1, 0}});
+    ain.strings.push_back("ab");
+    ain.strings.push_back("cd");
+    ain.strings.push_back("\x82\xa0");
+    ain.functions.resize(2);
+    Code c;
+    ain.functions[1].name = "main";
+    ain.functions[1].address = c.func(1);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {3}); c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {4}); c.op(OP_LSHIFTA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {2}); c.op(OP_RSHIFTA); c.op(OP_POP);
+
+    c.op(OP_SH_GLOBALREF, {1}); c.op(OP_S_PUSH, {0}); c.op(OP_S_ASSIGN); c.op(OP_S_POP);
+    c.op(OP_SH_GLOBALREF, {1}); c.op(OP_S_PUSH, {1}); c.op(OP_S_PLUSA); c.op(OP_S_POP);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {2});
+    c.op(OP_S_PUSH, {2}); c.op(OP_S_LENGTHBYTE2);
+    c.op(OP_ASSIGN); c.op(OP_POP);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {3});
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0});
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0});
+    c.op(OP_R_EQUALE); c.op(OP_ASSIGN); c.op(OP_POP);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {4});
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0});
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1});
+    c.op(OP_R_EQUALE); c.op(OP_ASSIGN); c.op(OP_POP);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {5});
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1});
+    c.op(OP_S_REFREF); c.op(OP_POP);
+    c.op(OP_ASSIGN); c.op(OP_POP);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {5}); c.op(OP_LI_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {6}); c.op(OP_LI_MULA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {3}); c.op(OP_LI_DIVA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {7}); c.op(OP_LI_MODA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {4}); c.op(OP_LI_ORA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {6}); c.op(OP_LI_ANDA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {1}); c.op(OP_LI_XORA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {3}); c.op(OP_LI_LSHIFTA); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {6}); c.op(OP_PUSH, {1}); c.op(OP_LI_RSHIFTA); c.op(OP_POP);
+
+    c.op(OP_RETURN);
+    c.op(OP_ENDFUNC, {1});
+    ain.code = c.b;
+    ain.mainFunction = 1;
+
+    VM vm(std::move(ain));
+    vm.start();
+    try {
+        vm.call(1, {});
+    } catch (const VMExit &e) {
+        check(false, "implemented opcodes threw: " + e.reason);
+        return;
+    }
+    Page *g = vm.page(vm.globalPage);
+    check(g->v[0] == 12, "LSHIFTA and RSHIFTA yield 12, got " + std::to_string(g->v[0]));
+    check(vm.str(g->v[1]) == "abcd", "S_PLUSA yields abcd, got " + vm.str(g->v[1]));
+    check(g->v[2] == 2, "S_LENGTHBYTE2 counts 2 CP932 bytes, got " + std::to_string(g->v[2]));
+    check(g->v[3] == 1 && g->v[4] == 0, "R_EQUALE compares page and index");
+    check(g->v[5] == g->v[1], "S_REFREF pushes string slot");
+    check(g->v[6] == 28, "LI_* assignment ops yield 28, got " + std::to_string(g->v[6]));
+}
+
 }  // namespace
 
 int main() {
     arrayByValue();
+    implementedOpcodes();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
