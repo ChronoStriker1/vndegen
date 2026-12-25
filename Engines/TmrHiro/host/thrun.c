@@ -7,7 +7,7 @@
 #include "vnfont.h"
 #include "vntmrhiro.h"
 
-static void write_png(const char *path, const uint32_t *px, int w, int h);
+static bool write_png(const char *path, const uint32_t *px, int w, int h);
 
 static FILE *wav;
 static struct { char key[160]; int n; } used[512];
@@ -75,7 +75,7 @@ int main(int argc, char **argv) {
     snprintf(wavPath, sizeof wavPath, "%s/audio.wav", argv[3]);
     wav = fopen(wavPath, "wb");
     if (wav) wav_header(wav, 0);
-    int alive = 1;
+    int alive = 1, failed = 0;
     for (int i = 4; i < argc && alive; i++) {
         const char *c = argv[i];
         int x, y, k, j0;
@@ -217,8 +217,11 @@ int main(int argc, char **argv) {
             const uint32_t *px = vnth_pixels(n, &w, &h);
             char path[1024];
             snprintf(path, sizeof path, "%s/%s.png", argv[3], c + 5);
-            write_png(path, px, w, h);
-            printf("wrote %s\n", path);
+            if (write_png(path, px, w, h)) printf("wrote %s\n", path);
+            else {
+                fprintf(stderr, "failed to write %s\n", path);
+                failed = 1;
+            }
         }
     }
     if (!alive) printf("game ended: %s\n", vnth_problem(n) ? vnth_problem(n) : "normally");
@@ -227,7 +230,7 @@ int main(int argc, char **argv) {
         wav_header(wav, wavFrames);
         fclose(wav);
     }
-    return 0;
+    return failed ? 1 : 0;
 }
 
 static unsigned crc_table[256];
@@ -253,9 +256,9 @@ static void chunk(FILE *f, const char *type, const unsigned char *data, size_t n
     be32(h, c);
     fwrite(h, 1, 4, f);
 }
-static void write_png(const char *path, const uint32_t *px, int w, int h) {
+static bool write_png(const char *path, const uint32_t *px, int w, int h) {
     FILE *f = fopen(path, "wb");
-    if (!f) return;
+    if (!f) return false;
     fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
     unsigned char ihdr[13];
     be32(ihdr, w);
@@ -290,7 +293,8 @@ static void write_png(const char *path, const uint32_t *px, int w, int h) {
     zn += 4;
     chunk(f, "IDAT", z, zn);
     chunk(f, "IEND", NULL, 0);
+    bool ok = !ferror(f);
     free(z);
     free(r);
-    fclose(f);
+    return fclose(f) == 0 && ok;
 }
