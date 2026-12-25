@@ -221,9 +221,16 @@
             }
         },
         appendFileSync(p, data, options) {
-            let existing = '';
-            try { existing = fs.readFileSync(p, 'utf8'); } catch (e) { /* new file */ }
-            fs.writeFileSync(p, existing + String(data), options);
+            let existing;
+            try {
+                existing = fs.readFileSync(p);
+            } catch (e) {
+                if (!e || e.code !== 'ENOENT') throw e;
+                existing = Buffer.alloc(0);
+            }
+            const enc = encodingOf(options);
+            const extra = typeof data === 'string' ? Buffer.from(data, enc || 'utf8') : Buffer.from(data);
+            fs.writeFileSync(p, Buffer.concat([existing, extra]));
         },
         mkdirSync(p, options) { call('mkdir', { path: absolute(p), recursive: !!(options && options.recursive) }); },
         // Empty directories only. MV's community core makes and removes www/testDirectory to pick its save folder.
