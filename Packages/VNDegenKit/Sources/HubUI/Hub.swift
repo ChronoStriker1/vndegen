@@ -37,7 +37,8 @@ public final class Hub {
     @ObservationIgnored private var sessionStart: Date?
     /// The running game's last played time before this launch, put back if the game fails to start.
     @ObservationIgnored private var lastPlayedBefore: Date?
-    @ObservationIgnored private var matching: Task<Void, Never>?
+    @ObservationIgnored private(set) var matching: Task<Void, Never>?
+    @ObservationIgnored private var rematch = false
     @ObservationIgnored private var ownFolders: [String]?
     /// The automatic backups that closed sessions started, chained so the last one finishes after all the others.
     @ObservationIgnored private var sessionEndWork: Task<Void, Never>?
@@ -77,11 +78,23 @@ public final class Hub {
 
     /// Looks up metadata for games that have none, without holding up the caller.
     private func matchMetadata() {
-        guard matching == nil else { return }
-        let unmatched = library.games.filter { $0.metadata == nil }.map(\.id)
-        guard !unmatched.isEmpty else { return }
+        guard matching == nil else {
+            rematch = true
+            return
+        }
         matching = Task {
-            for id in unmatched { await metadata.autoMatch(id, in: library) }
+            let minute = { (game: Game) in (game.addedAt.timeIntervalSinceReferenceDate / 60).rounded(.down) }
+            var tried: Set<GameID> = []
+            repeat {
+                rematch = false
+                let queue = library.games.filter { $0.metadata == nil && !tried.contains($0.id) }
+                    .sorted { minute($0) > minute($1) }
+                for game in queue {
+                    if rematch { break }
+                    tried.insert(game.id)
+                    await metadata.autoMatch(game.id, in: library)
+                }
+            } while rematch
             matching = nil
         }
     }
