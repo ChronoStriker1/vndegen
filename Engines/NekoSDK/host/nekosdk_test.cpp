@@ -274,11 +274,98 @@ void testSustainedShakeBlurAndLockResetOnStoryChange() {
     vnneko_stop(e);
 }
 
+void clickAt(VNNekoEngine *e, float x, float y) {
+    vnneko_mouse_move(e, x, y);
+    vnneko_mouse_button(e, 0, true);
+    vnneko_mouse_button(e, 0, false);
+}
+
+void testReplayDuringGoodTimingDoesNotPlayExtensionScripts() {
+    std::string init = "UserDataDirectory\twaffle\\mother3\n"
+                       "FirstFlow\tflow\\t.txt\n";
+    auto btn = [](const char *name, int x) {
+        return std::string("#inner ") + name + "\nobj\\b.bmp\n2\n" + std::to_string(x) + ",600\n1,5\n0,0\n0,1\n0,2\n0,3\n0,4\nnone\n0,0\n1,1\n##\n";
+    };
+    std::string gtCfg = "#Extension\ngt\\scr\\onex.txt\n##\n"
+                        "#GroupA\ngt\\scr\\oneA1.txt\n##\n"
+                        "#GroupB\ngt\\scr\\oneB1.txt\n##\n"
+                        "#GroupC\ngt\\scr\\oneC1.txt\n##\n"
+                        "#Ejaculate\ngt\\scr\\onee.txt\n##\n";
+    auto oneLine = makeScript({{0, 2, 0, {}, {}}, {5, 0, 0, {}, {{2, "x"}}}});
+    auto mainScene = makeScript({
+        {0, 2, 0, {}, {}},
+        {153, 3, 0, {}, {{1, "gt\\cfg\\one.txt"}}},
+        {5, 4, 0, {}, {{2, "before"}}},
+        {154, 5, 0, {}, {}},
+        {5, 0, 0, {}, {{2, "after"}}},
+    });
+    TempGame game("gtreplay", {
+        {"cfg/init.ini", bytesOf(init)},
+        {"cfg/msg_button.ini", bytesOf(btn("Extension", 1000) + btn("Config", 900))},
+        {"cfg/play_view.ini", bytesOf("0\tobj\\b.bmp\t-1\t0\tflow\\replay.txt\tscr\\unlocked.txt\n")},
+        {"obj.pak", makePak({{"b.bmp", makeBmp(40, 100, 255, 0, 255)}})},
+        {"flow/t.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {1, 3, 0, {}, {{1, "scr\\s1.txt"}}},
+            {2, 0, 0, {}, {}},
+        })},
+        {"flow/replay.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {1, 3, 0, {}, {{1, "scr\\r1.txt"}}},
+            {2, 0, 0, {}, {}},
+        })},
+        {"scr/s1.txt", mainScene},
+        {"scr/r1.txt", oneLine},
+        {"gt/cfg/one.txt", bytesOf(gtCfg)},
+        {"gt/scr/onex.txt", oneLine},
+        {"gt/scr/oneA1.txt", oneLine},
+        {"gt/scr/oneB1.txt", oneLine},
+        {"gt/scr/oneC1.txt", oneLine},
+        {"gt/scr/onee.txt", oneLine},
+    });
+    {
+        fs::path seenPath = game.data / "AppData" / "Roaming" / "waffle" / "mother3" / "save" / "vndegen_seen.txt";
+        fs::create_directories(seenPath.parent_path());
+        std::ofstream f(seenPath);
+        f << "scr\\unlocked.txt\n";
+    }
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    assert(e != nullptr);
+    assert(vnneko_debug_press(e, "start"));
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(std::string(vnneko_debug_status(e)).find("scr\\s1.txt") != std::string::npos);
+    assert(vnneko_debug_press(e, "Extension"));
+    clickAt(e, 0.5f, 0.3f);
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(std::string(vnneko_debug_status(e)).find("gt\\scr\\onex.txt") != std::string::npos);
+
+    assert(vnneko_debug_press(e, "Config"));
+    vnneko_step(e, 16);
+    assert(vnneko_debug_press(e, "nav_scene"));
+    vnneko_step(e, 16);
+    clickAt(e, 340.0f / 1280.0f, 120.0f / 720.0f);
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(std::string(vnneko_debug_status(e)).find("scr\\r1.txt") != std::string::npos);
+
+    clickAt(e, 0.5f, 0.3f);
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    std::string after = vnneko_debug_status(e);
+    assert(after.find("gt\\scr\\") == std::string::npos);
+    assert(after.find("scene") != std::string::npos);
+
+    assert(vnneko_debug_press(e, "back"));
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(std::string(vnneko_debug_status(e)).find("gt\\scr\\onex.txt") != std::string::npos);
+    vnneko_stop(e);
+}
+
 }  // namespace
 
 int main() {
     testRinjinMainStoryUsesMainFlow1();
     testSustainedShakeBlurAndLockResetOnStoryChange();
+    testReplayDuringGoodTimingDoesNotPlayExtensionScripts();
     std::printf("nekosdk_test passed\n");
     return 0;
 }

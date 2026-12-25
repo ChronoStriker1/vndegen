@@ -563,6 +563,7 @@ void Engine::startStory() {
     if (routeVar_ >= 0 && pendingRoute_) scenario_[routeVar_] = pendingRoute_;
     pendingRoute_ = 0;
     staffRollLayers_ = nullptr;
+    gt_ = {};
     previousChoice_.reset();
     previousChoiceDue_ = false;
     askedCount_ = askedColumns_ = askedResult_ = 0;
@@ -2081,6 +2082,7 @@ bool Engine::startReplay(const GalleryEntry &scene) {
         setAsideCleared_ = windowCleared_;
     }
     choiceLine_ = false;
+    gt_ = {};
     previousChoice_.reset();
     askedCount_ = askedColumns_ = askedResult_ = 0;
     askedCells_.clear();
