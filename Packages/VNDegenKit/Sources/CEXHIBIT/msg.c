@@ -156,7 +156,7 @@ void msg_show(EX *e, bool on, int ms) {
     Msg *m = &e->msg;
     float to = on ? 255.0f : 0.0f;
     m->shown = on;
-    if (ms > 0) anim_start(e, &m->fade, m->a, to, ms, 0);
+    if (ms > 0 && !e->skipping && !e->ctrlHeld) anim_start(e, &m->fade, m->a, to, ms, 0);
     else {
         m->fade.active = false;
         m->a = to;
@@ -167,7 +167,7 @@ void msg_temp_hide(EX *e, bool hide, int ms) {
     Msg *m = &e->msg;
     float to = hide ? 0.0f : 255.0f;
     m->tempHidden = hide;
-    if (ms > 0) anim_start(e, &m->tempFade, m->tempA, to, ms, 0);
+    if (ms > 0 && !e->skipping && !e->ctrlHeld) anim_start(e, &m->tempFade, m->tempA, to, ms, 0);
     else {
         m->tempFade.active = false;
         m->tempA = to;

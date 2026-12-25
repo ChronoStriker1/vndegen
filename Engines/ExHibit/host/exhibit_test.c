@@ -1,0 +1,203 @@
+#include "ex.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+
+static void check(bool ok, const char *what) {
+    if (!ok) {
+        printf("FAIL: %s\n", what);
+        failures++;
+    }
+}
+
+static bool feq(float a, float b) { return fabsf(a - b) < 0.01f; }
+
+static EX *make_ex(void) {
+    EX *e = ex_alloc(sizeof *e);
+    e->nR = 2048;
+    e->nS = 10240;
+    e->R = ex_alloc(sizeof(i32) * (size_t)e->nR);
+    e->S = ex_alloc(sizeof(i32) * (size_t)e->nS);
+    e->screen = ex_alloc(sizeof(u32) * EX_W * EX_H);
+    e->cam.w = EX_W;
+    e->cam.h = EX_H;
+    e->msg.tempA = 255;
+    e->audioRate = 44100;
+    e->mixer = mixer_new(e->audioRate);
+    e->volMaster = e->volBgm = e->volSe = e->volVoice = e->volEnv = e->volLoop = e->volUi = 100;
+    e->gameDir = ex_strdup(".");
+    e->saveDir = ex_strdup(".");
+    return e;
+}
+
+static void free_ex(EX *e) { vnexhibit_close((VNExHibit *)e); }
+
+static void step_to_end(EX *e, int maxFrames) {
+    for (int i = 0; i < maxFrames; i++) {
+        e->now += 16;
+        gfx_frame(e);
+        if (!gfx_busy(e) && !e->msg.fade.active && !e->msg.tempFade.active && !e->fadeoutPending) break;
+    }
+}
+
+static void setup_scene(EX *e) {
+    char bbSpec[] = "1,10,0,255,100,200,300,400,0,0,16";
+    gfx_billboard(e, bbSpec);
+    i32 v[5] = {1, 10, 0, 50, 0};
+    Op op = {.op = 37, .nv = 5, .v = v};
+    chara_enter(e, &op);
+    view_prepare(e, "layer.500.create=0,20,30,100,100\n");
+    view_show(e, NULL);
+}
+
+static void test_entry1_mode(bool useCtrl) {
+    EX *play = make_ex();
+    EX *skip = make_ex();
+    if (useCtrl) skip->ctrlHeld = true;
+    else skip->skipping = true;
+
+    char bbIn1[] = "1,20,0,255,10,20,100,100,300,8,12";
+    char bbIn2[] = "1,20,0,255,10,20,100,100,300,8,12";
+    gfx_billboard(play, bbIn1);
+    gfx_billboard(skip, bbIn2);
+    step_to_end(play, 100);
+    check(feq(play->bb[0].a, 191.25f), "entry1 billboard fade-in play");
+    check(feq(skip->bb[0].a, play->bb[0].a) && !skip->bb[0].alpha.active, "entry1 billboard fade-in skip");
+
+    char bbRm1[] = "20,300,8";
+    char bbRm2[] = "20,300,8";
+    gfx_remove_billboard(play, bbRm1);
+    gfx_remove_billboard(skip, bbRm2);
+    step_to_end(play, 100);
+    check(!play->bb[0].used && !skip->bb[0].used, "entry1 billboard remove skip");
+
+    char fu1[128] = "0,0,0,0,0,0,0,0,0,0,0,0,21,0,0,0,0,0,0,0,0,0,0,0,300,*";
+    char fu2[128] = "0,0,0,0,0,0,0,0,0,0,0,0,21,0,0,0,0,0,0,0,0,0,0,0,300,*";
+    gfx_faceup(play, fu1);
+    gfx_faceup(skip, fu2);
+    step_to_end(play, 100);
+    check(feq(play->bb[0].a, 255.0f) && feq(skip->bb[0].a, play->bb[0].a) && !skip->bb[0].alpha.active, "entry1 faceup skip");
+
+    gfx_draw_cg(play, -0x001122, 0);
+    gfx_draw_cg(skip, -0x001122, 0);
+    gfx_draw_cg(play, -0x003344, 300);
+    gfx_draw_cg(skip, -0x003344, 300);
+    step_to_end(play, 100);
+    check(!skip->cgPrev && !skip->cgFade.active && skip->cgColor == play->cgColor && skip->cgId == play->cgId, "entry1 cg crossfade skip");
+
+    gfx_camera(play, 120, 60, 960, 540, 300, 3);
+    gfx_camera(skip, 120, 60, 960, 540, 300, 3);
+    step_to_end(play, 100);
+    check(feq(skip->cam.x, play->cam.x) && feq(skip->cam.y, play->cam.y) && feq(skip->cam.w, play->cam.w) && feq(skip->cam.h, play->cam.h), "entry1 camera skip");
+    check(!skip->cam.ax.active && !skip->cam.ay.active && !skip->cam.aw.active && !skip->cam.ah.active, "entry1 camera inactive");
+
+    i32 ev1[5] = {2, 10, 0, 40, 9};
+    Op eop = {.op = 37, .nv = 5, .v = ev1};
+    chara_enter(play, &eop);
+    chara_enter(skip, &eop);
+    step_to_end(play, 100);
+    Actor *pa = chara_actor(play, 1002), *sa = chara_actor(skip, 1002);
+    check(pa && sa && feq(pa->a, 255.0f) && feq(sa->a, pa->a) && !sa->fade.active, "entry1 chara enter mode 9 skip");
+
+    chara_move(play, 2, -150, 300, 2);
+    chara_move(skip, 2, -150, 300, 2);
+    step_to_end(play, 100);
+    check(feq(pa->x, (float)(EX_W / 2 - 150)) && feq(sa->x, pa->x) && !sa->mx.active, "entry1 chara move skip");
+
+    chara_leave(play, 2, 300);
+    chara_leave(skip, 2, 300);
+    step_to_end(play, 100);
+    check(!chara_actor(play, 1002) && !chara_actor(skip, 1002), "entry1 chara leave skip");
+
+    setup_scene(play);
+    setup_scene(skip);
+
+    char mvAbs1[] = "0,300,0,0,10,400,500,1,1001,600,70,2,500,80,90,3";
+    char mvAbs2[] = "0,300,0,0,10,400,500,1,1001,600,70,2,500,80,90,3";
+    gfx_move(play, mvAbs1);
+    gfx_move(skip, mvAbs2);
+    step_to_end(play, 100);
+    check(play->bb[1].x == 400 && play->bb[1].y == 500 && skip->bb[1].x == play->bb[1].x && skip->bb[1].y == play->bb[1].y, "entry1 gfx_move abs billboard");
+    check(feq(chara_actor(play, 1001)->x, 600) && feq(chara_actor(skip, 1001)->x, chara_actor(play, 1001)->x) && feq(chara_actor(skip, 1001)->y, chara_actor(play, 1001)->y), "entry1 gfx_move abs actor");
+    check(view_layer(play, 500)->x == 80 && view_layer(skip, 500)->x == view_layer(play, 500)->x && view_layer(skip, 500)->y == view_layer(play, 500)->y, "entry1 gfx_move abs layer");
+
+    char mvRel1[] = "0,300,0,1,10,15,-25,0,1001,-30,45,0,500,10,-5,0";
+    char mvRel2[] = "0,300,0,1,10,15,-25,0,1001,-30,45,0,500,10,-5,0";
+    gfx_move(play, mvRel1);
+    gfx_move(skip, mvRel2);
+    step_to_end(play, 100);
+    check(skip->bb[1].x == play->bb[1].x && skip->bb[1].y == play->bb[1].y, "entry1 gfx_move rel billboard");
+    check(feq(chara_actor(skip, 1001)->x, chara_actor(play, 1001)->x) && feq(chara_actor(skip, 1001)->y, chara_actor(play, 1001)->y), "entry1 gfx_move rel actor");
+    check(view_layer(skip, 500)->x == view_layer(play, 500)->x && view_layer(skip, 500)->y == view_layer(play, 500)->y, "entry1 gfx_move rel layer");
+
+    char trk1[] = "0,-1,10,0.0.0.5.3.100.10.20.0.3.100.-4.5.0.6.1,1001,0.0.0.3.100.12.-8.0.3.100.8.3.0,500,0.0.0.3.100.5.7.0.3.100.-2.3.0";
+    char trk2[] = "0,-1,10,0.0.0.5.3.100.10.20.0.3.100.-4.5.0.6.1,1001,0.0.0.3.100.12.-8.0.3.100.8.3.0,500,0.0.0.3.100.5.7.0.3.100.-2.3.0";
+    gfx_move(play, trk1);
+    gfx_move(skip, trk2);
+    step_to_end(play, 200);
+    check(skip->bb[1].x == play->bb[1].x && skip->bb[1].y == play->bb[1].y, "entry1 track billboard");
+    check(feq(chara_actor(skip, 1001)->x, chara_actor(play, 1001)->x) && feq(chara_actor(skip, 1001)->y, chara_actor(play, 1001)->y), "entry1 track actor");
+    check(view_layer(skip, 500)->x == view_layer(play, 500)->x && view_layer(skip, 500)->y == view_layer(play, 500)->y, "entry1 track layer");
+    check(!gfx_busy(skip), "entry1 tracks finished immediately on skip");
+
+    char fd1[] = "0,0,10,8,300,0,1001,4,300,0,500,12,300,0";
+    char fd2[] = "0,0,10,8,300,0,1001,4,300,0,500,12,300,0";
+    gfx_fade(play, fd1);
+    gfx_fade(skip, fd2);
+    step_to_end(play, 100);
+    check(feq(skip->bb[1].a, play->bb[1].a) && !skip->bb[1].alpha.active, "entry1 gfx_fade billboard");
+    check(feq(chara_actor(skip, 1001)->a, chara_actor(play, 1001)->a) && !chara_actor(skip, 1001)->fade.active, "entry1 gfx_fade actor");
+    check(feq(view_layer(skip, 500)->a, view_layer(play, 500)->a) && !view_layer(skip, 500)->fade.active, "entry1 gfx_fade layer");
+
+    msg_show(play, true, 300);
+    msg_show(skip, true, 300);
+    step_to_end(play, 100);
+    check(feq(play->msg.a, 255.0f) && feq(skip->msg.a, play->msg.a) && !skip->msg.fade.active, "entry1 msg_show on skip");
+
+    msg_temp_hide(play, true, 300);
+    msg_temp_hide(skip, true, 300);
+    step_to_end(play, 100);
+    check(feq(play->msg.tempA, 0.0f) && feq(skip->msg.tempA, play->msg.tempA) && !skip->msg.tempFade.active, "entry1 msg_temp_hide skip");
+
+    char fo1[] = "0,0,300,0,0x112233";
+    char fo2[] = "0,0,300,0,0x112233";
+    gfx_fadeout(play, fo1);
+    gfx_fadeout(skip, fo2);
+    step_to_end(play, 100);
+    check(!skip->fadeoutPending && skip->cgColor == play->cgColor && !chara_actor(skip, 1001), "entry1 fadeout skip");
+
+    free_ex(play);
+    free_ex(skip);
+}
+
+static void test_entry1_mid_skip(void) {
+    EX *e = make_ex();
+    char bbIn[] = "1,30,0,255,0,0,100,100,400,8,16";
+    gfx_billboard(e, bbIn);
+    gfx_camera(e, 50, 60, 800, 450, 400, 0);
+    e->now += 100;
+    gfx_frame(e);
+    check(e->bb[0].alpha.active && e->cam.ax.active, "entry1 mid-skip active before ctrl");
+    e->ctrlHeld = true;
+    e->now += 16;
+    gfx_frame(e);
+    check(feq(e->bb[0].a, 255.0f) && !e->bb[0].alpha.active, "entry1 mid-skip billboard finished");
+    check(feq(e->cam.x, 50.0f) && feq(e->cam.w, 800.0f) && !e->cam.ax.active, "entry1 mid-skip camera finished");
+    free_ex(e);
+}
+
+int main(void) {
+    test_entry1_mode(false);
+    test_entry1_mode(true);
+    test_entry1_mid_skip();
+    if (failures) {
+        printf("%d failure(s)\n", failures);
+        return 1;
+    }
+    printf("all exhibit tests passed\n");
+    return 0;
+}

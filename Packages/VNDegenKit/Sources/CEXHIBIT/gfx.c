@@ -26,7 +26,7 @@ void anim_start(EX *e, Anim *a, float from, float to, int ms, int kind) {
 float anim_value(EX *e, Anim *a, float cur) {
     if (!a->active) return cur;
     u32 t = e->now - a->start;
-    if (t >= a->dur) {
+    if (t >= a->dur || e->skipping || e->ctrlHeld) {
         a->active = false;
         return a->to;
     }
@@ -61,7 +61,7 @@ static bool cam_busy(Camera *c) { return c->ax.active || c->ay.active || c->aw.a
 void gfx_camera(EX *e, float x, float y, float w, float h, int ms, int kind) {
     Camera *c = &e->cam;
     if (c->w <= 0) cam_reset(c);
-    if (ms <= 0) {
+    if (ms <= 0 || e->skipping || e->ctrlHeld) {
         cam_reset(c);
         c->x = x;
         c->y = y;
@@ -78,7 +78,7 @@ void gfx_camera(EX *e, float x, float y, float w, float h, int ms, int kind) {
 void gfx_draw_cg(EX *e, int id, int ms) {
     image_free(e->cgPrev);
     e->cgPrev = NULL;
-    if (ms > 0) {
+    if (ms > 0 && !e->skipping && !e->ctrlHeld) {
         e->cgPrev = e->cg;
         e->cgPrevColor = e->cgColor;
         e->camPrev = e->cam;
@@ -188,7 +188,7 @@ int gfx_billboard(EX *e, char *args) {
     }
     float full = 255.0f * (float)field_int(f[10]) / 16.0f;
     if (full > 255 || full <= 0) full = 255;
-    if (ms > 0 && (flags & 8) && kind != 3) {
+    if (ms > 0 && (flags & 8) && kind != 3 && !e->skipping && !e->ctrlHeld) {
         b->a = 0;
         anim_start(e, &b->alpha, 0, full, ms, 0);
         return ms;
@@ -204,7 +204,7 @@ int gfx_remove_billboard(EX *e, char *args) {
     Billboard *b = bb_find(e, field_int(f[0]), false);
     if (!b) return 0;
     int ms = field_int(f[1]), mode = field_int(f[2]);
-    if (ms <= 0 || mode == 256 || mode == 0) {
+    if (ms <= 0 || mode == 256 || mode == 0 || e->skipping || e->ctrlHeld) {
         bb_clear(b);
         return 0;
     }
@@ -244,7 +244,7 @@ int gfx_faceup(EX *e, char *args) {
         b->mask = image_load(e, f[25]);
         b->masked = b->mask != NULL;
     }
-    if (ms <= 0) {
+    if (ms <= 0 || e->skipping || e->ctrlHeld) {
         b->a = 255;
         return 0;
     }
@@ -277,10 +277,11 @@ static bool target_moving(EX *e, int id) {
 }
 
 static void move_target(EX *e, int id, float x, float y, int ms, int kind, bool rel) {
+    bool instant = ms <= 0 || e->skipping || e->ctrlHeld;
     Billboard *b = bb_find(e, id, false);
     if (b) {
         float tx = rel ? (float)b->x + x : x, ty = rel ? (float)b->y + y : y;
-        if (ms <= 0) {
+        if (instant) {
             b->x = (int)tx;
             b->y = (int)ty;
             b->mx.active = b->my.active = false;
@@ -293,7 +294,7 @@ static void move_target(EX *e, int id, float x, float y, int ms, int kind, bool 
     Actor *a = chara_actor(e, id);
     if (a) {
         float tx = rel ? a->x + x : x, ty = rel ? a->y + y : y;
-        if (ms <= 0) {
+        if (instant) {
             a->x = tx;
             a->y = ty;
             a->mx.active = a->my.active = false;
@@ -306,7 +307,7 @@ static void move_target(EX *e, int id, float x, float y, int ms, int kind, bool 
     Layer *l = view_layer(e, id);
     if (l) {
         float tx = rel ? (float)l->x + x : x, ty = rel ? (float)l->y + y : y;
-        if (ms <= 0) {
+        if (instant) {
             l->x = (int)tx;
             l->y = (int)ty;
             l->mx.active = l->my.active = false;
@@ -357,17 +358,20 @@ static void track_add(EX *e, int id, char *spec) {
 static void tracks_update(EX *e) {
     for (int i = 0; i < EX_TRACKS; i++) {
         Track *t = &e->tracks[i];
-        if (!t->used || t->running) {
-            if (t->used && t->running && !target_moving(e, t->id)) t->running = false;
-            if (!t->used || t->running) continue;
+        while (t->used) {
+            if (t->running) {
+                if (target_moving(e, t->id)) break;
+                t->running = false;
+            }
+            if (t->next >= t->count) {
+                t->used = false;
+                break;
+            }
+            Step *st = &t->steps[t->next++];
+            move_target(e, t->id, (float)st->dx, (float)st->dy, st->ms, st->ease, true);
+            t->running = target_moving(e, t->id);
+            if (t->running) break;
         }
-        if (t->next >= t->count) {
-            t->used = false;
-            continue;
-        }
-        Step *st = &t->steps[t->next++];
-        move_target(e, t->id, (float)st->dx, (float)st->dy, st->ms, st->ease, true);
-        t->running = st->ms > 0;
     }
 }
 
@@ -399,23 +403,24 @@ void gfx_fade(EX *e, char *args) {
         float to = 255.0f * (float)field_int(f[i + 1]) / 16.0f;
         if (to > 255) to = 255;
         int ms = field_int(f[i + 2]);
+        bool instant = ms <= 0 || e->skipping || e->ctrlHeld;
         Billboard *b = bb_find(e, id, false);
         if (b) {
-            if (ms <= 0) {
+            if (instant) {
                 b->a = to;
                 b->alpha.active = false;
             } else anim_start(e, &b->alpha, b->a, to, ms, 0);
         }
         Actor *a = chara_actor(e, id);
         if (a) {
-            if (ms <= 0) {
+            if (instant) {
                 a->a = to;
                 a->fade.active = false;
             } else anim_start(e, &a->fade, a->a, to, ms, 0);
         }
         Layer *l = view_layer(e, id);
         if (l) {
-            if (ms <= 0) {
+            if (instant) {
                 l->a = to;
                 l->fade.active = false;
             } else anim_start(e, &l->fade, l->a, to, ms, 0);

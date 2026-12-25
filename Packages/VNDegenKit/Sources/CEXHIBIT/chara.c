@@ -129,8 +129,13 @@ void chara_enter(EX *e, Op *op) {
     a->leaving = false;
     if (fresh) {
         a->order = ++e->actorOrder;
-        a->a = (mode & 0xff) == 9 ? 0 : 255;
-        if ((mode & 0xff) == 9) anim_start(e, &a->fade, 0, 255, 300, 0);
+        if ((mode & 0xff) == 9 && !e->skipping && !e->ctrlHeld) {
+            a->a = 0;
+            anim_start(e, &a->fade, 0, 255, 300, 0);
+        } else {
+            a->a = 255;
+            a->fade.active = false;
+        }
     }
 }
 
@@ -138,7 +143,7 @@ void chara_move(EX *e, int chara, int pos, int ms, int kind) {
     Actor *a = actor(e, chara, false);
     if (!a || pos == KEEP) return;
     float to = (float)(EX_W / 2 + (i16)(pos & 0xffff));
-    if (ms <= 0) {
+    if (ms <= 0 || e->skipping || e->ctrlHeld) {
         a->x = to;
         a->mx.active = false;
     } else anim_start(e, &a->mx, a->x, to, ms, kind);
@@ -148,7 +153,7 @@ void chara_leave(EX *e, int chara, int ms) {
     if (chara < 0) return;
     Actor *a = actor(e, chara, false);
     if (!a) return;
-    if (ms <= 0) {
+    if (ms <= 0 || e->skipping || e->ctrlHeld) {
         actor_free(a);
         return;
     }
