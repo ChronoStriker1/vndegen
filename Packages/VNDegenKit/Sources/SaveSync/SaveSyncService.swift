@@ -469,8 +469,8 @@ public final class SaveSyncService {
     public func backups(for id: GameID) async throws -> [BackupSummary] {
         guard let server = settings.server, let match = await loadedMatch(for: id) else { return [] }
         let summaries = try await withStore(server) { store in
-            try await store.refreshGame(match.folder)
-            return (try? store.local.mapping(match.folder).summaries) ?? []
+            guard try await store.refreshGame(match.folder) != nil else { return [] }
+            return try store.local.mapping(match.folder).summaries
         }
         await readMirroredMapping(match.folder)
         return summaries
@@ -614,12 +614,15 @@ public final class SaveSyncService {
         let locations = try saveLocations(id), registry = registrySave(id), previous = settings.synced[id.rawValue].flatMap { $0.folder == match.folder ? $0 : nil }
         let (check, inSync) = try await withStore(server) { store -> (SyncCheck, SyncRecord?) in
             let revision = ServerRevision(mapping: try await store.refreshGame(match.folder))
+            guard revision.mapping != nil else {
+                return (SyncCheck(status: .noBackups, revision: revision), nil)
+            }
             // The registry's values are only in its files, which the mapping can't stand in for as it does for saves.
-            if registry != nil, revision.mapping != nil {
+            if registry != nil {
                 do { try await store.fetch(match.folder, backup: nil, registryOnly: true) } catch SaveSyncError.noBackups {}
             }
             let local = try LudusaviStore.localHashes(locations, registry: registry)
-            guard let latest = try? store.local.latestHashes(folder: match.folder, locations: locations, registry: registry),
+            guard let latest = try store.local.latestHashes(folder: match.folder, locations: locations, registry: registry),
                   let summary = try store.local.mapping(match.folder).summaries.last else {
                 return (SyncCheck(status: .noBackups, revision: revision), nil)
             }
