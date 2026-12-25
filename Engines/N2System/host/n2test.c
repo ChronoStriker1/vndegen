@@ -282,6 +282,30 @@ static void test_transition_skip_hide(void) {
     close_game(&g, true);
 }
 
+static void test_move_centered(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  CreateColor(\"a\", 200, center, middle, 100, 100, \"RED\");\n"
+                  "  Position(\"a\", $x0, $y0);\n"
+                  "  Move(\"a\", 0, @200, @0, null, true);\n"
+                  "  Position(\"a\", $x1, $y1);\n"
+                  "  Draw();\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 3, 16);
+    assert(v_tonum(var_get(n, "$x0")) == 350);
+    assert(v_tonum(var_get(n, "$y0")) == 250);
+    assert(v_tonum(var_get(n, "$x1")) == 550);
+    assert(v_tonum(var_get(n, "$y1")) == 250);
+    int w, h;
+    const uint32_t *px = vnn2_pixels(n, &w, &h);
+    assert(px[300 * w + 400] == 0xff000000u);
+    assert((px[300 * w + 600] & 0xff) == 0xff);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -293,6 +317,7 @@ static const TestCase tests[] = {
     {"obj_query_delete_during_walk", test_obj_query_delete_during_walk},
     {"scrollbar_drag", test_scrollbar_drag},
     {"transition_skip_hide", test_transition_skip_hide},
+    {"move_centered", test_move_centered},
 };
 
 int main(int argc, char **argv) {

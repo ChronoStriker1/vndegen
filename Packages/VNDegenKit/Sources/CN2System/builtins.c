@@ -181,6 +181,19 @@ Image *n2_load_image(N2 *n, const char *src) {
 
 // ---- object creation ----
 
+static void resolve_center(Obj *o) {
+    double px = 0, py = 0;
+    if (o->parent) obj_screen_pos(o->parent, &px, &py);
+    if (o->centerX) {
+        o->x = (N2_W - o->w) / 2.0 - px;
+        o->centerX = false;
+    }
+    if (o->centerY) {
+        o->y = (N2_H - o->h) / 2.0 - py;
+        o->centerY = false;
+    }
+}
+
 static bool bi_CreateTexture(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *src = astr(a, argc, 4);
     Image *img;
@@ -199,6 +212,7 @@ static bool bi_CreateTexture(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
         o->w = img->w;
         o->h = img->h;
     }
+    resolve_center(o);
     return false;
 }
 
@@ -210,6 +224,7 @@ static bool bi_CreateColor(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     o->w = (int)anum(a, argc, 4);
     o->h = (int)anum(a, argc, 5);
     o->color = acolor(a, argc, argc == 8 ? 7 : 6);
+    resolve_center(o);
     return false;
 }
 
@@ -220,6 +235,7 @@ static bool bi_CreateWindow(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     o->y = acoord(a, argc, 3, 0, &o->centerY);
     o->w = (int)anum(a, argc, 4);
     o->h = (int)anum(a, argc, 5);
+    resolve_center(o);
     return false;
 }
 
@@ -231,6 +247,7 @@ static bool bi_CreateText(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     bool autoW = aconst(a, argc, 4, "auto"), autoH = aconst(a, argc, 5, "auto");
     int w = autoW ? 0 : (int)anum(a, argc, 4), h = autoH ? 0 : (int)anum(a, argc, 5);
     o->text = text_new(n, o, astr(a, argc, 6), w, h, autoW);
+    resolve_center(o);
     return false;
 }
 
@@ -457,8 +474,13 @@ static bool bi_Fade(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
 
 static void move_visit(N2 *n, Obj *o, void *ctx) {
     AnimArgs *x = ctx;
-    bool c;
-    double to[3] = {acoord(x->a, x->argc, 2, o->x, &c), acoord(x->a, x->argc, 3, o->y, &c), 0};
+    resolve_center(o);
+    bool cx = false, cy = false;
+    double px = 0, py = 0;
+    if (o->parent) obj_screen_pos(o->parent, &px, &py);
+    double to[3] = {acoord(x->a, x->argc, 2, o->x, &cx), acoord(x->a, x->argc, 3, o->y, &cy), 0};
+    if (cx) to[0] = (N2_W - o->w) / 2.0 - px;
+    if (cy) to[1] = (N2_H - o->h) / 2.0 - py;
     obj_start_anim(n, o, ANIM_MOVE, x->duration, to, x->ease);
 }
 
