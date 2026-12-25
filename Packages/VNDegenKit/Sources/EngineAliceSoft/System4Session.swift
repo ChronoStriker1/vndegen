@@ -15,23 +15,15 @@ nonisolated let system4Log = Logger(subsystem: "com.chronostriker1.vndegen", cat
 /// A System 4 game running on VNDegen's runtime (CSystem4) in this process. The runtime runs the game's bytecode on a
 /// thread of its own; each display refresh steps it on the main thread and shows its CPU frame through `FrameView`,
 /// and its sound plays through `PCMAudioOutput`. The game ending itself ends the session through `onExit`.
-final class System4Session: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
+final class System4Session: FrameSession {
     private var paused: Bool { driver.paused }
-    private let launch: GameLaunch
-    private let root: URL
     private var pacer = System4InputPacer()
     private var focusObservers: [NSObjectProtocol] = []
     private var scrollCarry = 0.0  // fractions of a wheel notch the view reported and the game hasn't had
     private var router = System4InputRouter()
     private var frameSize = CGSize(width: 800, height: 600)
     private lazy var system4Cheats = System4Cheats { [weak self] in self?.engine }
-    var cheats: (any CheatSession)? { system4Cheats }
+    override var cheats: (any CheatSession)? { system4Cheats }
 
     @MainActor static func make(_ launch: GameLaunch, root: URL) -> any EngineSession {
         System4Session(launch, root: root)
@@ -77,18 +69,17 @@ final class System4Session: EngineSession {
     }
 
     init(_ launch: GameLaunch, root: URL) {
-        self.launch = launch
-        self.root = root
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "S4FRAMES", setPaused: { vns4_set_paused($0, $1) }, close: { engine in
-            if let problem = vns4_problem(engine) {
-                system4Log.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vns4_stop(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
+        super.init(
+            launch,
+            root: root,
+            log: system4Log,
+            logName: "system4",
+            pacingTag: "S4FRAMES",
+            setPaused: { vns4_set_paused($0, $1) },
+            problem: { vns4_problem($0) },
+            close: { vns4_stop($0) }
+        )
         driver.willFinish = { [weak self] in self?.stopObservingFocus() }
-        frameView.onReady = { [weak self] in self?.start() }
         frameView.onPointer = { [weak self] event in
             guard let self, !paused else { return }
             #if os(macOS)
@@ -138,35 +129,28 @@ final class System4Session: EngineSession {
         }
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/system4.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data().write(to: logURL)
-        let saveDir = FileCase.resolve(Self.saveFolderName(root), in: root)
-        try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
-        // The Windows font pack is already set up app-wide (FontPack), so the runtime is given no folder of its own.
-        let started: OpaquePointer? = root.path.withCString { rootPath in
-            saveDir.path.withCString { savePath in
-                logURL.path.withCString { logPath in
-                    var settings = VNS4Launch(gameRoot: rootPath, saveDir: savePath, logPath: logPath, fontsDir: nil)
-                    return vns4_start(&settings)
-                }
-            }
-        }
-        guard let started else {
-            let reason = vns4_start_error().map { String(cString: $0) }
-            system4Log.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason ?? "unknown", privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        system4Log.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, audio: { vns4_audio_render($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        system4Cheats.apply(launch.game.cheats ?? CheatSettings())
-        if paused { setPaused(true) }
-        observeFocus()
+    override func start() {
+        startRuntime(
+            open: { logURL in
+                let saveDir = FileCase.resolve(Self.saveFolderName(root), in: root)
+                try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
+                // The Windows font pack is already set up app-wide (FontPack), so the runtime is given no folder of its own.
+                return Self.openWithError({
+                    root.path.withCString { rootPath in
+                        saveDir.path.withCString { savePath in
+                            logURL.path.withCString { logPath in
+                                var settings = VNS4Launch(gameRoot: rootPath, saveDir: savePath, logPath: logPath, fontsDir: nil)
+                                return vns4_start(&settings)
+                            }
+                        }
+                    }
+                }, error: { vns4_start_error() })
+            },
+            audio: { vns4_audio_render($0, $1, $2) },
+            step: { [weak self] engine, ms, link in self?.step(engine, ms, link) },
+            afterRun: { _ in system4Cheats.apply(launch.game.cheats ?? CheatSettings()) },
+            afterPauseSync: { observeFocus() }
+        )
     }
 
     /// Keys let go while another app or window has the keyboard never reach this view, so when the app or its window
@@ -240,7 +224,7 @@ final class System4Session: EngineSession {
 
     // MARK: EngineSession
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         guard !paused else { return }
         let frame = frameView
         deliver(router.translate(event) { frame.framePoint(fromViewNormalized: $0) })
@@ -248,7 +232,7 @@ final class System4Session: EngineSession {
 
     /// The on-screen keyboard: each character's key, if it has one, then the character itself for the game's text
     /// entry, all in order through the pacer like a hardware keyboard's.
-    func type(_ typed: TypedText) {
+    override func type(_ typed: TypedText) {
         guard !paused else { return }
         // Taps go through the router, so a key another source holds stays down.
         switch typed {
@@ -264,7 +248,7 @@ final class System4Session: EngineSession {
         }
     }
 
-    func setPaused(_ paused: Bool) {
+    override func setPaused(_ paused: Bool) {
         let wasPaused = self.paused
         driver.setPaused(paused) { engine in
             // Input still waiting is dropped, and every key and button the game holds lets go now.
@@ -272,14 +256,6 @@ final class System4Session: EngineSession {
             if !paused, wasPaused { pacer.resumed(now: CACurrentMediaTime(), done: Int(vns4_frames_done(engine))) }
             scrollCarry = 0
         }
-    }
-
-    func terminate() {
-        driver.terminate()
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
     }
 }
 
