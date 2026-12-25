@@ -1,62 +1,6 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_DOWN = 0x28, VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_OK = 0x0d, VK_CANCEL = 0x1b };
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 32);
-}
-
-static SG *open_game(const char *dir, const char *saveDir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = saveDir, .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) {
-        fprintf(stderr, "open %s: %s\n", dir, err);
-        return NULL;
-    }
-    run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP);
-    return g;
-}
-
-static bool read_slot(SG *g, int slot, SaveData *s) {
-    char *path = sg_save_path(g, slot);
-    size_t n = 0;
-    u8 *data = sg_read_file(path, &n);
-    free(path);
-    bool ok = data && save_parse(s, data, n);
-    free(data);
-    return ok;
-}
+#include "sgtest.h"
 
 static void remove_slot(SG *g, int slot) {
     char *path = sg_save_path(g, slot);
@@ -68,7 +12,7 @@ static void test_new_game_party(const char *dir, const char *hero, int level, in
                                 const char *weapon, const char *body) {
     char tmp[] = "/tmp/sgtestG.XXXXXX";
     if (!mkdtemp(tmp)) return;
-    SG *g = open_game(dir, tmp);
+    SG *g = open_title(dir, tmp);
     if (!g) {
         CHECK(false);
         return;
@@ -78,7 +22,7 @@ static void test_new_game_party(const char *dir, const char *hero, int level, in
     CHECK(g->scene == SCENE_FIELD);
     CHECK(sg_save_write(g, 3));
     SaveData s;
-    CHECK(read_slot(g, 3, &s));
+    CHECK(read_saved(g, 3, &s));
     CHECK(s.partyCount == 1);
     if (s.partyCount == 1) {
         const SaveHero *h = &s.party[0];
@@ -95,7 +39,7 @@ static void test_new_game_party(const char *dir, const char *hero, int level, in
 }
 
 static void test_load_keeps_party(const char *dir) {
-    SG *g = open_game(dir, NULL);
+    SG *g = open_title(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
@@ -109,12 +53,6 @@ static void test_load_keeps_party(const char *dir) {
     CHECK(member_attack(&g->b.tables, &g->b.party.members[0]) == 25);
     CHECK(member_defense(&g->b.tables, &g->b.party.members[0]) == 15);
     vnsmilegame_close((VNSmileGame *)g);
-}
-
-static Cmd mk(int type, int nest, int n, const i32 *ints) {
-    Cmd c = {type, nest, sg_alloc(sizeof(CmdArg) * (size_t)(n ? n : 1)), n};
-    for (int i = 0; i < n; i++) c.args[i] = (CmdArg){ARG_INT, ints[i], {{0}}, NULL};
-    return c;
 }
 
 static Cmd mk_text(int nest, const char *text) {
@@ -137,8 +75,8 @@ static bool message_is(SG *g, const char *text) {
     return ip->active && ip->state == 1 && ip->page < ip->pageCount && strcmp(ip->pages[ip->page], text) == 0;
 }
 
-static SG *new_game(const char *dir) {
-    SG *g = open_game(dir, NULL);
+static SG *start_new_game(const char *dir, const char *saveDir) {
+    SG *g = open_title(dir, saveDir);
     if (!g) return NULL;
     run(g, 16);
     press(g, VK_OK);
@@ -156,7 +94,7 @@ static void inn_script(SG *g, int price) {
 }
 
 static void test_inn(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = start_new_game(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
@@ -181,7 +119,7 @@ static void test_inn(const char *dir) {
 }
 
 static void test_shop(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = start_new_game(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
@@ -235,7 +173,7 @@ static void bgm_script(SG *g, Guid id) {
 }
 
 static void test_bgm_command(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = start_new_game(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
@@ -262,7 +200,7 @@ static int npc_named(SG *g, const char *eventPrefix) {
 }
 
 static void test_sacred_castle_load(const char *dir) {
-    SG *g = open_game(dir, NULL);
+    SG *g = open_title(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
@@ -291,16 +229,10 @@ static void test_sacred_castle_load(const char *dir) {
 static void test_menu_save(const char *dir) {
     char tmp[] = "/tmp/sgtestG.XXXXXX";
     if (!mkdtemp(tmp)) return;
-    SG *g = open_game(dir, tmp);
+    SG *g = start_new_game(dir, tmp);
     if (!g) {
         CHECK(false);
         return;
-    }
-    run(g, 16);
-    press(g, VK_OK);
-    for (int i = 0; i < 400 && g->interp.active; i++) {
-        press(g, VK_OK);
-        run(g, 200);
     }
     run(g, 200);
     press(g, VK_CANCEL);
@@ -313,7 +245,7 @@ static void test_menu_save(const char *dir) {
     press(g, VK_OK);
     run(g, 100);
     SaveData s;
-    CHECK(read_slot(g, 1, &s));
+    CHECK(read_saved(g, 1, &s));
     if (s.partyCount) {
         CHECK(guid_eq(s.map, g->field.map.id));
         CHECK(s.partyCount == 1 && guid_eq(s.party[0].id, g->b.party.members[0].hero));
@@ -347,6 +279,5 @@ int main(void) {
     } else {
         printf("SG_SACRED not set: Sacred checks skipped\n");
     }
-    printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }

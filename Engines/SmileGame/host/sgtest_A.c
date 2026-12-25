@@ -1,34 +1,5 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "hostpng.h"
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_DOWN = 0x28, VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_OK = 0x0d, VK_CANCEL = 0x1b };
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk, int holdMs) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, holdMs);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 32);
-}
+#include "sgtest.h"
 
 static const char *state_name(SG *g) {
     Interp *ip = &g->interp;
@@ -50,13 +21,13 @@ static bool until_state(SG *g, const char *want, int maxPresses) {
             if (strcmp(state_name(g), want) == 0) return true;
             continue;
         }
-        if (strcmp(state_name(g), "message") == 0 || strcmp(state_name(g), "scroll") == 0 || strcmp(state_name(g), "choice") == 0) press(g, VK_OK, 48);
+        if (strcmp(state_name(g), "message") == 0 || strcmp(state_name(g), "scroll") == 0 || strcmp(state_name(g), "choice") == 0) press(g, VK_OK);
         run(g, 300);
     }
     return strcmp(state_name(g), want) == 0;
 }
 
-static bool showing(SG *g, const char *text) {
+static bool showing_any(SG *g, const char *text) {
     Interp *ip = &g->interp;
     if (!ip->active) return false;
     if (ip->state == 1 && ip->page < ip->pageCount && strstr(ip->pages[ip->page], text)) return true;
@@ -66,12 +37,12 @@ static bool showing(SG *g, const char *text) {
 
 static bool upto(SG *g, const char *text, int maxPresses) {
     for (int i = 0; i < maxPresses; i++) {
-        for (int t = 0; t < 3000 && !showing(g, text) && (!g->interp.active || g->interp.state == 0 || g->interp.state == 3 || g->interp.state == 5); t += 16) run(g, 16);
-        if (showing(g, text)) {
+        for (int t = 0; t < 3000 && !showing_any(g, text) && (!g->interp.active || g->interp.state == 0 || g->interp.state == 3 || g->interp.state == 5); t += 16) run(g, 16);
+        if (showing_any(g, text)) {
             run(g, 1200);
             return true;
         }
-        if (g->interp.active) press(g, VK_OK, 48);
+        if (g->interp.active) press(g, VK_OK);
         run(g, 250);
     }
     return false;
@@ -146,10 +117,14 @@ static bool walk_to(SG *g, int tx, int tz) {
     return ok;
 }
 
-static void shot(SG *g, const char *dir, const char *name) {
+static bool shot(SG *g, const char *dir, const char *name) {
     char path[1400];
     snprintf(path, sizeof path, "%s/%s.png", dir, name);
-    write_png(path, g->fb, g->w, g->h, 1, 1);
+    if (!write_png(path, g->fb, g->w, g->h, 1, 1)) {
+        fprintf(stderr, "can't write %s\n", path);
+        return false;
+    }
+    return true;
 }
 
 static void where(SG *g, const char *tag) {
@@ -170,7 +145,7 @@ static int drive(int argc, char **argv) {
         return 1;
     }
     run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP, 48);
+    if (g->titleCursor == 1) press(g, VK_UP);
     int rc = 0;
     for (int i = 4; i < argc && !rc; i++) {
         const char *c = argv[i];
@@ -179,13 +154,13 @@ static int drive(int argc, char **argv) {
         sg_log(g, "== %s", c);
         if (sscanf(c, "wait:%d", &a) == 1) run(g, a);
         else if (strcmp(c, "ok") == 0) {
-            press(g, VK_OK, 48);
+            press(g, VK_OK);
             run(g, 200);
         } else if (strcmp(c, "cancel") == 0) {
-            press(g, VK_CANCEL, 48);
+            press(g, VK_CANCEL);
             run(g, 200);
-        } else if (sscanf(c, "hold:%c,%d", s, &a) == 2) press(g, vk_of(s[0]), a);
-        else if (sscanf(c, "key:%c", s) == 1) press(g, vk_of(s[0]), 48), run(g, 300);
+        } else if (sscanf(c, "hold:%c,%d", s, &a) == 2) press_hold(g, vk_of(s[0]), a);
+        else if (sscanf(c, "key:%c", s) == 1) press(g, vk_of(s[0])), run(g, 300);
         else if (sscanf(c, "until:%255s", s) == 1) {
             if (!until_state(g, s, 400)) {
                 where(g, "until failed");
@@ -202,8 +177,8 @@ static int drive(int argc, char **argv) {
                 rc = 1;
                 break;
             }
-            for (int k = 0; k < a; k++) press(g, VK_DOWN, 48), run(g, 60);
-            press(g, VK_OK, 48);
+            for (int k = 0; k < a; k++) press(g, VK_DOWN), run(g, 60);
+            press(g, VK_OK);
             run(g, 200);
         } else if (sscanf(c, "to:%d,%d", &a, &b) == 2) {
             Guid map = g->field.map.id;
@@ -221,17 +196,18 @@ static int drive(int argc, char **argv) {
             }
             run(g, 100);
         } else if (sscanf(c, "talk:%c", s) == 1) {
-            press(g, vk_of(s[0]), 48);
+            press(g, vk_of(s[0]));
             run(g, 100);
-            press(g, VK_OK, 48);
+            press(g, VK_OK);
             run(g, 300);
         } else if (sscanf(c, "save:%d", &a) == 1) {
             if (!sg_save_write(g, a)) rc = 1;
         } else if (sscanf(c, "load:%d", &a) == 1) {
             if (!sg_save_read(g, a)) rc = 1;
             run(g, 500);
-        } else if (sscanf(c, "shot:%255s", s) == 1) shot(g, argv[3], s);
-        else if (sscanf(c, "where:%255s", s) == 1) where(g, s);
+        } else if (sscanf(c, "shot:%255s", s) == 1) {
+            if (!shot(g, argv[3], s)) rc = 1;
+        } else if (sscanf(c, "where:%255s", s) == 1) where(g, s);
         else {
             fprintf(stderr, "unknown %s\n", c);
             rc = 2;
@@ -240,18 +216,6 @@ static int drive(int argc, char **argv) {
     where(g, "end");
     vnsmilegame_close((VNSmileGame *)g);
     return rc;
-}
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
-
-static Cmd mk(int type, int nest, int n, const i32 *ints) {
-    Cmd c = {type, nest, sg_alloc(sizeof(CmdArg) * (size_t)(n ? n : 1)), n};
-    for (int i = 0; i < n; i++) c.args[i] = (CmdArg){ARG_INT, ints[i], {{0}}, NULL};
-    return c;
 }
 
 static void run_script(SG *g, Cmd *cmds, int n) {
@@ -346,8 +310,8 @@ static void test_choice_cases(void) {
         for (int i = 0; i < 7; i++) free(cmds[i].args);
         run(g, 32);
         CHECK(g->interp.state == 4);
-        for (int k = 0; k < pick; k++) press(g, VK_DOWN, 32);
-        press(g, VK_OK, 32);
+        for (int k = 0; k < pick; k++) press_hold(g, VK_DOWN, 32);
+        press_hold(g, VK_OK, 32);
         run(g, 32);
         static const i32 want[3] = {110, 111, 100};
         CHECK(g->vars[5] == want[pick]);
@@ -356,31 +320,18 @@ static void test_choice_cases(void) {
     free_bare(g);
 }
 
-static SG *open_game(const char *dir, const char *log) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = NULL, .logPath = log, .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) {
-        fprintf(stderr, "open %s: %s\n", dir, err);
-        return NULL;
-    }
-    run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP, 48);
-    return g;
-}
-
 static bool on_map(SG *g, const char *name, int x, int z) {
     return g->field.map.name && strcmp(g->field.map.name, name) == 0 && (int)floorf(g->field.player.x) == x && (int)floorf(g->field.player.z) == z;
 }
 
 static void test_colette(const char *dir) {
-    SG *g = open_game(dir, NULL);
+    SG *g = open_title(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
     }
     run(g, 16);
-    press(g, VK_OK, 48);
+    press(g, VK_OK);
     run(g, 2000);
     CHECK(until_state(g, "field", 400));
     CHECK(on_map(g, "NO NAME", 14, 6));
@@ -388,8 +339,8 @@ static void test_colette(const char *dir) {
     CHECK(sga_floor(g, 14, 28) == 2);
     CHECK(sga_floor(g, 13, 28) == 3);
     CHECK(sga_floor(g, 14, 6) == 3);
-    press(g, VK_RIGHT, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_RIGHT);
+    press(g, VK_OK);
     CHECK(upto(g, "城に眠る", 20));
     int pg = g->interp.page;
     CHECK(pg == 1 && g->interp.pageCount == 3);
@@ -402,26 +353,26 @@ static void test_colette(const char *dir) {
     CHECK(sga_item_count(g, guid("e33cea40-0c59-4f76-8d89-a4ccccc40c75")) == 1);
     CHECK(g->vars[0] == 2);
     CHECK(walk_to(g, 10, 5));
-    press(g, VK_UP, 400);
+    press_hold(g, VK_UP, 400);
     run(g, 2500);
     CHECK(on_map(g, "ログ", 26, 17));
     CHECK(walk_to(g, 0, 17));
     run(g, 2500);
     CHECK(until_state(g, "choice", 20));
     CHECK(g->field.map.name && strcmp(g->field.map.name, "地下牢") == 0);
-    press(g, VK_OK, 48);
+    press(g, VK_OK);
     CHECK(until_state(g, "choice", 20));
     CHECK(g->vars[2] == 1);
-    press(g, VK_DOWN, 48);
-    press(g, VK_DOWN, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_DOWN);
+    press(g, VK_DOWN);
+    press(g, VK_OK);
     run(g, 2500);
     CHECK(until_state(g, "field", 20));
     CHECK(on_map(g, "NO NAME", 10, 6));
     CHECK(g->field.player.dir == 2);
     CHECK(walk_to(g, 14, 6));
-    press(g, VK_RIGHT, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_RIGHT);
+    press(g, VK_OK);
     CHECK(upto(g, "むむ、あの女", 10));
     CHECK(until_state(g, "field", 50));
     CHECK(g->vars[0] == 3 && g->vars[2] == 2);
@@ -430,20 +381,20 @@ static void test_colette(const char *dir) {
     CHECK(until_state(g, "field", 20));
     CHECK(on_map(g, "城下町", 3, 9));
     CHECK(walk_to(g, 6, 22));
-    press(g, VK_RIGHT, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_RIGHT);
+    press(g, VK_OK);
     CHECK(upto(g, "外にはモンスターがウヨウヨ", 10));
     vnsmilegame_close((VNSmileGame *)g);
 }
 
 static void test_sacred(const char *dir) {
-    SG *g = open_game(dir, NULL);
+    SG *g = open_title(dir, NULL);
     if (!g) {
         CHECK(false);
         return;
     }
     run(g, 16);
-    press(g, VK_OK, 48);
+    press(g, VK_OK);
     run(g, 1500);
     CHECK(upto(g, "本作品は18歳以上", 10));
     CHECK(upto(g, "すごく鈍い音", 200));
@@ -463,14 +414,14 @@ static void test_sacred(const char *dir) {
     CHECK(on_map(g, "ルディアノ城", 35, 10));
     CHECK(g->switches[20] == 1);
     CHECK(walk_to(g, 24, 15));
-    press(g, VK_UP, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_UP);
+    press(g, VK_OK);
     CHECK(until_state(g, "field", 100));
     CHECK(g->b.party.money == 100);
     CHECK(g->switches[21] == 1);
     CHECK(walk_to(g, 35, 29));
-    press(g, VK_DOWN, 48);
-    press(g, VK_OK, 48);
+    press(g, VK_DOWN);
+    press(g, VK_OK);
     CHECK(upto(g, "これからダンジョンへ", 10));
     CHECK(until_state(g, "choice", 10));
     CHECK(g->interp.a.choiceCount == 3 && strcmp(g->interp.a.choices[1], "模擬戦闘をしたい") == 0);

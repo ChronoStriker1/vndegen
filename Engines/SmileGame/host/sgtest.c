@@ -1,26 +1,6 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
+#include "sgtest.h"
 
 static void put32(u8 *p, u32 v) {
     for (int i = 0; i < 4; i++) p[i] = (u8)(v >> (8 * i));
@@ -111,19 +91,10 @@ static void test_script_synthetic(void) {
     script_free(&s);
 }
 
-static SG *open_game(const char *dir) {
-    if (!dir) return NULL;
-    VNSmileGameConfig cfg = {.gameDir = dir, .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
-    return g;
-}
-
 static const SgrRec *map_rec(SG *g, const char *id) { return game_record(&g->data, SGR_MAP, 0, guid(id), NULL); }
 
 static void test_colette(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     CHECK(g->data.pack.count == 1898);
@@ -255,7 +226,7 @@ static void test_colette(const char *dir) {
 }
 
 static void test_sacred(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     CHECK(g->data.mapCount == 81);

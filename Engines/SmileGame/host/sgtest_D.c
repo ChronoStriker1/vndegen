@@ -1,20 +1,4 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
+#include "sgtest.h"
 
 static bool near(float a, float b, float tol) { return fabsf(a - b) <= tol; }
 
@@ -101,16 +85,8 @@ static const SgrRec *map_record(SG *g, const char *file) {
     return NULL;
 }
 
-static SG *open_game(const char *dir) {
-    char err[256];
-    VNSmileGameConfig cfg = {.gameDir = dir};
-    VNSmileGame *vg = vnsmilegame_open(&cfg, err, sizeof err);
-    if (!vg) fprintf(stderr, "open %s: %s\n", dir, err);
-    return (SG *)vg;
-}
-
 static void test_colette(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     MapLook l;
@@ -151,9 +127,8 @@ static void test_colette(const char *dir) {
     for (int i = 0; i < 3; i++) {
         const float *m = c->m;
         float px = wx[i], py = 2.0f, pz = 11.5f;
-        float x = m[0] * px + m[1] * py + m[2] * pz + m[3], y = m[4] * px + m[5] * py + m[6] * pz + m[7], z = m[8] * px + m[9] * py + m[10] * pz + m[11];
+        float x = m[0] * px + m[1] * py + m[2] * pz + m[3], z = m[8] * px + m[9] * py + m[10] * pz + m[11];
         sx[i] = c->cx + x * c->focal / z;
-        (void)y;
     }
     CHECK(near(sx[0], 370.0f, 4.0f));
     CHECK(near(sx[1], 589.0f, 4.0f));
@@ -162,7 +137,7 @@ static void test_colette(const char *dir) {
 }
 
 static void test_sacred(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     MapLook l;

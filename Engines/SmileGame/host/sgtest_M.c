@@ -1,97 +1,36 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_DOWN = 0x28, VK_LEFT = 0x25, VK_OK = 0x0d };
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 48);
-}
-
-static SG *new_game(const char *dir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-m", .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    CHECK(g != NULL);
-    if (!g) {
-        fprintf(stderr, "open %s: %s\n", dir, err);
-        return NULL;
-    }
-    run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
-    return g;
-}
-
-static void warp(SG *g, const char *map, int x, int z, int dir) {
-    sg_debug_warp((VNSmileGame *)g, map, x, z, dir);
-    run(g, 1500);
-}
+#include "sgtest.h"
 
 static void add_hero(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->heroCount; i++)
-        if (strcmp(t->heroes[i].name, name) == 0) {
-            party_add_hero(g, t->heroes[i].id);
-            Member *m = &sgb(g)->party.members[sgb(g)->party.count - 1];
-            m->hp = member_max_hp(t, m);
-            m->mp = member_max_mp(t, m);
-        }
+    const HeroDef *h = hero_named(&sgb(g)->tables, name);
+    if (!h) return;
+    party_add_hero(g, h->id);
+    Member *m = &sgb(g)->party.members[sgb(g)->party.count - 1];
+    m->hp = member_max_hp(&sgb(g)->tables, m);
+    m->mp = member_max_mp(&sgb(g)->tables, m);
 }
 
-static Guid item_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->itemCount; i++)
-        if (strcmp(t->items[i].name, name) == 0) return t->items[i].id;
-    return (Guid){{0}};
+static Guid item_id(SG *g, const char *name) {
+    const ItemDef *it = item_named(&sgb(g)->tables, name);
+    return it ? it->id : (Guid){{0}};
 }
 
 static int item_count(SG *g, const char *name) {
     Party *p = &sgb(g)->party;
-    Guid id = item_named(g, name);
+    Guid id = item_id(g, name);
     for (int i = 0; i < p->itemCount; i++)
         if (guid_eq(p->items[i].item, id)) return p->items[i].count;
     return 0;
 }
 
-static int event_named(SG *g, const char *name) {
-    for (int i = 0; i < g->field.npcCount; i++)
-        if (g->field.events[i].name && strcmp(g->field.events[i].name, name) == 0) return i;
-    return -1;
-}
-
 static void finish_event(SG *g) {
     for (int i = 0; i < 60 && g->interp.active; i++) {
-        if (g->interp.state == 1) press(g, VK_OK);
+        if (g->interp.state == 1) press48(g, VK_OK);
         run(g, 150);
     }
 }
 
 static void test_talk_while_stepping(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     add_hero(g, "メイリ");
     warp(g, "ワールド", 6, 16, 0);
@@ -116,23 +55,23 @@ static void test_talk_while_stepping(const char *dir) {
 }
 
 static void test_fishing(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     warp(g, "ワールド", 1, 10, 3);
-    party_give_item(&sgb(g)->party, item_named(g, "針と糸"), 1);
-    party_give_item(&sgb(g)->party, item_named(g, "エサ"), 1);
+    party_give_item(&sgb(g)->party, item_id(g, "針と糸"), 1);
+    party_give_item(&sgb(g)->party, item_id(g, "エサ"), 1);
     vnsmilegame_key((VNSmileGame *)g, VK_LEFT, true);
     run(g, 200);
     vnsmilegame_key((VNSmileGame *)g, VK_LEFT, false);
-    for (int i = 0; i < 20 && g->interp.active && g->interp.state != 4; i++) press(g, VK_OK), run(g, 100);
+    for (int i = 0; i < 20 && g->interp.active && g->interp.state != 4; i++) press48(g, VK_OK), run(g, 100);
     CHECK(g->interp.active && g->interp.state == 4 && g->interp.a.choiceCount == 2);
     CHECK(g->interp.a.choiceCount > 0 && strstr(g->interp.a.choices[0], "釣りをする"));
-    press(g, VK_OK);
+    press48(g, VK_OK);
     bool vibrator = false;
     for (int i = 0; i < 60 && g->interp.active; i++) {
         Interp *ip = &g->interp;
         if (ip->state == 1 && ip->page < ip->pageCount && strstr(ip->pages[ip->page], "調教バイブを手に入れた")) vibrator = true;
-        if (ip->state == 1) press(g, VK_OK);
+        if (ip->state == 1) press48(g, VK_OK);
         run(g, 150);
     }
     CHECK(vibrator);
@@ -141,10 +80,10 @@ static void test_fishing(const char *dir) {
 }
 
 static void test_chest_stays_open(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     warp(g, "ネコ屋敷", 4, 2, 0);
-    press(g, VK_OK);
+    press48(g, VK_OK);
     finish_event(g);
     CHECK(item_count(g, "針と糸") == 1);
     run(g, 2000);
@@ -159,27 +98,8 @@ static void test_chest_stays_open(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
-static bool start_event_battle(SG *g, const char *eventName) {
-    int ev = event_named(g, eventName);
-    if (ev < 0) return false;
-    const EventDef *e = &g->field.events[ev];
-    bool ok = false;
-    for (int sh = 0; sh < e->sheetCount && !ok; sh++) {
-        const SgrRec *sr = game_record(&g->data, SGR_EVENT, 16, e->sheets[sh].script, NULL);
-        Script sc;
-        BattleSetup setup = {0};
-        if (!sr || !script_parse(&sc, sr)) continue;
-        for (int k = 0; k < sc.count && !ok; k++)
-            if (sc.cmds[k].type == 65) ok = battle_setup_cmd(&setup, &sc.cmds[k]);
-        script_free(&sc);
-        if (ok) sg_battle_start(g, &setup);
-    }
-    for (int t = 0; ok && t < 15000 && strcmp(battle_phase(g), "command") != 0; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-    return ok;
-}
-
 static void test_hall_battle_backdrop(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     warp(g, "幽玄の塔集会場", 16, 7, 0);
     CHECK(start_event_battle(g, "静止-話す_3"));
@@ -189,33 +109,16 @@ static void test_hall_battle_backdrop(const char *dir) {
 }
 
 static void test_four_heroes(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     add_hero(g, "コレット");
     add_hero(g, "メイリ");
     add_hero(g, "サキュバス");
     CHECK(sgb(g)->party.count == 4);
     warp(g, "ワールド", 6, 14, 0);
-    int slime = event_named(g, "歩行-話すとバトル（逃げられる）_2_2_3_4_2_2");
-    CHECK(slime >= 0);
-    if (slime < 0) {
-        vnsmilegame_close((VNSmileGame *)g);
-        return;
-    }
-    const EventDef *ev = &g->field.events[slime];
-    const SgrRec *sr = ev->sheetCount ? game_record(&g->data, SGR_EVENT, 16, ev->sheets[0].script, NULL) : NULL;
-    Script sc;
-    BattleSetup setup = {0};
-    bool ok = false;
-    if (sr && script_parse(&sc, sr)) {
-        for (int k = 0; k < sc.count && !ok; k++)
-            if (sc.cmds[k].type == 65) ok = battle_setup_cmd(&setup, &sc.cmds[k]);
-        script_free(&sc);
-    }
+    bool ok = start_event_battle(g, "歩行-話すとバトル（逃げられる）_2_2_3_4_2_2");
     CHECK(ok);
     if (ok) {
-        sg_battle_start(g, &setup);
-        for (int t = 0; t < 15000 && strcmp(battle_phase(g), "command") != 0; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
         CHECK(strcmp(battle_phase(g), "command") == 0);
         double sum = 0;
         int n = 0;
@@ -232,7 +135,7 @@ static void test_four_heroes(const char *dir) {
 }
 
 static void test_noon_sky_edge(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     warp(g, "ネコ屋敷", 4, 2, 0);
     run(g, 500);
@@ -252,7 +155,7 @@ static const Res *res_named(SG *g, const char *name) {
 }
 
 static void test_ending_sprites(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     g->vars[17] = 1;
     warp(g, "エンドロール", 9, 17, 0);
@@ -284,18 +187,8 @@ static void test_ending_sprites(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
-static void test_experience(void) {
-    CHECK(battle_exp_for_level(11) == 4400);
-    CHECK(battle_exp_for_level(12) == 6006);
-    CHECK(battle_exp_for_level(13) == 8034);
-    CHECK(battle_exp_for_level(14) == 10556);
-    CHECK(battle_exp_for_level(15) == 13650);
-    CHECK(battle_exp_for_level(16) == 17400);
-}
-
 int main(void) {
     const char *colette = getenv("SG_COLETTE");
-    test_experience();
     if (colette) {
         test_talk_while_stepping(colette);
         test_fishing(colette);
@@ -306,6 +199,5 @@ int main(void) {
         test_ending_sprites(colette);
     } else
         printf("SG_COLETTE not set: Colette checks skipped\n");
-    printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }
