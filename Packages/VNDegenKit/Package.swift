@@ -240,7 +240,7 @@ let package = Package(
         .testTarget(name: "MetadataTests", dependencies: ["Metadata", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "GameInputTests", dependencies: ["GameInput", "TestSupport"]),
         .testTarget(name: "ControllerUITests", dependencies: ["ControllerUI", "VNCore"]),
-        .testTarget(name: "LockTests", dependencies: ["Lock", "VNCore"]),
+        .testTarget(name: "LockTests", dependencies: ["Lock", "VNCore", "TestSupport"]),
         .testTarget(name: "HubUITests", dependencies: ["HubUI", "VNCore", "GameInput", "Metadata", "Lock", "SaveSync", "EngineRenPy", "EngineNScripter", "EngineRPGMaker", "TestSupport"]),
         .testTarget(name: "SaveSyncTests", dependencies: ["SaveSync", "Rclone", "RegistryFile", "EngineRPGMaker", "EngineRenPy", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "RcloneTests", dependencies: ["Rclone", "CRclone", "TestSupport"]),
