@@ -273,6 +273,21 @@ static void test_empty_wav_no_leak(const char *root) {
     s3_audio_free(&s);
 }
 
+static void test_short_gaiji_dat(const char *root) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/short_gaiji", root);
+    mkdir(dir, 0755);
+    char *path = s3_path(dir, "GAIJI.DAT");
+    s3_write_file(path, "short", 5);
+    free(path);
+    S3 s;
+    memset(&s, 0, sizeof s);
+    s.gameDir = dir;
+    s3_gaiji_load(&s);
+    check(s.gaijiCount == 0, "short GAIJI.DAT loads 0 glyphs without aborting");
+    free(s.gaiji);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
@@ -281,6 +296,7 @@ int main(int argc, char **argv) {
     test_num_text_wide_width(argv[1]);
     test_zoom_effect_key_color();
     test_empty_wav_no_leak(argv[1]);
+    test_short_gaiji_dat(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
