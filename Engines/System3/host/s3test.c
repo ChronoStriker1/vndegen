@@ -183,11 +183,66 @@ static void test_save30_palbank_roundtrip(const char *root) {
     free(badPath);
 }
 
+static void put32(u8 *p, u32 v) {
+    p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
+}
+
+static void write_sa_ald(const char *dir, const u8 *code, size_t len) {
+    u8 buf[256 * 4];
+    memset(buf, 0, sizeof buf);
+    buf[0] = 1;
+    buf[3] = 2;
+    buf[256 + 0] = 1;
+    buf[256 + 1] = 1;
+    buf[256 + 2] = 0;
+    u8 *ent = buf + 512;
+    put32(ent + 0, 32);
+    put32(ent + 4, (u32)(32 + len));
+    u8 *pg = ent + 32;
+    put32(pg + 4, 32);
+    memcpy(pg + 32, code, len);
+    char *ain = s3_path(dir, "System39.ain");
+    s3_write_file(ain, "", 0);
+    free(ain);
+    char *ald = s3_path(dir, "TestSA.ALD");
+    s3_write_file(ald, buf, sizeof buf);
+    free(ald);
+}
+
+static void test_num_text_wide_width(const char *root) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/num_text", root);
+    mkdir(dir, 0755);
+    u8 code[64];
+    size_t n = 0;
+    code[n++] = 'M'; code[n++] = 'H';
+    emit_expr(code, &n, 1);
+    emit_expr(code, &n, 20);
+    emit_expr(code, &n, 5);
+    code[n++] = 'A';
+    write_sa_ald(dir, code, n);
+
+    VNS3Config cfg = { .gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1767225600 };
+    char err[256] = "";
+    VNS3 *g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "num_text game opens");
+    if (!g) return;
+    vns3_frame(g, 16);
+    S3 *s = (S3 *)g;
+    u8 expect[41];
+    for (int i = 0; i < 19; i++) { expect[i * 2] = 0x81; expect[i * 2 + 1] = 0x40; }
+    expect[38] = 0x82; expect[39] = 0x54; expect[40] = 0;
+    check(s->str[1] != NULL && strlen(s->str[1]) == 40 && memcmp(s->str[1], expect, 40) == 0,
+          "MH with width 20 keeps all 19 spaces and digit 5");
+    vns3_close(g);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
     test_v_keeps_b3_save_flag(argv[1]);
     test_save30_palbank_roundtrip(argv[1]);
+    test_num_text_wide_width(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
