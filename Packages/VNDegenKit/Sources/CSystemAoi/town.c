@@ -176,7 +176,6 @@ int sa_town_type_row(const Town *t, int id) {
 void sa_town_new_game(Town *t) {
     memset(t->cell, 0, sizeof t->cell);
     t->stage = 1;
-    t->condition = 100;
     int maou = sa_town_type_row(t, 100);
     int start = maou >= 0 ? sa_table_int(&t->build, maou, 7) : 44;
     if (start >= 0 && start < TOWN_CELLS) {

@@ -795,7 +795,6 @@ typedef struct Town {
     Table build, mass, lvup;
     Facility cell[TOWN_CELLS];
     int stage;
-    int condition;
     Party *party;
     Image *bg[8];
     Image **tile;
