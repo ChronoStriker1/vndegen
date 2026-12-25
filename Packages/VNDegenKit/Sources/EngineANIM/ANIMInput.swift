@@ -13,6 +13,7 @@ nonisolated struct ANIMInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var wheelNotches = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -40,6 +41,14 @@ nonisolated struct ANIMInputRouter {
             scrolled -= Double(notches) * Self.pointsPerNotch
             return [.wheel(-notches)]
         }
+    }
+
+    mutating func scrollWheel(_ notches: Double) -> [ANIMInput] {
+        wheelNotches += notches
+        let whole = Int(wheelNotches)
+        guard whole != 0 else { return [] }
+        wheelNotches -= Double(whole)
+        return [.wheel(whole)]
     }
 
     mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [ANIMInput] {

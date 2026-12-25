@@ -67,3 +67,16 @@ import VNCore
         #expect(!vnanim_probe(root.path, &title, title.count))
     }
 }
+
+@Suite struct ANIMInputTests {
+    @Test func scrollWheelAccumulatesFractionalNotches() {
+        var router = ANIMInputRouter()
+        var total = 0
+        for _ in 0 ..< 30 {
+            for input in router.scrollWheel(0.4) {
+                if case let .wheel(n) = input { total += n }
+            }
+        }
+        #expect(total == 12)
+    }
+}
