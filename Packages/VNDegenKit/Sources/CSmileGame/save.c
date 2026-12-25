@@ -420,24 +420,6 @@ bool sg_player_at_least(SG *g, int major, int minor) {
     return ok;
 }
 
-static bool default_camera(SG *g, float *pitch, float *dist, float *fov) {
-    Sgr *f = &g->data.settingsFile;
-    for (int i = 0; i < f->count; i++) {
-        const SgrRec *r = &f->recs[i];
-        if (r->type != SGR_SETTINGS) continue;
-        for (u32 o = 12; o + 8 <= r->size; o++) {
-            float v;
-            memcpy(&v, r->body + o, 4);
-            if (v != 70.0f || get_i32(r->body + o - 8) != 0 || get_i32(r->body + o - 4) != 0) continue;
-            memcpy(pitch, r->body + o - 12, 4);
-            memcpy(dist, r->body + o + 4, 4);
-            *fov = v;
-            return *pitch < 0 && *pitch > -90 && *dist > 0 && *dist < 100;
-        }
-    }
-    return false;
-}
-
 void sg_save_new_game(SG *g) {
     SgE *e = &g->e;
     SaveData *s = &e->save;
@@ -467,7 +449,14 @@ void sg_save_new_game(SG *g) {
     s->cameraDistance = 3;
     s->cameraFov = 70;
     s->cameraScale = 0.9f;
-    if (!default_camera(g, &s->cameraPitch, &s->cameraDistance, &s->cameraFov)) sg_log(g, "save: no default camera in game settings");
+    float cam[8];
+    if (sg_game_camera(g, cam)) {
+        s->cameraPitch = cam[0];
+        s->cameraFov = cam[3];
+        s->cameraDistance = cam[4];
+    } else {
+        sg_log(g, "save: no default camera in game settings");
+    }
     e->haveSave = true;
 }
 

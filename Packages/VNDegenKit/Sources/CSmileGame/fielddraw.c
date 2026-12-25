@@ -428,7 +428,7 @@ static void light_setup(SG *g, View *v, float sun[3]) {
     r3_light(&g->r3, a, s, sun);
 }
 
-static bool game_camera(SG *g, float out[8]) {
+bool sg_game_camera(SG *g, float out[8]) {
     const SgrRec *rec = g->data.settingsFile.count ? &g->data.settingsFile.recs[0] : NULL;
     if (!rec) return false;
     for (u32 i = 0; i + 36 <= rec->size; i++) {
@@ -457,7 +457,7 @@ static void pose_default(SG *g, View *v) {
     ViewPose *p = &v->base;
     memset(p, 0, sizeof *p);
     float f[8] = {kDefaultPitch, 0, 0, kDefaultFov, kDefaultDistance, -1, 0, 0};
-    game_camera(g, f);
+    sg_game_camera(g, f);
     pose_from(p, f);
     p->follow = true;
     if (v->look.hasCamera && v->look.cameraKind == 0) pose_from(p, v->look.camera);

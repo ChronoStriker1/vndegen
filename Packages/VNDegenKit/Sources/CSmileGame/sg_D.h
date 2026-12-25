@@ -145,6 +145,7 @@ void sg_camera_get(SG *g, ViewPose *out);
 void sg_camera_to(SG *g, const ViewPose *pose, u32 ms);
 bool sg_camera_moving(SG *g);
 void sg_camera_command(SG *g, const Cmd *c);
+bool sg_game_camera(SG *g, float out[8]);
 
 void sg_actor_motion(Actor *a, const char *motion);
 
