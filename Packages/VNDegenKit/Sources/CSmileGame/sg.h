@@ -392,6 +392,7 @@ void field_draw(SG *g);
 
 #include "sg_A.h"
 #include "sg_B.h"
+#include "sg_C.h"
 #include "sg_E.h"
 #include "sg_I.h"
 
@@ -466,6 +467,10 @@ struct SG {
     SgB b;
     SgE e;
     SgI fi;
+    struct Battle *battle;
+    u32 battleSeed;
+    bool battleSeeded;
+    BattleEnc battleEnc;
 };
 
 bool sg_pressed(SG *g, u32 key);
@@ -473,7 +478,6 @@ bool sg_local_switch(SG *g, Guid event, int index);
 void text_outlined(SG *g, int x, int y, int px, const char *s, u32 color);
 
 #include "sg_D.h"
-#include "sg_C.h"
 #include "sg_K.h"
 #include "sg_L.h"
 #include "sg_M.h"
