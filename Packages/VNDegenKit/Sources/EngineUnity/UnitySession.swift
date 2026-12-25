@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Darwin
 import OSLog
 import RegistryFile
 import VNCore
@@ -172,8 +173,6 @@ final class UnityCrossOverSession: UnityExternalSession {
         try Data().write(to: bottle.readyMarker)
     }
 
-    /// Moves everything in `source` into `target`, folder by folder, keeping what `target` already has where both hold
-    /// the same file, and removes `source` once it's empty. Links are moved as links, never followed.
     static func merge(_ source: URL, into target: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
@@ -185,9 +184,16 @@ final class UnityCrossOverSession: UnityExternalSession {
                 try fm.moveItem(at: from, to: to)
             } else if fromIsFolder, toIsFolder {
                 try merge(from, into: to)
+            } else if !fromIsFolder, !toIsFolder {
+                let fromDate = (try? fm.attributesOfItem(atPath: from.path)[.modificationDate] as? Date) ?? .distantPast
+                let toDate = (try? fm.attributesOfItem(atPath: to.path)[.modificationDate] as? Date) ?? .distantPast
+                if fromDate > toDate {
+                    guard Darwin.rename(from.path, to.path) == 0 else {
+                        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+                    }
+                }
             }
         }
-        // A file in both places stays in `source`, which then isn't empty and isn't removed.
         if try fm.contentsOfDirectory(atPath: source.path).isEmpty { try fm.removeItem(at: source) }
     }
 

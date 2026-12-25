@@ -209,6 +209,35 @@ import VNCore
             #expect(try String(contentsOf: saves.appending(path: path), encoding: .utf8) == text)
         }
     }
+
+    @Test func mergeKeepsTheNewerSaveWhenBothPlacesHoldTheSameFile() throws {
+        let fm = FileManager.default
+        let base = TestFolders.root.appending(path: "merge-newer-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let aside = base.appending(path: "aside"), saves = base.appending(path: "saves")
+        try fm.createDirectory(at: aside.appending(path: "Studio/Game"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: saves.appending(path: "Studio/Game"), withIntermediateDirectories: true)
+        let older = Date(timeIntervalSince1970: 1_000)
+        let newer = Date(timeIntervalSince1970: 2_000)
+
+        let asideOne = aside.appending(path: "Studio/Game/1.sav")
+        let savesOne = saves.appending(path: "Studio/Game/1.sav")
+        try Data("v1".utf8).write(to: asideOne)
+        try Data("v2".utf8).write(to: savesOne)
+        try fm.setAttributes([.modificationDate: older], ofItemAtPath: asideOne.path)
+        try fm.setAttributes([.modificationDate: newer], ofItemAtPath: savesOne.path)
+
+        let asideTwo = aside.appending(path: "Studio/Game/2.sav")
+        let savesTwo = saves.appending(path: "Studio/Game/2.sav")
+        try Data("newer-aside".utf8).write(to: asideTwo)
+        try Data("older-saves".utf8).write(to: savesTwo)
+        try fm.setAttributes([.modificationDate: newer], ofItemAtPath: asideTwo.path)
+        try fm.setAttributes([.modificationDate: older], ofItemAtPath: savesTwo.path)
+
+        try UnityCrossOverSession.merge(saves, into: aside)
+        #expect(try String(contentsOf: asideOne, encoding: .utf8) == "v2")
+        #expect(try String(contentsOf: asideTwo, encoding: .utf8) == "newer-aside")
+    }
 }
 
 @MainActor
