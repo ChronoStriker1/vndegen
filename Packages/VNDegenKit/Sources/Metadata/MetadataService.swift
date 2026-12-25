@@ -140,12 +140,13 @@ public final class MetadataService {
                 game.metadata?.screenshots = merged.screenshots ?? before?.screenshots
                 game.metadata?.videos = merged.videos ?? before?.videos
             }
-            game.interruptedArtwork = HTTP.background?.hasHappened == true ? replaceable : nil
+            game.interruptedArtwork = earlier != nil || HTTP.background?.hasHappened == true ? replaceable : nil
         }
         let applied = library.game(id)?.metadata?.refs
         let filled = await fillArtwork(id, refs: merged.refs, replacing: replaceable, in: library)
-        guard HTTP.background?.hasHappened == true, library.game(id)?.metadata?.refs == applied else { return }
-        library.update(id) { $0.interruptedArtwork = replaceable.merging(filled) { $1 } }
+        let interrupted = HTTP.background?.hasHappened == true
+        guard interrupted || earlier != nil, library.game(id)?.metadata?.refs == applied else { return }
+        library.update(id) { $0.interruptedArtwork = interrupted ? replaceable.merging(filled) { $1 } : nil }
     }
 
     /// Finds a match by title and applies it, for games that have no metadata yet.

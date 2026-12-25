@@ -670,6 +670,35 @@ private func snapshot(_ id: GameID, _ library: LibraryStore) throws -> (metadata
     #expect(library.game(id)?.interruptedArtwork == nil)
 }
 
+@MainActor private final class Marks {
+    var library: LibraryStore?
+    var seen: [Bool] = []
+}
+
+@Test @MainActor func anInterruptedMatchStaysMarkedUntilItsArtIsStored() async throws {
+    let id = GameID("Doki Doki Literature Club")
+    let outage = Outage()
+    let marks = Marks()
+    let network = StubNetwork(beforeAnswer: { request in
+        guard request.url?.host == "cdn2.steamgriddb.com" else { return }
+        await MainActor.run { marks.seen.append(marks.library?.game(id)?.interruptedArtwork != nil) }
+    })
+    let service = MetadataService(credentials: MemoryCredentials(allKeys),
+                                  http: outage.http(network, HostHealth(retry: .milliseconds(20))))
+    let library = try await makeLibrary([id.rawValue])
+    marks.library = library
+    outage.stall("www.steamgriddb.com")
+    await service.autoMatch(id, in: library)
+    #expect(marks.seen.isEmpty)
+
+    outage.heal("www.steamgriddb.com")
+    try await Task.sleep(for: .milliseconds(200))
+    await service.autoMatch(id, in: library)
+
+    #expect(marks.seen == [true, true, true, true], "quitting before the last image is stored leaves the game to be retried")
+    #expect(library.game(id)?.interruptedArtwork == nil)
+}
+
 @Test @MainActor func aMatchThePlayerConfirmsEndsTheRetry() async throws {
     let id = GameID("Doki Doki Literature Club")
     let outage = Outage()
