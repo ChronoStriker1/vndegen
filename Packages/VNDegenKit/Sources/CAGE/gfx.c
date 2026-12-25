@@ -1219,10 +1219,13 @@ static int begin(AG *g, int kind, Image *a, Image *b, i32 arg) {
     return OP_WAIT;
 }
 
-static i32 tr_total(Gfx *x) {
+static i32 tr_total(AG *g) {
+    Gfx *x = &g->gfx;
     if (x->trKind == TR_STRIPS || x->trKind == TR_STAGGER) {
         bool vert = x->trMode == 4 || x->trMode == 5 || x->trMode == 8 || x->trMode == 9;
-        i32 thick = x->trDiv > 0 ? ((vert ? 1024 : 576) / x->trDiv) : 1;
+        i32 len = vert ? g->width : g->height;
+        i32 thick = x->trDiv > 0 ? len / x->trDiv : len;
+        if (thick < 1) thick = 1;
         i32 steps = x->trKind == TR_STAGGER ? x->trDiv - 1 + thick : thick;
         return steps * x->trInterval;
     }
@@ -1232,7 +1235,7 @@ static i32 tr_total(Gfx *x) {
 bool gfx_transition_done(AG *g) {
     Gfx *x = &g->gfx;
     if (x->trKind == TR_NONE) return true;
-    return (i32)(g->now - x->trStart) >= tr_total(x);
+    return (i32)(g->now - x->trStart) >= tr_total(g);
 }
 
 static void tr_draw(AG *g, i32 el) {

@@ -523,6 +523,48 @@ static void test_entry13(void) {
     rm_rf(dir);
 }
 
+static void test_entry14(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    u32 code[] = {
+        0x1f9, 0, 1, 0, 0, 0, (u32)-1,
+        0x27, 0, 0, 0, 1, 0, 8, 0, 2,
+        0x27, 0, 0, 0, 1, 0, 8, 0, 0,
+        0x2,
+    };
+    size_t sn = 0, bn = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    u8 *bmp = make_bmp_2x2(0x112233, &bn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}, {"PIC.AGF", bmp, bn}};
+    const char *kv[] = {"SCREENX", "1280", "SCREENY", "720"};
+    write_game(dir, "Test AGE", items, 2, kv, 2);
+    free(sc);
+    free(bmp);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry14 open");
+    if (n) {
+        AG *g = (AG *)n;
+        check(g->width == 1280 && g->height == 720, "entry14 1280x720 resolution");
+        vnage_frame(n, 0);
+        check(g->wait == W_TRANS, "entry14 horizontal strips started");
+        g->now += 75;
+        check(!gfx_transition_done(g), "entry14 horizontal strips not done at 75ms (needs 90ms)");
+        g->now += 20;
+        check(gfx_transition_done(g), "entry14 horizontal strips done at 95ms");
+        vnage_frame(n, 1);
+        check(g->wait == W_TRANS, "entry14 vertical strips started");
+        g->now += 135;
+        check(!gfx_transition_done(g), "entry14 vertical strips not done at 135ms (needs 160ms)");
+        g->now += 30;
+        check(gfx_transition_done(g), "entry14 vertical strips done at 165ms");
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -533,6 +575,7 @@ int main(void) {
     test_entry6();
     test_entry12_16();
     test_entry13();
+    test_entry14();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
