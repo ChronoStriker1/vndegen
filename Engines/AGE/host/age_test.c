@@ -711,6 +711,32 @@ static void test_entry17(void) {
     rm_rf(dir);
 }
 
+static void test_entry18(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    Buf sc = {0};
+    bput(&sc, "SYS4433 ", 8);
+    u32 hdr[13] = {1, 1, 1, 1, 1, 1, 0x1c, 0x10u, 0xfffffff0u, 0x10u, 0xfffffff0u, 0x10u, 0xfffffff0u};
+    for (int i = 0; i < 13; i++) b32(&sc, hdr[i]);
+    b32(&sc, 0x2);
+    ResItem items[] = {{"SYSTEM4.BIN", sc.d, sc.n}};
+    write_game(dir, "Test AGE", items, 1, NULL, 0);
+    free(sc.d);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry18 open");
+    if (n) {
+        AG *g = (AG *)n;
+        Script *s = g->fr[0].sc;
+        check(s && s->t1 == NULL && s->t1Count == 0 && s->t2 == NULL && s->t3 == NULL, "entry18 wrapped table bounds rejected");
+        if (s && s->t1) (void)script_table_index(s->t1, s->t1Count, 0);
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -724,6 +750,7 @@ int main(void) {
     test_entry14();
     test_entry15();
     test_entry17();
+    test_entry18();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
