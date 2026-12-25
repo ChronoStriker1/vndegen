@@ -26,12 +26,7 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
-          forward=()
-          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
-            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
-          done
-          env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/artemis-engine.sh" "$SRCROOT/build/artemis"
+          "$SRCROOT/scripts/run-clean-env.sh" "$SRCROOT/scripts/artemis-engine.sh" "$SRCROOT/build/artemis"
   # scripts/siglus-engine.sh builds the SiglusEngine and RealLive engine, siglus_rs, into build/siglus as a framework,
   # and does nothing when it is up to date. It runs with a clean environment for the same reason as ArtemisEngine.
   SiglusEngine:
@@ -41,12 +36,7 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
-          forward=()
-          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
-            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
-          done
-          env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/siglus-engine.sh" "$SRCROOT/build/siglus"
+          "$SRCROOT/scripts/run-clean-env.sh" "$SRCROOT/scripts/siglus-engine.sh" "$SRCROOT/build/siglus"
   # scripts/anim-emote.sh builds the ANIM engine's E-mote library, eluna, into build/anim as a framework, and does
   # nothing when it is up to date. It runs with a clean environment for the same reason as ArtemisEngine.
   ANIMEmote:
@@ -56,12 +46,7 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
-          forward=()
-          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
-            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
-          done
-          env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/anim-emote.sh" "$SRCROOT/build/anim"
+          "$SRCROOT/scripts/run-clean-env.sh" "$SRCROOT/scripts/anim-emote.sh" "$SRCROOT/build/anim"
   KiriKiriEngine:
     buildScripts:
       - name: Build the KiriKiri engine
@@ -69,12 +54,7 @@ aggregateTargets:
         shell: /bin/bash
         script: |
           set -euo pipefail
-          forward=()
-          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
-            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
-          done
-          env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/kirikiri-engine.sh" "$SRCROOT/build/kirikiri"
+          "$SRCROOT/scripts/run-clean-env.sh" "$SRCROOT/scripts/kirikiri-engine.sh" "$SRCROOT/build/kirikiri"
 targets:
   VNDegen:
     type: application
@@ -169,12 +149,7 @@ targets:
         shell: /bin/bash
         script: |
           set -euo pipefail
-          forward=()
-          for name in DEVELOPER_DIR TMPDIR CARGO_HOME RUSTUP_HOME VNDEGEN_ENGINES_READY VNDEGEN_ARTIFACT_CACHE VNDEGEN_GODOT_SLICES VNDEGEN_GODOT_MAJORS VNDEGEN_GODOT_CACHE VNDEGEN_GODOT_JOBS VNDEGEN_KIRIKIRI_CACHE; do
-            if [ -n "${!name:-}" ]; then forward+=("$name=${!name}"); fi
-          done
-          env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-            ${forward[@]+"${forward[@]}"} "$SRCROOT/scripts/godot-engine.sh" "$SRCROOT/build/godot"
+          "$SRCROOT/scripts/run-clean-env.sh" "$SRCROOT/scripts/godot-engine.sh" "$SRCROOT/build/godot"
           case "$PLATFORM_NAME" in
             macosx) slice=macos-arm64 ;;
             iphoneos) slice=ios-arm64 ;;

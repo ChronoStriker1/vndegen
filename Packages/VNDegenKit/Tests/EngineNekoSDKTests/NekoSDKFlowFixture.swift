@@ -125,19 +125,7 @@ enum NekoSDKFlowFixture {
     // A file packed as the PC packs cfg.sav: a zlib stream of stored blocks with its first 4 bytes XORed with a key from
     // the packed size, then the plain size.
     static func packed(_ plain: Data) -> Data {
-        var z = Data([0x78, 0x01])
-        var at = 0
-        repeat {
-            let count = min(65535, plain.count - at)
-            z.append(at + count == plain.count ? 1 : 0)
-            z.append(contentsOf: withUnsafeBytes(of: UInt16(count).littleEndian, Array.init))
-            z.append(contentsOf: withUnsafeBytes(of: (~UInt16(count)).littleEndian, Array.init))
-            z.append(plain[plain.startIndex + at..<plain.startIndex + at + count])
-            at += count
-        } while at < plain.count
-        var a: UInt32 = 1, b: UInt32 = 0
-        for byte in plain { a = (a + UInt32(byte)) % 65521; b = (b + a) % 65521 }
-        z.append(contentsOf: withUnsafeBytes(of: (b << 16 | a).bigEndian, Array.init))
+        var z = Data(SyntheticGOGInstaller.zlib(Array(plain), level: 0))
         z.append(contentsOf: withUnsafeBytes(of: UInt32(plain.count).littleEndian, Array.init))
         var key = UInt32(z.count / 8 + 0x22)
         for i in 0..<4 { z[i] ^= UInt8(key & 0xff); key <<= 3 }

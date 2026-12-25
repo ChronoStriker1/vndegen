@@ -4,25 +4,15 @@ import TestSupport
 import Testing
 @testable import VNCore
 
-private struct Scratch {
-    let base = TestFolders.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    var paths: LibraryPaths { LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")) }
-    var game: URL { paths.gamesRoot.appendingPathComponent("Game", isDirectory: true) }
-    let id = GameID("Game")
-
-    func write(_ path: String, _ text: String = "x") throws {
+private extension LibraryScratch {
+    func write(_ path: String, _ text: String) throws {
         let url = game.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url)
     }
 
-    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: game.appendingPathComponent(path).path) }
-
     @MainActor func library() async -> LibraryStore {
-        let library = LibraryStore(paths: paths, engines: [RenPyPlugin()])
-        library.deletesToTrash = false
-        await library.refresh()
-        return library
+        await library(RenPyPlugin())
     }
 }
 
@@ -31,7 +21,7 @@ private let version8 = "version_tuple = (8, 3, 4, vc_version)\n"
 private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = (8, 1, 3, vc_version)\n"
 
 @Test @MainActor func aGameLosesItsLibrariesAndLaunchersAndKeepsItsSaves() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("Outer/renpy/__init__.py", version8)
     let kept = ["Outer/game/script.rpyc", "Outer/game/saves/1-1-LT1.save", "Outer/game/saves/persistent", "Outer/game/python-packages/a.py",
@@ -61,7 +51,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// As in the library, a mod or patch can leave its own files in a platform folder or give a folder a similar name.
 @Test @MainActor func whatAModLeftInLibStays() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", version8)
     let kept = ["lib/py3-windows-x86_64/sovereign.ini", "lib/py3-windows-x86_64/end1.jpg", "lib/py3-windows-x86_64/steam_api64.dll.bak",
@@ -76,7 +66,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// Kinds of file that look like the engine's but belong to neither folder they sit in.
 @Test @MainActor func namesThatOnlyLookLikeTheEnginesStay() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", version8)
     let kept = ["lib/py3-linux-x86_64/state.so.json", "lib/py3-linux-x86_64/libsteam_api.so.bak", "lib/py3-linux-x86_64/mod.py",
@@ -89,7 +79,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// A name no list would remove can still decide the line, and it stays, so `lib/` stays with it.
 @Test @MainActor func aKeptNameOfTheOtherLineLeavesLib() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", bothLines)
     for path in ["renpy/__pycache__/a.pyc", "game/script.rpy", "lib/py3-windows-x86_64/python.exe", "lib/python2.7.bak/os.py"] { try scratch.write(path) }
@@ -99,7 +89,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// With both lines in `lib/`, removing one and failing on the other would change which runtime the game gets.
 @Test @MainActor func bothLinesInLibStayWhenLibDecidesTheLine() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", bothLines)
     for path in ["renpy/__pycache__/a.pyc", "game/script.rpy", "lib/py3-windows-x86_64/a.dll", "lib/py2-windows-i686/b.dll"] { try scratch.write(path) }
@@ -109,7 +99,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// The base folder a link leads to is outside the game folder, whatever detection makes of it.
 @Test @MainActor func aBaseThroughALinkOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let outside = scratch.base.appendingPathComponent("outside", isDirectory: true)
     for path in ["renpy/__init__.py", "game/script.rpy", "Game.py", "Game.exe"] {
@@ -127,7 +117,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// All of `lib/` goes as one folder when nothing else is in it.
 @Test @MainActor func aLibFolderOfOnlyPlatformsGoesWhole() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", version8)
     for path in ["game/script.rpy", "lib/py3-windows-x86_64/a.dll", "lib/python3.9/b.py"] { try scratch.write(path) }
@@ -136,7 +126,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 }
 
 @Test @MainActor func libStaysWhenItsNamesAloneTellTheLineApart() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", bothLines)
     for path in ["game/script.rpy", "lib/py2-windows-x86_64/a.dll", "Game.py", "Game.exe"] { try scratch.write(path) }
@@ -147,7 +137,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 }
 
 @Test @MainActor func libGoesWhenTheCompiledFilesTellTheSameLine() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", bothLines)
     for path in ["renpy/__pycache__/a.pyc", "game/script.rpy", "lib/py3-windows-x86_64/a.dll"] { try scratch.write(path) }
@@ -163,7 +153,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// A Mac build can hold the game, and then it isn't a launcher.
 @Test @MainActor func anAppHoldingTheGameStays() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", version8)
     for path in ["game/script.rpy", "Game.py", "Game.app/Contents/Resources/autorun/game/script.rpyc"] { try scratch.write(path) }
@@ -173,7 +163,7 @@ private let bothLines = "version_tuple = (7, 6, 3, vc_version)\nversion_tuple = 
 
 /// A PC build has one `.py`. A second may be a mod's, so its `.exe` could be a mod's tool too.
 @Test @MainActor func twoScriptsLeaveEveryLauncher() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("renpy/__init__.py", version8)
     for path in ["game/script.rpy", "Game.py", "Game.exe", "Patch.py", "Patch.exe"] { try scratch.write(path) }

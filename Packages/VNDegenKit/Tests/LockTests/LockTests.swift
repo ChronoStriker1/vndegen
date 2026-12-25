@@ -98,29 +98,31 @@ import VNCore
     #expect(lock.needsPasscodeSetup)
 }
 
-@MainActor @Test func wrongPasscodesWaitLongerEachTimeAndTheWaitOutlivesARelaunch() {
+@MainActor @Test(.enabled(if: keychainAvailable))
+func wrongPasscodesWaitLongerEachTimeAndTheWaitOutlivesARelaunch() throws {
     #expect((1...4).allSatisfy { LockService.delay(afterFailures: $0) == nil })
     #expect(LockService.delay(afterFailures: 5) == 30)
     #expect(LockService.delay(afterFailures: 6) == 60)
     #expect(LockService.delay(afterFailures: 20) == 900)
 
     let (lock, defaults) = makeLock()
-    guard lock.setPasscode("1234") else { return }
+    defer { lock.setPasscode(nil) }
+    try #require(lock.setPasscode("1234"))
     for _ in 1...5 { #expect(!lock.unlock(passcode: "0000")) }
     #expect(lock.isWaiting)
     #expect(!lock.unlock(passcode: "1234"))
     #expect(lock.rejection("Wrong passcode").hasPrefix("Too many tries."))
     let relaunched = LockService(keychainService: "unused-\(UUID().uuidString)", defaults: defaults)
     #expect(relaunched.isWaiting)
-    lock.setPasscode(nil)
 }
 
-@MainActor @Test func theRightPasscodeClearsTheCount() {
+@MainActor @Test(.enabled(if: keychainAvailable))
+func theRightPasscodeClearsTheCount() throws {
     let (lock, defaults) = makeLock()
-    guard lock.setPasscode("1234") else { return }
+    defer { lock.setPasscode(nil) }
+    try #require(lock.setPasscode("1234"))
     for _ in 1...4 { #expect(!lock.unlock(passcode: "0000")) }
     #expect(lock.unlock(passcode: "1234"))
     #expect(defaults.integer(forKey: "lock.failures") == 0)
     #expect(!lock.unlock(passcode: "0000") && !lock.isWaiting)
-    lock.setPasscode(nil)
 }

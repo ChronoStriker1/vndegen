@@ -1,49 +1,29 @@
 import Foundation
 import Testing
 import VNCore
-import WebKit
 @testable import WebRuntime
 
-/// A blank page with the real shim injected, logging the key and mouse events that reach it.
 @MainActor
-private final class ShimPage {
-    let webView: WKWebView
+private func loggingPage() async throws -> PageHarness {
+    let page = try PageHarness(storage: false) { _ in .value(.null) }
+    try await page.load("""
+        <html><body style="margin:0;width:800px;height:600px"><script>
+        window.log = [];
+        for (const type of ['keydown', 'keyup']) document.addEventListener(type, (e) => log.push(type + ' ' + e.code + ' ' + e.keyCode));
+        for (const type of ['mousedown', 'mouseup']) document.addEventListener(type, (e) => log.push(type + ' ' + e.clientX + ',' + e.clientY));
+        </script></body></html>
+        """)
+    return page
+}
 
-    init() async throws {
-        let source = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../Sources/WebRuntime/Resources/nwjs-shim.js").standardized
-        let config = #"{"runtime":"browser","cwd":"/","platform":"darwin","appName":"test","mainModule":"/index.html","execPath":"/index.html"}"#
-        let shim = try String(contentsOf: source, encoding: .utf8).replacingOccurrences(of: "__VNDEGEN_CONFIG__", with: config)
-        let configuration = WKWebViewConfiguration()
-        configuration.userContentController.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
-        webView.loadHTMLString("""
-            <html><body style="margin:0;width:400px;height:300px"><script>
-            window.log = [];
-            for (const type of ['keydown', 'keyup']) document.addEventListener(type, (e) => log.push(type + ' ' + e.code + ' ' + e.keyCode));
-            for (const type of ['mousedown', 'mouseup']) document.addEventListener(type, (e) => log.push(type + ' ' + e.clientX + ',' + e.clientY));
-            </script></body></html>
-            """, baseURL: nil)
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await run("document.readyState === 'complete' && !!window.__vndegen") as? Bool != true {
-            guard ContinuousClock.now < deadline else { throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-    }
-
-    @discardableResult
-    func run(_ javaScript: String) async throws -> Any? {
-        try await webView.callAsyncJavaScript("return eval(code)", arguments: ["code": javaScript], contentWorld: .page)
-    }
-
-    /// Everything logged since the last call.
+private extension PageHarness {
     func takeLog() async throws -> [String] {
-        try await run("log.splice(0)") as? [String] ?? []
+        try await run("return log.splice(0)") as? [String] ?? []
     }
 }
 
 @Test @MainActor func keySentByTwoButtonsGoesUpWithTheLastRelease() async throws {
-    let page = try await ShimPage()
+    let page = try await loggingPage()
     let down = "__vndegen.key('keydown', 'Enter', 'Enter', 13)", up = "__vndegen.key('keyup', 'Enter', 'Enter', 13)"
     try await page.run([down, down, up].joined(separator: ";"))
     #expect(try await page.takeLog() == ["keydown Enter 13"])
@@ -54,9 +34,9 @@ private final class ShimPage {
 }
 
 @Test @MainActor func mappedClickLandsWhereThePointerIs() async throws {
-    let page = try await ShimPage()
+    let page = try await loggingPage()
     try await page.run("__vndegen.click('began', 0); __vndegen.click('ended', 0)")
-    #expect(try await page.takeLog() == ["mousedown 200,150", "mouseup 200,150"])
+    #expect(try await page.takeLog() == ["mousedown 400,300", "mouseup 400,300"])
     // A synthetic stand-in for the real mouse moving over the page.
     try await page.run("document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: 120, clientY: 80, bubbles: true }))")
     try await page.run("__vndegen.click('began', 0); __vndegen.click('ended', 0)")
@@ -64,11 +44,11 @@ private final class ShimPage {
 }
 
 @Test @MainActor func gamepadButtonsReachThePageAsAStandardXboxGamepad() async throws {
-    let page = try await ShimPage()
-    let state = "JSON.stringify(navigator.getGamepads().map((p) => ({ id: p.id, mapping: p.mapping, connected: p.connected, index: p.index, pressed: p.buttons.flatMap((b, i) => (b.pressed && b.value === 1 ? [i] : [])), axes: p.axes, count: p.buttons.length })))"
+    let page = try await loggingPage()
+    let state = "return JSON.stringify(navigator.getGamepads().map((p) => ({ id: p.id, mapping: p.mapping, connected: p.connected, index: p.index, pressed: p.buttons.flatMap((b, i) => (b.pressed && b.value === 1 ? [i] : [])), axes: p.axes, count: p.buttons.length })))"
     try await page.run("window.connects = 0; window.addEventListener('gamepadconnected', (e) => { connects++; window.announced = e.gamepad.mapping; })")
     // Like a browser, the page sees no gamepad before its first press.
-    #expect(try await page.run("navigator.getGamepads().length") as? Int == 0)
+    #expect(try await page.run("return navigator.getGamepads().length") as? Int == 0)
 
     try await page.run(WebGameSession.gamepadScript(.a, pressed: true))
     try await page.run(WebGameSession.gamepadScript(.l2, pressed: true))
@@ -78,21 +58,21 @@ private final class ShimPage {
     let held = try #require(try await page.run(state) as? String)
     #expect(held.contains(#""mapping":"standard","connected":true,"index":0,"pressed":[0,6,8],"axes":[0,-1,1,0],"count":17"#), "\(held)")
     #expect(held.contains("STANDARD GAMEPAD"))
-    #expect(try await page.run("connects") as? Int == 1)
-    #expect(try await page.run("announced") as? String == "standard")
+    #expect(try await page.run("return connects") as? Int == 1)
+    #expect(try await page.run("return announced") as? String == "standard")
     // Each call is a new snapshot, so a game can compare it with the last one.
-    #expect(try await page.run("navigator.getGamepads()[0] !== navigator.getGamepads()[0]") as? Bool == true)
+    #expect(try await page.run("return navigator.getGamepads()[0] !== navigator.getGamepads()[0]") as? Bool == true)
 
     for input in [ControlInput.a, .l2, .view, .leftStickUp, .rightStickRight] {
         try await page.run(WebGameSession.gamepadScript(input, pressed: false))
     }
     #expect(try await page.run(state) as? String == #"[{"id":"Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)","mapping":"standard","connected":true,"index":0,"pressed":[],"axes":[0,0,0,0],"count":17}]"#)
-    #expect(try await page.run("connects") as? Int == 1)
+    #expect(try await page.run("return connects") as? Int == 1)
 }
 
 @Test @MainActor func everyXboxButtonMovesTheVirtualGamepad() async throws {
-    let page = try await ShimPage()
-    let snapshot = "JSON.stringify(navigator.getGamepads().map((p) => [p.buttons.map((b) => b.pressed), p.axes]))"
+    let page = try await loggingPage()
+    let snapshot = "return JSON.stringify(navigator.getGamepads().map((p) => [p.buttons.map((b) => b.pressed), p.axes]))"
     try await page.run(WebGameSession.gamepadScript(.a, pressed: false))
     let idle = try await page.run(snapshot) as? String
     for input in ControlInput.allCases {
@@ -104,39 +84,39 @@ private final class ShimPage {
 }
 
 @Test @MainActor func aTapBetweenTwoReadsIsSeenByTheNextOne() async throws {
-    let page = try await ShimPage()
+    let page = try await loggingPage()
     let a = "navigator.getGamepads()[0].buttons[0].pressed"
     let tap = WebGameSession.gamepadScript(.a, pressed: true) + ";" + WebGameSession.gamepadScript(.a, pressed: false)
     // The tap that announces the gamepad counts too.
     try await page.run(tap)
-    #expect(try await page.run(a) as? Bool == true)
-    #expect(try await page.run(a) as? Bool == false)
+    #expect(try await page.run("return \(a)") as? Bool == true)
+    #expect(try await page.run("return \(a)") as? Bool == false)
     try await page.run(tap)
     // Every read in one task sees the press, as two engine updates in one frame would. The next task sees the release.
-    #expect(try await page.run("[\(a), \(a)].join()") as? String == "true,true")
-    #expect(try await page.run(a) as? Bool == false)
+    #expect(try await page.run("return [\(a), \(a)].join()") as? String == "true,true")
+    #expect(try await page.run("return \(a)") as? Bool == false)
 
     // Two taps between reads make two presses, one read each.
     try await page.run(tap + ";" + tap)
     var seen: [Bool] = []
-    for _ in 0..<5 { seen.append(try await page.run(a) as? Bool ?? true) }
+    for _ in 0..<5 { seen.append(try await page.run("return \(a)") as? Bool ?? true) }
     #expect(seen == [true, false, true, false, false])
 
     // A page that stops reading keeps only the last few taps.
     try await page.run(Array(repeating: tap, count: 20).joined(separator: ";"))
     var presses = 0
-    for _ in 0..<40 where try await page.run(a) as? Bool == true { presses += 1 }
+    for _ in 0..<40 where try await page.run("return \(a)") as? Bool == true { presses += 1 }
     #expect(presses == 8)
 
     // Pausing settles what is still waiting to each button's final state, so no stale press comes after.
     try await page.run(tap + ";" + tap + "; __vndegen.setPaused(true)")
-    #expect(try await page.run(a) as? Bool == false)
+    #expect(try await page.run("return \(a)") as? Bool == false)
     try await page.run(WebGameSession.gamepadScript(.a, pressed: true) + "; __vndegen.setPaused(false)")
-    #expect(try await page.run(a) as? Bool == true)
+    #expect(try await page.run("return \(a)") as? Bool == true)
 }
 
 @Test @MainActor func touchMovesTheMouseToItFirst() async throws {
-    let page = try await ShimPage()
+    let page = try await loggingPage()
     try await page.run("""
         document.addEventListener('mousemove', (e) => log.push('mousemove ' + e.clientX + ',' + e.clientY));
         document.addEventListener('touchstart', () => log.push('touchstart'));
@@ -157,7 +137,7 @@ private final class ShimPage {
 }
 
 @Test @MainActor func touchMovesWithinTheTapSlopStayHiddenAsInChromium() async throws {
-    let page = try await ShimPage()
+    let page = try await loggingPage()
     try await page.run("""
         document.body.setAttribute('ontouchmove', 'event.preventDefault()');
         for (const type of ['touchstart', 'touchmove', 'touchend']) {
@@ -169,7 +149,6 @@ private final class ShimPage {
             if (cancel) document.addEventListener(type, (e) => e.preventDefault(), { once: true, passive: false });
             document.body.dispatchEvent(event);
         };
-        0;
         """)
     func gesture(_ moves: [(Int, Int)], cancelStart: Bool = false) async throws -> [String] {
         var steps = ["touch('touchstart', 100, 70, \(cancelStart))"]

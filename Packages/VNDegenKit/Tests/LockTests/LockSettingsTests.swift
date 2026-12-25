@@ -5,7 +5,7 @@ import Testing
 import VNCore
 @testable import Lock
 
-private var keychainAvailable: Bool {
+var keychainAvailable: Bool {
     let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "vndegen-tests-probe-\(UUID().uuidString)",
