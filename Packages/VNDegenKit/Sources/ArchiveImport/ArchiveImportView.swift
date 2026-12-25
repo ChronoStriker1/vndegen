@@ -191,7 +191,7 @@ public final class ArchiveImportModel {
         case .done: close()
         }
         // The next step starts on its main action.
-        focus = nil
+        focus.target = nil
     }
 }
 
