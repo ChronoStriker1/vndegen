@@ -242,6 +242,16 @@ bool FileSystem::write(const std::string &path, const void *data, size_t size) c
     return writeFile(path, data, size);
 }
 
+static uint32_t readBits(const uint8_t *data, size_t &pos, size_t end, int n) {
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t bit = pos < end ? (data[pos >> 3] >> (7 - (pos & 7))) & 1 : 0;
+        v = v << 1 | bit;
+        pos++;
+    }
+    return v;
+}
+
 // SPB: big-endian width and height, then an MSB-first bit stream with the blue, green and red planes in turn. Each
 // plane starts with the first pixel's 8-bit value, then codes groups of four pixels with a 3-bit code: 0 repeats the
 // previous value, 1..5 give each pixel a delta of code+2 bits, 6 gives raw 8-bit values, and 7 is followed by one
@@ -258,15 +268,7 @@ bool decodeSpb(const uint8_t *data, size_t size, Bytes &bmp) {
         return false;
     }
     size_t bitPos = 32, bitEnd = size * 8;
-    auto bits = [&](int n) {
-        uint32_t v = 0;
-        for (int i = 0; i < n; i++) {
-            uint32_t bit = bitPos < bitEnd ? (data[bitPos >> 3] >> (7 - (bitPos & 7))) & 1 : 0;
-            v = v << 1 | bit;
-            bitPos++;
-        }
-        return v;
-    };
+    auto bits = [&](int n) { return readBits(data, bitPos, bitEnd, n); };
     uint32_t stride = (w * 3 + 3) & ~3u;
     uint32_t pixels = w * h;
     bmp.assign(54 + size_t(stride) * h, 0);
@@ -331,15 +333,7 @@ bool decodeLzss(const uint8_t *data, size_t size, uint32_t originalSize, Bytes &
     uint8_t ring[256] = {0};
     unsigned wp = 239;
     size_t bitPos = 0, bitEnd = size * 8;
-    auto bits = [&](int n) {
-        uint32_t v = 0;
-        for (int i = 0; i < n; i++) {
-            uint32_t bit = (data[bitPos >> 3] >> (7 - (bitPos & 7))) & 1;
-            v = v << 1 | bit;
-            bitPos++;
-        }
-        return v;
-    };
+    auto bits = [&](int n) { return readBits(data, bitPos, bitEnd, n); };
     while (out.size() < originalSize && bitPos + 9 <= bitEnd) {
         if (bits(1)) {
             uint8_t c = uint8_t(bits(8));
