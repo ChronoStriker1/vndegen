@@ -160,6 +160,13 @@ void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log) {
     sync_bar(n, b);
 }
 
+void backlog_forget_obj(N2 *n, Obj *o) {
+    struct Backlog *b = n->backlog;
+    if (!b) return;
+    if (b->view == o) b->view = NULL;
+    if (b->bar == o) b->bar = NULL;
+}
+
 void backlog_scroll(N2 *n, int rows) {
     struct Backlog *b = bl(n);
     if (!b->view || !n2_obj_alive(n, b->view)) return;

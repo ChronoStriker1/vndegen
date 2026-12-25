@@ -542,6 +542,7 @@ void text_enter(N2 *n, Obj *o);
 // Backlog (backlog.c)
 void backlog_attach(N2 *n, Obj *o);
 void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log);
+void backlog_forget_obj(N2 *n, Obj *o);
 void backlog_add(N2 *n, const char *text, const char *voice);
 void backlog_clear(N2 *n);
 int backlog_count(N2 *n);

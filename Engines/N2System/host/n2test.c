@@ -1,0 +1,196 @@
+#include <assert.h>
+#include <dirent.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "n2.h"
+#include "vnfont.h"
+#include "vnn2.h"
+
+static void mkdirs(const char *path) {
+    char buf[1024];
+    snprintf(buf, sizeof buf, "%s", path);
+    for (char *p = buf + 1; *p; p++) {
+        if (*p == '/') {
+            *p = 0;
+            mkdir(buf, 0755);
+            *p = '/';
+        }
+    }
+    mkdir(buf, 0755);
+}
+
+static void write_text(const char *dir, const char *rel, const char *content) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%s", dir, rel);
+    char *slash = strrchr(path, '/');
+    if (slash) {
+        *slash = 0;
+        mkdirs(path);
+        *slash = '/';
+    }
+    FILE *f = fopen(path, "wb");
+    assert(f != NULL);
+    assert(fwrite(content, 1, strlen(content), f) == strlen(content));
+    assert(fclose(f) == 0);
+}
+
+static void rm_tree(const char *path) {
+    DIR *d = opendir(path);
+    if (!d) {
+        unlink(path);
+        return;
+    }
+    struct dirent *de;
+    while ((de = readdir(d))) {
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) continue;
+        char child[1024];
+        snprintf(child, sizeof child, "%s/%s", path, de->d_name);
+        struct stat st;
+        if (lstat(child, &st) == 0 && S_ISDIR(st.st_mode)) rm_tree(child);
+        else unlink(child);
+    }
+    closedir(d);
+    rmdir(path);
+}
+
+typedef struct TestGame {
+    char root[256];
+    char gameDir[512];
+    char saveDir[512];
+    VNN2 *n;
+} TestGame;
+
+static void init_game_dir(TestGame *g, const char *iniExtra, const char *bootNss) {
+    memset(g, 0, sizeof *g);
+    snprintf(g->root, sizeof g->root, "/tmp/n2test-XXXXXX");
+    assert(mkdtemp(g->root) != NULL);
+    snprintf(g->gameDir, sizeof g->gameDir, "%s/game", g->root);
+    snprintf(g->saveDir, sizeof g->saveDir, "%s/save", g->root);
+    mkdirs(g->gameDir);
+    mkdirs(g->saveDir);
+    char ini[2048];
+    snprintf(ini, sizeof ini,
+             "[プロダクト]\r\nname=TestGame\r\nversion=1.0\r\n"
+             "[ウィンドウ]\r\ntitle=TestGame\r\n"
+             "[スクリプト]\r\nstart=nss/boot.nss\r\n"
+             "[フォント]\r\nface=Tahoma\r\nsize=18\r\n%s",
+             iniExtra ? iniExtra : "");
+    size_t sl = 0;
+    char *sjis = n2_utf8_to_sjis(ini, &sl);
+    char iniPath[1024];
+    snprintf(iniPath, sizeof iniPath, "%s/system/system.ini", g->gameDir);
+    char *slash = strrchr(iniPath, '/');
+    *slash = 0;
+    mkdirs(iniPath);
+    *slash = '/';
+    FILE *f = fopen(iniPath, "wb");
+    assert(f != NULL);
+    assert(fwrite(sjis, 1, sl, f) == sl);
+    assert(fclose(f) == 0);
+    free(sjis);
+    write_text(g->gameDir, "nss/boot.nss", bootNss);
+}
+
+static VNN2 *open_game(TestGame *g, int audioRate) {
+    VNN2Config cfg = {.gameDir = g->gameDir, .saveDir = g->saveDir, .audioRate = audioRate ? audioRate : 44100, .startTime = 1700000000};
+    char err[512] = "";
+    VNN2 *n = vnn2_open(&cfg, err, sizeof err);
+    if (!n) fprintf(stderr, "vnn2_open failed: %s\n", err);
+    assert(n != NULL);
+    g->n = n;
+    return n;
+}
+
+static void close_game(TestGame *g, bool removeFiles) {
+    if (g->n) {
+        vnn2_close(g->n);
+        g->n = NULL;
+    }
+    if (removeFiles && g->root[0]) rm_tree(g->root);
+}
+
+static void step_frames(VNN2 *n, int count, u32 dt) {
+    for (int i = 0; i < count; i++) vnn2_frame(n, dt);
+}
+
+static void test_backlog_reopen(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  SetBacklog(\"Line one\", null);\n"
+                  "  SetBacklog(\"Line two\", null);\n"
+                  "  CreateBacklog(\"bl_view\", 100);\n"
+                  "  CreateScrollbar(\"bl_bar\", 110, 700, 500, 700, 100, 0, VERTICAL, \"\");\n"
+                  "  SetScrollbar(\"bl_bar\", \"bl_view\");\n"
+                  "  Draw();\n"
+                  "  Delete(\"bl_*\");\n"
+                  "  Draw();\n"
+                  "  CreateBacklog(\"bl_view\", 100);\n"
+                  "  CreateScrollbar(\"bl_bar\", 110, 700, 500, 700, 100, 0, VERTICAL, \"\");\n"
+                  "  SetScrollbar(\"bl_bar\", \"bl_view\");\n"
+                  "  $done = 1;\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 6, 16);
+    Value *done = var_get(n, "$done");
+    assert(done && v_tonum(done) == 1);
+    vnn2_wheel(n, 1);
+    step_frames(n, 2, 16);
+    close_game(&g, true);
+}
+
+static void test_backlog_bar_deleted_while_open(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  SetBacklog(\"Row 1\", null);\n"
+                  "  SetBacklog(\"Row 2\", null);\n"
+                  "  CreateBacklog(\"bl_view\", 100);\n"
+                  "  CreateScrollbar(\"bl_bar\", 110, 700, 500, 700, 100, 0, VERTICAL, \"\");\n"
+                  "  SetScrollbar(\"bl_bar\", \"bl_view\");\n"
+                  "  Draw();\n"
+                  "  Delete(\"bl_bar\");\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 4, 16);
+    vnn2_wheel(n, 1);
+    step_frames(n, 2, 16);
+    vnn2_wheel(n, -1);
+    step_frames(n, 2, 16);
+    close_game(&g, true);
+}
+
+typedef struct TestCase {
+    const char *name;
+    void (*fn)(void);
+} TestCase;
+
+static const TestCase tests[] = {
+    {"backlog_reopen", test_backlog_reopen},
+    {"backlog_bar_deleted_while_open", test_backlog_bar_deleted_while_open},
+};
+
+int main(int argc, char **argv) {
+    const char *dirs[] = {N2_FONTS_DIR};
+    char table[1024];
+    snprintf(table, sizeof table, "%s/fonts.tsv", N2_FONTS_DIR);
+    assert(vnfont_init(table, dirs, 1) == 0);
+    int ran = 0;
+    for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {
+        if (argc > 1 && strcmp(argv[1], tests[i].name) != 0) continue;
+        printf("run %s\n", tests[i].name);
+        tests[i].fn();
+        printf("ok  %s\n", tests[i].name);
+        ran++;
+    }
+    assert(ran > 0);
+    printf("all %d tests passed\n", ran);
+    return 0;
+}

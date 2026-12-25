@@ -555,10 +555,10 @@ static void resolve_wait(N2 *n, Thread *t, bool advance, bool firstPass) {
     }
 }
 
-// Clears waitObj pointers to an object about to be destroyed.
 void n2_forget_obj(N2 *n, Obj *o) {
     for (int i = 0; i < n->threadCount; i++)
         if (n->threads[i]->waitObj == o) n->threads[i]->waitObj = NULL;
+    backlog_forget_obj(n, o);
 }
 
 static void update_objs(N2 *n, Obj *o) {
