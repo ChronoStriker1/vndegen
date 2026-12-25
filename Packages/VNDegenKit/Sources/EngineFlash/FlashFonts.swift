@@ -33,13 +33,13 @@ nonisolated enum FlashFonts {
         ("typewriter", "VNDegen Flash typewriter", "Courier New", "MS Gothic"),
     ]
 
-    static func families(resolve: (String, Bool) -> FontPack.Match? = { FontPack.resolve($0, bold: $1) }) -> [String: Family] {
+    static func families() -> [String: Family] {
         var families: [String: Family] = [:]
         for (slot, name, latin, other) in generic {
             let faces = [(latin, true), (other, false)].flatMap { windowsName, isLatin in
                 [false, true].compactMap { bold in
                     // A bold that is the regular face drawn bolder is left to the browser, which does the same.
-                    resolve(windowsName, bold).flatMap { match in
+                    FontPack.resolve(windowsName, bold: bold).flatMap { match in
                         bold && match.embolden ? nil : Face(local: windowsName, file: match.file.lastPathComponent, bold: bold, latin: isLatin)
                     }
                 }
