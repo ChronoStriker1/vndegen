@@ -77,3 +77,4 @@ VNDegen added `flate2` as a direct dependency for compressed PC saves. It was al
 - Replace characters outside the game's charset with `?` when writing Pluto blobs and PC save strings, instead of `encoding_rs`'s HTML numeric references; mappable text is written identically.
 - `examples/pfs_list.rs` lowercases `PFS_GREP` before matching lowercased entry paths.
 - When `saveg.dat` or `system.dat` fails to parse in `sysload`, keep its bytes and write a `.bak` copy once before the first `syssave` overwrites it.
+- Carry an open or spanning link across `split_page` into `page_overflow` while capping the first page's range at the split.

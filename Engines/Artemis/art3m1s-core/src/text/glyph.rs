@@ -1861,6 +1861,38 @@ mod tests {
     }
 
     #[test]
+    fn open_link_crossing_page_split_continues_on_next_page() {
+        let mut renderer = GlyphTextRenderer::new();
+        renderer.switch_message_layer(Some("adv"), true);
+        {
+            let layer = renderer.font_state_mut().active_layer_mut();
+            layer.width = 100.0;
+            layer.height = 100.0;
+            layer.font.size = Some(20.0);
+            layer.text_buffer = glyphs(&"a".repeat(35));
+        }
+        renderer.link_start(Some("sel.ast"), Some("*choice"), 1, None, None, None);
+        renderer
+            .font_state_mut()
+            .active_layer_mut()
+            .text_buffer
+            .extend(glyphs(&"b".repeat(10)));
+
+        assert!(renderer.split_page_overflow());
+        let page1 = &renderer.font_state().layers["adv"];
+        assert_eq!(page1.links.len(), 1);
+        assert_eq!((page1.links[0].start, page1.links[0].end), (35, Some(40)));
+
+        renderer.continue_page_overflow();
+        renderer.link_end();
+        let page2 = &renderer.font_state().layers["adv"];
+        assert_eq!(page2.links.len(), 1);
+        assert_eq!((page2.links[0].start, page2.links[0].end), (0, Some(5)));
+        assert_eq!(page2.links[0].label.as_deref(), Some("*choice"));
+        assert_eq!(renderer.link_hit_areas().len(), 1);
+    }
+
+    #[test]
     fn colors_are_hex_numbers() {
         assert_eq!(super::parse("0xffffff"), [1.0; 3]);
         assert_eq!(super::parse("ff0000"), [1.0, 0.0, 0.0]);
