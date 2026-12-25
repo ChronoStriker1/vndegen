@@ -49,14 +49,12 @@ struct HubButtonStyle: ButtonStyle {
 /// A portrait library tile. Focus lifts it with a white ring and accent glow.
 struct GameTile: View {
     @Environment(Navigator.self) private var nav
-    @Environment(\.hubMetrics) private var metrics
     let game: Game
     let target: Navigator.Target
-    var width: CGFloat?
+    let width: CGFloat
 
     var body: some View {
         let focused = nav.isFocused(target)
-        let width = width ?? metrics.tileWidth
         Button { nav.select(target) } label: {
             GameArt(game: game, slots: [.capsule], size: CGSize(width: width, height: width * 1.5))
                 .clipShape(.rect(cornerRadius: 10, style: .continuous))

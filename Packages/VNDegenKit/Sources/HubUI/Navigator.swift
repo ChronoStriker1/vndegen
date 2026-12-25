@@ -1010,7 +1010,7 @@ final class Navigator {
             setLibraryBackgroundStyle(values[(index + step + values.count) % values.count])
             return true
         case .backgroundSplash:
-            cycle(MinervaSplash.storageKey, fallback: MinervaSplash.setting, by: step)
+            cycle(MinervaSplash.storageKey, current: MinervaSplash.setting, by: step)
             return true
         default:
             break
@@ -1020,8 +1020,8 @@ final class Navigator {
         case .controlMethod: setControlMethod(ControlMethod.setting.stepped(by: step))
         case .controllerMouse: setControlMethod(ControlMethod.setting.togglingMouse)
         case .mouseStyle: setControlMethod(ControlMethod.setting.switchingMouseStyle)
-        case .playOrientation: cycle(PlayOrientation.storageKey, fallback: PlayOrientation.setting, by: step)
-        case .sideCameraPicture: cycle(SideCameraPicture.storageKey, fallback: SideCameraPicture.setting, by: step)
+        case .playOrientation: cycle(PlayOrientation.storageKey, current: PlayOrientation.setting, by: step)
+        case .sideCameraPicture: cycle(SideCameraPicture.storageKey, current: SideCameraPicture.setting, by: step)
         default: return false
         }
         return true
@@ -1042,9 +1042,8 @@ final class Navigator {
     #endif
 
     /// Writes the next value to the defaults key that the settings screen's `@AppStorage` reads.
-    private func cycle<Value: CaseIterable & RawRepresentable<String> & Equatable>(_ key: String, fallback: Value, by step: Int) {
+    private func cycle<Value: CaseIterable & RawRepresentable<String> & Equatable>(_ key: String, current: Value, by step: Int) {
         let values = Array(Value.allCases)
-        let current = UserDefaults.standard.string(forKey: key).flatMap(Value.init(rawValue:)) ?? fallback
         let index = values.firstIndex(of: current) ?? 0
         UserDefaults.standard.set(values[(index + step + values.count) % values.count].rawValue, forKey: key)
     }

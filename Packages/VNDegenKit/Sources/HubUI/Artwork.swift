@@ -29,10 +29,8 @@ final class ArtworkCache {
 
     private func key(_ url: URL, _ rendering: ArtworkRendering) -> NSString { "\(url.path)#\(rendering)" as NSString }
 
-    func cached(_ url: URL, _ rendering: ArtworkRendering) -> CGImage? { cache.object(forKey: key(url, rendering)) }
-
     func image(_ url: URL, _ rendering: ArtworkRendering) async -> CGImage? {
-        if let hit = cached(url, rendering) { return hit }
+        if let hit = cache.object(forKey: key(url, rendering)) { return hit }
         let image = await Task.detached(priority: .userInitiated) { Self.decode(url, rendering) }.value
         if let image { cache.setObject(image, forKey: key(url, rendering)) }
         return image
@@ -106,11 +104,9 @@ final class ArtworkCache {
 
     nonisolated private static let blurContext = CIContext(options: [.cacheIntermediates: false])
 
-    func cachedHalo(_ url: URL) -> LogoHalo?? { halos.object(forKey: url.path as NSString).map(\.halo) }
-
     /// The glow for a logo, worked out once per file. The halo is blurred, so one small render serves every display size.
     func halo(_ url: URL) async -> LogoHalo? {
-        if let hit = cachedHalo(url) { return hit }
+        if let hit = halos.object(forKey: url.path as NSString) { return hit.halo }
         let halo = await Task.detached(priority: .userInitiated) { Self.makeHalo(url) }.value
         halos.setObject(HaloEntry(halo), forKey: url.path as NSString)
         return halo
@@ -247,21 +243,13 @@ struct ArtworkImage<Placeholder: View>: View {
             guard let url else { image = nil; logoHalo = nil; return }
             let rendering = rendering
             let cache = ArtworkCache.shared
-            if let hit = cache.cached(url, rendering) {
-                image = hit
-            } else {
-                let loaded = await cache.image(url, rendering)
-                guard !Task.isCancelled else { return }
-                image = loaded
-            }
+            let loaded = await cache.image(url, rendering)
+            guard !Task.isCancelled else { return }
+            image = loaded
             guard halo else { return }
-            if let hit = cache.cachedHalo(url) {
-                logoHalo = hit
-            } else {
-                let loaded = await cache.halo(url)
-                guard !Task.isCancelled else { return }
-                logoHalo = loaded
-            }
+            let loadedHalo = await cache.halo(url)
+            guard !Task.isCancelled else { return }
+            logoHalo = loadedHalo
         }
     }
 }

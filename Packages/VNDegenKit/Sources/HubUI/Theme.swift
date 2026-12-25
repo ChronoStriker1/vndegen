@@ -198,7 +198,6 @@ struct HubMetrics: Equatable {
     var pageLogoMaxSize: CGSize {
         CGSize(width: min(520, size.width * (isCompact ? 0.55 : 0.4)), height: bannerHeight * 0.36)
     }
-    var titleSize: CGFloat { isCompact ? 30 : (isShort ? 30 : 44) }
 }
 
 extension View {
@@ -229,7 +228,7 @@ extension EnvironmentValues {
     @Entry var hubMetrics = HubMetrics(size: CGSize(width: 1024, height: 768))
 }
 
-/// Lowercase section label with wide tracking, used above shelves and info groups.
+/// Uppercase section label with wide tracking, used above shelves and info groups.
 struct SectionLabel: View {
     let text: String
     var systemImage: String?

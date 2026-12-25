@@ -237,12 +237,6 @@ struct Wordmark: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: 26, height: 26)
                     .clipShape(.rect(cornerRadius: 7, style: .continuous))
-            } else {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 10, weight: .black))
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(Theme.accent.gradient, in: .rect(cornerRadius: 7, style: .continuous))
             }
             if showsName {
                 Text("VNDEGEN")

@@ -78,7 +78,7 @@ struct PlayerView: View {
             if menu.isOpen {
                 PlayerMenuView(menu: menu, title: title, method: method, showsFocus: hub.input.lastInputKind != .touch,
                                onResume: resume, onQuit: hub.endSession, onMethod: setMethod, onMapping: openMapping,
-                               onGameMenu: menu.openGameMenu, onGameItem: choose, onCheats: openCheats,
+                               onGameItem: choose, onCheats: openCheats,
                                picture: picture, onPicture: { picture = $0 })
                     .besideSideCamera(metrics)
                     .transition(.opacity)
@@ -415,7 +415,6 @@ final class PlayerMenu {
     /// The submenus open in Game commands, outermost first, and empty at its top.
     var gamePath: [GameMenuItem] = []
     var gameFocus: GameMenuItem.ID?
-    /// Whether the game offers cheats.
     var offersCheats = false
     var offersPicture = false
     /// The Cheats page, made the first time it opens.
@@ -476,7 +475,6 @@ private struct PlayerMenuView: View {
     let onQuit: () -> Void
     let onMethod: (ControlMethod) -> Void
     let onMapping: () -> Void
-    let onGameMenu: () -> Void
     let onGameItem: (GameMenuItem) -> Void
     let onCheats: () -> Void
     let picture: SideCameraPicture
@@ -493,19 +491,16 @@ private struct PlayerMenuView: View {
                 case .game:
                     GameMenuView(menu: menu, showsFocus: showsFocus, onChoose: onGameItem)
                         .padding(isNarrow ? 20 : 28)
-                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.stroke) }
-                        .padding(12)
                 case .cheats:
                     if let cheats = menu.cheats {
                         CheatsView(page: cheats, showsFocus: showsFocus) { menu.closeCheats() }
                             .padding(isNarrow || metrics.isShort ? 16 : 28)
-                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.stroke) }
-                            .padding(12)
                     }
                 }
             }
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.stroke) }
+            .padding(12)
             // The cards reach across a side camera's inset, so they keep below the camera.
             .padding(.top, metrics.acrossSideCamera ? metrics.cornerClearance : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -540,9 +535,6 @@ private struct PlayerMenuView: View {
                 withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
             }
         }
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.stroke) }
-        .padding(12)
     }
 
     private var session: some View {
@@ -552,26 +544,14 @@ private struct PlayerMenuView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
-            Button(action: onResume) { Label("Resume", systemImage: "play.fill").frame(minWidth: buttonWidth) }
-                .buttonStyle(HubButtonStyle(kind: .primary, focused: isFocused(.resume)))
-                .onHover { if $0 { menu.focus = .resume } }
-                .id(PlayerMenu.Item.resume)
+            menuButton("Resume", systemImage: "play.fill", item: .resume, kind: .primary, action: onResume)
             if !menu.gameItems.isEmpty {
-                Button(action: onGameMenu) { Label("Game commands", systemImage: "list.bullet").frame(minWidth: buttonWidth) }
-                    .buttonStyle(HubButtonStyle(kind: .secondary, focused: isFocused(.gameMenu)))
-                    .onHover { if $0 { menu.focus = .gameMenu } }
-                    .id(PlayerMenu.Item.gameMenu)
+                menuButton("Game commands", systemImage: "list.bullet", item: .gameMenu, action: menu.openGameMenu)
             }
             if menu.offersCheats {
-                Button(action: onCheats) { Label("Cheats", systemImage: "wand.and.stars").frame(minWidth: buttonWidth) }
-                    .buttonStyle(HubButtonStyle(kind: .secondary, focused: isFocused(.cheats)))
-                    .onHover { if $0 { menu.focus = .cheats } }
-                    .id(PlayerMenu.Item.cheats)
+                menuButton("Cheats", systemImage: "wand.and.stars", item: .cheats, action: onCheats)
             }
-            Button(action: onQuit) { Label("Quit to library", systemImage: "xmark").frame(minWidth: buttonWidth) }
-                .buttonStyle(HubButtonStyle(kind: .secondary, focused: isFocused(.quit)))
-                .onHover { if $0 { menu.focus = .quit } }
-                .id(PlayerMenu.Item.quit)
+            menuButton("Quit to library", systemImage: "xmark", item: .quit, action: onQuit)
         }
     }
 
@@ -582,11 +562,16 @@ private struct PlayerMenuView: View {
             if items.contains(.method) { methods }
             if items.contains(.controllerMouse) { controllerMouse }
             if items.contains(.mouseStyle), let style = method.mouse { mouseStyles(style) }
-            Button(action: onMapping) { Label("Controller layout", systemImage: "slider.horizontal.3").frame(minWidth: buttonWidth) }
-                .buttonStyle(HubButtonStyle(kind: .secondary, focused: isFocused(.mapping)))
-                .onHover { if $0 { menu.focus = .mapping } }
-                .id(PlayerMenu.Item.mapping)
+            menuButton("Controller layout", systemImage: "slider.horizontal.3", item: .mapping, action: onMapping)
         }
+    }
+
+    private func menuButton(_ title: String, systemImage: String, item: PlayerMenu.Item,
+                            kind: HubButtonStyle.Kind = .secondary, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: systemImage).frame(minWidth: buttonWidth) }
+            .buttonStyle(HubButtonStyle(kind: kind, focused: isFocused(item)))
+            .onHover { if $0 { menu.focus = item } }
+            .id(item)
     }
 
     private var pictureFit: some View {
