@@ -929,6 +929,55 @@ static void test_load_play_once_bgm_and_save_roundtrip(void) {
     rm_tree(dir);
 }
 
+__attribute__((noinline)) static void dirty_stack(void) {
+    volatile u8 pad[4096];
+    memset((void *)pad, 0x7f, sizeof pad);
+}
+
+static void test_missing_achievement_db_does_not_use_uninit_size(void) {
+    char tmpl[] = "/tmp/bsx_ach_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hi"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.3", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\nachievement db = missing_ach\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    dirty_stack();
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    assert(b->common != NULL);
+    bx_mark_read(b, 0);
+    vnbsx_close(v);
+
+    VNBSX *v2 = vnbsx_open(&cfg, err, sizeof err);
+    assert(v2 != NULL);
+    assert(bx_msg_read((BX *)v2, 0));
+    vnbsx_close(v2);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -942,6 +991,7 @@ int main(void) {
     test_deeply_nested_layout_terminates();
     test_log_scrollbar_top_reaches_first_entry();
     test_load_play_once_bgm_and_save_roundtrip();
+    test_missing_achievement_db_does_not_use_uninit_size();
     printf("all bsx tests passed\n");
     return 0;
 }
