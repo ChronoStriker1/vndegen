@@ -397,34 +397,29 @@ int bx_museum_rate(BX *b, const char *kind) {
     return all ? got * 100 / all : 0;
 }
 
-bool bx_museum_worn(BX *b, int ch, int wear) {
-    if (!b->common || !b->wearTable || ch < 1 || wear < 0) return false;
+static size_t wear_at(BX *b, int ch, int wear) {
+    if (!b->common || !b->wearTable || ch < 1 || wear < 0) return 0;
     u32 count = rd32(b->common + b->wearTable);
     size_t k = b->wearTable + 4;
     for (u32 c = 1; c <= count && k + 4 <= b->commonSize; c++) {
         u32 w = rd32(b->common + k);
         k += 4;
-        if ((int)c == ch) return (u32)wear < w && k + (size_t)wear < b->commonSize && b->common[k + (size_t)wear];
+        if ((int)c == ch) return (u32)wear < w && k + (size_t)wear < b->commonSize ? k + (size_t)wear : 0;
         k += w;
     }
-    return false;
+    return 0;
+}
+
+bool bx_museum_worn(BX *b, int ch, int wear) {
+    size_t at = wear_at(b, ch, wear);
+    return at && b->common[at];
 }
 
 void bx_museum_wear(BX *b, int ch, int wear) {
-    if (!b->common || !b->wearTable || ch < 1 || wear < 0) return;
-    u32 count = rd32(b->common + b->wearTable);
-    size_t k = b->wearTable + 4;
-    for (u32 c = 1; c <= count && k + 4 <= b->commonSize; c++) {
-        u32 w = rd32(b->common + k);
-        k += 4;
-        if ((int)c == ch) {
-            if ((u32)wear < w && !b->common[k + (size_t)wear]) {
-                b->common[k + (size_t)wear] = 1;
-                b->commonDirty = true;
-            }
-            return;
-        }
-        k += w;
+    size_t at = wear_at(b, ch, wear);
+    if (at && !b->common[at]) {
+        b->common[at] = 1;
+        b->commonDirty = true;
     }
 }
 
