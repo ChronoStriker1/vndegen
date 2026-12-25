@@ -120,10 +120,10 @@ public enum SyntheticGOGInstaller {
         return output + [0]
     }
 
-    public static func zlib(_ bytes: [UInt8]) -> [UInt8] {
+    public static func zlib(_ bytes: [UInt8], level: Int32 = 6) -> [UInt8] {
         var size = compressBound(uLong(bytes.count))
         var output = [UInt8](repeating: 0, count: Int(size))
-        _ = compress2(&output, &size, bytes, uLong(bytes.count), 6)
+        _ = compress2(&output, &size, bytes, uLong(bytes.count), level)
         return Array(output[0..<Int(size)])
     }
 
