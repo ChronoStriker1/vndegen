@@ -582,6 +582,55 @@ static void test_entry29(void) {
     free_ex(e);
 }
 
+static void test_entry30(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    char rldDir[256], p1[300], p2[300];
+    snprintf(rldDir, sizeof rldDir, "%s/rld", dir);
+    ex_mkdirs(rldDir);
+    snprintf(p1, sizeof p1, "%s/trunc_func.rld", rldDir);
+    snprintf(p2, sizeof p2, "%s/trunc_blk.rld", rldDir);
+
+    u8 *b = NULL;
+    size_t bn = 0, bcap = 0;
+    put_u32le(&b, &bn, &bcap, 0x524c4400u);
+    put_u32le(&b, &bn, &bcap, 2);
+    put_u32le(&b, &bn, &bcap, 16);
+    put_u32le(&b, &bn, &bcap, 1);
+    put_u32le(&b, &bn, &bcap, 47u | (1u << 16));
+    ex_write_file(p1, b, bn);
+    free(b);
+
+    b = NULL;
+    bn = bcap = 0;
+    put_u32le(&b, &bn, &bcap, 0x524c4400u);
+    put_u32le(&b, &bn, &bcap, 2);
+    put_u32le(&b, &bn, &bcap, 16);
+    put_u32le(&b, &bn, &bcap, 1);
+    put_u32le(&b, &bn, &bcap, 5u | (1u << 24));
+    u8 raw[3] = {'1', '2', '3'};
+    b = ex_realloc(b, bn + 3);
+    memcpy(b + bn, raw, 3);
+    bn += 3;
+    ex_write_file(p2, b, bn);
+    free(b);
+
+    EX *e = make_ex();
+    free(e->gameDir);
+    e->gameDir = ex_strdup(dir);
+    rld_init(e);
+    Script *s1 = rld_get(e, "trunc_func");
+    Script *s2 = rld_get(e, "trunc_blk");
+    check(s1 && s1->count == 0 && s1->funcCount == 0, "entry30 truncated op 47 drops incomplete op");
+    check(s2 && s2->count == 0 && s2->labelCount == 0, "entry30 truncated op 5 drops incomplete op");
+    free_ex(e);
+
+    unlink(p1);
+    unlink(p2);
+    rmdir(rldDir);
+    rmdir(dir);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -598,6 +647,7 @@ int main(void) {
     test_entry27();
     test_entry28();
     test_entry29();
+    test_entry30();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
