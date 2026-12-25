@@ -190,10 +190,20 @@ static void test_entry1_mid_skip(void) {
     free_ex(e);
 }
 
+static void test_entry7(void) {
+    EX *e = make_ex();
+    extra_open(e, 0);
+    check(extra_active(e), "entry7 extra active");
+    char bbSpec[] = "2,5,0,0,0,0,10,10,0,0,16,0,0,0,0,0,0,0,0,0,res/g/missing.gyu";
+    gfx_billboard(e, bbSpec);
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
     test_entry1_mid_skip();
+    test_entry7();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

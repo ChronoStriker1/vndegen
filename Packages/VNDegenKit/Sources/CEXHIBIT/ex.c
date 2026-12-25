@@ -121,6 +121,7 @@ void vnexhibit_close(VNExHibit *n) {
         if (e->bb[i].used) {
             if (e->bb[i].ownImg) image_free(e->bb[i].img);
             image_free(e->bb[i].mask);
+            free(e->bb[i].srcFile);
         }
     image_free(e->cg);
     image_free(e->cgPrev);
@@ -131,6 +132,7 @@ void vnexhibit_close(VNExHibit *n) {
     free(e->fontFile);
     free(e->bootEntry);
     ui_close(e);
+    extra_free(e);
     slots_free(e);
     history_free(e);
     free(e->memo);
