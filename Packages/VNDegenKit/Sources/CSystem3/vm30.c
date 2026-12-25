@@ -96,6 +96,7 @@ static void state_in(S3 *s) {
     }
     s->fontSize = t->msgFont;
     s->menuFontSize = t->menuFont;
+    s->palBank = t->colours[0];
     s->msgColor = t->colours[1];
     s->menuColor = t->colours[2];
     s->menuFrame = t->colours[3];

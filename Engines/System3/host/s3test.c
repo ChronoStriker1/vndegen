@@ -76,10 +76,118 @@ static void test_v_keeps_b3_save_flag(const char *root) {
     vns3_close(g);
 }
 
+static void emit_var(u8 *code, size_t *n, u8 varIdx) {
+    code[(*n)++] = (u8)(0x80 + varIdx);
+    code[(*n)++] = 0x7f;
+}
+
+static void test_save30_palbank_roundtrip(const char *root) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/save30_pal", root);
+    mkdir(dir, 0755);
+    u8 code[256];
+    size_t n = 0;
+    code[n++] = '{';
+    emit_var(code, &n, 1);
+    size_t jSave = n;
+    n += 2;
+    code[n++] = 'L';
+    emit_var(code, &n, 2);
+    code[n++] = 'Y'; emit_expr(code, &n, 255); emit_expr(code, &n, 0);
+
+    put16(code + jSave, (u16)(n + 2));
+    code[n++] = 'Z'; emit_expr(code, &n, 0); emit_expr(code, &n, 2);
+    code[n++] = 'Z'; emit_expr(code, &n, 1); emit_expr(code, &n, 14);
+    code[n++] = 'Z'; emit_expr(code, &n, 2); emit_expr(code, &n, 13);
+    code[n++] = 'Z'; emit_expr(code, &n, 3); emit_expr(code, &n, 12);
+    code[n++] = 'Z'; emit_expr(code, &n, 4); emit_expr(code, &n, 1);
+    code[n++] = 'Z'; emit_expr(code, &n, 5); emit_expr(code, &n, 11);
+    code[n++] = 'Z'; emit_expr(code, &n, 6); emit_expr(code, &n, 3);
+    code[n++] = 'Y'; emit_expr(code, &n, 25); emit_expr(code, &n, 2);
+    code[n++] = 'Y'; emit_expr(code, &n, 26); emit_expr(code, &n, 3);
+    code[n++] = '!'; code[n++] = 0x85; emit_expr(code, &n, 123);
+    code[n++] = 'B'; code[n++] = 1;
+    emit_expr(code, &n, 2); emit_expr(code, &n, 2); emit_expr(code, &n, 20);
+    emit_expr(code, &n, 12); emit_expr(code, &n, 60); emit_expr(code, &n, 1);
+    code[n++] = 'B'; code[n++] = 3;
+    emit_expr(code, &n, 2); emit_expr(code, &n, 3); emit_expr(code, &n, 30);
+    emit_expr(code, &n, 15); emit_expr(code, &n, 90); emit_expr(code, &n, 0);
+    code[n++] = 'Q'; emit_expr(code, &n, 1);
+    code[n++] = 'A';
+    code[n++] = '{';
+    emit_var(code, &n, 3);
+    size_t jEnd = n;
+    n += 2;
+    code[n++] = 'Q'; emit_expr(code, &n, 2);
+    put16(code + jEnd, (u16)(n + 2));
+    code[n++] = 'Y'; emit_expr(code, &n, 255); emit_expr(code, &n, 0);
+    write_adisk(dir, code, n);
+
+    VNS3Config cfg = { .gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1767225600 };
+    char err[256] = "";
+    VNS3 *g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "save30_pal opens for save");
+    if (!g) return;
+    vns3_frame(g, 16);
+    check(((S3 *)g)->palBank == 2, "Z 0 sets palBank before save");
+    vns3_close(g);
+
+    g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "save30_pal opens for load 1");
+    if (!g) return;
+    S3 *s = (S3 *)g;
+    vns3_set_variable(g, 1, 1);
+    vns3_set_variable(g, 2, 1);
+    vns3_frame(g, 16);
+    check(s->palBank == 2, "load30 restores palBank");
+    check(s->msgColor == 14 && s->menuColor == 13 && s->menuFrame == 12 && s->menuBg == 1 && s->msgFrame == 11 && s->msgBg == 3, "load30 restores Z 1-6 colours");
+    check(s->menuFontSize == 24 && s->fontSize == 32, "load30 restores font sizes");
+    check(s3_var_get(s, 5) == 123, "load30 restores variables");
+    check(s->selWin[2].x == 16 && s->selWin[2].y == 20 && s->selWin[2].save == 1, "load30 restores B1 menu window");
+    check(s->msgWin[2].x == 24 && s->msgWin[2].y == 30, "load30 restores B3 msg window");
+    vns3_set_variable(g, 3, 1);
+    vns3_key(g, 0x0d, true);
+    vns3_frame(g, 16);
+    vns3_close(g);
+
+    g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "save30_pal opens for load 2");
+    if (!g) return;
+    s = (S3 *)g;
+    vns3_set_variable(g, 1, 1);
+    vns3_set_variable(g, 2, 2);
+    vns3_frame(g, 16);
+    check(s->palBank == 2, "roundtrip load restores palBank");
+    check(s->msgColor == 14 && s->menuColor == 13 && s->menuFrame == 12 && s->menuBg == 1 && s->msgFrame == 11 && s->msgBg == 3, "roundtrip load restores Z 1-6");
+    check(s->menuFontSize == 24 && s->fontSize == 32 && s3_var_get(s, 5) == 123, "roundtrip load restores fonts and vars");
+    check(s->selWin[2].x == 16 && s->selWin[2].y == 20 && s->selWin[2].save == 1, "roundtrip load restores B1 menu window");
+    check(s->msgWin[2].x == 24 && s->msgWin[2].y == 30, "roundtrip load restores B3 msg window");
+    vns3_close(g);
+
+    char *badPath = s3_path(dir, "ASLEEP_C.DAT");
+    const char badData[] = "corrupt save";
+    s3_write_file(badPath, badData, sizeof badData - 1);
+    g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "save30_pal opens for corrupt load");
+    if (g) {
+        vns3_set_variable(g, 1, 1);
+        vns3_set_variable(g, 2, 3);
+        vns3_frame(g, 16);
+        check(s3_var_get((S3 *)g, 0) == 255, "corrupt save fails load cleanly");
+        vns3_close(g);
+    }
+    size_t badLen = 0;
+    u8 *afterBad = s3_read_file(badPath, &badLen);
+    check(afterBad && badLen == sizeof badData - 1 && memcmp(afterBad, badData, badLen) == 0, "corrupt save is not overwritten");
+    free(afterBad);
+    free(badPath);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
     test_v_keeps_b3_save_flag(argv[1]);
+    test_save30_palbank_roundtrip(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
