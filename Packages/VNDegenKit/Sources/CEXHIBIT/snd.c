@@ -71,7 +71,6 @@ static bool refill(Voice *v) {
         if (v->isWav) {
             int16_t tmp[4096];
             drwav_uint64 want = 2048 / (drwav_uint64)(v->channels > 0 ? v->channels : 1);
-            if (want > 2048) want = 2048;
             drwav_uint64 got = drwav_read_pcm_frames_s16(&v->wav, want, tmp);
             for (drwav_uint64 i = 0; i < got; i++) {
                 v->buf[i * 2] = tmp[i * (drwav_uint64)v->channels];
@@ -203,11 +202,11 @@ static Voice *voice_memory(EX *e, u8 *data, size_t size, const char *name) {
 static void ogg_unlock(u8 *d, size_t n) {
     static const int rot[8] = {2, 15, 7, 11, 1, 15, 23, 3};
     if (n < 512 || !memcmp(d, "OggS", 4)) return;
-    u32 w0 = (u32)d[0] | (u32)d[1] << 8 | (u32)d[2] << 16 | (u32)d[3] << 24;
+    u32 w0 = rd32(d);
     u32 key = (w0 << 2 | w0 >> 30) ^ 0x5367674fu;
     for (int i = 0; i < 128; i++) {
         u8 *p = d + 4 * i;
-        u32 w = (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
+        u32 w = rd32(p);
         int r = rot[i & 7];
         w = (w << r | w >> (32 - r)) ^ key;
         p[0] = (u8)w;
@@ -241,10 +240,10 @@ static float channel_volume(EX *e, int ch) {
     if (ch == EX_CH_VOICE) {
         int k = e->voiceChara >= 4 && e->voiceChara <= 7 ? e->voiceChara - 4 : 4;
         if (e->cfg.charMute[k]) return 0;
-        return (float)e->volVoice / 100.0f * (float)e->cfg.charVol[k] / 70.0f * (float)e->volMaster / 100.0f;
+        return (float)e->volVoice / 100.0f * (float)e->cfg.charVol[k] / 70.0f;
     }
-    int v = ch == EX_CH_MUSIC ? e->volBgm : ch == EX_CH_VOICE ? e->volVoice : ch == EX_CH_ENV ? e->volEnv : ch == EX_CH_LOOP ? e->volLoop : ch == EX_CH_UI ? e->volUi : e->volSe;
-    return (float)v / 100.0f * (float)e->volMaster / 100.0f;
+    int v = ch == EX_CH_MUSIC ? e->volBgm : ch == EX_CH_ENV ? e->volEnv : ch == EX_CH_LOOP ? e->volLoop : ch == EX_CH_UI ? e->volUi : e->volSe;
+    return (float)v / 100.0f;
 }
 
 void snd_apply_volumes(EX *e) {
@@ -313,10 +312,6 @@ void snd_play_id(EX *e, int id, int ch, bool loop, int fadeMs) {
 bool snd_play_voice(EX *e, int id) {
     char rel[64];
     snprintf(rel, sizeof rel, "res/s/v/%02d/%05d.v", id / 1000, id);
-    char *path = ex_game_path(e, rel);
-    bool ok = ex_file_exists(path);
-    free(path);
-    if (!ok) return false;
     Voice *v = voice_open(e, rel);
     if (v) start(e, v, EX_CH_VOICE, false, 0, 1.0f);
     return v != NULL;

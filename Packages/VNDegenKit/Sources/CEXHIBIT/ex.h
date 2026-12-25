@@ -27,7 +27,7 @@ typedef struct Image {
 
 typedef struct Op {
     u16 op;
-    u8 flags, nv, ns;
+    u8 nv, ns;
     i32 *v;
     char **s;
 } Op;
@@ -53,7 +53,7 @@ typedef struct Frame {
     int pc;
 } Frame;
 
-enum { W_NONE, W_TIME, W_CLICK, W_VIEW, W_TEXT, W_FADE, W_END };
+enum { W_NONE, W_TIME, W_CLICK, W_VIEW, W_TEXT, W_FADE };
 
 typedef struct Anim {
     bool active;
@@ -77,10 +77,9 @@ typedef struct Billboard {
 } Billboard;
 
 typedef struct Item {
-    int id, layer;
+    int id;
     Image *img;
     int states;
-    bool enabled;
     int action[6];
     char *sound;
     char *disabledIf;
@@ -149,7 +148,6 @@ typedef struct Config {
 #define EX_CTRLS 24
 #define EX_EMBEDDED 16
 #define EX_ACTORS 16
-#define EX_CHARDEFS 256
 #define EX_PEOPLE 64
 
 enum { EX_CH_MUSIC, EX_CH_VOICE, EX_CH_SE, EX_CH_UI, EX_CH_LOOP, EX_CH_ENV };
@@ -186,7 +184,7 @@ typedef struct Ctrl {
     int id, x, y, states;
     Image *img, *knob, *tip;
     int tipX, tipY;
-    int action, action2;
+    int action;
     bool slider, on;
     int value;
 } Ctrl;
@@ -212,7 +210,7 @@ typedef struct Msg {
     int nameLen;
     u32 start;
     bool active;
-    int textId, speaker;
+    int textId;
     Embedded *emb;
     int embCount, embNext;
     Image *waitImg;
@@ -276,13 +274,11 @@ typedef struct EX {
     u32 now;
     u32 tickAcc;
     int wheel;
-    char *title;
     char *className;
     u32 serial;
     u32 *screen;
     Image *cg;
     u32 cgColor;
-    Image *cgNext;
     Anim cgFade;
     Billboard bb[EX_BILLBOARDS];
     View view;
@@ -324,8 +320,7 @@ typedef struct EX {
     const Image *cgBlurSrc;
     int focus, cgBlurLevel;
     i32 *blockR;
-    int blockCg, blockPc;
-    Script *blockSc;
+    int blockCg;
     bool replaying;
     int replayTarget, replayBlock;
     bool fadeoutPending;
@@ -349,7 +344,7 @@ typedef struct EX {
     bool quit, paused, ended;
     char problem[256];
     Mixer *mixer;
-    int volMaster, volBgm, volSe, volVoice;
+    int volBgm, volSe, volVoice;
     bool trace;
     char *unknownSeen;
 } EX;
@@ -365,7 +360,6 @@ bool ex_mkdirs(const char *dir);
 bool ex_file_exists(const char *path);
 bool ex_ieq(const char *a, const char *b);
 int ex_sjis_decode(const u8 *p, u32 *cp);
-int ex_sjis_len(const u8 *p);
 char *ex_sjis_to_utf8(const char *s);
 void ex_log(EX *e, const char *fmt, ...);
 char *ex_game_path(EX *e, const char *rel);
@@ -382,7 +376,9 @@ void image_free(Image *im);
 Image *gyu_decode(const u8 *d, size_t n);
 Image *image_load(EX *e, const char *rel);
 
-bool rld_init(EX *e);
+static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+
+void rld_init(EX *e);
 Script *rld_get(EX *e, const char *name);
 void rld_free_all(EX *e);
 int script_label(Script *sc, int id);
@@ -417,7 +413,7 @@ int gfx_remove_billboard(EX *e, char *args);
 bool gfx_busy(EX *e);
 
 void view_prepare(EX *e, const char *spec);
-void view_show(EX *e, char *args);
+void view_show(EX *e);
 void view_select(EX *e, char *args);
 void view_destroy(EX *e);
 Layer *view_layer(EX *e, int id);

@@ -6,8 +6,6 @@
 #define RLD_FIXED_KEY 0xae85a916u
 #define RLD_WORDS 0x3ff0
 
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
-
 static void key_stream(u32 key, u32 out[256]) {
     MT m;
     mt_seed(&m, key);
@@ -88,7 +86,7 @@ static bool search_key(EX *e, const u8 *d, u32 *key) {
 
 static char *key_cache_path(EX *e) { return ex_fmt("%s/exhibit-keys.txt", e->cacheDir ? e->cacheDir : e->saveDir); }
 
-static void keys_load(EX *e) {
+void rld_init(EX *e) {
     e->keys[e->keyCount++] = RLD_FIXED_KEY;
     char *path = key_cache_path(e);
     size_t n;
@@ -162,7 +160,6 @@ static bool parse(Script *sc, size_t n) {
         op->op = (u16)(w & 0xffff);
         op->nv = (u8)((w >> 16) & 0xff);
         op->ns = (u8)((w >> 24) & 0xf);
-        op->flags = (u8)(w >> 28);
         if (o + 4u * op->nv > n) {
             sc->count--;
             return false;
@@ -236,12 +233,6 @@ static Script *load(EX *e, const char *name) {
     if (n >= 20 && rd32(d + 16) == 1 && d[20]) sc->library = ex_strdup((char *)d + 20);
     index_labels(sc);
     return sc;
-}
-
-bool rld_init(EX *e) {
-    e->keyCount = 0;
-    keys_load(e);
-    return true;
 }
 
 Script *rld_get(EX *e, const char *name) {

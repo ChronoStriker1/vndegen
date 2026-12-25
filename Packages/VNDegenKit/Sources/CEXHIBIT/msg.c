@@ -119,7 +119,6 @@ void msg_ctrl_define(EX *e, char *args) {
                 e->sysmenuSpec = raw;
                 raw = NULL;
             }
-            c->action2 = field_int(f[19]);
             c->tipX = field_int(f[27]);
             c->tipY = field_int(f[28]);
             c->tip = image_load(e, f[29]);
@@ -348,7 +347,6 @@ void msg_start(EX *e, Op *op) {
     m->start = e->now;
     m->active = true;
     m->textId = op->nv > 1 ? op->v[1] : -1;
-    m->speaker = who;
     snd_stop(e, EX_CH_VOICE, 0);
     e->voiceChara = who;
     bool voiced = m->textId >= 0 && chara_voiced(e, who) && snd_play_voice(e, m->textId);
@@ -519,7 +517,6 @@ static void ctrl_action(EX *e, Ctrl *c) {
 
 bool msg_input(EX *e) {
     Msg *m = &e->msg;
-    int prev = m->ctrlHover;
     m->ctrlHover = -1;
     bool visible = m->ctrlShown && !m->userHidden && m->a * m->tempA > 0;
     if (!visible) {
@@ -549,7 +546,6 @@ bool msg_input(EX *e) {
         Ctrl *c = &m->ctrls[i];
         if (!ctrl_hit(e, c)) continue;
         m->ctrlHover = c->id;
-        (void)prev;
         if (e->lPress) {
             e->lPress = false;
             if (c->slider) m->dragging = c;

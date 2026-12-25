@@ -72,7 +72,6 @@ VNExHibit *vnexhibit_open(const VNExHibitConfig *cfg, char *err, size_t errSize)
     free(v);
     if (e->nR < 2048) e->nR = 2048;
     if (e->nS < 10240) e->nS = 10240;
-    e->title = ini_value(ini, "TITLE");
     e->className = ini_value(ini, "CLASS");
     char *entry = ini_value(ini, "entry");
     free(ini);
@@ -80,7 +79,7 @@ VNExHibit *vnexhibit_open(const VNExHibitConfig *cfg, char *err, size_t errSize)
     e->S = ex_alloc(sizeof(i32) * (size_t)e->nS);
     e->screen = ex_alloc(sizeof(u32) * EX_W * EX_H);
     e->cgColor = 0xff000000u;
-    e->volMaster = e->volBgm = e->volSe = e->volVoice = 100;
+    e->volBgm = e->volSe = e->volVoice = 100;
     e->mixer = mixer_new(e->audioRate);
     e->textMs = 20;
     e->msg.tempA = 255;
@@ -144,7 +143,6 @@ void vnexhibit_close(VNExHibit *n) {
     free(e->R);
     free(e->S);
     free(e->screen);
-    free(e->title);
     free(e->className);
     free(e->unknownSeen);
     free(e->gameDir);
@@ -260,17 +258,6 @@ void vnexhibit_audio(VNExHibit *n, float *out, int frames) {
 }
 
 void vnexhibit_set_paused(VNExHibit *n, bool paused) { ((EX *)n)->paused = paused; }
-
-void vnexhibit_request_quit(VNExHibit *n) { ((EX *)n)->quit = true; }
-
-const char *vnexhibit_title(VNExHibit *n) {
-    EX *e = (EX *)n;
-    static char buf[256];
-    char *u = ex_sjis_to_utf8(e->title ? e->title : "");
-    snprintf(buf, sizeof buf, "%s", u);
-    free(u);
-    return buf;
-}
 
 const char *vnexhibit_problem(VNExHibit *n) {
     EX *e = (EX *)n;

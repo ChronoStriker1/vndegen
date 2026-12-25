@@ -92,8 +92,6 @@ static void gyu_lz(const u8 *src, size_t n, u8 *out, size_t outLen) {
     }
 }
 
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
-
 Image *gyu_decode(const u8 *d, size_t n) {
     if (n < 0x24 || memcmp(d, "GYU\x1a", 4)) return NULL;
     int flags = d[4] | d[5] << 8, mode = d[6] | d[7] << 8;
