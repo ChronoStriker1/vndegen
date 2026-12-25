@@ -284,7 +284,7 @@ bool uf_call(BR *e, int id, Node *call) {
     case 6000:
         e->quit = true;
         return true;
-    case 6002: sys_game_start(e, A(e, call, 0), A(e, call, 1)); return true;
+    case 6002: sys_game_start(e, A(e, call, 0)); return true;
     case 6007: sys_title(e); return true;
     case 4200: sys_info(e, A(e, call, 0), A(e, call, 1), A(e, call, 2), A(e, call, 3)); return true;
     case 4201: e->reflag = save_slot(e, A(e, call, 0), S(e, call, 3)); return true;
