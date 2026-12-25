@@ -121,7 +121,6 @@ typedef struct View {
     ViewPose pose, from, to, base;
     u32 moveMs, moveTotal;
     Model *sky[3];
-    Image *blob;
     Mesh alpha;
     Tri *actorTris;
     ChunkOrder *order;

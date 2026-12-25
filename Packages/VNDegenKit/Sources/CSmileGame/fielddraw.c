@@ -479,7 +479,6 @@ void view_free(View *v) {
     view_clear_map(v);
     free(v->actorTris);
     free(v->order);
-    img_free(v->blob);
     for (int i = 0; i < 3; i++) model_free(v->sky[i]);
     free(v);
 }
@@ -489,7 +488,6 @@ void view_unload(SG *g) {
     if (!v) return;
     view_clear_map(v);
     r3_shadow_free(&g->r3);
-    Image *blob = v->blob;
     Model *sky[3] = {v->sky[0], v->sky[1], v->sky[2]};
     Tri *actorTris = v->actorTris;
     ChunkOrder *order = v->order;
@@ -499,7 +497,6 @@ void view_unload(SG *g) {
     v->actorCap = actorCap;
     v->order = order;
     v->orderCap = orderCap;
-    v->blob = blob;
     memcpy(v->sky, sky, sizeof sky);
 }
 
@@ -553,12 +550,6 @@ void view_load(SG *g) {
     Build b = {g, f, v, &f->terrain, &v->alpha, {0}};
     light_setup(g, v, b.sun);
     mesh_free(&f->terrain);
-    if (!v->blob) {
-        size_t size = 0;
-        u8 *data = pack_read(&g->data.pack, "samples/common/res/system/circle_shadow.png", &size);
-        if (data) v->blob = img_decode(data, size);
-        free(data);
-    }
     f->objectModels = sg_realloc(f->objectModels, sizeof(Model *) * (size_t)(m->objectCount ? m->objectCount : 1));
     for (int i = 0; i < m->objectCount; i++) {
         const Res *r = res_find(&g->res, m->objects[i].id);
@@ -749,19 +740,6 @@ static float actor_lift(SG *g, const Actor *a) {
     const u8 *c = kCorners[sdir];
     float fx = a->x - (float)x, fz = a->z - (float)z;
     return c[0] * (1 - fx) * (1 - fz) + c[1] * fx * (1 - fz) + c[2] * fx * fz + c[3] * (1 - fx) * fz;
-}
-
-static void draw_blob(SG *g, const Actor *a, float size) {
-    View *v = g->r3.view;
-    if (!v->blob || (a->graphic && strcasestr(a->graphic->path, "mapobject"))) return;
-    float y = a->y + actor_lift(g, a) + 0.02f, r = size * 0.5f;
-    Tri t1 = {.tex = v->blob, .mode = TRI_MODULATE, .flags = TF_NOZWRITE};
-    Vert p[4] = {{a->x - r, y, a->z - r, 0, 0, 1}, {a->x - r, y, a->z + r, 0, 1, 1}, {a->x + r, y, a->z + r, 1, 1, 1}, {a->x + r, y, a->z - r, 1, 0, 1}};
-    t1.v[0] = p[0], t1.v[1] = p[1], t1.v[2] = p[2];
-    Tri t2 = t1;
-    t2.v[0] = p[0], t2.v[1] = p[2], t2.v[2] = p[3];
-    r3_tri(&g->r3, &g->field.cam, &t1);
-    r3_tri(&g->r3, &g->field.cam, &t2);
 }
 
 static const float kFacing[4] = {3.14159265f, 1.5707963f, 0.0f, -1.5707963f};
@@ -1023,11 +1001,6 @@ void field_draw(SG *g) {
         Chunk *c = &v->chunks[order[k].index];
         for (int i = c->afirst; i < c->afirst + c->acount; i++) r3_tri(&g->r3, &f->cam, &v->alpha.tris[i]);
         tris += c->acount;
-    }
-    if (!g->r3.x->shadow.base) {
-        for (int i = 0; i < f->npcCount; i++)
-            if (f->npcs[i].visible && f->npcs[i].model) draw_blob(g, &f->npcs[i], 0.9f);
-        if (f->player.visible && f->player.model && !v->eye) draw_blob(g, &f->player, 0.9f);
     }
     for (int i = 0; i < f->npcCount; i++)
         if (f->npcs[i].visible && !f->npcs[i].model) draw_actor(g, &f->npcs[i]);
