@@ -297,7 +297,7 @@ void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
         q.r = float(p.r.value() / 100);
         q.g = float(p.g.value() / 100);
         q.b = float(p.b.value() / 100);
-        q.blend = p.blend == 1 ? Blend::Add : p.blend == 2 ? Blend::Subtract : p.blend == 3 ? Blend::Multiply : Blend::Normal;
+        q.blend = blendFor(p.blend);
         std::array<float, 8> corners{float(p.x.value())};
         corners[1] = float(p.y.value());
         for (size_t i = 0; i < p.corners.size(); i++) corners[2 + i] = float(p.corners[i].value());
@@ -355,7 +355,7 @@ void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
     o.r = float(p.r.value() + p.pulse[0] * swing + p.flash[0] * flash + p.blink[0] * blink) / 100;
     o.g = float(p.g.value() + p.pulse[1] * swing + p.flash[1] * flash + p.blink[1] * blink) / 100;
     o.b = float(p.b.value() + p.pulse[2] * swing + p.flash[2] * flash + p.blink[2] * blink) / 100;
-    o.blend = p.blend == 1 ? Blend::Add : p.blend == 2 ? Blend::Subtract : p.blend == 3 ? Blend::Multiply : Blend::Normal;
+    o.blend = blendFor(p.blend);
     // Windows and shapes ignore the angle, as Wolf's manual says.
     o.angle = pictureAngleDegrees(p);
     if (w < 0) {

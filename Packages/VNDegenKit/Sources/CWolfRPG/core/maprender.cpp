@@ -21,15 +21,6 @@ constexpr uint64_t kAutotileFrameTicks = 20;
 
 int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
-Blend blendFor(int blend) {
-    switch (blend) {
-        case 1: return Blend::Add;
-        case 2: return Blend::Subtract;
-        case 3: return Blend::Multiply;
-        default: return Blend::Normal;
-    }
-}
-
 std::pair<int, int> directionRowBlock(int direction, bool eight) {
     static constexpr int eightRows[10] = {0, 0, 0, 1, 1, 0, 2, 2, 3, 3};
     static constexpr int fourRows[10] = {0, 1, 0, 2, 1, 0, 2, 1, 3, 2};
@@ -39,6 +30,15 @@ std::pair<int, int> directionRowBlock(int direction, bool eight) {
 }
 
 }  // namespace
+
+Blend blendFor(int blend) {
+    switch (blend) {
+        case 1: return Blend::Add;
+        case 2: return Blend::Subtract;
+        case 3: return Blend::Multiply;
+        default: return Blend::Normal;
+    }
+}
 
 MapRenderer::MapRenderer(ImageCache &images, const Game &game) : images_(images), game_(game) {}
 
