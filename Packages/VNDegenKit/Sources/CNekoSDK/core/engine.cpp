@@ -463,6 +463,18 @@ bool Engine::resumeSetAside() {
     return true;
 }
 
+void Engine::clearEffects() {
+    transitioning_ = false;
+    shakeType_ = 0;
+    shakeSustained_ = false;
+    shakeStopAt_ = -1;
+    shakeLock_ = 1 << 30;
+    flashMs_ = 0;
+    blur_ = false;
+    blurEnding_ = false;
+    previousValid_ = false;
+}
+
 // Back from the story to a menu, with its sound and sprites cleared.
 void Engine::endStory(const std::string &screen) {
     if (screen != "scene") {
@@ -493,6 +505,7 @@ void Engine::endStory(const std::string &screen) {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     stopMovieSound();
     windowShown_ = false;
     replaying_ = false;
@@ -539,6 +552,7 @@ void Engine::startStory() {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     scenario_.clear();
     backlog_.clear();
     windowLog_ = 0;
@@ -2089,6 +2103,7 @@ bool Engine::startReplay(const GalleryEntry &scene) {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     // A new run has no scene of its own yet, so a save before its first names none.
     lastScene_.clear();
     flowCallId_ = 0;
@@ -2895,10 +2910,7 @@ void Engine::restoreSave(const SaveData &d, const Sidecar &side, bool keepLine) 
     back_.clear();
     front_.clear();
     splashes_.clear();
-    transitioning_ = false;
-    shakeType_ = 0;
-    flashMs_ = 0;
-    blur_ = false;
+    clearEffects();
     scenario_ = d.variables;
     for (const auto &[number, value] : side.variables) scenario_[number] = value;
     choiceImage_ = d.choiceImage;

@@ -901,6 +901,7 @@ private:
     bool mouseMoved_ = false;
 
     // Effects.
+    void clearEffects();
     int shakeType_ = 0, shakeLock_ = 1 << 30;
     int64_t shakeStart_ = 0, shakeStopAt_ = -1;
     int shakeStopMs_ = 0;
