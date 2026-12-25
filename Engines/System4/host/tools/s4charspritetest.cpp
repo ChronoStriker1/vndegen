@@ -109,6 +109,17 @@ int main() {
     int32_t next = create();
     check(next == 2, "and gives out the next free handle, got " + std::to_string(next));
 
+    call("StoatSpriteEngine.CharSpriteManager_Clear", {});
+    int32_t hidden = create();
+    call("StoatSpriteEngine.CharSprite_SetShow", {hidden, 0});
+    int32_t chSlot = g.vm->newString("A");
+    int32_t propSlot = g.vm->newPage(PageKind::Struct, 0, 6);
+    g.vm->page(propSlot)->v[1] = 16;
+    call("StoatSpriteEngine.CharSprite_SetChar", {hidden, chSlot, propSlot});
+    bool anyShown = false;
+    for (const auto &[n, sp] : g.sprites.all()) anyShown = anyShown || sp.show;
+    check(!anyShown, "CharSprite_SetShow(false) before SetChar keeps the character hidden");
+
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

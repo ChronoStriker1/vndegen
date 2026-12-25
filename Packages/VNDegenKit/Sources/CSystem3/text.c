@@ -80,8 +80,10 @@ void s3_gaiji_load(S3 *s) {
     u8 *d = path ? s3_read_file(path, &n) : NULL;
     free(path);
     if (!d) return;
-    int count = n >= 34 && s3_le16(d + 2) == 16 ? s3_le16(d) : 0;
-    if (count > (int)((n - 34) / 34)) count = (int)((n - 34) / 34);
+    if (n < 34 || s3_le16(d + 2) != 16) { free(d); return; }
+    int count = s3_le16(d);
+    size_t maxCount = (n - 34) / 34;
+    if ((size_t)count > maxCount) count = (int)maxCount;
     s->gaiji = s3_alloc(sizeof(S3Gaiji) * (size_t)(count + 1));
     for (int i = 0; i < count; i++) {
         const u8 *e = d + 34 + (size_t)i * 34;

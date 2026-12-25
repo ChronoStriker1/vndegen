@@ -87,7 +87,7 @@ static void state_in(S3 *s) {
         if ((t->menuSet[k] = x2 > x1 || y2 > y1)) s->selWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, s3_le16(w + 8) };
         w = m + IMG_MSGWIN + (k - 1) * 16;
         x1 = s3_le16(w); y1 = s3_le16(w + 2); x2 = s3_le16(w + 4); y2 = s3_le16(w + 6);
-        if ((t->msgSet[k] = x2 > x1 || y2 > y1)) s->msgWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0 };
+        if ((t->msgSet[k] = x2 > x1 || y2 > y1)) s->msgWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, s->msgWin[k].save };
     }
     for (int k = 1; k <= 10; k++) {
         char *v = text_var(s, k);
@@ -96,6 +96,7 @@ static void state_in(S3 *s) {
     }
     s->fontSize = t->msgFont;
     s->menuFontSize = t->menuFont;
+    s->palBank = t->colours[0];
     s->msgColor = t->colours[1];
     s->menuColor = t->colours[2];
     s->menuFrame = t->colours[3];
@@ -327,7 +328,7 @@ static void cmd_y30(S3 *s, int a, int b) {
     case 41: fade(s, false, false, b); return;
     case 43: fade(s, false, true, b); return;
     case 46: s->pcMode = b & 7; return;
-    case 230: t->clearOnMenu = b != 0; return;
+    case 230: t->clearOnMenu = b != 0; s->msgClearOnSelect = t->clearOnMenu; return;
     case 231: s3_var_set(s, 1, 640); s3_var_set(s, 2, b == 1 ? 480 : 400); s3_var_set(s, 3, 256); return;
     case 238: case 239: {
         u16 v[7] = {0};
@@ -362,10 +363,10 @@ static void cmd_y30(S3 *s, int a, int b) {
 
 static u32 keys_now(S3 *s) {
     u32 m = 0;
-    if (s->keyDown[0x26]) m |= 1;
-    if (s->keyDown[0x28]) m |= 2;
-    if (s->keyDown[0x25]) m |= 4;
-    if (s->keyDown[0x27]) m |= 8;
+    if (s->keyDown[0x26] || s->keyDown[0x68]) m |= 1;
+    if (s->keyDown[0x28] || s->keyDown[0x62]) m |= 2;
+    if (s->keyDown[0x25] || s->keyDown[0x64]) m |= 4;
+    if (s->keyDown[0x27] || s->keyDown[0x66]) m |= 8;
     if (s->keyDown[0x0d] || s->mouseL) m |= 16;
     if (s->keyDown[0x20] || s->mouseR) m |= 32;
     if (s->keyDown[0x1b]) m |= 64;

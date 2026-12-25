@@ -84,15 +84,15 @@ static int sjis_chars(const char *p) {
 static void num_text(char *out, size_t size, int fig, unsigned v, bool half) {
     char d[16];
     snprintf(d, sizeof d, "%u", v);
-    if (fig > 0) {
-        size_t n = strlen(d);
-        if ((int)n > fig) memmove(d, d + n - (size_t)fig, (size_t)fig + 1);
-        else { char t[16]; snprintf(t, sizeof t, "%*s", fig, d); memcpy(d, t, sizeof d); }
-    }
+    size_t n = strlen(d);
+    if (fig > 0 && (int)n > fig) memmove(d, d + n - (size_t)fig, (size_t)fig + 1);
     size_t o = 0;
+    for (int k = (int)n; k < fig && o + 3 < size; k++) {
+        if (half) out[o++] = ' ';
+        else { out[o++] = (char)0x81; out[o++] = 0x40; }
+    }
     for (const char *p = d; *p && o + 3 < size; p++) {
         if (half) out[o++] = *p;
-        else if (*p == ' ') { out[o++] = (char)0x81; out[o++] = 0x40; }
         else { out[o++] = (char)0x82; out[o++] = (char)(0x4f + (*p - '0')); }
     }
     out[o] = 0;

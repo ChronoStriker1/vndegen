@@ -164,6 +164,13 @@ Part &get(int n) {
     return it->second;
 }
 
+State *findStateOf(HllCall &c, int numberArg, int stateArg) {
+    int s = c.i(stateArg);
+    if (s < 1 || s > 3) return nullptr;
+    Part *p = find(c.i(numberArg));
+    return p ? &p->states[s - 1] : nullptr;
+}
+
 State *stateOf(HllCall &c, int numberArg, int stateArg) {
     int s = c.i(stateArg);
     if (s < 1 || s > 3) return nullptr;
@@ -458,12 +465,12 @@ S4_HLL(PartsEngine, GetComponentSpeedupRateByMessageSkip) { c.retInt(0); }
 // A state's size and top left corner, before the part's position.
 S4_HLL(PartsEngine, Parts_GetPartsWidth) {
     int w = 0, h = 0;
-    if (State *s = stateOf(c, 0, 1)) stateSize(*s, w, h);
+    if (State *s = findStateOf(c, 0, 1)) stateSize(*s, w, h);
     c.retInt(w);
 }
 S4_HLL(PartsEngine, Parts_GetPartsHeight) {
     int w = 0, h = 0;
-    if (State *s = stateOf(c, 0, 1)) stateSize(*s, w, h);
+    if (State *s = findStateOf(c, 0, 1)) stateSize(*s, w, h);
     c.retInt(h);
 }
 S4_HLL(PartsEngine, Parts_GetPartsUpperLeftPosX) {
@@ -493,12 +500,15 @@ S4_HLL(PartsEngine, Parts_SetPartsCG) {
     if (!s) { c.retBool(false); return; }
     s->cgName = c.s(1);
     s->cg = s->cgName.empty() ? nullptr : G().cgCachedNamed(s->cgName);
+    s->loopBase.clear();
+    s->loopStart = s->loopCount = s->loopMs = 0;
+    s->loopShown = -1;
     s->hasBuilt = false;
     get(c.i(0)).dirty = true;
     c.retBool(s->cgName.empty() || s->cg != nullptr);
 }
 S4_HLL(PartsEngine, Parts_GetPartsCGName) {
-    State *s = stateOf(c, 0, 2);
+    State *s = findStateOf(c, 0, 2);
     c.refS(1) = s ? s->cgName : std::string();
 }
 S4_HLL(PartsEngine, Parts_SetText) {
@@ -789,7 +799,6 @@ bool getPart(const std::vector<int32_t> &in, size_t &i, int &n, Part &p) {
                 !take({&sp.sx, &sp.sy, &sp.sw, &sp.sh}) || kind < Step::Create || kind > Step::DrawCG)
                 return false;
             sp.kind = Step::Kind(kind);
-            if (sp.w < 0 || sp.h < 0 || sp.w > kMaxSide || sp.h > kMaxSide) return false;
             st.steps.push_back(std::move(sp));
         }
         if (!take({&hasBuilt})) return false;

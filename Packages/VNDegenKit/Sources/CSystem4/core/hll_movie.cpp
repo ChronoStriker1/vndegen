@@ -86,9 +86,9 @@ struct Playback {
         volume = std::clamp(v, 0, 100);
         if (running) G().audio.setStreamVolume(volume);
     }
-    void release() {
+    void release(bool logStats = true) {
         if (running) G().audio.clearStream();
-        if (movie && running) {
+        if (logStats && movie && running) {
             Movie::Dry d = movie->dry();
             double seconds = (G().movieNow() - startMs) / 1000.0;
             char rate[160];
@@ -106,6 +106,12 @@ struct Playback {
 
 Playback g_draw, g_play;
 S4_HLL_RESET {
+    g_draw.release(false);
+    g_play.release(false);
+    g_draw.volume = 100;
+    g_play.volume = 100;
+}
+S4_HLL_FINISH {
     g_draw.release();
     g_play.release();
 }

@@ -369,7 +369,7 @@ S4_HLL(StoatSpriteEngine, TRANS_Begin) {
 }
 S4_HLL(StoatSpriteEngine, TRANS_Update) {
     float t = std::clamp(c.f(0), 0.0f, 1.0f);
-    std::vector<uint8_t> now(g_transFrom.size());
+    std::vector<uint8_t> now(size_t(G().screenW) * G().screenH * 4);
     G().sprites.compose(now, G().screenW, G().screenH, 0, 0);
     if (g_transFrom.size() == now.size()) {
         int a = int(t * 256);

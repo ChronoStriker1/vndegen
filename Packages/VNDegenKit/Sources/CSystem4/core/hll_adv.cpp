@@ -104,6 +104,7 @@ void applyMulti(Multi &m) {
         s.hasOwn = false;
         s.own = {};
         m.shownCg = m.cg;
+        m.shownText.clear();
     } else if (m.cg <= 0 && m.shownText != m.text) {
         TextStyle st = styleOf(m.props);
         int edge = int(st.edgeWeight + 0.5f);
@@ -112,6 +113,7 @@ void applyMulti(Multi &m) {
         s.hasOwn = true;
         s.own.create(std::max(1, textWidth(m.text, st, m.charSpace) + edge * 2), st.size + edge * 2, true);
         drawText(s.own, edge, edge, m.text, st, m.charSpace);
+        m.shownCg = -1;
         m.shownText = m.text;
     }
     int dx, dy;
@@ -139,13 +141,13 @@ MS_SET(SetLinkedMessageFrame, m.linked = c.b(2))
 MS_SET(SetParentMessageFrameNum, m.parentFrame = c.i(2))
 MS_SET(SetOriginPosMode, m.origin = c.i(2))
 MS_SET(SetText, m.text = c.s(2))
-MS_SET(SetCharSpace, m.charSpace = c.i(2))
-MS_SET(CharSpriteProperty_SetType, m.props.type = c.i(2))
-MS_SET(CharSpriteProperty_SetSize, m.props.size = c.i(2))
-MS_SET(CharSpriteProperty_SetColor, m.props.r = c.i(2); m.props.g = c.i(3); m.props.b = c.i(4))
-MS_SET(CharSpriteProperty_SetBoldWeight, m.props.bold = c.f(2))
-MS_SET(CharSpriteProperty_SetEdgeWeight, m.props.edge = c.f(2))
-MS_SET(CharSpriteProperty_SetEdgeColor, m.props.er = c.i(2); m.props.eg = c.i(3); m.props.eb = c.i(4))
+MS_SET(SetCharSpace, m.charSpace = c.i(2); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetType, m.props.type = c.i(2); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetSize, m.props.size = c.i(2); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetColor, m.props.r = c.i(2); m.props.g = c.i(3); m.props.b = c.i(4); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetBoldWeight, m.props.bold = c.f(2); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetEdgeWeight, m.props.edge = c.f(2); m.shownText.clear())
+MS_SET(CharSpriteProperty_SetEdgeColor, m.props.er = c.i(2); m.props.eg = c.i(3); m.props.eb = c.i(4); m.shownText.clear())
 MS_SET(ResetDefaultPos, m.x = m.defX; m.y = m.defY)
 S4_HLL(StoatSpriteEngine, MultiSprite_GetTransitionInfo) {
     Multi &m = multi(c.i(0), c.i(1));
@@ -413,13 +415,12 @@ void drawChar(CharSpr &cs) {
     int edge = int(st.edgeWeight + 0.5f);
     Sprite &s = G().sprites.get(cs.sprite);
     int x = s.x, y = s.y, z = s.z;
-    bool show = s.used ? s.show : true;
     s.used = true;
     s.cg.reset();
     s.hasOwn = true;
     s.own.create(std::max(1, textWidth(cs.ch, st, 0) + edge * 2), st.size + edge * 2, true);
     drawText(s.own, edge, edge, cs.ch, st, 0);
-    s.x = x; s.y = y; s.z = z; s.show = show;
+    s.x = x; s.y = y; s.z = z;
     s.blendRate = cs.alpha;
 }
 constexpr int kCharSpriteBase = 2000;
