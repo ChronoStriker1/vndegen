@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
         const char *c = argv[i];
         int x, y, k;
         if (sscanf(c, "wait:%d", &k) == 1) {
-            for (int t = 0; t < k && alive; t += 16) alive = step(n);
+            alive = run(n, k);
         } else if (sscanf(c, "click:%d,%d", &x, &y) == 2) {
             vnn2_mouse_move(n, x, y);
             alive = run(n, 32);
