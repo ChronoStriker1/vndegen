@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include <math.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "vnfont.h"
 #include "vnsystemaoi.h"
 #include "sa.h"

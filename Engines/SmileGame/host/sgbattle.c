@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sg.h"
 
 #ifdef SG_SDL
@@ -93,7 +93,7 @@ static bool find_monsters(SG *g, const char *spec, BattleSetup *out) {
 static void shot(SG *g, const char *dir, const char *name) {
     char path[1400];
     snprintf(path, sizeof path, "%s/%s.png", dir, name);
-    png_write(path, g->fb, g->w, g->h);
+    write_png(path, g->fb, g->w, g->h, 1, 1);
     printf("shot %s phase %s\n", path, battle_phase(g));
 }
 
