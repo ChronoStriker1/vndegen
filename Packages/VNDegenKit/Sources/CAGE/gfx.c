@@ -1078,6 +1078,9 @@ static int op_scale_copy(AG *g) {
     i32 sx = arg_i(g, 3), sy = arg_i(g, 4), sw = arg_i(g, 5), sh = arg_i(g, 6);
     i32 dx = arg_i(g, 7), dy = arg_i(g, 8), dw = arg_i(g, 9), dh = arg_i(g, 10);
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return OP_NEXT;
+    int sl = sx < 0 ? 0 : sx, st = sy < 0 ? 0 : sy;
+    int sr = sx + sw > s->w ? s->w : sx + sw, sb = sy + sh > s->h ? s->h : sy + sh;
+    if (sl >= sr || st >= sb) return OP_NEXT;
     surf_drawn(g, arg_i(g, 2));
     for (i32 y = 0; y < dh; y++) {
         i32 ty = dy + y;
@@ -1086,7 +1089,7 @@ static int op_scale_copy(AG *g) {
             i32 tx = dx + x;
             if (tx < 0 || tx >= d->w) continue;
             float u = (float)sx + ((float)x + 0.5f) * (float)sw / (float)dw, v = (float)sy + ((float)y + 0.5f) * (float)sh / (float)dh;
-            d->px[(size_t)ty * (size_t)d->w + (size_t)tx] = sample_bilinear(s, u, v, sx < 0 ? 0 : sx, sy < 0 ? 0 : sy, sx + sw > s->w ? s->w : sx + sw, sy + sh > s->h ? s->h : sy + sh);
+            d->px[(size_t)ty * (size_t)d->w + (size_t)tx] = sample_bilinear(s, u, v, sl, st, sr, sb);
         }
     }
     return OP_NEXT;
