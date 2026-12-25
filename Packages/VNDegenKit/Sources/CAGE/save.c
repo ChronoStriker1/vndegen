@@ -460,14 +460,8 @@ static bool numbered_read(AG *g, int slot) {
     if (q + 8 + rsize > n) { free(handles); free(recs); goto bad; }
     i32 rfirst = (i32)rd32(b + q), rcount = (i32)rd32(b + q + 4);
     const char *af = store_setting(&g->st, "AUTOFREETEX");
-    if (af && (atoi(af) & 2)) {
-        for (int i = 0; i < AG_SURFACES; i++) {
-            movie_stop(g, i);
-            image_free(g->gfx.surf[i].im);
-            g->gfx.surf[i].im = NULL;
-            g->gfx.surf[i].res = -1;
-        }
-    }
+    if (af && (atoi(af) & 2))
+        for (int i = 0; i < AG_SURFACES; i++) gfx_release_surface(g, i);
     for (int i = 0; i < 1000; i++) {
         i32 r[5];
         for (int k = 0; k < 5; k++) r[k] = (i32)rd32(surfRec + i * 20 + k * 4);

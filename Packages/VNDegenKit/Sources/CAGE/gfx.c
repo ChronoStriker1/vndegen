@@ -658,8 +658,7 @@ static int load_surface(AG *g, bool raw) {
 static int op_load_surface(AG *g) { return load_surface(g, false); }
 static int op_load_raw_surface(AG *g) { return load_surface(g, true); }
 
-static int op_release_surface(AG *g) {
-    i32 slot = arg_i(g, 1);
+void gfx_release_surface(AG *g, i32 slot) {
     movie_stop(g, slot);
     if (slot >= 0 && slot < AG_SURFACES) {
         image_free(g->gfx.surf[slot].im);
@@ -668,18 +667,15 @@ static int op_release_surface(AG *g) {
         g->gfx.surf[slot].created = false;
         g->gfx.surf[slot].rec[0] = -1;
     }
+}
+
+static int op_release_surface(AG *g) {
+    gfx_release_surface(g, arg_i(g, 1));
     return OP_NEXT;
 }
 
 static int op_release_transient(AG *g) {
-    for (int s = 42; s < 1000; s++) {
-        movie_stop(g, s);
-        image_free(g->gfx.surf[s].im);
-        g->gfx.surf[s].im = NULL;
-        g->gfx.surf[s].res = -1;
-        g->gfx.surf[s].created = false;
-        g->gfx.surf[s].rec[0] = -1;
-    }
+    for (int s = 42; s < 1000; s++) gfx_release_surface(g, s);
     return OP_NEXT;
 }
 
