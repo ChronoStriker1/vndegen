@@ -205,6 +205,12 @@ static int override_loose(YR *y, const char *dir, const char *rel, int depth) {
                 char key[1024];
                 yr_key(key, sizeof key, sub);
                 YEntry *hit = find_entry(y, key);
+                if (!hit) {
+                    char *sj = yr_from_utf8(YR_SJIS, sub);
+                    yr_key(key, sizeof key, sj);
+                    free(sj);
+                    hit = find_entry(y, key);
+                }
                 if (hit) {
                     free(hit->loose);
                     hit->loose = yr_strdup(path);
@@ -300,10 +306,11 @@ static bool read_one(YR *y, const char *name, YFile *out, bool probe) {
     const char *roots[2] = { y->gameDir, NULL };
     char *data = yr_find_file(y->gameDir, "data");
     roots[1] = data;
+    char *utf8 = yr_to_utf8(y->enc, k);
     bool ok = false;
     for (int i = 0; i < 2 && !ok; i++) {
         if (!roots[i]) continue;
-        char *path = yr_find_file(roots[i], k);
+        char *path = yr_find_file(roots[i], utf8);
         if (!path) continue;
         struct stat st;
         if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
@@ -315,6 +322,7 @@ static bool read_one(YR *y, const char *name, YFile *out, bool probe) {
         }
         free(path);
     }
+    free(utf8);
     free(data);
     return ok;
 }

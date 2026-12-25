@@ -54,10 +54,10 @@ void yr_movie_close(YR *y) {
 }
 
 static bool open_source(YR *y, const char *name, FILE **file, YFile *mem, uint64_t *size) {
-    char key[1024];
-    snprintf(key, sizeof key, "%s", name);
-    for (char *p = key; *p; p++) if (*p == '\\') *p = '/';
-    char *path = yr_find_file(y->gameDir, key);
+    char *u = yr_to_utf8(y->enc, name);
+    for (char *p = u; *p; p++) if (*p == '\\') *p = '/';
+    char *path = yr_find_file(y->gameDir, u);
+    free(u);
     if (path) {
         FILE *f = fopen(path, "rb");
         free(path);

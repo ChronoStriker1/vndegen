@@ -357,9 +357,96 @@ static void test_sound_fadeout_silent_stops(void) {
     rmdir(dir);
 }
 
+static void write_ypf(const char *path, const char *entryName, const void *body, size_t bodyLen) {
+    u8 key = 0x55;
+    size_t n = strlen(entryName);
+    u32 hash = yr_murmur2((const u8 *)entryName, n);
+    size_t entrySize = 5 + n + 10 + 8;
+    u32 dirSize = (u32)(32 + entrySize);
+    u32 dataOff = dirSize;
+    u8 *buf = yr_alloc(dirSize + bodyLen);
+    memcpy(buf, "YPF\0", 4);
+    u32 ver = 480, count = 1;
+    memcpy(buf + 4, &ver, 4);
+    memcpy(buf + 8, &count, 4);
+    memcpy(buf + 12, &dirSize, 4);
+    u8 *p = buf + 32;
+    memcpy(p, &hash, 4);
+    p[4] = (u8)(n ^ 0xff);
+    for (size_t i = 0; i < n; i++) p[5 + i] = (u8)entryName[i] ^ key;
+    u8 *q = p + 5 + n;
+    q[0] = 0;
+    q[1] = 0;
+    u32 sz = (u32)bodyLen;
+    memcpy(q + 2, &sz, 4);
+    memcpy(q + 6, &sz, 4);
+    memcpy(q + 10, &dataOff, 4);
+    memcpy(buf + dataOff, body, bodyLen);
+    assert(yr_write_file(path, buf, dirSize + bodyLen));
+    free(buf);
+}
+
+static void test_loose_japanese_files_override_and_read(void) {
+    char dir[] = "/tmp/yuris-jpfs-XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    char *cgDir = yr_path(dir, "cg");
+    char *mvDir = yr_path(dir, "movie");
+    assert(mkdir(cgDir, 0755) == 0);
+    assert(mkdir(mvDir, 0755) == 0);
+
+    const char *bgSjis = "cg/\x94\x77\x8c\x69.png";
+    const char *fgSjis = "cg/\x91\x4f\x8c\x69.png";
+    const char *mvSjis = "movie/\x89\x66\x91\x9c.mpg";
+
+    char *arcPath = yr_path(dir, "cg.ypf");
+    write_ypf(arcPath, bgSjis, "archived", 8);
+
+    char *bgLoose = yr_path(cgDir, "\xe8\x83\x8c\xe6\x99\xaf.png");
+    char *fgLoose = yr_path(cgDir, "\xe5\x89\x8d\xe6\x99\xaf.png");
+    char *mvLoose = yr_path(mvDir, "\xe6\x98\xa0\xe5\x83\x8f.mpg");
+    assert(yr_write_file(bgLoose, "loose-override", 14));
+    assert(yr_write_file(fgLoose, "loose-only", 10));
+    const u8 mpeg[4] = { 0x00, 0x00, 0x01, 0xba };
+    assert(yr_write_file(mvLoose, mpeg, 4));
+
+    YR *y = make_save_yr(480, dir);
+    y->enc = YR_SJIS;
+    assert(yr_fs_open(y));
+
+    YFile f = { 0 };
+    assert(yr_fs_read(y, "CG\\\x94\x77\x8c\x69.PNG", NULL, &f));
+    assert(f.size == 14 && memcmp(f.data, "loose-override", 14) == 0);
+    yr_file_free(&f);
+
+    assert(yr_fs_read(y, fgSjis, NULL, &f));
+    assert(f.size == 10 && memcmp(f.data, "loose-only", 10) == 0);
+    yr_file_free(&f);
+
+    ArgSpec mvInfo[] = { arg_str("CODEC", mvSjis), arg_var("LET", 1000) };
+    run_cmd(y, NULL, yr_cmd_movie, C_MOVIEINFO, mvInfo, 2);
+    assert(y->vars[1000].ints[0] == 1);
+
+    yr_fs_close(y);
+    free_save_yr(y);
+    unlink(bgLoose);
+    unlink(fgLoose);
+    unlink(mvLoose);
+    unlink(arcPath);
+    rmdir(cgDir);
+    rmdir(mvDir);
+    rmdir(dir);
+    free(bgLoose);
+    free(fgLoose);
+    free(mvLoose);
+    free(arcPath);
+    free(cgDir);
+    free(mvDir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
+    test_loose_japanese_files_override_and_read();
     puts("yuris_test: ok");
     return 0;
 }
