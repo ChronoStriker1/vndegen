@@ -102,8 +102,6 @@ void Script::parseSettings() {
                     p++;
                     settings_.height = number();
                 }
-            } else if (c == 'l') {
-                settings_.labelLimit = number();
             } else if (c == ' ' || c == '\t' || c == ';') {
                 break;
             }

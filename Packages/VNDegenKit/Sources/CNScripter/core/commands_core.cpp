@@ -483,12 +483,7 @@ void cmdGetReg(E &e, const std::string &) {
     e.setVar(v, std::string());
 }
 
-void cmdZero(E &e, const std::string &) {
-    // Queries with no meaning here (isfull, getwindowsize's sizes come from the screen) return 0 or the screen.
-    E::VarRef v = e.readVar();
-    e.setVar(v, 0);
-    while (e.readComma()) e.setVar(e.readVar(), 0);
-}
+void cmdZero(E &e, const std::string &) { e.setVar(e.readVar(), 0); }
 
 void cmdGetWindowSize(E &e, const std::string &) {
     e.setVar(e.readVar(), e.width_);
@@ -664,7 +659,6 @@ void cmdTrap(E &e, const std::string &name) {
     if (isalpha(uint8_t(e.peek()))) w = e.readWord();
     if (w == "off") {
         e.trapMode_ = 0;
-        e.trapPending_ = false;
         return;
     }
     if (w == "stop") {
@@ -679,7 +673,6 @@ void cmdTrap(E &e, const std::string &name) {
     e.trapLabel_ = e.readLabel();
     e.trapMode_ = (name == "lr_trap" || name == "lr_trap2") ? 2 : name == "r_trap" ? 3 : 1;
     e.trapStopped_ = false;
-    e.trapPending_ = false;
 }
 
 // ---- timers ----
@@ -841,7 +834,6 @@ void registerCoreCommands(std::unordered_map<std::string, CommandFn> &t) {
     t["skipoff"] = cmdSkipOff;
     t["isskip"] = cmdIsSkip;
     t["autoclick"] = cmdAutoClick;
-    // Windows-only or cosmetic settings.
     t["resetmenu"] = cmdResetMenu;
     t["deletemenu"] = cmdResetMenu;
     t["insertmenu"] = cmdInsertMenu;
@@ -852,8 +844,8 @@ void registerCoreCommands(std::unordered_map<std::string, CommandFn> &t) {
                           "clickskippage", "englishdialog", "minimizewindow", "movemousecursor", "menu_full",
                           "menu_window", "menu_click_def", "menu_click_page", "repaint", "filelogoff", "windowchip",
                           "lookbacksp", "lookbackbutton", "lookbackcolor", "lookbackvoice", "lookbackoff",
-                          "lookbackflush_dummy", "kidokumode", "useescspc2", "shell", "winexec", "flushout",
-                          "rubyoff_dummy", "heartmode"})
+                          "kidokumode", "useescspc2", "shell", "winexec", "flushout",
+                          "heartmode"})
         t[n] = ignoreArgs;
 }
 

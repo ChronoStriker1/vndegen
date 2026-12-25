@@ -82,7 +82,6 @@ void Engine::startButtonWait(const VarRef &result, bool clearAfter, bool textBut
     textBtnOff_ = false;
     if (!textButtons && !btnNoWindowErase_ && windowShown_) {
         windowShown_ = false;
-        windowHiddenByEffect_ = true;
     }
     commitScene();
     btnResult_ = result;
@@ -286,25 +285,6 @@ void cmdClickPos(E &e, const std::string &) {
     e.setVar(e.readVar(), e.lastClickY_);
 }
 
-int keyFromName(const std::string &k) {
-    std::string u;
-    for (char c : k) u += char(toupper(uint8_t(c)));
-    if (u.size() == 1) return uint8_t(u[0]);
-    if (u == "SPACE") return VNNS_KEY_SPACE;
-    if (u == "RETURN" || u == "ENTER") return VNNS_KEY_RETURN;
-    if (u == "CTRL") return VNNS_KEY_CTRL;
-    if (u == "SHIFT") return VNNS_KEY_SHIFT;
-    if (u == "UP") return VNNS_KEY_UP;
-    if (u == "DOWN") return VNNS_KEY_DOWN;
-    if (u == "LEFT") return VNNS_KEY_LEFT;
-    if (u == "RIGHT") return VNNS_KEY_RIGHT;
-    if (u == "PAGEUP") return VNNS_KEY_PAGEUP;
-    if (u == "PAGEDOWN") return VNNS_KEY_PAGEDOWN;
-    if (u == "ESC" || u == "ESCAPE") return VNNS_KEY_ESCAPE;
-    if (u.size() >= 2 && u[0] == 'F') return VNNS_KEY_F1 + atoi(u.c_str() + 1) - 1;
-    return -1;
-}
-
 void cmdCheckKey(E &e, const std::string &) {
     E::VarRef v = e.readVar();
     e.readComma();
@@ -333,8 +313,6 @@ void cmdBsp(E &e, const std::string &) {
     if (e.readComma()) b.pressCtrl = e.readStr();
     e.buttons_.push_back(b);
 }
-
-void cmdBdef(E &e, const std::string &) { e.btnDefault_ = e.readStr(); }
 
 void cmdBtime(E &e, const std::string &) {
     e.btnTimeout_ = e.readInt();
@@ -480,6 +458,25 @@ void cmdSelectColor(E &e, const std::string &) {
 
 }  // namespace
 
+int keyFromName(const std::string &k) {
+    std::string u;
+    for (char c : k) u += char(toupper(uint8_t(c)));
+    if (u.size() == 1) return uint8_t(u[0]);
+    if (u == "SPACE") return VNNS_KEY_SPACE;
+    if (u == "RETURN" || u == "ENTER") return VNNS_KEY_RETURN;
+    if (u == "CTRL") return VNNS_KEY_CTRL;
+    if (u == "SHIFT") return VNNS_KEY_SHIFT;
+    if (u == "UP") return VNNS_KEY_UP;
+    if (u == "DOWN") return VNNS_KEY_DOWN;
+    if (u == "LEFT") return VNNS_KEY_LEFT;
+    if (u == "RIGHT") return VNNS_KEY_RIGHT;
+    if (u == "PAGEUP") return VNNS_KEY_PAGEUP;
+    if (u == "PAGEDOWN") return VNNS_KEY_PAGEDOWN;
+    if (u == "ESC" || u == "ESCAPE") return VNNS_KEY_ESCAPE;
+    if (u.size() >= 2 && u[0] == 'F') return VNNS_KEY_F1 + atoi(u.c_str() + 1) - 1;
+    return -1;
+}
+
 // bsp buttons: hovered shows its onCtrl (or cell 1), the others their offCtrl (or cell 0); none hovered runs bdef.
 void Engine::applyBspHover(int hit) {
     for (size_t i = 0; i < buttons_.size(); i++) {
@@ -618,11 +615,7 @@ void Engine::startSelect(SelectMode mode) {
     composeFrame();
 }
 
-uint32_t Engine::selectColor(bool hover) const {
-    const std::string &h = selectColorHex_[hover ? 0 : 1];
-    unsigned v = unsigned(strtoul(h.c_str(), nullptr, 16));
-    return rgba(int(v >> 16 & 255), int(v >> 8 & 255), int(v & 255));
-}
+uint32_t Engine::selectColor(bool hover) const { return parseHexColor(selectColorHex_[hover ? 0 : 1]); }
 
 bool Engine::pollSelect() {
     int hover = -1;
@@ -681,7 +674,7 @@ void registerButtonCommands(std::unordered_map<std::string, CommandFn> &t) {
     t["btndef"] = cmdBtnDef;
     t["bclear"] = cmdBclear;
     t["bsp"] = cmdBsp;
-    t["bdef"] = cmdBdef;
+    t["bdef"] = cmdExBtnD;
     t["btime"] = cmdBtime;
     for (const char *n : {"bcursor", "bdown", "btrans"}) t[n] = cmdBflag;
     t["bexec"] = cmdBexec;

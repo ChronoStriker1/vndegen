@@ -4,7 +4,6 @@
 #pragma once
 
 #include <cstdio>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -22,7 +21,7 @@ public:
     // The `nsa` command: adds arc.nsa .. arc9.nsa (and .sar archives) below the .ns2 archives.
     void enableNsa();
 
-    // Reads a file by the name a script uses (Shift-JIS, either slash, any case). SPB-packed bitmaps come back as
+    // Reads a file by the name a script uses (in the script's encoding, either slash, any case). SPB-packed bitmaps come back as
     // ordinary BMP files. Thread-safe.
     bool read(std::string_view name, Bytes &out);
     bool exists(std::string_view name) const;

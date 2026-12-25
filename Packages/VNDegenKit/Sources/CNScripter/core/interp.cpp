@@ -2,7 +2,6 @@
 #include <cctype>
 #include <climits>
 #include <cstdarg>
-#include <cstring>
 #include <stdexcept>
 
 #include "engine.h"
@@ -146,8 +145,7 @@ struct NestingGuard {
 struct ExprParser {
     Engine &e;
     const std::string &t;
-    explicit ExprParser(Engine &eng) : e(eng), t(eng_text(eng)) {}
-    static const std::string &eng_text(Engine &eng);
+    explicit ExprParser(Engine &eng) : e(eng), t(eng.script().text()) {}
     char peek() const { return e.cur_.pos < t.size() ? t[e.cur_.pos] : '\n'; }
     char peekAt(size_t k) const { return e.cur_.pos + k < t.size() ? t[e.cur_.pos + k] : '\n'; }
 
@@ -333,7 +331,6 @@ struct ExprParser {
         }
     }
 };
-const std::string &ExprParser::eng_text(Engine &eng) { return eng.script().text(); }
 }  // namespace
 
 int Engine::readInt() {
@@ -344,21 +341,6 @@ int Engine::readInt() {
 std::string Engine::readStr() {
     ExprParser p(*this);
     return p.str();
-}
-
-std::string Engine::readColorOrStr() { return readStr(); }
-
-bool Engine::peekIsStringArg() {
-    skipSpaces();
-    char c = peek();
-    if (c == '"' || c == '`' || c == '$' || c == '#' || c == '*' || c == '(') return true;
-    if (isIdentStart(c)) {
-        size_t save = cur_.pos;
-        std::string w = readWord();
-        cur_.pos = save;
-        return !numAlias_.count(w);
-    }
-    return false;
 }
 
 std::string Engine::readLabel() {
@@ -510,12 +492,13 @@ void Engine::skipStatement() {
     }
 }
 
-void Engine::gosub(size_t returnPos, int line, int stmt, std::string_view label) {
+void Engine::gosub(size_t returnPos, int line, int stmt, std::string_view label, bool hasParams) {
     Frame f;
     f.kind = Frame::Gosub;
     f.pos = returnPos;
     f.line = line;
     f.stmt = stmt;
+    f.hasParams = hasParams;
     stack_.push_back(f);
     if (!jumpToLabel(label)) stack_.pop_back();
 }
@@ -616,13 +599,7 @@ void Engine::executeCommand(const std::string &name) {
     if (!builtin && defsubs_.count(n)) {
         // A user command: a gosub to the label of that name, whose getparam reads the arguments written here.
         skipSpaces();
-        Frame f;
-        f.pos = cur_.pos;
-        f.line = cur_.line;
-        f.stmt = cur_.stmt;
-        f.hasParams = true;
-        stack_.push_back(f);
-        if (!jumpToLabel(n)) stack_.pop_back();
+        gosub(cur_.pos, cur_.line, cur_.stmt, n, true);
         return;
     }
     auto it = commandTable().find(n);

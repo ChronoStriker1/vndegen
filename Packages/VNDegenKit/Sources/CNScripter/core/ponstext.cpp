@@ -4,7 +4,6 @@
 // ~tags~ pick were all measured on it (docs/nscripter-cleanroom.md).
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <cstring>
 
 #include "engine.h"
@@ -43,6 +42,23 @@ void Engine::applyPonsTag(PonsStyle &style, std::string_view tag) {
             style.base = n;
         }
     }
+}
+
+static bool consumePonsMarkup(std::string_view s, size_t &i, Engine::PonsStyle &style, bool stopAtNewline = false) {
+    if (s[i] == '^') {
+        i++;
+        return true;
+    }
+    if (s[i] == '~') {
+        size_t close = s.find('~', i + 1);
+        size_t limit = stopAtNewline ? s.find('\n', i) : std::string_view::npos;
+        if (close != std::string_view::npos && close < limit) {
+            Engine::applyPonsTag(style, s.substr(i + 1, close - i - 1));
+            i = close + 1;
+            return true;
+        }
+    }
+    return false;
 }
 
 std::string Engine::ponsChar(std::string_view t, size_t p, size_t *used) {
@@ -142,17 +158,10 @@ int Engine::ponsWordWidth(std::string_view t, size_t p, bool literal) {
         char c = t[p];
         if (c == ' ' || c == '\n') break;
         if (!literal && (c == '@' || c == '\\' || (c == '/' && p + 1 < t.size() && t[p + 1] == '\n'))) break;
-        if (c == '^' || (c == '_' && !literal)) {
+        if (consumePonsMarkup(t, p, style, true)) continue;
+        if (c == '_' && !literal) {
             p++;
             continue;
-        }
-        if (c == '~') {
-            size_t close = t.find('~', p + 1);
-            if (close != std::string_view::npos && close < t.find('\n', p)) {
-                applyPonsTag(style, t.substr(p + 1, close - p - 1));
-                p = close + 1;
-                continue;
-            }
         }
         // A text line's colours, and !sd, !sN, !dN and !wN, read as the text step reads them. A string putString puts
         // has only carets and tags for markup.
@@ -197,18 +206,7 @@ void Engine::putString(const std::string &s) {
     PonsStyle saved = ponsStyle_;
     ponsStyle_ = PonsStyle();
     for (size_t i = 0; i < s.size();) {
-        if (s[i] == '^') {
-            i++;
-            continue;
-        }
-        if (s[i] == '~') {
-            size_t close = s.find('~', i + 1);
-            if (close != std::string::npos) {
-                applyPonsTag(ponsStyle_, std::string_view(s).substr(i + 1, close - i - 1));
-                i = close + 1;
-                continue;
-            }
-        }
+        if (consumePonsMarkup(s, i, ponsStyle_)) continue;
         size_t used;
         std::string ch = ponsChar(s, i, &used);
         i += used;
@@ -238,17 +236,7 @@ void Engine::drawPonsText(Image &out) {
     }
     int x0 = l.doubled.w, y0 = l.doubled.h, x1 = 0, y1 = 0;
     auto draw = [&](const PonsFace::Glyph &g, int gx, int gy, uint32_t color) {
-        for (int y = 0; y < g.h; y++) {
-            int yy = gy + y;
-            if (yy < 0 || yy >= l.doubled.h) continue;
-            uint32_t *row = l.doubled.row(yy);
-            const uint8_t *cov = &g.coverage[size_t(y) * size_t(g.w)];
-            for (int x = 0; x < g.w; x++) {
-                int xx = gx + x;
-                if (xx < 0 || xx >= l.doubled.w || !cov[x]) continue;
-                row[xx] = over(row[xx], scalePx(color | 0xFF000000u, cov[x]));
-            }
-        }
+        drawCoverage(l.doubled, g.w, g.h, g.coverage.data(), gx, gy, color);
         x0 = std::min(x0, gx);
         y0 = std::min(y0, gy);
         x1 = std::max(x1, gx + g.w);
@@ -294,18 +282,7 @@ ImageRef Engine::renderPonsString(const std::string &text, int px, int pitch, co
     int pen = 0, height = 0, widest = 0, lineTop = 0;
     auto ascentOf = [px](PonsFace *f) { return px % 2 ? f->ascent(px) : 2 * f->ascent(px / 2); };
     for (size_t i = 0; i < text.size();) {
-        if (text[i] == '^') {
-            i++;
-            continue;
-        }
-        if (text[i] == '~') {
-            size_t close = text.find('~', i + 1);
-            if (close != std::string::npos) {
-                applyPonsTag(style, std::string_view(text).substr(i + 1, close - i - 1));
-                i = close + 1;
-                continue;
-            }
-        }
+        if (consumePonsMarkup(text, i, style)) continue;
         size_t used, n;
         std::string ch = ponsChar(text, i, &used);
         i += used;

@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
-#include <climits>
 #include <cstring>
 #include <ctime>
 #include <exception>
@@ -92,14 +91,9 @@ std::string joinPath(const std::string &a, const std::string &b) { return a.empt
 
 // ---- the savepoint ----
 
-bool Engine::insideTextGosub() const {
-    return std::any_of(stack_.begin(), stack_.end(), [](const Frame &f) { return f.kind == Frame::TextGosub; });
-}
-
 // Freezes the savepoint at the statement starting now: the state without the message history, which saves take as
 // it is when they're written.
-void Engine::freezeSavepoint(bool atTextHead) {
-    (void)atTextHead;
+void Engine::freezeSavepoint() {
     savepoint_.clear();
     serializeState(savepoint_);
     savepointCalls_ = callFlags();
@@ -135,7 +129,7 @@ void Engine::noteStatementStart(bool text) {
         return;
     }
     bool newPage = page_.empty() && pageText_.empty();
-    if (newPage || savepointLive_) freezeSavepoint(true);
+    if (newPage || savepointLive_) freezeSavepoint();
 }
 
 // ---- serializing ----
@@ -1287,7 +1281,8 @@ void Engine::saveSystemData() {
             for (char c : upperAscii(n)) out += char(uint8_t(c) ^ 0x84);
             out += '"';
         }
-        fs_.write(fs_.hostPath(joinPath(saveDir_, file)), out.data(), out.size());
+        std::string path = fs_.hostPath(joinPath(saveDir_, file));
+        if (!fs_.write(path, out.data(), out.size())) logf("could not write %s", path.c_str());
     };
     if (fileLogOn_) {
         std::vector<std::string> names;
@@ -1303,11 +1298,11 @@ void Engine::saveSystemData() {
         for (int idx : labelLogOrder_) names.push_back(script_.labels()[size_t(idx)]);
         writeLog("NScrllog.dat", names);
     }
-    if (kidokuOn_ && !kidoku_.empty())
-        fs_.write(fs_.hostPath(joinPath(saveDir_, "kidoku.dat")), kidoku_.data(), kidoku_.size());
+    if (kidokuOn_ && !kidoku_.empty()) {
+        std::string path = fs_.hostPath(joinPath(saveDir_, "kidoku.dat"));
+        if (!fs_.write(path, kidoku_.data(), kidoku_.size())) logf("could not write %s", path.c_str());
+    }
 }
-
-void Engine::noteTextLineStart() { noteStatementStart(true); }
 
 // ---- commands ----
 

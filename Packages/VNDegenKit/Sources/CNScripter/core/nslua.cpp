@@ -4,7 +4,6 @@
 // (animation, save, load, reset, ...). Lua calls back into the engine through the NS* functions below.
 #include <algorithm>
 #include <chrono>
-#include <cstring>
 #include <thread>
 
 #include "engine.h"
@@ -205,18 +204,7 @@ NSFN(nsGetClick) {
 }
 NSFN(nsGetKey) {
     Engine &e = engineOf(L);
-    std::string name = luaL_checkstring(L, 1);
-    for (char &c : name) c = char(toupper(uint8_t(c)));
-    int code = -1;
-    static const std::pair<const char *, int> keys[] = {
-        {"ESC", VNNS_KEY_ESCAPE},   {"SPACE", VNNS_KEY_SPACE},     {"RETURN", VNNS_KEY_RETURN},
-        {"ENTER", VNNS_KEY_RETURN}, {"CTRL", VNNS_KEY_CTRL},       {"UP", VNNS_KEY_UP},
-        {"DOWN", VNNS_KEY_DOWN},    {"LEFT", VNNS_KEY_LEFT},       {"RIGHT", VNNS_KEY_RIGHT},
-        {"PAGEUP", VNNS_KEY_PAGEUP}, {"PAGEDOWN", VNNS_KEY_PAGEDOWN}, {"SHIFT", VNNS_KEY_SHIFT}};
-    for (auto &[k, v] : keys)
-        if (name == k) code = v;
-    if (code < 0 && name.size() == 1) code = uint8_t(name[0]);
-    if (code < 0 && name.size() >= 2 && name[0] == 'F') code = VNNS_KEY_F1 + atoi(name.c_str() + 1) - 1;
+    int code = keyFromName(luaL_checkstring(L, 1));
     lua_pushboolean(L, code >= 0 && e.keysDown_.count(code));
     return 1;
 }
@@ -254,7 +242,7 @@ NSFN(nsInvalidate) {
     return 0;
 }
 NSFN(nsUpdate) {
-    engineOf(L).printWithEffect(1);
+    engineOf(L).printWithEffect(Effect{1, 0, ""});
     return 0;
 }
 
