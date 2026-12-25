@@ -8,7 +8,7 @@ import TestSupport
 @Suite struct NekoSDKStaffRollTests {
     private let macros = "#p Global\nGLB_00_PROLOGUE_OVER\t1000\nGLB_01_OVER\t1051\nGLB_99_ENDING\t1050\n##\n"
 
-    private func run(seen: Bool, click: Bool, _ check: (OpaquePointer, Int) -> Void) throws {
+    private func run(seen: Bool, click: Bool, _ check: (OpaquePointer) -> Void) throws {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\twaffle\\FunbagFantasy3\n".utf8),
             "cfg/macrolist.ini": Data(macros.utf8),
@@ -39,28 +39,28 @@ import TestSupport
             vnneko_mouse_button(e, 0, true)
             vnneko_mouse_button(e, 0, false)
             for _ in 0..<5 { _ = vnneko_step(e, 100) }
-            check(e, 30)
+            check(e)
             return
         }
         for _ in 0..<800 { _ = vnneko_step(e, 100) }
-        check(e, 110)
+        check(e)
     }
 
     @Test func itRunsItsLengthThenGoesOnAndMarksItSeen() throws {
-        try run(seen: false, click: false) { e, _ in
+        try run(seen: false, click: false) { e in
             #expect(vnneko_debug_variable(e, 0, 1051) == 1)
             #expect(vnneko_debug_variable(e, 0, 1050) == 1)
         }
     }
 
     @Test func aClickDoesNothingTheFirstTime() throws {
-        try run(seen: false, click: true) { e, _ in
+        try run(seen: false, click: true) { e in
             #expect(vnneko_debug_variable(e, 0, 1051) == 0)
         }
     }
 
     @Test func aClickEndsItOnceSeen() throws {
-        try run(seen: true, click: true) { e, _ in
+        try run(seen: true, click: true) { e in
             #expect(vnneko_debug_variable(e, 0, 1051) == 1)
         }
     }

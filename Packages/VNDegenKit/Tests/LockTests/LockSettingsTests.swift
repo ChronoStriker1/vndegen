@@ -1,11 +1,28 @@
 import Foundation
+import Security
 import TestSupport
 import Testing
 import VNCore
 @testable import Lock
 
+private var keychainAvailable: Bool {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "vndegen-tests-probe-\(UUID().uuidString)",
+        kSecAttrAccount as String: "probe",
+    ]
+    let item = query.merging([
+        kSecValueData as String: Data([1]),
+        kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+    ]) { $1 }
+    guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { return false }
+    SecItemDelete(query as CFDictionary)
+    return true
+}
+
 @MainActor
-@Test func aControllerSetsAPasscodeFromTheHiddenGamesPage() {
+@Test(.enabled(if: keychainAvailable))
+func aControllerSetsAPasscodeFromTheHiddenGamesPage() {
     let lock = LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("lock-settings"))
     defer { lock.setPasscode(nil) }
     let model = LockSettingsModel(lock: lock)
@@ -18,13 +35,9 @@ import VNCore
     #expect(model.entry?.flow?.step == .confirm("1111"))
     // Back to 1, and the fourth digit of the confirmation submits it.
     for button: VirtualButton in [.up, .up, .up, .left, .left, .confirm, .confirm, .confirm, .confirm] { _ = model.handle(button) }
-    // The test runner may have no keychain to save to, which the sheet reports instead of closing.
-    if let entry = model.entry {
-        #expect(entry.message == "The passcode could not be saved. Try again.")
-    } else {
-        #expect(lock.hasPasscode)
-        #expect(model.rows.first == [.changePasscode])
-    }
+    #expect(model.entry == nil)
+    #expect(lock.hasPasscode)
+    #expect(model.rows.first == [.changePasscode])
 }
 
 @MainActor

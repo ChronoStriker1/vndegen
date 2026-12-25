@@ -6,25 +6,23 @@ import VNCore
 @testable import EngineIPAC
 
 @Suite struct IPACLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheDataFolderBesideTheExe() {
-        let layout = IPACLayout(probe(["Lamia_girl.exe", "DATA/Scr.PAK", "DATA/Parts.PAK", "DATA/BG.PAK", "DATA/BGM/BGM01.WST"]))
+        let layout = IPACLayout(FolderProbe(["Lamia_girl.exe", "DATA/Scr.PAK", "DATA/Parts.PAK", "DATA/BG.PAK", "DATA/BGM/BGM01.WST"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "DATA/Scr.PAK")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = IPACLayout(probe(["01 Lamia/data/SCR.pak", "01 Lamia/data/parts.PAK", "01 Lamia/readme/Readme.html"]))
+        let layout = IPACLayout(FolderProbe(["01 Lamia/data/SCR.pak", "01 Lamia/data/parts.PAK", "01 Lamia/readme/Readme.html"]))
         #expect(layout?.root == "01 Lamia")
         #expect(layout?.evidence == "01 Lamia/data/SCR.pak")
     }
 
     @Test func wantsThePartsArchiveInTheSameDataFolder() {
-        #expect(IPACLayout(probe(["DATA/Scr.PAK"])) == nil)
-        #expect(IPACLayout(probe(["DATA/Scr.PAK", "Parts.PAK"])) == nil)
-        #expect(IPACLayout(probe(["Scr.PAK", "Parts.PAK"])) == nil)
-        #expect(IPACLayout(probe(["a/b/DATA/Scr.PAK", "a/b/DATA/Parts.PAK"])) == nil)
+        #expect(IPACLayout(FolderProbe(["DATA/Scr.PAK"])) == nil)
+        #expect(IPACLayout(FolderProbe(["DATA/Scr.PAK", "Parts.PAK"])) == nil)
+        #expect(IPACLayout(FolderProbe(["Scr.PAK", "Parts.PAK"])) == nil)
+        #expect(IPACLayout(FolderProbe(["a/b/DATA/Scr.PAK", "a/b/DATA/Parts.PAK"])) == nil)
     }
 }
 

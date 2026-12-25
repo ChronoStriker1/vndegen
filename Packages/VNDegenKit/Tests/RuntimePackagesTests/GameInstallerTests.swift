@@ -5,12 +5,6 @@ import Testing
 
 private let big = (0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }
 
-private func folder() throws -> URL {
-    let url = TestFolders.root.appending(path: "gameinstaller-\(UUID().uuidString)", directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
 private func write(_ built: SyntheticGOGInstaller.Built, named stem: String, in folder: URL) throws -> (URL, [URL]) {
     let setup = folder.appending(path: "\(stem).exe")
     try built.setup.write(to: setup)
@@ -39,7 +33,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
 @Suite struct GameInstallerTests {
     @Test(arguments: [false, true])
     func unpacksAGOGInstallerWithGalaxyParts(sliced: Bool) throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let built = SyntheticGOGInstaller.make(appName: "Test - Game", entries: entries, sliced: sliced, setupName: "setup_test_(5)")
         let (setup, slices) = try write(built, named: "setup_test_(5)", in: work)
         let game = try GameInstaller.open(setup: setup, slices: slices, preferredLanguages: ["de-DE"])
@@ -63,7 +57,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func choosesTheInstallersDefaultLanguageWhenTheDeviceHasNone() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let (setup, slices) = try write(SyntheticGOGInstaller.make(appName: "Test", entries: entries), named: "setup", in: work)
         let game = try GameInstaller.open(setup: setup, slices: slices, preferredLanguages: ["fr-FR"])
         #expect(game.language == "en-US")
@@ -78,7 +72,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func recognizesAnAddOnByItsRootGame() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let built = SyntheticGOGInstaller.make(appName: "Test UNRATED", entries: [
             SyntheticGOGInstaller.info(name: "Test UNRATED", gameId: "12", rootGameId: "11"),
             .galaxy("patch.xp3", Array("patch".utf8), parts: 1),
@@ -90,7 +84,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func namesAMissingPart() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let built = SyntheticGOGInstaller.make(appName: "Test", entries: entries, sliced: true, setupName: "setup_x")
         let setup = work.appending(path: "setup_x.exe")
         try built.setup.write(to: setup)
@@ -107,7 +101,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     func refusesImpossibleHeaderValues(crafted: SyntheticGOGInstaller.Crafted) throws {
         let built = SyntheticGOGInstaller.make(appName: "Test", entries: [.file("{app}\\a.dat", Array("a".utf8))],
                                                sliced: true, crafted: crafted)
-        let (setup, slices) = try write(built, named: "setup", in: try folder())
+        let (setup, slices) = try write(built, named: "setup", in: try TestFolders.make("gameinstaller"))
         #expect {
             try GameInstaller.open(setup: setup, slices: slices)
         } throws: { error in
@@ -116,7 +110,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func refusesADamagedPart() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         var data = SyntheticGOGInstaller.make(appName: "Test", entries: entries).setup
         let hello = try #require(data.firstRange(of: Data("hello".utf8)))
         data[hello.lowerBound] ^= 0xff
@@ -133,7 +127,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func refusesRepacks() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let built = SyntheticGOGInstaller.make(appName: "Repack", publisher: "", entries: [
             .file("{tmp}\\ISDone.dll", Array("dll".utf8)),
             .file("{app}\\_Redist\\readme.txt", Array("text".utf8)),
@@ -143,7 +137,7 @@ private let entries: [SyntheticGOGInstaller.Entry] = [
     }
 
     @Test func refusesExecutablesThatAreNotInstallers() throws {
-        let work = try folder()
+        let work = try TestFolders.make("gameinstaller")
         let file = work.appending(path: "Game.exe")
         try Data(repeating: 0x4d, count: 4096).write(to: file)
         #expect(throws: GameInstallerError.notAnInstaller) { try GameInstaller.open(setup: file, slices: []) }

@@ -4,28 +4,6 @@ import Testing
 import TestSupport
 
 @Suite struct NekoSDKHelpDiscTests {
-    private func bmp(_ w: Int, _ h: Int, _ bgr: [UInt8]) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        var line = Data()
-        for _ in 0..<w { line.append(contentsOf: bgr) }
-        line.append(Data(repeating: 0, count: row - w * 3))
-        for _ in 0..<h { d.append(line) }
-        return d
-    }
-
-    private func pixel(_ e: OpaquePointer, _ x: Int, _ y: Int) -> [UInt8] {
-        var w: Int32 = 0, h: Int32 = 0, changed = false
-        guard let px = vnneko_frame(e, &w, &h, &changed) else { return [] }
-        let at = (y * Int(w) + x) * 4
-        return [px[at], px[at + 1], px[at + 2]]
-    }
-
     private func steps(_ e: OpaquePointer, _ count: Int) {
         for _ in 0..<count { _ = vnneko_step(e, 10) }
     }
@@ -34,7 +12,7 @@ import TestSupport
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\disctest\n".utf8),
             "obj.pak": NekoSDKFlowFixture.archive([
-                ("b.bmp", bmp(50, 250, [200, 200, 200])), ("h.bmp", bmp(10, 10, [0, 0, 250])), ("bar.bmp", bmp(100, 20, [0, 250, 0])),
+                ("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [200, 200, 200])), ("h.bmp", NekoSDKFlowFixture.bmp(10, 10, [0, 0, 250])), ("bar.bmp", NekoSDKFlowFixture.bmp(100, 20, [0, 250, 0])),
             ]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -42,31 +20,31 @@ import TestSupport
         defer { vnneko_stop(e) }
         let green: [UInt8] = [0, 250, 0]
         steps(e, 5)
-        #expect(pixel(e, 390, 310) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 390, 310) != green)
         vnneko_mouse_move(e, 10.0 / 1280, 110.0 / 720)
         steps(e, 2)
-        #expect(pixel(e, 390, 310) == green)
-        #expect(pixel(e, 350, 270) != green)
-        #expect(pixel(e, 305, 305) == [250, 0, 0])
+        #expect(NekoSDKFlowFixture.pixel(e, 390, 310) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 305, 305) == [250, 0, 0])
         steps(e, 100)
-        #expect(pixel(e, 390, 310) != green)
-        #expect(pixel(e, 350, 270) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 390, 310) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) == green)
         vnneko_mouse_move(e, 0.9, 0.9)
         steps(e, 1)
-        #expect(pixel(e, 350, 270) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) != green)
         steps(e, 9)
         vnneko_mouse_move(e, 10.0 / 1280, 110.0 / 720)
         steps(e, 2)
-        #expect(pixel(e, 390, 310) != green)
-        #expect(pixel(e, 350, 270) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 390, 310) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) == green)
         vnneko_mouse_move(e, 0.9, 0.9)
         steps(e, 1)
-        #expect(pixel(e, 350, 270) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) != green)
         steps(e, 30)
-        #expect(pixel(e, 350, 270) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 350, 270) != green)
         vnneko_mouse_move(e, 10.0 / 1280, 110.0 / 720)
         steps(e, 2)
-        #expect(pixel(e, 390, 310) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 390, 310) == green)
     }
 
     @Test func aWindowButtonsCircleTurnsInPlaceOfTheWindowsPicture() throws {
@@ -77,13 +55,9 @@ import TestSupport
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\twobytetest\nFirstFlow\tflow\\t.txt\n".utf8),
             "cfg/msg_button.ini": Data(("#inner Config\n" + entry.joined(separator: "\n") + "\n##\n#inner Voice\n" + entry.joined(separator: "\n").replacingOccurrences(of: "900,650", with: "800,650") + "\n##\n").utf8),
             "obj.pak": NekoSDKFlowFixture.archive([
-                ("b.bmp", bmp(50, 250, [200, 200, 200])), ("e.bmp", bmp(20, 20, [0, 200, 0])), ("t.bmp", bmp(10, 10, [0, 0, 250])),
+                ("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [200, 200, 200])), ("e.bmp", NekoSDKFlowFixture.bmp(20, 20, [0, 200, 0])), ("t.bmp", NekoSDKFlowFixture.bmp(10, 10, [0, 0, 250])),
             ]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 5, next: 0, s: [2: "x"])]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -91,24 +65,24 @@ import TestSupport
         defer { vnneko_stop(e) }
         let green: [UInt8] = [0, 200, 0], red: [UInt8] = [250, 0, 0]
         steps(e, 30)
-        #expect(pixel(e, 1002, 510) == green)
-        #expect(pixel(e, 1105, 505) != red)
+        #expect(NekoSDKFlowFixture.pixel(e, 1002, 510) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 1105, 505) != red)
         vnneko_mouse_move(e, 910.0 / 1280, 660.0 / 720)
         steps(e, 2)
-        #expect(pixel(e, 1002, 510) == green)
-        #expect(pixel(e, 1105, 505) == red)
+        #expect(NekoSDKFlowFixture.pixel(e, 1002, 510) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 1105, 505) == red)
         steps(e, 73)
-        #expect(pixel(e, 1002, 510) != green)
-        #expect(pixel(e, 1105, 505) == red)
+        #expect(NekoSDKFlowFixture.pixel(e, 1002, 510) != green)
+        #expect(NekoSDKFlowFixture.pixel(e, 1105, 505) == red)
         vnneko_mouse_move(e, 0.1, 0.1)
         steps(e, 5)
-        #expect(pixel(e, 1002, 510) == green)
-        #expect(pixel(e, 1105, 505) != red)
+        #expect(NekoSDKFlowFixture.pixel(e, 1002, 510) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 1105, 505) != red)
         steps(e, 40)
         vnneko_mouse_move(e, 810.0 / 1280, 660.0 / 720)
         steps(e, 30)
-        #expect(pixel(e, 1002, 510) == green)
-        #expect(pixel(e, 1105, 505) != red)
+        #expect(NekoSDKFlowFixture.pixel(e, 1002, 510) == green)
+        #expect(NekoSDKFlowFixture.pixel(e, 1105, 505) != red)
     }
 
     @Test func aPlateAsWideAsTheScreenRisesFromItsRestAndHolds() throws {
@@ -126,12 +100,8 @@ import TestSupport
 
                 """.utf8),
             "cfg/msg_button.ini": Data((under.joined(separator: "\n") + "\n##\n").utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", bmp(50, 250, [200, 200, 200])), ("plate.bmp", bmp(1280, 94, [100, 100, 100]))]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [200, 200, 200])), ("plate.bmp", NekoSDKFlowFixture.bmp(1280, 94, [100, 100, 100]))]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 5, next: 3, s: [2: "x"]), .init(op: 5, next: 0, s: [2: "y"])]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -141,11 +111,11 @@ import TestSupport
         func at(_ y: Int) -> [UInt8] {
             vnneko_mouse_move(e, 10.0 / 1280, Float(y) / 720)
             steps(e, 3)
-            return pixel(e, 10, 640)
+            return NekoSDKFlowFixture.pixel(e, 10, 640)
         }
         steps(e, 30)
         #expect(at(300) != grey)
-        #expect(pixel(e, 10, 710) == grey)
+        #expect(NekoSDKFlowFixture.pixel(e, 10, 710) == grey)
         #expect(at(650) != grey)
         #expect(at(705) == grey)
         #expect(at(650) == grey)

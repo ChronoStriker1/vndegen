@@ -9,26 +9,6 @@ import TestSupport
 @Suite struct NekoSDKRepeatSaveTests {
     private let text = "relative_pos_y,-10,0,30,liner\r\nrelative_pos_y,10,30,30,liner"
 
-    // A 4 by 4 red 24-bit BMP.
-    private func red() -> Data {
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + 48)); put(0); put(54)
-        put(40); put(4); put(4)
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(48); put(0); put(0); put(0); put(0)
-        for _ in 0..<16 { d.append(contentsOf: [0, 0, 255]) }
-        return d
-    }
-
-    private func saveFile(_ data: URL, _ slot: Int) throws -> Data {
-        let folder = data.appendingPathComponent("AppData/Roaming/waffle/alchemy/save")
-        let name = String(format: "save%03d.sav", slot)
-        let file = try #require(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == name })
-        return try NekoSDKFlowFixture.unpacked(Data(contentsOf: file))
-    }
-
     // The animated flag and the repeat byte, which end the record's fixed part, then its frames and the text's length.
     private func flags(_ save: Data) -> (animated: UInt8, repeats: UInt8)? {
         guard let at = save.range(of: Data(text.utf8)) else { return nil }
@@ -39,12 +19,8 @@ import TestSupport
     @Test func aRepeatingAnimationIsSavedRepeatingAndComesBackSo() throws {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\twaffle\\alchemy\nFirstFlow\tflow\\t.txt\n".utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("r.bmp", red())]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "obj.pak": NekoSDKFlowFixture.archive([("r.bmp", NekoSDKFlowFixture.bmp(4, 4, [0, 0, 255]))]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 15, next: 3, p: [1: 100, 2: 100, 3: 200], s: [1: "obj\\r.bmp"]),
@@ -61,7 +37,7 @@ import TestSupport
         #expect(vnneko_debug_save(first, 1))
         vnneko_stop(first)
         // The picture is named twice, as the PC needs to load it (Test Game 93 under Wine): its name, then the same again.
-        let first1 = try saveFile(data, 1)
+        let first1 = try NekoSDKFlowFixture.saveFile(data, folder: "waffle/alchemy", slot: 1)
         let name = Data("obj\\r.bmp".utf8)
         let at = try #require(first1.range(of: name))
         #expect(first1.subdata(in: at.upperBound + 4..<at.upperBound + 4 + name.count) == name)
@@ -75,7 +51,7 @@ import TestSupport
         // Many cycles on, it still repeats.
         for _ in 0..<200 { _ = vnneko_step(second, 16) }
         #expect(vnneko_debug_save(second, 2))
-        let again = try #require(flags(try saveFile(data, 2)))
+        let again = try #require(flags(try NekoSDKFlowFixture.saveFile(data, folder: "waffle/alchemy", slot: 2)))
         #expect(again.animated == 1)
         #expect(again.repeats == 1)
     }

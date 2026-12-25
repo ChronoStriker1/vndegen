@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // Test Game 96's viewer comments through the `yabai` part: command 110 loads a list, 112 plays a group of it, and each
 // comment crosses the screen from right to left in 6.05 seconds, white with a black edge, as the PC draws them.
@@ -12,11 +11,7 @@ import TestSupport
         return try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\commenttest\nFirstFlow\tflow\\t.txt\n".utf8),
             "cfg/com/c.ini": Data(list.utf8),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow(endAfter.map { ms in [
                 .init(op: 0, next: 2),
                 .init(op: 110, next: 3, s: [1: "cfg\\com\\c.ini"]),
@@ -101,11 +96,7 @@ import TestSupport
             "cfg/com/c.ini": Data(list.utf8),
             "cfg/msg_button.ini": Data(("#inner Comment\n" + inner.joined(separator: "\n") + "\n##\n").utf8),
             "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", button)]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 110, next: 3, s: [1: "cfg\\com\\c.ini"]),
@@ -164,11 +155,7 @@ import TestSupport
             "cfg/com/c.ini": Data("#p 0 40 80\r\nABCDE\r\n##\r\n".utf8),
             "cfg/msg_button.ini": Data(("#inner Comment\n" + inner.joined(separator: "\n") + "\n##\n").utf8),
             "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", button)]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 5, next: 3, s: [2: "one"]),

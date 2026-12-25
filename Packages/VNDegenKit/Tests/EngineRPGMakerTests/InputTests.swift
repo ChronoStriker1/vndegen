@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 import VNCore
 @testable import EngineRPGMaker

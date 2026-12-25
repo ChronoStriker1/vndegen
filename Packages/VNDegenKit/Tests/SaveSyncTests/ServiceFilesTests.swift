@@ -1,20 +1,7 @@
 import Foundation
-import TestSupport
 import Testing
 import VNCore
 @testable import SaveSync
-
-@MainActor
-private func serviceFolder() async throws -> (library: LibraryStore, directory: URL) {
-    let base = try temporaryDirectory()
-    _ = try makeGame(in: base, saves: ["file1.rmmzsave": "one"])
-    let library = LibraryStore(paths: LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")),
-                               engines: [])
-    await library.refresh()
-    let directory = library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)
-    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-    return (library, directory)
-}
 
 private func fileNumber(_ url: URL) throws -> UInt64 {
     try #require(try fm.attributesOfItem(atPath: url.path)[.systemFileNumber] as? UInt64)
@@ -22,7 +9,7 @@ private func fileNumber(_ url: URL) throws -> UInt64 {
 
 @MainActor
 @Test func startingUpWritesTheSettingsOnlyWhenTheyChanged() async throws {
-    let (library, directory) = try await serviceFolder()
+    let (library, directory) = try await freshLibrary()
     let settings = directory.appendingPathComponent("settings.json")
     #expect(!fm.fileExists(atPath: settings.path))
     let first = SaveSyncService(library: library, connector: nil, manifest: nil, configRetention: nil)
@@ -43,7 +30,7 @@ private func fileNumber(_ url: URL) throws -> UInt64 {
 
 @MainActor
 @Test(.timeLimit(.minutes(1))) func forgettingTheServerTakesItsCopyAwayAtOnce() async throws {
-    let (library, directory) = try await serviceFolder()
+    let (library, directory) = try await freshLibrary()
     let service = SaveSyncService(library: library, connector: nil, manifest: nil, configRetention: nil)
     try service.setServer(host: "nas.example", port: 445, guest: true, username: "", password: "", path: "games/Ludusavi")
     let mirror = directory.appendingPathComponent("Store")
@@ -70,7 +57,7 @@ private func fileNumber(_ url: URL) throws -> UInt64 {
 
 @MainActor
 @Test func unreadableSettingsAreKeptInPlaceAndReported() async throws {
-    let (library, directory) = try await serviceFolder()
+    let (library, directory) = try await freshLibrary()
     try fm.createDirectory(at: directory, withIntermediateDirectories: true)
     let settings = directory.appendingPathComponent("settings.json")
     let broken = Data("{not valid json".utf8)

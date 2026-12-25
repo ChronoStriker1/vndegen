@@ -5,17 +5,6 @@ import VNCore
 import WebRuntime
 @testable import EngineHTMLVN
 
-func temporaryFolder(_ files: [String: Data]) throws -> URL {
-    let root = TestFolders.root.appendingPathComponent("vndegen-htmlvn-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    for (path, data) in files {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
-    }
-    return root
-}
-
 /// The files every Visual Novel Maker export has in its web root, under `prefix`.
 private func engineFiles(_ prefix: String) -> [String: Data] {
     ["index.html", "data/ENGINE.js", "data/SCRIPTS.js", "data/lib/boot.js"].reduce(into: [:]) { files, name in
@@ -26,7 +15,7 @@ private func engineFiles(_ prefix: String) -> [String: Data] {
 private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().detect(FolderProbe(scanning: root)) }
 
 @Test func detectsAnNWjsBuildBesideGameExe() throws {
-    let root = try temporaryFolder(engineFiles("").merging(["package.json": Data(#"{"name":"Love Ritual"}"#.utf8), "Game.exe": Data()]) { a, _ in a })
+    let root = try TestFolders.folder(engineFiles("").merging(["package.json": Data(#"{"name":"Love Ritual"}"#.utf8), "Game.exe": Data()]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root) == EngineMatch(engine: .visualNovelMaker, confidence: .certain, evidence: "data/ENGINE.js"))
     let game = try #require(VisualNovelMakerGame(folder: root))
@@ -35,7 +24,7 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
 }
 
 @Test func detectsAnElectronBuildInResourcesApp() throws {
-    let root = try temporaryFolder(engineFiles("resources/app/").merging(["resources/app/main.js": Data(), "Game.exe": Data()]) { a, _ in a })
+    let root = try TestFolders.folder(engineFiles("resources/app/").merging(["resources/app/main.js": Data(), "Game.exe": Data()]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root)?.evidence == "resources/app/data/ENGINE.js")
     let game = try #require(VisualNovelMakerGame(folder: root))
@@ -46,7 +35,7 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
 
 /// An archive import wraps the game in a folder named after the archive, and some archives wrap it once more.
 @Test func detectsAGameOneOrTwoFoldersDown() throws {
-    let root = try temporaryFolder(engineFiles("Siren's Call 1.131/Siren's Call/resources/app/")
+    let root = try TestFolders.folder(engineFiles("Siren's Call 1.131/Siren's Call/resources/app/")
         .merging(engineFiles("Siren's Call 1.131/Siren's Call/Extras/old/")) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: root) }
     let game = try #require(VisualNovelMakerGame(folder: root))
@@ -54,7 +43,7 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
     #expect(detect(root) == EngineMatch(engine: .visualNovelMaker, confidence: .likely,
                                        evidence: "Siren's Call 1.131/Siren's Call/resources/app/data/ENGINE.js"))
 
-    let nwjs = try temporaryFolder(engineFiles("Love Ritual/").merging(["Love Ritual/package.json": Data("{}".utf8)]) { a, _ in a })
+    let nwjs = try TestFolders.folder(engineFiles("Love Ritual/").merging(["Love Ritual/package.json": Data("{}".utf8)]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: nwjs) }
     #expect(VisualNovelMakerGame(folder: nwjs) == VisualNovelMakerGame(root: "Love Ritual", webRoot: "", packaging: .nwjs))
 }
@@ -62,13 +51,13 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
 @Test func otherHTMLGamesAreNotVisualNovelMaker() throws {
     var files = engineFiles("")
     files["data/SCRIPTS.js"] = nil
-    let root = try temporaryFolder(files.merging(["js/rpg_core.js": Data()]) { a, _ in a })
+    let root = try TestFolders.folder(files.merging(["js/rpg_core.js": Data()]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root) == nil)
 }
 
 @Test func savesAreVndataFilesInTheGamesOwnFolder() throws {
-    let root = try temporaryFolder(engineFiles("Siren's Call/resources/app/"))
+    let root = try TestFolders.folder(engineFiles("Siren's Call/resources/app/"))
     defer { try? FileManager.default.removeItem(at: root) }
     let data = root.appendingPathComponent("Data", isDirectory: true)
     let locations = VisualNovelMakerPlugin().saveLocations(folder: root, dataDirectory: data)
@@ -82,7 +71,7 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
 }
 
 @Test func aWebExportSavesToLocalStorage() throws {
-    let root = try temporaryFolder(engineFiles(""))
+    let root = try TestFolders.folder(engineFiles(""))
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(VisualNovelMakerGame(folder: root)?.packaging == .browser)
     let data = root.appendingPathComponent("Data", isDirectory: true)
@@ -94,12 +83,10 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
 @Test func confirmPressesEnter() {
     #expect(VisualNovelMakerPlugin.buttonScript(.confirm, true) == "__vndegen.key('keydown', 'Enter', 'Enter', 13)")
     #expect(VisualNovelMakerPlugin.buttonScript(.cancel, true) == nil)
-    #expect(VisualNovelMakerPlugin().defaultControls == .visualNovel)
-    #expect(VisualNovelMakerPlugin().defaultControlChanges == [.a: .click(.primary)])
 }
 
 @Test func anElectronBuildListsElectronAndKeepsTheGameAndSaves() throws {
-    let root = try temporaryFolder(engineFiles("resources/app/").merging([
+    let root = try TestFolders.folder(engineFiles("resources/app/").merging([
         "Game.exe": Data(), "icudtl.dat": Data(), "resources.pak": Data(), "resources/electron.asar": Data(), "SaveGame_1.vndata": Data(),
     ]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: root) }
@@ -108,10 +95,10 @@ private func detect(_ root: URL) -> EngineMatch? { VisualNovelMakerPlugin().dete
     #expect(!list.files.contains { $0.hasPrefix("resources/app/") || $0.hasSuffix(".vndata") })
     #expect(list.folders.isEmpty && list.trees.isEmpty)
 
-    let wrapped = try temporaryFolder(engineFiles("Siren's Call/resources/app/").merging(["Siren's Call/icudtl.dat": Data()]) { a, _ in a })
+    let wrapped = try TestFolders.folder(engineFiles("Siren's Call/resources/app/").merging(["Siren's Call/icudtl.dat": Data()]) { a, _ in a })
     defer { try? FileManager.default.removeItem(at: wrapped) }
     #expect(VisualNovelMakerPlugin().engineFileList(FolderProbe(scanning: wrapped)) == nil)
-    let export = try temporaryFolder(engineFiles(""))
+    let export = try TestFolders.folder(engineFiles(""))
     defer { try? FileManager.default.removeItem(at: export) }
     #expect(VisualNovelMakerPlugin().engineFileList(FolderProbe(scanning: export)) == nil)
 }

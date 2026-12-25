@@ -1,12 +1,13 @@
 import Foundation
 import RegistryFile
+import TestSupport
 import Testing
 import VNCore
 @testable import SaveSync
 
 /// A Unity game's PlayerPrefs: only its own key moves between a backup's registry and the game's file here.
 @Suite struct RegistrySyncTests {
-    /// The registry Ludusavi wrote, from regashii, with the hash Ludusavi records for it. RegistryFileTests checks both.
+    /// The registry Ludusavi wrote, from regashii, with the hash Ludusavi records for it.
     static let ludusaviReg = fixtures.deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("RegistryFileTests/Fixtures/ludusavi-registry.reg")
     static let ludusaviYAML = ludusaviReg.deletingPathExtension().appendingPathExtension("yaml")
@@ -23,7 +24,7 @@ import VNCore
 
     /// A full backup from a PC with one save file and the fixture's registry, and a game here with no saves yet.
     static func setup(registryFile: String = "registry.reg", saves: Bool = true) throws -> Setup {
-        let base = try temporaryDirectory()
+        let base = try TestFolders.make("savesync")
         let root = base.appendingPathComponent("backups")
         let gameDir = root.appendingPathComponent("G", isDirectory: true)
         let locations = try makeGame(in: base)
@@ -97,6 +98,7 @@ import VNCore
     /// The backup's registry is Ludusavi's with only the game's key changed, every other key written as Ludusavi wrote
     /// it, and the hash Ludusavi would record for that text.
     @Test func aBackupChangesOnlyTheGamesKey() throws {
+        #expect(try LudusaviStore.sha1(Data(contentsOf: Self.ludusaviReg)) == Self.ludusaviHash)
         let setup = try Self.setup()
         _ = try setup.store.restore(folder: "G", backup: nil, locations: setup.locations, registry: setup.save, snapshot: setup.snapshot)
         var values = try #require(try LudusaviStore.localRegistryValues(setup.save))
@@ -141,7 +143,7 @@ import VNCore
 
     /// A game's first backup with no registry before starts one holding its key alone.
     @Test func aFirstRegistryHoldsOnlyTheGamesKey() throws {
-        let base = try temporaryDirectory()
+        let base = try TestFolders.make("savesync")
         let store = LudusaviStore(root: base.appendingPathComponent("backups"))
         let save = RegistrySave(key: Self.key, file: base.appendingPathComponent("PlayerPrefs.reg"))
         try LudusaviStore.writeLocalRegistry(["a": .dword(1)], to: save)
@@ -174,14 +176,18 @@ import VNCore
         #expect(try LudusaviStore.localRegistryValues(setup.save) == ["b": .dword(2)])
     }
 
-    @Test func aBadValueInADifferentialsYAMLFallsBackToTheFullBackups() throws {
+    /// As Ludusavi reads it: a differential's registry YAML that doesn't parse gives way to the full backup's.
+    @Test(arguments: [
+        "HKEY_CURRENT_USER:\n  \"Software\\\\Studio\\\\Game\":\n    x:\n      dword: not-a-number\n",
+        "not a mapping",
+    ])
+    func aDifferentialsBadYAMLFallsBackToTheFullBackups(_ yaml: String) throws {
         let setup = try Self.setup()
         var mapping = try setup.store.mapping("G")
         mapping.backups[0].children = [DifferentialBackup(name: "backup-2-diff", when: Timestamp.epoch, locked: false, files: [:],
                                                           registry: .init(hash: "bad"))]
         try Data(mapping.yamlString().utf8).write(to: setup.gameDir.appendingPathComponent("mapping.yaml"))
         try fm.createDirectory(at: setup.gameDir.appendingPathComponent("backup-2-diff"), withIntermediateDirectories: true)
-        let yaml = "HKEY_CURRENT_USER:\n  \"Software\\\\Studio\\\\Game\":\n    x:\n      dword: not-a-number\n"
         try Data(yaml.utf8).write(to: setup.gameDir.appendingPathComponent("backup-2-diff/registry.yaml"))
         _ = try setup.store.restore(folder: "G", backup: nil, locations: setup.locations, registry: setup.save, snapshot: setup.snapshot)
         #expect(try LudusaviStore.localRegistryValues(setup.save) == (try Self.fixtureData()).values(of: Self.key))
@@ -248,19 +254,6 @@ import VNCore
         }
         #expect(try Data(contentsOf: setup.save.file) == current)
         #expect(fm.fileExists(atPath: setup.snapshot.path))
-    }
-
-    /// As Ludusavi reads it: a differential's registry YAML that doesn't parse gives way to the full backup's.
-    @Test func aDifferentialsBadYAMLFallsBackToTheFullBackups() throws {
-        let setup = try Self.setup()
-        var mapping = try setup.store.mapping("G")
-        mapping.backups[0].children = [DifferentialBackup(name: "backup-2-diff", when: Timestamp.epoch, locked: false, files: [:],
-                                                          registry: .init(hash: "bad"))]
-        try Data(mapping.yamlString().utf8).write(to: setup.gameDir.appendingPathComponent("mapping.yaml"))
-        try fm.createDirectory(at: setup.gameDir.appendingPathComponent("backup-2-diff"), withIntermediateDirectories: true)
-        try Data("not a mapping".utf8).write(to: setup.gameDir.appendingPathComponent("backup-2-diff/registry.yaml"))
-        _ = try setup.store.restore(folder: "G", backup: nil, locations: setup.locations, registry: setup.save, snapshot: setup.snapshot)
-        #expect(try LudusaviStore.localRegistryValues(setup.save) == (try Self.fixtureData()).values(of: Self.key))
     }
 
     /// The file here may hold the game's key alone, so nothing else can reach a backup through it.

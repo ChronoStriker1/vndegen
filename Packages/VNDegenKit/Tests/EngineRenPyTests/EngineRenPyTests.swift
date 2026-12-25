@@ -7,13 +7,7 @@ import GameInput
 
 /// Writes `files` (relative path to contents) into a fresh folder.
 private func folder(_ files: [String: String]) throws -> URL {
-    let root = TestFolders.root.appendingPathComponent("vndegen-renpy-\(UUID().uuidString)", isDirectory: true)
-    for (path, contents) in files {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(contents.utf8).write(to: url)
-    }
-    return root
+    try TestFolders.folder(text: files, prefix: "vndegen-renpy")
 }
 
 private func layout(_ files: [String: String]) throws -> RenPyLayout? {

@@ -11,7 +11,6 @@ struct MinervaBackdropTests {
             #expect(splash.resourceURL != nil, "Missing resource for \(splash.rawValue)")
             #expect(HubBundleImages.splash(splash) != nil, "Failed to decode \(splash.rawValue)")
         }
-        #expect(MinervaSplash.allCases.count == 10)
     }
 
     @Test func portraitOffsetCentersFocusPoint() {

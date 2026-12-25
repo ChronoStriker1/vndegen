@@ -1,32 +1,11 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // Shared table settings (core/tables/widgettest.inc): `submenudim` on a title, as Test Games 82 and 87's dim their other
 // buttons while a submenu is open and close it on the right button; `knob`, Test Game 87's sliders; and `waitscale`, Test
 // Game 82's auto wait, which scales waits by a setting of its own.
 @Suite struct NekoSDKWidgetTests {
-    // A 24-bit BMP, `w` wide, its rows coloured by `colour(row)` as red, green, blue.
-    private func bmp(_ w: Int, _ h: Int, _ colour: (Int) -> [UInt8]) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        // Bottom row first.
-        for y in (0..<h).reversed() {
-            let rgb = colour(y)
-            var line = Data()
-            for _ in 0..<w { line.append(contentsOf: [rgb[2], rgb[1], rgb[0]]) }
-            line.append(Data(repeating: 0, count: row - w * 3))
-            d.append(line)
-        }
-        return d
-    }
-
     // The button sheet's rows: normal, hover, selected, selected and hovered, disabled.
     private let white: [UInt8] = [255, 255, 255], yellow: [UInt8] = [255, 255, 0], red: [UInt8] = [255, 0, 0],
                 magenta: [UInt8] = [255, 0, 255], grey: [UInt8] = [128, 128, 128], green: [UInt8] = [0, 254, 0]
@@ -35,15 +14,14 @@ import TestSupport
         let rows = [white, yellow, red, magenta, grey]
         return try NekoSDKFlowFixture.game(more.merging([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\\(folder)\nFirstFlow\tflow\\t.txt\n".utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", bmp(50, 250) { rows[$0 / 50] }), ("k.bmp", bmp(10, 10) { _ in [0, 254, 0] }),
-                                                      // Green all round a red middle, for the colour key; and ten white digits.
-                                                      ("g.bmp", bmp(10, 10) { $0 >= 4 && $0 < 6 ? [255, 0, 0] : [0, 255, 0] }),
-                                                      ("d.bmp", bmp(100, 10) { _ in [255, 255, 255] })]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
+            "obj.pak": NekoSDKFlowFixture.archive([
+                ("b.bmp", NekoSDKFlowFixture.bmp(50, 250) { _, y in let c = rows[y / 50]; return [c[2], c[1], c[0]] }),
+                ("k.bmp", NekoSDKFlowFixture.bmp(10, 10, [0, 254, 0])),
+                // Green all round a red middle, for the colour key; and ten white digits.
+                ("g.bmp", NekoSDKFlowFixture.bmp(10, 10) { _, y in y >= 4 && y < 6 ? [0, 0, 255] : [0, 255, 0] }),
+                ("d.bmp", NekoSDKFlowFixture.bmp(100, 10, [255, 255, 255])),
             ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 2, next: 3, p: [0: 1000]),
@@ -304,7 +282,7 @@ import TestSupport
         // that page, so the card under the pointer is still the second.
         for round in 0..<2 {
             for _ in 0..<30 { _ = vnneko_step(e, 16) }
-            if !status().contains(" menu scene") { break }
+            try #require(status().contains(" menu scene"), "\(status())")
             if round == 0 { #expect(vnneko_debug_press(e, "page1")) }
             for _ in 0..<5 { _ = vnneko_step(e, 16) }
             click(e, 320, 315)
@@ -375,13 +353,13 @@ import TestSupport
         #expect(place() == before, "\(status())")
     }
 
-    @Test func aReplayInsideTheStoryKeepsThePreviousChoiceAside() throws {
+    private func replayChoiceGame(scene: String, wait: Int32, iniScene: String) throws -> (root: URL, data: URL, save: URL) {
         let button = ["obj\\b.bmp", "1", "0,600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
         let root = try game("widgettesttabspc", [
-            "cfg/play_view2.ini": Data("0,obj\\k.bmp,-1,7,scr\\\\k.txt,0,0\n".utf8),
+            "cfg/play_view2.ini": Data("0,obj\\k.bmp,-1,7,\(iniScene),0,0\n".utf8),
             "cfg/msg_button.ini": Data(("#inner scene\n" + button.joined(separator: "\n") + "\n##\n").utf8),
-            "scr/k.txt": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 2, next: 0, p: [0: 500])]),
-            "sys.pak": NekoSDKFlowFixture.archive([("c.bmp", bmp(50, 250) { _ in [200, 200, 200] })]),
+            "scr/\(scene)": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 2, next: 0, p: [0: wait])]),
+            "sys.pak": NekoSDKFlowFixture.archive([("c.bmp", NekoSDKFlowFixture.bmp(50, 250, [200, 200, 200]))]),
             "flow/c.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 3, next: 3, p: [0: 1, 1: 1], s: [1: "sys\\c.bmp"]),
@@ -389,10 +367,15 @@ import TestSupport
                 .init(op: 2, next: 0),
             ]),
         ])
-        defer { try? FileManager.default.removeItem(at: root) }
         let data = root.appendingPathComponent("data"), save = data.appendingPathComponent("AppData/Roaming/vndegen/widgettesttabspc/save")
         try FileManager.default.createDirectory(at: save, withIntermediateDirectories: true)
-        try Data("scr\\k.txt\n".utf8).write(to: save.appendingPathComponent("vndegen_seen.txt"))
+        try Data("scr\\\(scene)\n".utf8).write(to: save.appendingPathComponent("vndegen_seen.txt"))
+        return (root, data, save)
+    }
+
+    @Test func aReplayInsideTheStoryKeepsThePreviousChoiceAside() throws {
+        let (root, data, save) = try replayChoiceGame(scene: "k.txt", wait: 500, iniScene: "scr\\\\k.txt")
+        defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: data))
         defer { vnneko_stop(e) }
         let status = { String(cString: vnneko_debug_status(e)) }
@@ -432,23 +415,8 @@ import TestSupport
     }
 
     @Test func aSecondReplayStartsWithoutTheFirstsChoice() throws {
-        let button = ["obj\\b.bmp", "1", "0,600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
-        let root = try game("widgettesttabspc", [
-            "cfg/play_view2.ini": Data("0,obj\\k.bmp,-1,7,scr\\asks.txt,0,0\n".utf8),
-            "cfg/msg_button.ini": Data(("#inner scene\n" + button.joined(separator: "\n") + "\n##\n").utf8),
-            "scr/asks.txt": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 2, next: 0, p: [0: 300])]),
-            "sys.pak": NekoSDKFlowFixture.archive([("c.bmp", bmp(50, 250) { _ in [200, 200, 200] })]),
-            "flow/c.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 3, next: 3, p: [0: 1, 1: 1], s: [1: "sys\\c.bmp"]),
-                .init(op: 1, next: 4, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
-        ])
+        let (root, data, _) = try replayChoiceGame(scene: "asks.txt", wait: 300, iniScene: "scr\\asks.txt")
         defer { try? FileManager.default.removeItem(at: root) }
-        let data = root.appendingPathComponent("data"), save = data.appendingPathComponent("AppData/Roaming/vndegen/widgettesttabspc/save")
-        try FileManager.default.createDirectory(at: save, withIntermediateDirectories: true)
-        try Data("scr\\asks.txt\n".utf8).write(to: save.appendingPathComponent("vndegen_seen.txt"))
         let e = try #require(NekoSDKFlowFixture.start(root, data: data))
         defer { vnneko_stop(e) }
         let status = { String(cString: vnneko_debug_status(e)) }
@@ -498,33 +466,15 @@ import TestSupport
         #expect(pixel(e, 210, 10) == white)
     }
 
-    @Test func backToATitleWhoseTableSaysSoLandsOnItsMenuWithTheSubmenuClosed() throws {
-        let root = try game("titlereturnclosed")
+    @Test(arguments: [("titlereturnclosed", true), ("titlereturnplain", false)])
+    func backToATitleWhoseTableSaysSoLandsOnItsMenuWithTheSubmenuClosed(folder: String, hasStages: Bool) throws {
+        let root = try game(folder)
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
         let status = { String(cString: vnneko_debug_status(e)) }
         for _ in 0..<5 { _ = vnneko_step(e, 16) }
-        click(e, 640, 400)
-        click(e, 10, 10)
-        vnneko_mouse_move(e, 0.9, 0.9)
-        #expect(pixel(e, 210, 10) == white)
-        click(e, 210, 10)
-        #expect(status().contains(" menu music"), "\(status())")
-        click(e, 710, 10)
-        vnneko_mouse_move(e, 0.9, 0.9)
-        #expect(status().contains(" menu title"), "\(status())")
-        #expect(pixel(e, 10, 10) == white)
-        #expect(pixel(e, 210, 10) == [0, 0, 0])
-    }
-
-    @Test func backToATitleWithoutStagesClosesItsSubmenu() throws {
-        let root = try game("titlereturnplain")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
-        defer { vnneko_stop(e) }
-        let status = { String(cString: vnneko_debug_status(e)) }
-        for _ in 0..<5 { _ = vnneko_step(e, 16) }
+        if hasStages { click(e, 640, 400) }
         click(e, 10, 10)
         vnneko_mouse_move(e, 0.9, 0.9)
         #expect(pixel(e, 210, 10) == white)

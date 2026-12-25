@@ -183,11 +183,10 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 </script></body></html>
 """
 
-@MainActor private func modesView() async throws -> (WKWebView, Loader) {
+@MainActor private func modesView() async throws -> WKWebView {
     let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: try configuration())
-    let loader = Loader()
-    await loader.load(modesPage, in: view)
-    return (view, loader)
+    await Loader().load(modesPage, in: view)
+    return view
 }
 
 /// Runs a script and returns its value as text, so assertions read the same whatever type the page gives back.
@@ -210,8 +209,7 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func skipAndAutoTurnOnWhileALineIsStillShowing() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     _ = try await read(view, "stat.is_adding_text = true; layerDisplay = 'none'; tap('skip')")
     #expect(try await read(view, "stat.is_skip") == "true")
     #expect(try await read(view, "orders") == "0", "the running line finishes by itself, so nothing may advance past it")
@@ -223,8 +221,7 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func aSecondTapOnSkipTurnsItOff() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     _ = try await read(view, "tap('skip')")
     #expect(try await read(view, "[stat.is_skip, handled.join(), orders].join()") == "true,skip,1", "a waiting game takes the tap itself")
     _ = try await read(view, "tap('skip')")
@@ -232,8 +229,7 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func aSecondTapOnAutoTurnsItOffWithoutAdvancing() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     _ = try await read(view, "tap('auto')")
     #expect(try await read(view, "[stat.is_auto, orders].join()") == "true,1")
     _ = try await read(view, "tap('auto')")
@@ -241,8 +237,7 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func aSecondTapTurnsAModeOffWhileALineIsStillShowing() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     _ = try await read(view, "stat.is_adding_text = true; layerDisplay = 'none'; tap('skip')")
     #expect(try await read(view, "stat.is_skip") == "true")
     _ = try await read(view, "tap('skip')")
@@ -254,8 +249,7 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func aCanceledPressDoesNotDecideALaterActivation() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     let press = { (type: String) in "document.getElementById('auto').dispatchEvent(new MouseEvent('\(type)', { bubbles: true, cancelable: true }))" }
     // The press never ends on the button, then Auto stops some other way, and Tyrano's focus activates it with a click alone.
     for ending in ["", "document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))"] {
@@ -271,28 +265,17 @@ for (const id of ['skip', 'auto']) document.getElementById(id).addEventListener(
 }
 
 @MainActor @Test func skipPassesUnreadTextUnlessTheGameStoredAChoice() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     // Tyrano 5.2's button sets Skip without running a tag, so the setting has to be in place before any route starts it.
-    try await waitForConfig(view, "true")
+    #expect(await settled(view, "TYRANO.kag.config.unReadTextSkip", on: "true") == "true")
     _ = try await read(view, "TYRANO.kag.config.unReadTextSkip = 'false'; TYRANO.kag.variable.sf._system_config_unread_text_skip = 'false'")
     try await Task.sleep(for: .milliseconds(500))
     #expect(try await read(view, "TYRANO.kag.config.unReadTextSkip") == "false")
     #expect(try await read(view, "JSON.stringify(TYRANO.kag.variable.sf)") == #"{"_system_config_unread_text_skip":"false"}"#, "nothing new goes in the game's saves")
 }
 
-/// The script updates the engine's config on a timer, as the engine loads after it does.
-@MainActor private func waitForConfig(_ view: WKWebView, _ value: String) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while try await read(view, "TYRANO.kag.config.unReadTextSkip") != value {
-        guard ContinuousClock.now < deadline else { Issue.record("unReadTextSkip never became \(value)"); return }
-        try await Task.sleep(for: .milliseconds(50))
-    }
-}
-
 @MainActor @Test func theActiveModesButtonLightsUp() async throws {
-    let (view, loader) = try await modesView()
-    _ = loader
+    let view = try await modesView()
     let lit = { (id: String) in "getComputedStyle(document.getElementById('\(id)')).filter !== 'none'" }
     _ = try await read(view, "stat.is_auto = true")
     #expect(await settled(view, lit("auto"), on: "true") == "true")

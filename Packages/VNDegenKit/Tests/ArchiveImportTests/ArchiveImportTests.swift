@@ -4,20 +4,13 @@ import Testing
 @testable import ArchiveImport
 
 private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
-private var fm: FileManager { .default }
-
-private func temporaryDirectory() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("archiveimport-\(UUID().uuidString)", isDirectory: true)
-    try fm.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
 
 /// The text make-fixtures.sh puts in its larger files.
 private let lines = (1...20000).map { "line \($0)\n" }.joined()
 
 private func text(_ url: URL) throws -> String { String(decoding: try Data(contentsOf: url), as: UTF8.self) }
 
-private func items(_ folder: URL) -> [String] { ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+private func le<T: FixedWidthInteger>(_ value: T, _ data: inout Data) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
 
 /// The data bytes of every file under `folder`.
 private func bytesWritten(in folder: URL) -> Int {
@@ -27,7 +20,6 @@ private func bytesWritten(in folder: URL) -> Int {
 
 /// A zip whose zip64 fields list each entry at the given size, though each holds only an empty Deflate stream.
 private func zip64(listing sizes: [UInt64]) -> Data {
-    func le<T: FixedWidthInteger>(_ value: T, _ data: inout Data) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
     var local = Data(), central = Data()
     for (index, size) in sizes.enumerated() {
         let name = Data("file\(index)".utf8)
@@ -50,25 +42,14 @@ private func zip64(listing sizes: [UInt64]) -> Data {
     return local + central + end
 }
 
-@MainActor
-private func waitWhileExtracting(_ importer: ArchiveImporter) async throws {
-    let deadline = ContinuousClock.now + .seconds(30)
-    while importer.step == .extracting || importer.step == .opening {
-        try #require(ContinuousClock.now < deadline, "import finished in time")
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    await importer.cleanedUp()
-}
-
 /// Picks `archive` and imports it under its suggested name.
 @MainActor
-private func importArchive(_ urls: [URL], into games: URL, password: String? = nil) async throws -> ArchiveImporter {
+private func importArchive(_ urls: [URL], into games: URL) async throws -> ArchiveImporter {
     let importer = ArchiveImporter(gamesRoot: games)
     await importer.choose(urls)
     try #require(importer.step == .reviewing, "archive opened: \(importer.errorMessage ?? "")")
     importer.startImport()
-    if let password, importer.step == .password(wrong: false) { importer.submitPassword(password) }
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     return importer
 }
 
@@ -95,7 +76,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @Test func gathersSiblingVolumesInPartOrder() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     for name in ["Game.part2.rar", "Game.part10.rar", "Game.part1.rar", "Other.part1.rar"]
         + (3...9).map({ "Game.part\($0).rar" }) {
         try Data().write(to: folder.appendingPathComponent(name))
@@ -106,14 +87,14 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @Test func readsOldStyleRarVolumesAfterTheRarFile() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     for name in ["game.r01", "game.rar", "game.r00"] { try Data().write(to: folder.appendingPathComponent(name)) }
     let source = try ArchiveSource(picked: [folder.appendingPathComponent("game.r00")])
     #expect(source.volumes.map(\.lastPathComponent) == ["game.rar", "game.r00", "game.r01"])
 }
 
 @Test func reportsAMissingVolume() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     let picked = ["Game.part1.rar", "Game.part3.rar"].map { folder.appendingPathComponent($0) }
     for url in picked { try Data().write(to: url) }
     #expect(throws: ArchiveError.missingVolume(2)) { try ArchiveSource(picked: picked) }
@@ -127,7 +108,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @Test func keepsSplitZipAndSplit7zApart() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     for name in ["Game.zip.001", "Game.zip.002", "Game.7z.001"] { try Data().write(to: folder.appendingPathComponent(name)) }
     let source = try ArchiveSource(picked: [folder.appendingPathComponent("Game.zip.002")])
     #expect(source.volumes.map(\.lastPathComponent) == ["Game.zip.001", "Game.zip.002"])
@@ -138,7 +119,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @Test func refusesTwoFilesForOnePart() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     for name in ["Game.part1.rar", "Game.part01.rar", "Game.part2.rar"] { try Data().write(to: folder.appendingPathComponent(name)) }
     #expect(throws: ArchiveError.duplicateVolume(1)) { try ArchiveSource(picked: [folder.appendingPathComponent("Game.part2.rar")]) }
     #expect(throws: ArchiveError.duplicateVolume(1)) {
@@ -153,7 +134,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @Test func refusesFolderNamesAlreadyInGames() throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     try fm.createDirectory(at: games.appendingPathComponent("Test Game 01"), withIntermediateDirectories: true)
     #expect(GameFolderName.problem(with: "test game 01", in: games)?.contains("already has") == true)
     #expect(GameFolderName.problem(with: "  ", in: games) != nil)
@@ -180,7 +161,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 // MARK: Importing
 
 @MainActor @Test func importsShiftJISZipWithDecodedNames() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("sjis.zip")], into: games)
     guard case let .finished(result) = importer.step else { Issue.record("not finished: \(importer.step)"); return }
     #expect(result.folderName == "sjis")
@@ -191,14 +172,14 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @MainActor @Test func keepsArchivesWithSeveralTopLevelItemsAsIs() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("two-items.zip")], into: games)
     #expect(importer.step.isFinished)
     #expect(items(games.appendingPathComponent("two-items")) == ["a.txt", "folder"])
 }
 
 @MainActor @Test func extractsDeflate64Entries() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("deflate64.zip")], into: games)
     #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(try text(games.appendingPathComponent("deflate64/lines.txt")) == lines)
@@ -206,14 +187,14 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
 }
 
 @MainActor @Test func readsSplit7zFromAnyPickedPart() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("split.7z.003")], into: games)
     #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(try text(games.appendingPathComponent("split/lines.txt")) == lines)
 }
 
 @MainActor @Test func asksAgainAfterAWrongPassword() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = ArchiveImporter(gamesRoot: games)
     await importer.choose([fixtures.appendingPathComponent("password.zip")])
     #expect(importer.contents?.isEncrypted == true)
@@ -221,29 +202,29 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
     #expect(importer.step == .password(wrong: false))
 
     importer.submitPassword("wrong")
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step == .password(wrong: true))
     #expect(items(games) == [".importing"] || items(games).isEmpty)
 
     importer.submitPassword("secret")
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step.isFinished)
     #expect(try text(games.appendingPathComponent("password/locked.txt")) == "locked\n")
 }
 
 @MainActor @Test func offersToExtractANestedArchive() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("nested.zip")], into: games)
     #expect(importer.step == .nested(fileName: "inner.7z"))
     importer.extractNested()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step.isFinished)
     #expect(items(games.appendingPathComponent("nested")) == ["www"])
     #expect(items(games.appendingPathComponent(".importing")).isEmpty)
 }
 
 @MainActor @Test func keepsANestedArchiveWhenDeclined() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = try await importArchive([fixtures.appendingPathComponent("nested.zip")], into: games)
     importer.keepNested()
     #expect(importer.step.isFinished)
@@ -257,7 +238,7 @@ func suggestsFolderNameFromArchiveName(fileName: String, expected: String) {
     [UInt64(1) << 51],
 ])
 func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
-    let zip = try temporaryDirectory().appendingPathComponent("bomb.zip")
+    let zip = try scratch().appendingPathComponent("bomb.zip")
     try zip64(listing: sizes).write(to: zip)
     #expect(throws: ArchiveError.impossibleSize) { try ArchiveExtractor.list(ArchiveSource(picked: [zip])) }
 }
@@ -267,7 +248,7 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
     // Stands in for an archive that lists less than it holds, or that changed between listing and extraction.
     var listed = try ArchiveExtractor.list(source)
     listed.spaceLimit = 10_000
-    let staging = try temporaryDirectory()
+    let staging = try scratch()
     #expect(throws: ArchiveError.largerThanListed) {
         try ArchiveExtractor.extract(source, password: nil, into: staging, total: listed) { _ in }
     }
@@ -275,13 +256,13 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
 }
 
 @Test func aSevenZipNamedZipExtracts() throws {
-    let misnamed = try temporaryDirectory().appendingPathComponent("misnamed.zip")
+    let misnamed = try scratch().appendingPathComponent("misnamed.zip")
     var data = Data()
     for part in 1...4 { data += try Data(contentsOf: fixtures.appendingPathComponent("split.7z.00\(part)")) }
     try data.write(to: misnamed)
     let source = try ArchiveSource(picked: [misnamed])
     let listed = try ArchiveExtractor.list(source)
-    let staging = try temporaryDirectory()
+    let staging = try scratch()
     let done = try ArchiveExtractor.extract(source, password: nil, into: staging, total: listed) { _ in }
     #expect(done.files == listed.fileCount && done.files > 0)
 }
@@ -289,17 +270,17 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
 @Test func countsEveryEntryAgainstTheListedSpace() throws {
     let source = try ArchiveSource(picked: [fixtures.appendingPathComponent("two-items.zip")])
     var listed = try ArchiveExtractor.list(source)
-    #expect(throws: Never.self) { try ArchiveExtractor.extract(source, password: nil, into: temporaryDirectory(), total: listed) { _ in } }
+    #expect(throws: Never.self) { try ArchiveExtractor.extract(source, password: nil, into: scratch(), total: listed) { _ in } }
     // Room for the files' data alone is not enough, so an archive of many empty files can't fill the device either.
     listed.spaceLimit = listed.byteCount
     #expect(throws: ArchiveError.largerThanListed) {
-        try ArchiveExtractor.extract(source, password: nil, into: temporaryDirectory(), total: listed) { _ in }
+        try ArchiveExtractor.extract(source, password: nil, into: scratch(), total: listed) { _ in }
     }
 }
 
 @Test func stopsWhenFreeSpaceFallsToTheReserve() throws {
     let source = try ArchiveSource(picked: [fixtures.appendingPathComponent("split.7z.001")])
-    let staging = try temporaryDirectory()
+    let staging = try scratch()
     // No volume has this much free, so the first check finds the reserve gone.
     #expect(throws: ArchiveError.ranOutOfSpace) {
         try ArchiveExtractor.extract(source, password: nil, into: staging, total: ArchiveExtractor.list(source), reserve: .max) { _ in }
@@ -315,7 +296,7 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
     })
     // The central directory now lists lines.txt at 1,000 bytes.
     bytes.replaceSubrange((record + 24)..<(record + 28), with: [0xE8, 0x03, 0x00, 0x00])
-    let zip = try temporaryDirectory().appendingPathComponent("lying.zip")
+    let zip = try scratch().appendingPathComponent("lying.zip")
     try Data(bytes).write(to: zip)
 
     let entries = try Deflate64Entries(zip: zip)
@@ -326,7 +307,6 @@ func refusesImpossibleListedSizes(sizes: [UInt64]) throws {
 }
 
 private func deflate64Zip(extra: [UInt8]) -> Data {
-    func le<T: FixedWidthInteger>(_ value: T, _ data: inout Data) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
     let name = Data("big.bin".utf8)
     var central = Data()
     le(UInt32(0x0201_4b50), &central); le(UInt16(45), &central); le(UInt16(45), &central); le(UInt16(0), &central)
@@ -347,7 +327,7 @@ private func deflate64Zip(extra: [UInt8]) -> Data {
     [1, 0, 16, 0, 7, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0],
 ] as [[UInt8]])
 func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
-    let zip = try temporaryDirectory().appendingPathComponent("cut-zip64.zip")
+    let zip = try scratch().appendingPathComponent("cut-zip64.zip")
     try deflate64Zip(extra: extra).write(to: zip)
     #expect(throws: ArchiveError.impossibleSize) { try Deflate64Entries(zip: zip) }
 }
@@ -356,14 +336,14 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
     var extra: [UInt8] = [1, 0, 16, 0]
     extra += [0, 0, 0, 0, 2, 0, 0, 0]
     extra += [5, 0, 0, 0, 0, 0, 0, 0]
-    let zip = try temporaryDirectory().appendingPathComponent("zip64.zip")
+    let zip = try scratch().appendingPathComponent("zip64.zip")
     try deflate64Zip(extra: extra).write(to: zip)
     let location = try #require(Deflate64Entries(zip: zip).entries[Array("big.bin".utf8)])
     #expect(location.size == 0x2_0000_0000 && location.compressedSize == 5 && location.localHeaderOffset == 0)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aTakenFolderNameIsRefusedBeforeAndAfterExtraction() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     try fm.createDirectory(at: games.appendingPathComponent("Two-Items"), withIntermediateDirectories: true)
     let importer = ArchiveImporter(gamesRoot: games)
     await importer.choose([fixtures.appendingPathComponent("two-items.zip")])
@@ -376,18 +356,18 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
     #expect(importer.folderNameProblem == nil)
     try fm.createDirectory(at: games.appendingPathComponent("other"), withIntermediateDirectories: true)
     importer.startImport()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step == .reviewing)
     #expect(importer.errorMessage?.contains("already has") == true)
     #expect(items(games) == [".importing", "Two-Items", "other"])
     #expect(items(games.appendingPathComponent(".importing")).isEmpty)
     while importer.folderNameProblem == nil { try await Task.sleep(for: .milliseconds(5)) }
 
-    let elsewhere = try temporaryDirectory()
+    let elsewhere = try scratch()
     importer.destination = elsewhere
     while importer.folderNameProblem != nil { try await Task.sleep(for: .milliseconds(5)) }
     importer.startImport()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(items(elsewhere) == [".importing", "Other"])
 }
@@ -395,7 +375,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 // MARK: Deleting the archive
 
 @MainActor @Test func offersToDeleteOnlyArchivesInVNDegensOwnFolder() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let outside = ArchiveImporter(gamesRoot: games)
     // The fixtures are on a local disk outside Games, like a Dropbox or OneDrive folder would be.
     await outside.choose([fixtures.appendingPathComponent("two-items.zip")])
@@ -408,14 +388,14 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
     #expect(inside.canDeleteArchive)
     inside.deleteArchiveAfterImport = true
     inside.startImport()
-    try await waitWhileExtracting(inside)
+    try await waitForImport(inside)
     #expect(inside.step.isFinished)
     #expect(inside.step.keptArchives == [])
     #expect(items(games) == [".importing", "two-items"])
 }
 
 @MainActor @Test func keepsAnArchiveReplacedBeforeItsDeletion() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let archive = games.appendingPathComponent("nested.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("nested.zip"), to: archive)
     let importer = try await importArchive([archive], into: games)
@@ -432,7 +412,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 }
 
 @MainActor @Test func defaultsToDeletingOnlyArchivesListedForImport() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let listed = games.appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: listed)
     let nested = games.appendingPathComponent("Some Game/two-items.zip")
@@ -450,7 +430,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 // MARK: Ready to import
 
 @Test func listsEachArchiveInVNDegensFolderOnce() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     let files = ["Game A.zip", "Game B.7z", "Game C.part1.rar", "Game C.part2.rar", "Game D.rar", "Game D.r00", "Game D.r01",
                  "Game E.7z.001", "Game E.7z.002", "Orphan.part2.rar", "Orphan.r00", "readme.txt", ".hidden.zip"]
     for file in files { try Data(repeating: 1, count: 10).write(to: folder.appendingPathComponent(file)) }
@@ -468,7 +448,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 // MARK: Cleanup
 
 @Test func openingAFileThatIsNoArchiveFailsWithoutCrashing() throws {
-    let folder = try temporaryDirectory()
+    let folder = try scratch()
     defer { try? fm.removeItem(at: folder) }
     let image = folder.appendingPathComponent("track.bin"), missing = folder.appendingPathComponent("missing.zip")
     try Data("not an archive".utf8).write(to: image)
@@ -482,9 +462,9 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 }
 
 @MainActor @Test func cleansUpAfterAFailedImport() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     // Damage the Deflate64 data in the middle of the zip, so extraction fails partway through.
-    let damaged = try temporaryDirectory().appendingPathComponent("damaged.zip")
+    let damaged = try scratch().appendingPathComponent("damaged.zip")
     var bytes = [UInt8](try Data(contentsOf: fixtures.appendingPathComponent("deflate64.zip")))
     for index in (bytes.count / 2)..<(bytes.count / 2 + 64) { bytes[index] ^= 0xFF }
     try Data(bytes).write(to: damaged)
@@ -497,13 +477,13 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 }
 
 @MainActor @Test func cleansUpAfterACancelledImport() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let importer = ArchiveImporter(gamesRoot: games)
     await importer.choose([fixtures.appendingPathComponent("split.7z.001")])
     importer.startImport()
     #expect(importer.step == .extracting)
     importer.cancel()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step == .reviewing)
     #expect(importer.errorMessage?.contains("cancelled") == true)
     #expect(items(games).filter { $0 != ".importing" }.isEmpty)
@@ -511,7 +491,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 }
 
 @MainActor @Test func cancelArrivingAsExtractionEndsAddsAndDeletesNothing() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let archive = games.appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: archive)
     let importer = ArchiveImporter(gamesRoot: games)
@@ -528,7 +508,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
     // Holding the main actor lets extraction finish while its result waits here, then Cancel lands before it.
     usleep(1_000_000)
     importer.cancel()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step == .reviewing)
     #expect(importer.errorMessage?.contains("cancelled") == true)
     #expect(items(games) == [".importing", "two-items.zip"])
@@ -536,7 +516,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 }
 
 @MainActor @Test func removesStagingLeftFromACrashedImport() async throws {
-    let games = try temporaryDirectory()
+    let games = try scratch()
     let leftover = games.appendingPathComponent(".importing/\(UUID().uuidString)/Half Game")
     try fm.createDirectory(at: leftover, withIntermediateDirectories: true)
     await ArchiveImporter(gamesRoot: games).cleanedUp()
@@ -546,7 +526,7 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 // MARK: Controller
 
 @MainActor @Test func controllerConfirmOpensTheKeyboardOnTextFields() async throws {
-    let model = ArchiveImportModel(gamesRoot: try temporaryDirectory())
+    let model = ArchiveImportModel(gamesRoot: try scratch())
     await model.start(initialSelection: [fixtures.appendingPathComponent("password.zip")]) { _ in }
     model.handle(.up)
     model.handle(.up)
@@ -596,19 +576,19 @@ private func provider(for url: URL, inPlace: Bool) -> NSItemProvider {
 }
 
 @MainActor @Test func opensADropInPlace() async throws {
-    let archive = try temporaryDirectory().appendingPathComponent("two-items.zip")
+    let archive = try scratch().appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: archive)
     let urls = await DroppedFiles.urls(from: [provider(for: archive, inPlace: true)])
     #expect(urls.map(\.standardizedFileURL) == [archive.standardizedFileURL])
 
-    let importer = try await importArchive(urls, into: try temporaryDirectory())
+    let importer = try await importArchive(urls, into: try scratch())
     #expect(importer.step.isFinished)
     importer.close()
     #expect(fm.fileExists(atPath: archive.path), "the user's archive is left alone")
 }
 
 @MainActor @Test func keepsACopiedDropUntilTheImportCloses() async throws {
-    let archive = try temporaryDirectory().appendingPathComponent("two-items.zip")
+    let archive = try scratch().appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: archive)
     let urls = await DroppedFiles.urls(from: [provider(for: archive, inPlace: false)])
     let copy = try #require(urls.first)
@@ -617,12 +597,12 @@ private func provider(for url: URL, inPlace: Bool) -> NSItemProvider {
     #expect(copy.standardizedFileURL != archive.standardizedFileURL)
     #expect(fm.fileExists(atPath: copy.path), "the copy outlives the provider's handler")
 
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     await importer.choose(urls)
     #expect(importer.step == .reviewing)
     #expect(!importer.canDeleteArchive, "a copy never offers to delete the original")
     importer.startImport()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step.isFinished)
     importer.close()
     #expect(!fm.fileExists(atPath: copy.deletingLastPathComponent().path), "the copy is deleted after import")
@@ -683,19 +663,19 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 }
 
 @MainActor @Test func readsADropInPlaceUnderFileCoordination() async throws {
-    let archive = try temporaryDirectory().appendingPathComponent("two-items.zip")
+    let archive = try scratch().appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: archive)
     let presenter = FakeProvider(archive)
     defer { presenter.remove() }
     let urls = await DroppedFiles.urls(from: [provider(for: archive, inPlace: true)])
 
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     let beforeListing = presenter.reads
     await importer.choose(urls)
     let afterListing = presenter.reads
     #expect(afterListing > beforeListing, "listing is coordinated")
     importer.startImport()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     #expect(importer.step.isFinished)
     #expect(presenter.reads > afterListing, "extraction is coordinated")
 }
@@ -703,7 +683,7 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 // MARK: Overlapping choices
 
 @MainActor @Test func aNewChoiceWhileOneIsListingEndsOnTheNewOne() async throws {
-    let first = try temporaryDirectory().appendingPathComponent("split.7z.001")
+    let first = try scratch().appendingPathComponent("split.7z.001")
     try fm.copyItem(at: fixtures.appendingPathComponent("split.7z.001"), to: first)
     // A dropped copy, which the importer deletes when it is done with it.
     let copied = await DroppedFiles.urls(from: [provider(for: first, inPlace: false)])
@@ -712,7 +692,7 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
     defer { presenter.remove() }
     presenter.hold()
 
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     let listingFirst = Task { await importer.choose(copied) }
     try await waitUntil({ presenter.hasWaitingReader }, "the first choice is listing")
     await importer.choose([fixtures.appendingPathComponent("two-items.zip")])
@@ -732,7 +712,7 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
     let copy = try #require(copied.first)
     let presenter = FakeProvider(copy)
     defer { presenter.remove() }
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     await importer.choose(copied)
     presenter.hold()
     importer.startImport()
@@ -750,14 +730,14 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 // MARK: Deliveries nobody imports
 
 @MainActor @Test func inboxCleanupKeepsCopiesBeingReadAndCopiesThatJustArrived() async throws {
-    let inbox = try temporaryDirectory()
+    let inbox = try scratch()
     let reading = inbox.appendingPathComponent("reading.zip")
     let abandoned = inbox.appendingPathComponent("abandoned.zip")
     for url in [reading, abandoned] { try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: url) }
     let presenter = FakeProvider(reading)
     defer { presenter.remove() }
     presenter.hold()
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     let listing = Task { await importer.choose([reading]) }
     try await waitUntil({ presenter.hasWaitingReader }, "the choice is listing")
     // Its sheet closed while the listing still reads.
@@ -775,11 +755,11 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 }
 
 @MainActor @Test func inboxCleanupKeepsSiblingVolumesOfAnOpenChoice() async throws {
-    let inbox = try temporaryDirectory()
+    let inbox = try scratch()
     for part in 1...4 {
         try fm.copyItem(at: fixtures.appendingPathComponent("split.7z.00\(part)"), to: inbox.appendingPathComponent("split.7z.00\(part)"))
     }
-    let importer = ArchiveImporter(gamesRoot: try temporaryDirectory())
+    let importer = ArchiveImporter(gamesRoot: try scratch())
     // Only the first part is picked; the importer finds the other three beside it.
     await importer.choose([inbox.appendingPathComponent("split.7z.001")])
     #expect(importer.step == .reviewing)
@@ -790,11 +770,11 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 }
 
 @MainActor @Test func importFlowDiscardsDeliveriesItCannotTake() async throws {
-    let archive = try temporaryDirectory().appendingPathComponent("two-items.zip")
+    let archive = try scratch().appendingPathComponent("two-items.zip")
     try fm.copyItem(at: fixtures.appendingPathComponent("two-items.zip"), to: archive)
     let presenter = FakeProvider(archive)
     defer { presenter.remove() }
-    let model = ArchiveImportModel(gamesRoot: try temporaryDirectory())
+    let model = ArchiveImportModel(gamesRoot: try scratch())
     await model.start(initialSelection: [archive]) { _ in }
     let importer = try #require(model.importer)
     presenter.hold()
@@ -808,7 +788,7 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
     #expect(importer.step == .extracting)
 
     presenter.letReadersIn()
-    try await waitWhileExtracting(importer)
+    try await waitForImport(importer)
     model.close()
     let afterClose = await DroppedFiles.urls(from: [provider(for: fixtures.appendingPathComponent("two-items.zip"), inPlace: false)])
     model.choose(afterClose)
@@ -819,7 +799,6 @@ private func waitUntil(_ condition: () -> Bool, _ comment: Comment) async throws
 }
 
 private extension ArchiveImporter.Step {
-    var isFinished: Bool { if case .finished = self { true } else { false } }
     var keptArchives: [String]? { if case let .finished(result) = self { result.keptArchives } else { nil } }
 }
 

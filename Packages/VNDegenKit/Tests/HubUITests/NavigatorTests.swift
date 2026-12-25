@@ -39,9 +39,7 @@ private func makeNavigator(games: [String] = ["Test Game"]) async throws -> (Nav
     }
     let library = LibraryStore(paths: paths, engines: [TestPlugin()])
     await library.refresh()
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("nav")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library, prefix: "nav")
     let nav = Navigator(hub: hub)
     let id = GameID("Test Game")
     nav.push(.game(id))
@@ -269,7 +267,6 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
     // The header list leaves out Recently played, which would repeat the top of All games.
     nav.layout = .headers
     #expect(nav.rows().map(\.id) == ["bar", "all-0"])
-    // The bar has one button for the library's view. The grid that once had a button of its own is a layout now.
     #expect(nav.rows().first?.items == [.addGame, .layoutButton, .lockButton, .settingsButton])
     nav.setFocus(.layoutButton)
     press(nav, .confirm)

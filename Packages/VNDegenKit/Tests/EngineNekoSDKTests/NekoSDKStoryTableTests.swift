@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // A game with no flow scripts plays the order its table's `screen story` gives (core/tables/storytest.inc): scenes, a
 // game part's screens and their results, branches on them and on variables, and a part's chapter. A save names no flow,
@@ -30,17 +29,7 @@ import TestSupport
     }
 
     // A choice's sheet, a 24-bit BMP of two rows of options.
-    private func choice() -> Data {
-        let w = 20, h = 10, row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        d.append(Data(repeating: 200, count: row * h))
-        return d
-    }
+    private func choice() -> Data { NekoSDKFlowFixture.bmp(20, 10, [200, 200, 200]) }
 
     private func status(_ e: OpaquePointer) -> String { String(cString: vnneko_debug_status(e)) }
 
@@ -61,6 +50,24 @@ import TestSupport
         for _ in 0..<count { _ = vnneko_step(e, 16) }
     }
 
+    private func reachChoice(_ e: OpaquePointer) {
+        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
+        steps(e, 200)
+        click(e)
+        steps(e, 200)
+        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+    }
+
+    private func saveEntry(in saves: URL, _ name: String) throws -> URL {
+        try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.lowercased() == name })
+    }
+
+    private func savedInt32(_ plain: Data, fromDate offset: Int) -> Int32 {
+        let picture = Int(NekoSDKFlowFixture.int32(plain, 0xCD + 4 + 4196))
+        return NekoSDKFlowFixture.int32(plain, 0xCD + 4 + 4196 + 4 + picture + 39596 + offset)
+    }
+
     // Return to Choice (BackSelection), in a game whose saves keep a Previous Choice file as Test Game 82's do: the state
     // as the latest choice was asked, kept in `saveNNNs.sav` beside a save and read back with it.
     @Test func returnToChoiceGoesBackToTheLatestChoiceAcrossALoad() throws {
@@ -71,11 +78,7 @@ import TestSupport
         defer { try? FileManager.default.removeItem(at: root) }
         let data = root.appendingPathComponent("data")
         let e = try #require(NekoSDKFlowFixture.start(root, data: data))
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         vnneko_debug_choose(e, 1)
         steps(e, 30)
         #expect(at(e, "scr\\e.txt"), "\(status(e))")
@@ -125,11 +128,7 @@ import TestSupport
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         vnneko_debug_choose(e, 1)
         steps(e, 30)
         #expect(vnneko_debug_press(e, "BackSelection"))
@@ -139,30 +138,18 @@ import TestSupport
     }
 
     @Test func aQuestionAskedWhileAChoiceWaitsDrawsOverTheChoice() throws {
-        func sheet(_ w: Int, _ h: Int, _ value: UInt8) -> Data {
-            let row = (w * 3 + 3) & ~3
-            var d = Data("BM".utf8)
-            func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-            put(UInt32(54 + row * h)); put(0); put(54)
-            put(40); put(UInt32(w)); put(UInt32(h))
-            d.append(contentsOf: [1, 0, 24, 0])
-            put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-            d.append(Data(repeating: value, count: row * h))
-            return d
-        }
         let title = ["obj\\b.bmp", "1", "0,600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
         let root = try game("storytestload", [
-            "obj.pak": NekoSDKFlowFixture.archive([("n001_000.bmp", sheet(200, 10, 200)), ("b.bmp", sheet(50, 250, 120))]),
+            "obj.pak": NekoSDKFlowFixture.archive([
+                ("n001_000.bmp", NekoSDKFlowFixture.bmp(200, 10, [200, 200, 200])),
+                ("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [120, 120, 120])),
+            ]),
             "cfg/msg_button.ini": Data(("#inner Title\n" + title.joined(separator: "\n") + "\n##\n").utf8),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         vnneko_mouse_move(e, 0.9, 0.1)
         steps(e, 2)
         func red(_ x: Int, _ y: Int) throws -> UInt8 {
@@ -192,30 +179,15 @@ import TestSupport
     }
 
     @Test(arguments: [true, false]) func aChoicesDarkCanLieUnderTheMessageWindow(under: Bool) throws {
-        let card = { () -> Data in
-            let w = 50, h = 250, row = (w * 3 + 3) & ~3
-            var d = Data("BM".utf8)
-            func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-            put(UInt32(54 + row * h)); put(0); put(54)
-            put(40); put(UInt32(w)); put(UInt32(h))
-            d.append(contentsOf: [1, 0, 24, 0])
-            put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-            d.append(Data(repeating: 120, count: row * h))
-            return d
-        }()
         let load = ["obj\\b.bmp", "1", "0,600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
         let root = try game(under ? "storytestdim" : "storytestdimover", [
-            "obj.pak": NekoSDKFlowFixture.archive([("n001_000.bmp", choice()), ("b.bmp", card)]),
+            "obj.pak": NekoSDKFlowFixture.archive([("n001_000.bmp", choice()), ("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [120, 120, 120]))]),
             "cfg/msg_button.ini": Data(("#inner Load\n" + load.joined(separator: "\n") + "\n##\n").utf8),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         vnneko_mouse_move(e, 0.9, 0.1)
         steps(e, 2)
         var w: Int32 = 0, h: Int32 = 0, changed = false
@@ -229,11 +201,7 @@ import TestSupport
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         let bright = try lineBrightness(e)
         #expect(hidden ? bright == 0 : bright > 0, "\(bright)")
     }
@@ -297,30 +265,15 @@ import TestSupport
     // One tap on the load question's Yes, over the place the loaded choice draws its first option: the tap loads, and the
     // choice it brings up waits for a tap of its own (set 1, Test Game 87 on an iPad).
     @Test func aTapAcrossALoadDoesntTakeTheChoice() throws {
-        let card = { () -> Data in
-            let w = 50, h = 250, row = (w * 3 + 3) & ~3
-            var d = Data("BM".utf8)
-            func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-            put(UInt32(54 + row * h)); put(0); put(54)
-            put(40); put(UInt32(w)); put(UInt32(h))
-            d.append(contentsOf: [1, 0, 24, 0])
-            put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-            d.append(Data(repeating: 120, count: row * h))
-            return d
-        }()
         let load = ["obj\\b.bmp", "1", "0,600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
         let root = try game("storytestload", [
-            "obj.pak": NekoSDKFlowFixture.archive([("n001_000.bmp", choice()), ("b.bmp", card)]),
+            "obj.pak": NekoSDKFlowFixture.archive([("n001_000.bmp", choice()), ("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [120, 120, 120]))]),
             "cfg/msg_button.ini": Data(("#inner Load\n" + load.joined(separator: "\n") + "\n##\n").utf8),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))
         defer { vnneko_stop(e) }
-        #expect(vnneko_debug_jump(e, "scr\\b.txt", 3))
-        steps(e, 200)
-        click(e)
-        steps(e, 200)
-        #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
+        reachChoice(e)
         #expect(vnneko_debug_save(e, 1))
         vnneko_debug_choose(e, 1)
         steps(e, 30)
@@ -390,9 +343,7 @@ import TestSupport
         #expect(status(opening).contains("part screen"), "\(status(opening))")
         #expect(vnneko_debug_save(opening, 3))
         vnneko_stop(opening)
-        let sidecar = try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save003.vnd" }
-        try FileManager.default.removeItem(at: try #require(sidecar))
+        try FileManager.default.removeItem(at: try saveEntry(in: saves, "save003.vnd"))
 
         let e = try #require(NekoSDKFlowFixture.start(root, data: data))
         defer { vnneko_stop(e) }
@@ -420,9 +371,8 @@ import TestSupport
         // S 30 = 4, among the variables 40,000 bytes after the date.
         let file = try #require(files.first { $0.lastPathComponent.lowercased() == "save004.sav" })
         var plain = try NekoSDKFlowFixture.unpacked(Data(contentsOf: file))
-        func int32(_ at: Int) -> Int32 { plain.subdata(in: (plain.startIndex + at)..<(plain.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) } }
-        let flow = Int(int32(0xCD))
-        let picture = Int(int32(0xCD + 4 + flow + 4196))
+        let flow = Int(NekoSDKFlowFixture.int32(plain, 0xCD))
+        let picture = Int(NekoSDKFlowFixture.int32(plain, 0xCD + 4 + flow + 4196))
         let variables = 0xCD + 4 + flow + 4196 + 4 + picture + 39596 + 40000
         plain.replaceSubrange((plain.startIndex + variables + 4 * 30)..<(plain.startIndex + variables + 4 * 31), with: withUnsafeBytes(of: Int32(4).littleEndian, { Data($0) }))
         try NekoSDKFlowFixture.packed(plain).write(to: file)
@@ -467,12 +417,8 @@ import TestSupport
         steps(e, 3)
         #expect(vnneko_debug_save(e, 9))
         let saves = root.appendingPathComponent("data/AppData/Roaming/vndegen/storytest/save")
-        let file = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save009.sav" })
-        let plain = try NekoSDKFlowFixture.unpacked(Data(contentsOf: file))
-        func int32(_ at: Int) -> Int32 { plain.subdata(in: (plain.startIndex + at)..<(plain.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) } }
-        let picture = Int(int32(0xCD + 4 + 4196))
-        #expect(int32(0xCD + 4 + 4196 + 4 + picture + 39596 + 404) == 20)
+        let plain = try NekoSDKFlowFixture.unpacked(Data(contentsOf: try saveEntry(in: saves, "save009.sav")))
+        #expect(savedInt32(plain, fromDate: 404) == 20)
         // The scene's last line, then past it.
         steps(e, 200)
         click(e)
@@ -495,9 +441,7 @@ import TestSupport
         #expect(vnneko_debug_save(first, 3))
         vnneko_stop(first)
         func elsewhere(_ slot: Int, table: String?) throws {
-            let name = "save00\(slot).vnd"
-            let url = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-                .first { $0.lastPathComponent.lowercased() == name })
+            let url = try saveEntry(in: saves, "save00\(slot).vnd")
             let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
             #expect(lines.contains { $0.hasPrefix("storytable ") })
             #expect(lines.contains("result 3"))
@@ -530,8 +474,7 @@ import TestSupport
         #expect(at(first, "scr\\c2.txt"), "\(status(first))")
         #expect(vnneko_debug_save(first, 1))
         vnneko_stop(first)
-        let sidecar = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save001.vnd" })
+        let sidecar = try saveEntry(in: saves, "save001.vnd")
         let lines = try String(contentsOf: sidecar, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
         #expect(lines.contains("storynumber 0"))
         try lines.map { $0.hasPrefix("storytable ") ? "storytable 1" : String($0) }.joined(separator: "\n")
@@ -551,8 +494,7 @@ import TestSupport
         }
         #expect(vnneko_debug_choice_count(e) == 2, "\(status(e))")
         #expect(vnneko_debug_save(e, 3))
-        let asking = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save003.vnd" })
+        let asking = try saveEntry(in: saves, "save003.vnd")
         #expect(try String(contentsOf: asking, encoding: .utf8).split(separator: "\n").contains("storynumber 1"))
 
         try lines.filter { !$0.hasPrefix("storynumber ") }.joined(separator: "\n").write(to: sidecar, atomically: true, encoding: .utf8)
@@ -561,8 +503,7 @@ import TestSupport
         #expect(vnneko_debug_load(older, 1))
         steps(older, 3)
         #expect(vnneko_debug_save(older, 2))
-        let again = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save002.vnd" })
+        let again = try saveEntry(in: saves, "save002.vnd")
         #expect(try String(contentsOf: again, encoding: .utf8).split(separator: "\n").contains("storynumber 0"))
     }
 
@@ -571,10 +512,6 @@ import TestSupport
         defer { try? FileManager.default.removeItem(at: root) }
         let data = root.appendingPathComponent("data")
         let saves = data.appendingPathComponent("AppData/Roaming/vndegen/storytest/save")
-        func sidecar(_ slot: Int) throws -> URL {
-            try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-                .first { $0.lastPathComponent.lowercased() == "save00\(slot).vnd" })
-        }
         let first = try #require(NekoSDKFlowFixture.start(root, data: data))
         steps(first, 3)
         click(first)
@@ -582,15 +519,15 @@ import TestSupport
         #expect(at(first, "scr\\c2.txt"), "\(status(first))")
         #expect(vnneko_debug_save(first, 1))
         vnneko_stop(first)
-        let lines = try String(contentsOf: try sidecar(1), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = try String(contentsOf: try saveEntry(in: saves, "save001.vnd"), encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
         #expect(lines.contains("storynumber 1"))
-        try lines.filter { !$0.hasPrefix("storynumber ") }.joined(separator: "\n").write(to: try sidecar(1), atomically: true, encoding: .utf8)
+        try lines.filter { !$0.hasPrefix("storynumber ") }.joined(separator: "\n").write(to: try saveEntry(in: saves, "save001.vnd"), atomically: true, encoding: .utf8)
         let older = try #require(NekoSDKFlowFixture.start(root, data: data))
         defer { vnneko_stop(older) }
         #expect(vnneko_debug_load(older, 1))
         steps(older, 3)
         #expect(vnneko_debug_save(older, 2))
-        #expect(try String(contentsOf: try sidecar(2), encoding: .utf8).split(separator: "\n").contains("storynumber 1"))
+        #expect(try String(contentsOf: try saveEntry(in: saves, "save002.vnd"), encoding: .utf8).split(separator: "\n").contains("storynumber 1"))
     }
 
     @Test func theTablePlaysAndSavesKeepItsPlace() throws {
@@ -674,15 +611,11 @@ import TestSupport
 
         // The save holds what the PC's do at a choice: the choice's number as the flow node, 3 for a choice waiting, and 2 for
         // the last choice's result while one waits.
-        let atChoice = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save006.sav" })
+        let atChoice = try saveEntry(in: saves, "save006.sav")
         let plain = try NekoSDKFlowFixture.unpacked(Data(contentsOf: atChoice))
-        func int32(_ at: Int) -> Int32 { plain.subdata(in: (plain.startIndex + at)..<(plain.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) } }
-        let picture = Int(int32(0xCD + 4 + 4196))
-        let date = 0xCD + 4 + 4196 + 4 + picture + 39596
-        #expect(int32(date + 400) == 3)
-        #expect(int32(date + 404) == 25)
-        #expect(int32(date + 520) == 2)
+        #expect(savedInt32(plain, fromDate: 400) == 3)
+        #expect(savedInt32(plain, fromDate: 404) == 25)
+        #expect(savedInt32(plain, fromDate: 520) == 2)
         // As a PC save, without VNDegen's lines beside it, it goes on from the line with its number: the choice, asked again.
         try FileManager.default.copyItem(at: atChoice, to: saves.appendingPathComponent("save007.sav"))
         let seventh = try #require(NekoSDKFlowFixture.start(root, data: data))
@@ -702,15 +635,11 @@ import TestSupport
         // A save in the scene after the choice holds 2 where the last choice goes, with `lastchoice made`, whichever
         // option was taken.
         #expect(vnneko_debug_save(sixth, 8))
-        let after = try #require(try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save008.sav" })
+        let after = try saveEntry(in: saves, "save008.sav")
         let afterPlain = try NekoSDKFlowFixture.unpacked(Data(contentsOf: after))
-        func int32After(_ at: Int) -> Int32 { afterPlain.subdata(in: (afterPlain.startIndex + at)..<(afterPlain.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) } }
-        let afterPicture = Int(int32After(0xCD + 4 + 4196))
-        let afterDate = 0xCD + 4 + 4196 + 4 + afterPicture + 39596
-        #expect(int32After(afterDate + 400) == 1)
-        #expect(int32After(afterDate + 404) == 30)
-        #expect(int32After(afterDate + 520) == 2)
+        #expect(savedInt32(afterPlain, fromDate: 400) == 1)
+        #expect(savedInt32(afterPlain, fromDate: 404) == 30)
+        #expect(savedInt32(afterPlain, fromDate: 520) == 2)
         vnneko_stop(sixth)
 
         // As a PC save, its number is also the first scene's, and its scene picks the last: the story ends after it rather
@@ -729,14 +658,10 @@ import TestSupport
 
         // A save inside the chapter holds the chapter scene's PC number, 102 for chapter 2.
         let inside = try NekoSDKFlowFixture.unpacked(Data(contentsOf: saves.appendingPathComponent("save001.sav")))
-        func int32Inside(_ at: Int) -> Int32 { inside.subdata(in: (inside.startIndex + at)..<(inside.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) } }
-        let insidePicture = Int(int32Inside(0xCD + 4 + 4196))
-        #expect(int32Inside(0xCD + 4 + 4196 + 4 + insidePicture + 39596 + 404) == 102)
+        #expect(savedInt32(inside, fromDate: 404) == 102)
 
         // A PC save has no lines beside it: the story goes on from its scene, here inside the chapter.
-        let sidecar = try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
-            .first { $0.lastPathComponent.lowercased() == "save001.vnd" }
-        try FileManager.default.removeItem(at: try #require(sidecar))
+        try FileManager.default.removeItem(at: try saveEntry(in: saves, "save001.vnd"))
         let fourth = try #require(NekoSDKFlowFixture.start(root, data: data))
         defer { vnneko_stop(fourth) }
         #expect(vnneko_debug_load(fourth, 1))

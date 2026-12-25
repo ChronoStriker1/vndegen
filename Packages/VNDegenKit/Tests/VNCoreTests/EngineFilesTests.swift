@@ -17,24 +17,9 @@ private struct ListPlugin: EnginePlugin {
     func engineFileList(_ probe: FolderProbe) -> EngineFileList? { list }
 }
 
-private struct Scratch {
-    let base = TestFolders.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    var paths: LibraryPaths { LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")) }
-    var game: URL { paths.gamesRoot.appendingPathComponent("Game", isDirectory: true) }
-
-    func write(_ path: String, size: Int = 1, in folder: URL? = nil) throws {
-        let url = (folder ?? game).appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(count: size).write(to: url)
-    }
-
-    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: game.appendingPathComponent(path).path) }
-
-    @MainActor func library(_ plugin: ListPlugin = ListPlugin()) async -> LibraryStore {
-        let library = LibraryStore(paths: paths, engines: [plugin])
-        library.deletesToTrash = false
-        await library.refresh()
-        return library
+private extension LibraryScratch {
+    @MainActor func library() async -> LibraryStore {
+        await library(ListPlugin())
     }
 
     func writeGame() throws {
@@ -49,7 +34,7 @@ private struct Scratch {
 private let gameID = GameID("Game")
 
 @Test func aListNamesOnlyWhatItSaysInAnyCase() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     let found = EngineFiles.files(ListPlugin().list!, in: scratch.game).map(\.path).sorted()
@@ -58,7 +43,7 @@ private let gameID = GameID("Game")
 }
 
 @Test func aFileBelowItsSizeStays() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("credits.html", size: 99)
     #expect(EngineFiles.files(ListPlugin().list!, in: scratch.game).isEmpty)
@@ -67,7 +52,7 @@ private let gameID = GameID("Game")
 }
 
 @Test func aFolderReportsItsSizeAndFileCount() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("pnacl/a", size: 10)
     try scratch.write("pnacl/deep/b", size: 20)
@@ -76,7 +61,7 @@ private let gameID = GameID("Game")
 }
 
 @Test func linksAreNeverOfferedOrFollowed() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let outside = scratch.base.appendingPathComponent("outside", isDirectory: true)
     try scratch.write("keep.pak", in: outside)
@@ -89,7 +74,7 @@ private let gameID = GameID("Game")
 }
 
 @Test func anICloudPlaceholderCountsAsItsFileAtItsRealSize() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let plist = try PropertyListSerialization.data(fromPropertyList: ["NSURLFileSizeKey": 5000, "NSURLNameKey": "nw.dll"], format: .binary, options: 0)
     try FileManager.default.createDirectory(at: scratch.game, withIntermediateDirectories: true)
@@ -101,7 +86,7 @@ private let gameID = GameID("Game")
 }
 
 @Test func aFileNamedByATreeCountsAtAnyDepthAndOthersStay() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     for path in ["lib/py3/a.dll", "lib/py3/deep/b.dll", "lib/py3/end1.jpg", "lib/py2/c.dll", "lib/py2/deep/d.dll"] { try scratch.write(path) }
     let list = EngineFileList(trees: ["lib/py3": { $0.hasSuffix(".dll") }, "lib/py2": { $0.hasSuffix(".dll") }])
@@ -112,7 +97,7 @@ private let gameID = GameID("Game")
 
 /// A folder in the game that is a link leads somewhere the safety checks on the game folder don't look.
 @Test func aListRootThroughALinkFindsNothing() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let outside = scratch.base.appendingPathComponent("outside", isDirectory: true)
     try scratch.write("Game.exe", in: outside)
@@ -125,7 +110,7 @@ private let gameID = GameID("Game")
 
 /// A placeholder-shaped name that is really a link isn't read.
 @Test func aPlaceholderThatIsALinkCountsAsNothing() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let plist = try PropertyListSerialization.data(fromPropertyList: ["NSURLFileSizeKey": 5000], format: .binary, options: 0)
     let outside = scratch.base.appendingPathComponent("outside.plist")
@@ -141,7 +126,7 @@ private let gameID = GameID("Game")
 
 /// Something wrote into a folder after VNDegen listed it, and even after the check that starts a removal.
 @Test func aFolderThatGainedAFileAtTheLastMomentStays() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("pnacl/a")
     let file = try #require(EngineFiles.files(ListPlugin().list!, in: scratch.game).first)
@@ -152,7 +137,7 @@ private let gameID = GameID("Game")
 
 /// Same total size and file count, but not the same file.
 @Test func aFolderWhoseFileWasSwappedForOneOfTheSameSizeStays() throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("pnacl/a", size: 100)
     let file = try #require(EngineFiles.files(ListPlugin().list!, in: scratch.game).first)
@@ -164,7 +149,7 @@ private let gameID = GameID("Game")
 
 /// A link deeper than detection's listing looks, or hidden from it, counts as much as one at the top.
 @Test @MainActor func aDeepKeptLinkIntoAnOfferedFolderOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("js/rmmz_core.js")
     try scratch.write("pnacl/bg.png")
@@ -176,7 +161,7 @@ private let gameID = GameID("Game")
 
 /// A link kept in the game that leads into an offered bundle would lose what the link holds.
 @Test @MainActor func aKeptLinkIntoAnOfferedFolderOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("pnacl/game/js/rmmz_core.js")
     try scratch.write("Game.exe")
@@ -208,7 +193,7 @@ private let gameID = GameID("Game")
 }
 
 @Test @MainActor func removingTakesOnlyThePlanAndSavesStay() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     let library = await scratch.library()
@@ -225,7 +210,7 @@ private let gameID = GameID("Game")
 }
 
 @Test @MainActor func aFileThatChangedAfterTheListStays() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     let library = await scratch.library()
@@ -237,7 +222,7 @@ private let gameID = GameID("Game")
 }
 
 @Test @MainActor func aPartialFailureReportsBothLists() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     let library = await scratch.library()
@@ -253,7 +238,7 @@ private let gameID = GameID("Game")
 }
 
 @Test @MainActor func aFolderVNDegenCantWriteToRemovesNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     let library = await scratch.library()
@@ -267,7 +252,7 @@ private let gameID = GameID("Game")
 }
 
 @Test @MainActor func aGameLinkedIntoTheLibraryIsRefused() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let elsewhere = scratch.base.appendingPathComponent("Elsewhere", isDirectory: true)
     try scratch.write("js/rmmz_core.js", in: elsewhere)
@@ -281,7 +266,7 @@ private let gameID = GameID("Game")
 
 /// The plugin must still find the game without the files, or the list is wrong and nothing is offered.
 @Test @MainActor func aListThatWouldBreakDetectionOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.writeGame()
     var plugin = ListPlugin()
@@ -292,7 +277,7 @@ private let gameID = GameID("Game")
 
 /// An engine assigned by hand may not be what its list expects, as with a game packed inside its `.exe`.
 @Test @MainActor func aGameTheEngineDidntDetectOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("Game.exe")
     try scratch.write("nw.dll")
@@ -301,7 +286,9 @@ private let gameID = GameID("Game")
     library.update(gameID) { $0.engineOverride = EngineID("list") }
     #expect(!library.offersEngineFiles(gameID))
     #expect(await library.engineFilePlan(for: gameID).files.isEmpty)
-    let result = await library.removeEngineFiles([], of: gameID)
-    #expect(result.removed.isEmpty)
+    let files = EngineFiles.files(ListPlugin().list!, in: scratch.game)
+    #expect(files.count == 2)
+    let result = await library.removeEngineFiles(files, of: gameID)
+    #expect(result.removed.isEmpty && result.failed.map(\.path) == files.map(\.path))
     #expect(scratch.exists("Game.exe"))
 }

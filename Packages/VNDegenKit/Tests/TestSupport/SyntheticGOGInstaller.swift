@@ -4,7 +4,7 @@ import Foundation
 
 public enum SyntheticGOGInstaller {
     public enum Entry: Sendable {
-        case file(String, [UInt8], check: String = "", languages: String = "")
+        case file(String, [UInt8])
         case galaxy(String, [UInt8], parts: Int, check: String = "")
     }
 
@@ -32,14 +32,14 @@ public enum SyntheticGOGInstaller {
         }
     }
 
-    public static func make(appName: String, publisher: String = "GOG.com", languages: [String] = ["en-US"],
+    public static func make(appName: String, publisher: String = "GOG.com",
                             entries: [Entry], sliced: Bool = false, setupName: String = "setup", crafted: Crafted = Crafted()) -> Built {
-        var fileEntries: [(destination: String, location: Int, languages: String, check: String, before: String, after: String)] = []
+        var fileEntries: [(destination: String, location: Int, check: String, before: String, after: String)] = []
         var payloads: [[UInt8]] = []
         for entry in entries {
             switch entry {
-            case let .file(destination, contents, check, languages):
-                fileEntries.append((destination, payloads.count, languages, check, "", ""))
+            case let .file(destination, contents):
+                fileEntries.append((destination, payloads.count, "", "", ""))
                 payloads.append(contents)
             case let .galaxy(path, contents, parts, check):
                 let whole = Insecure.MD5.hash(data: contents).map { String(format: "%02x", $0) }.joined()
@@ -51,7 +51,7 @@ public enum SyntheticGOGInstaller {
                     let before = part == 0 ? "before_install('\(whole)', '\(path)', \(parts))" : ""
                     let after = "after_install('\(name)', \(deflated.count), \(piece.count))"
                     fileEntries.append(("{tmp}\\\(name.prefix(2))\\\(name.dropFirst(2).prefix(2))\\\(name)", payloads.count,
-                                        "", check, before, after))
+                                        check, before, after))
                     payloads.append(deflated)
                 }
             }
@@ -62,18 +62,16 @@ public enum SyntheticGOGInstaller {
         header += string("https://www.gog.com/support") + string("https://www.gog.com") + strings(3) + string(setupName)
         header += strings(7 + 4 + 1 + 1 + 1 + 1 + 2)
         header += strings(1 + 2) + strings(1)
-        header += le32(UInt32(languages.count)) + [0, 0, 0, 0, 0].flatMap(le32)
+        header += le32(1) + [0, 0, 0, 0, 0].flatMap(le32)
         header += le32(0) + le32(UInt32(fileEntries.count)) + le32(UInt32(payloads.count)) + zeros(7 * 4)
         header += zeros(20 + 8) + zeros(1)
         header += zeros(20 + 8 + 8) + le32(crafted.slicesPerDisk)
         header += zeros(5) + [4] + zeros(2) + zeros(2) + zeros(8)
         header += zeros(6)
-        for language in languages {
-            header += string(language) + strings(6) + strings(1) + strings(2) + zeros(4) + zeros(16) + zeros(1)
-        }
+        header += string("en-US") + strings(6) + strings(1) + strings(2) + zeros(4) + zeros(16) + zeros(1)
         for file in fileEntries {
-            header += strings(1) + string(file.destination) + strings(2) + strings(2)
-            header += string(file.languages) + string(file.check) + string(file.after) + string(file.before)
+            header += strings(1) + string(file.destination) + strings(5)
+            header += string(file.check) + string(file.after) + string(file.before)
             header += zeros(20) + le32(UInt32(file.location)) + zeros(4 + 8 + 2) + zeros(4) + [0]
         }
 
@@ -129,7 +127,7 @@ public enum SyntheticGOGInstaller {
         return Array(output[0..<Int(size)])
     }
 
-    private static func block(_ payload: [UInt8]) -> [UInt8] {
+    public static func block(_ payload: [UInt8]) -> [UInt8] {
         var stored: [UInt8] = []
         for start in stride(from: 0, to: payload.count, by: 4096) {
             let piece = Array(payload[start..<min(start + 4096, payload.count)])
@@ -139,13 +137,13 @@ public enum SyntheticGOGInstaller {
         return le32(crc(info)) + info + stored
     }
 
-    private static func crc(_ bytes: [UInt8]) -> UInt32 { UInt32(crc32(0, bytes, uInt(bytes.count))) }
-    private static func zeros(_ count: Int) -> [UInt8] { [UInt8](repeating: 0, count: count) }
-    private static func le32(_ value: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-    private static func le64(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+    public static func crc(_ bytes: [UInt8]) -> UInt32 { UInt32(crc32(0, bytes, uInt(bytes.count))) }
+    public static func zeros(_ count: Int) -> [UInt8] { [UInt8](repeating: 0, count: count) }
+    public static func le32(_ value: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+    public static func le64(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
     private static func string(_ text: String) -> [UInt8] {
         let utf16 = Array(text.utf16).flatMap { [UInt8($0 & 0xff), UInt8($0 >> 8)] }
         return le32(UInt32(utf16.count)) + utf16
     }
-    private static func strings(_ count: Int) -> [UInt8] { zeros(4 * count) }
+    public static func strings(_ count: Int) -> [UInt8] { zeros(4 * count) }
 }

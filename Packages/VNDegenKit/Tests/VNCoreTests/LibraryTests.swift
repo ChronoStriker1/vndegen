@@ -3,7 +3,7 @@ import TestSupport
 import Testing
 @testable import VNCore
 
-private struct FakePlugin: EnginePlugin {
+struct FakePlugin: EnginePlugin {
     let id: String
     let marker: String
     let confidence: DetectionConfidence

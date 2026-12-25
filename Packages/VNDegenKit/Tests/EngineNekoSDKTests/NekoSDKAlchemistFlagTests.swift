@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // The Alchemist's flags, as its macrolist.ini and flows give them (#58, #59).
 @Suite struct NekoSDKAlchemistFlagTests {

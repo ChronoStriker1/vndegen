@@ -56,12 +56,6 @@ private func electronGame() throws -> URL {
     return root
 }
 
-private func text(_ response: FileResponse) async throws -> String {
-    var body = Data()
-    try await response.body?.stream { body.append($0); return true }
-    return String(decoding: body, as: UTF8.self)
-}
-
 @Test func asarMembersAreServedFromInsideTheArchive() async throws {
     let root = try electronGame()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -116,10 +110,10 @@ private func text(_ response: FileResponse) async throws -> String {
 }
 
 /// Opens an archive whose index has one file, `a.txt`, with this entry, over a 10-byte body.
-private func archive(entry: String, body: Data = Data(count: 10)) throws -> AsarArchive? {
+private func archive(entry: String) throws -> AsarArchive? {
     let url = TestFolders.root.appendingPathComponent("vndegen-asar-\(UUID().uuidString).asar")
     defer { try? FileManager.default.removeItem(at: url) }
-    try writeRawAsar(to: url, index: Data(#"{"files":{"a.txt":\#(entry)}}"#.utf8), body: body)
+    try writeRawAsar(to: url, index: Data(#"{"files":{"a.txt":\#(entry)}}"#.utf8), body: Data(count: 10))
     return try? AsarArchive(reading: FileHandle(forReadingFrom: url))
 }
 

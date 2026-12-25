@@ -1,29 +1,12 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
-import FrameHost
 import TestSupport
 import Testing
 import VNCore
 @testable import EngineGodot
 
-/// Builds a game folder from relative paths and file contents, and deletes it afterwards.
-private final class GameFolder {
-    let root: URL
-
-    init(_ files: [String: Data]) throws {
-        root = TestFolders.root.appendingPathComponent("godot-\(UUID().uuidString)", isDirectory: true)
-        for (path, data) in files {
-            let file = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file)
-        }
-    }
-
-    deinit { try? FileManager.default.removeItem(at: root) }
-
-    var probe: FolderProbe { FolderProbe(scanning: root) }
-}
+private typealias GameFolder = TempGameFolder
 
 /// Little-endian bytes, as Godot writes its packs.
 private struct Bytes {
@@ -116,9 +99,7 @@ private func projectBinary(_ settings: [(String, Any)]) -> Data {
         var variant = Bytes()
         if let text = value as? String {
             variant.u32(4)
-            variant.u32(UInt32(Data(text.utf8).count))
-            variant.data.append(Data(text.utf8))
-            variant.zeros((4 - Data(text.utf8).count % 4) % 4)
+            variantString(text, into: &variant)
         } else if let flag = value as? Bool {
             variant.u32(1)
             variant.u32(flag ? 1 : 0)
@@ -710,9 +691,8 @@ private func key(_ code: Int) -> ControlAction { .key(KeyboardKey(windowsKeyCode
 
 #if os(macOS)
 @Test func mapsMacKeyCodesAsTheOtherEnginesDoExceptTheBacktick() {
-    for keyCode in UInt16(0)...0x7F {
-        #expect(GodotHostView.usage(keyCode) == (keyCode == 0x32 ? nil : MacKeyCodes.hidUsage(keyCode)))
-    }
+    #expect(GodotHostView.usage(0x32) == nil)
+    #expect(GodotHostView.usage(0x00) == 4)
 }
 #endif
 

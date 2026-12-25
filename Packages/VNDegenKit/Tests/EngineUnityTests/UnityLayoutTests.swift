@@ -5,11 +5,9 @@ import VNCore
 @testable import EngineUnity
 
 @Suite struct UnityLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     /// `deeper` stands in for the disk below the probe's three levels.
     private func layout(_ entries: [String], deeper: [String: [String]] = [:]) -> UnityLayout? {
-        UnityLayout(probe(entries)) { deeper[$0] ?? [] }
+        UnityLayout(FolderProbe(entries)) { deeper[$0] ?? [] }
     }
 
     @Test func findsAMonoGameAtTheTop() {

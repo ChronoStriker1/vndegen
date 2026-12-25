@@ -1,36 +1,13 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // Test Game 82's save cards: the chapter's title picked by the save's S5000 (`slotchaptervar`), each part of the date at a place
 // of its own with a blank for a leading zero (`datefield`), a frame around the thumbnail (`slotthumbframe`) and card
 // numbers 15 apart from 14-wide digits (`slotdigits`' step).
 @Suite struct NekoSDKCardFieldTests {
-    // A BMP of w by h whose pixel at x, y is color(x, y), as blue, green, red.
-    private func bmp(_ w: Int, _ h: Int, _ color: (Int, Int) -> [UInt8]) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        for y in (0..<h).reversed() {
-            var line = Data()
-            for x in 0..<w { line.append(contentsOf: color(x, y)) }
-            line.append(Data(repeating: 0, count: row - w * 3))
-            d.append(line)
-        }
-        return d
-    }
-
-    private func pixel(_ e: OpaquePointer, _ x: Int, _ y: Int) -> [UInt8] {
-        var w: Int32 = 0, h: Int32 = 0, changed = false
-        guard let px = vnneko_frame(e, &w, &h, &changed) else { return [] }
-        let at = (y * Int(w) + x) * 4
-        return [px[at], px[at + 1], px[at + 2]]
-    }
+    private func bmp(_ w: Int, _ h: Int, _ color: (Int, Int) -> [UInt8]) -> Data { NekoSDKFlowFixture.bmp(w, h, color) }
+    private func pixel(_ e: OpaquePointer, _ x: Int, _ y: Int) -> [UInt8] { NekoSDKFlowFixture.pixel(e, x, y) }
 
     @Test(arguments: ["emptycards", "emptycardsnumber", "emptycardsown"]) func anEmptyCardsNumberFadesOnlyWhereTheTableSays(folder: String) throws {
         let root = try NekoSDKFlowFixture.game([

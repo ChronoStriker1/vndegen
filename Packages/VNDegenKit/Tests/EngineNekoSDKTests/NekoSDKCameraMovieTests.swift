@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 nonisolated(unsafe) private let movieFrame: UnsafeMutablePointer<UInt8> = {
     let pixels = UnsafeMutablePointer<UInt8>.allocate(capacity: 16)
@@ -25,34 +24,18 @@ nonisolated(unsafe) private var stillMovies = VNNekoMovies(
 
 @Suite struct NekoSDKCameraMovieTests {
     private func start(_ root: URL, data: URL) -> OpaquePointer? {
-        let gamePath: String = root.path, dataDirPath: String = data.path
-        return gamePath.withCString { rootPath in
-            dataDirPath.withCString { dataPath in
-                withUnsafePointer(to: &stillMovies) { movies in
-                    var launch = VNNekoLaunch(gameRoot: rootPath, dataDir: dataPath, logPath: nil, fontDir: nil, movies: movies)
-                    return vnneko_start(&launch)
-                }
-            }
-        }
-    }
-
-    private func int32(_ data: Data, _ at: Int) -> Int32 {
-        data.subdata(in: (data.startIndex + at)..<(data.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+        withUnsafePointer(to: &stillMovies) { NekoSDKFlowFixture.start(root, data: data, movies: $0) }
     }
 
     private func movieKind(_ save: Data, _ name: String) -> Int32? {
         guard let at = save.range(of: Data(name.utf8)) else { return nil }
-        return int32(save, at.lowerBound - save.startIndex - 8)
+        return NekoSDKFlowFixture.int32(save, at.lowerBound - save.startIndex - 8)
     }
 
     @Test func manualControlPicksTheHardMovieAndOtherwiseTheCameraOne() throws {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\twaffle\\animother\nFirstFlow\tflow\\t.txt\n".utf8),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 100, next: 3, p: [3: 100, 9: 1], s: [1: "movie\\mv_hard"]),

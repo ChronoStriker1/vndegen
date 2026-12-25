@@ -3,14 +3,6 @@ import TestSupport
 import Testing
 @testable import VNCore
 
-private struct MarkerPlugin: EnginePlugin {
-    var descriptor: EngineDescriptor { EngineDescriptor(id: EngineID("mz"), displayName: "MZ", shortName: "MZ", platforms: [.macOS]) }
-    func detect(_ probe: FolderProbe) -> EngineMatch? {
-        probe.contains("js/rmmz_core.js") ? EngineMatch(engine: descriptor.id, confidence: .certain, evidence: "js/rmmz_core.js") : nil
-    }
-    func makeSession(_ launch: GameLaunch) throws -> any EngineSession { fatalError() }
-}
-
 private struct Scratch {
     let base = TestFolders.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
     var paths: LibraryPaths { LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")) }
@@ -23,7 +15,7 @@ private struct Scratch {
     }
 
     @MainActor func library() -> LibraryStore {
-        let library = LibraryStore(paths: paths, engines: [MarkerPlugin()])
+        let library = LibraryStore(paths: paths, engines: [FakePlugin(id: "mz", marker: "js/rmmz_core.js", confidence: .certain)])
         library.deletesToTrash = false
         return library
     }

@@ -8,22 +8,6 @@ import TestSupport
 // MsgWinSquareMovement. It's chosen by the host's view, with room either side of the middle, unless Config's
 // `screensize` fixes the shape.
 @Suite struct NekoSDKSquareFrameTests {
-    // A 24-bit BMP of one colour, `w` by `h`, as blue, green, red.
-    private func bmp(_ w: Int, _ h: Int, _ bgr: [UInt8]) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        var line = Data()
-        for _ in 0..<w { line.append(contentsOf: bgr) }
-        line.append(Data(repeating: 0, count: row - w * 3))
-        for _ in 0..<h { d.append(line) }
-        return d
-    }
-
     private func game(_ folder: String = "squaretest") throws -> URL {
         try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("""
@@ -36,12 +20,8 @@ import TestSupport
                 MsgWinSquareMovement\t240
 
                 """.utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("win.bmp", bmp(1280, 241, [0, 0, 255])), ("sq.bmp", bmp(1280, 240, [255, 0, 0]))]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "obj.pak": NekoSDKFlowFixture.archive([("win.bmp", NekoSDKFlowFixture.bmp(1280, 241, [0, 0, 255])), ("sq.bmp", NekoSDKFlowFixture.bmp(1280, 240, [255, 0, 0]))]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 5, next: 3, s: [2: "hello"]),
@@ -125,23 +105,8 @@ import TestSupport
     }
 
     // A sheet of five rows, each its own colour (blue, green, red): white normal, yellow under the pointer.
-    private func rows(_ w: Int, _ h: Int) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        let colours: [[UInt8]] = [[255, 255, 255], [0, 255, 255], [0, 0, 255], [255, 0, 255], [128, 128, 128]]
-        // Bottom row first: the sheet's last cell row is written first.
-        for y in (0..<h).reversed() {
-            var line = Data()
-            for _ in 0..<w { line.append(contentsOf: colours[y * 5 / h]) }
-            line.append(Data(repeating: 0, count: row - w * 3))
-            d.append(line)
-        }
-        return d
+    private func rows(_ w: Int, _ h: Int, colours: [[UInt8]] = [[255, 255, 255], [0, 255, 255], [0, 0, 255], [255, 0, 255], [128, 128, 128]]) -> Data {
+        NekoSDKFlowFixture.bmp(w, h) { _, y in colours[y * 5 / h] }
     }
 
     // In the 4:3 frame the scene keeps its rows at the top, so a choice's option takes the pointer where it's drawn, as
@@ -156,7 +121,7 @@ import TestSupport
                 MsgWinSquareMovement\t240
 
                 """.utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("sq.bmp", bmp(1280, 240, [255, 0, 0])), ("c.bmp", rows(400, 500))]),
+            "obj.pak": NekoSDKFlowFixture.archive([("sq.bmp", NekoSDKFlowFixture.bmp(1280, 240, [255, 0, 0])), ("c.bmp", rows(400, 500))]),
             "flow/t.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 3, next: 3, p: [0: 1, 1: 1], s: [1: "obj\\c.bmp"]),
@@ -184,21 +149,7 @@ import TestSupport
     }
 
     private func plateGame(_ folder: String, _ more: [String: Data] = [:]) throws -> URL {
-        let rows: [[UInt8]] = [[200, 200, 200], [0, 200, 200], [0, 0, 200], [200, 0, 200], [80, 80, 80]]
-        let sheet: Data = {
-            let w = 50, h = 250
-            var d = Data("BM".utf8)
-            func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-            put(UInt32(54 + (w * 3 + 2) * h)); put(0); put(54)
-            put(40); put(UInt32(w)); put(UInt32(h))
-            d.append(contentsOf: [1, 0, 24, 0])
-            put(0); put(UInt32((w * 3 + 2) * h)); put(0); put(0); put(0); put(0)
-            for y in (0..<h).reversed() {
-                for _ in 0..<w { d.append(contentsOf: rows[y / 50]) }
-                d.append(contentsOf: [0, 0])
-            }
-            return d
-        }()
+        let sheet = rows(50, 250, colours: [[200, 200, 200], [0, 200, 200], [0, 0, 200], [200, 0, 200], [80, 80, 80]])
         let under = ["#under Auto", "obj\\b.bmp", "2", "400,650", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"]
         return try NekoSDKFlowFixture.game(more.merging([
             "cfg/init.ini": Data("""
@@ -215,8 +166,8 @@ import TestSupport
                 """.utf8),
             "cfg/msg_button.ini": Data((under.joined(separator: "\n") + "\n##\n").utf8),
             "obj.pak": NekoSDKFlowFixture.archive([
-                ("win.bmp", bmp(1280, 241, [0, 0, 255])), ("sq.bmp", bmp(1280, 240, [255, 0, 0])),
-                ("plate.bmp", bmp(1280, 94, [100, 100, 100])), ("b.bmp", sheet),
+                ("win.bmp", NekoSDKFlowFixture.bmp(1280, 241, [0, 0, 255])), ("sq.bmp", NekoSDKFlowFixture.bmp(1280, 240, [255, 0, 0])),
+                ("plate.bmp", NekoSDKFlowFixture.bmp(1280, 94, [100, 100, 100])), ("b.bmp", sheet),
             ]),
         ]) { mine, _ in mine })
     }
@@ -278,7 +229,7 @@ import TestSupport
                 MsgWinSquareMovement\t240
 
                 """.utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("win.bmp", bmp(1280, 241, [0, 0, 255])), ("sq.bmp", bmp(1280, 240, [255, 0, 0]))]),
+            "obj.pak": NekoSDKFlowFixture.archive([("win.bmp", NekoSDKFlowFixture.bmp(1280, 241, [0, 0, 255])), ("sq.bmp", NekoSDKFlowFixture.bmp(1280, 240, [255, 0, 0]))]),
             "scr/s.txt": NekoSDKFlowFixture.flow([.init(op: 0, next: 2), .init(op: 5, next: 0, s: [2: "hello"])]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }

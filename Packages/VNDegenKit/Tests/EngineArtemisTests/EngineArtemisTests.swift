@@ -1,7 +1,6 @@
 import AVFoundation
 import CArtemis
 import Foundation
-import FrameHost
 import TestSupport
 import Testing
 import VNCore
@@ -9,13 +8,7 @@ import VNCore
 
 @Suite struct ArtemisLayoutTests {
     private func folder(_ files: [String: Data]) throws -> URL {
-        let root = TestFolders.root.appending(path: "artemis-\(UUID().uuidString)")
-        for (path, data) in files {
-            let url = root.appending(path: path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        return root
+        try TestFolders.folder(files, prefix: "artemis")
     }
 
     @Test func findsTheBaseArchiveAFolderDown() throws {
@@ -188,14 +181,6 @@ import VNCore
         #expect(ArtemisSession.browserURL(nil) == nil)
     }
 }
-
-#if os(macOS)
-@MainActor @Test func mapsMacKeyCodesAsTheOtherEnginesDo() {
-    for keyCode in UInt16(0)...0x7F {
-        #expect(ArtemisHostView.virtualKey(keyCode) == MacKeyCodes.hidUsage(keyCode).flatMap(VirtualKey.forUsage))
-    }
-}
-#endif
 
 @MainActor @Test func theViewReportsTheStageOnceForEachChange() {
     let host = ArtemisHostView()

@@ -6,22 +6,20 @@ import VNCore
 @testable import EngineAGE
 
 @Suite struct AGELayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheCatalogBesideTheArchives() {
-        let layout = AGELayout(probe(["age.exe", "SYS4INI.BIN", "DATA1.ALF", "APPEND01.AAI"]))
+        let layout = AGELayout(FolderProbe(["age.exe", "SYS4INI.BIN", "DATA1.ALF", "APPEND01.AAI"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "SYS4INI.BIN")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = AGELayout(probe(["Kamidori/sys4ini.bin", "Kamidori/Data1.alf"]))
+        let layout = AGELayout(FolderProbe(["Kamidori/sys4ini.bin", "Kamidori/Data1.alf"]))
         #expect(layout?.root == "Kamidori")
     }
 
     @Test func wantsAnArchiveOrTheEngine() {
-        #expect(AGELayout(probe(["SYS4INI.BIN"])) == nil)
-        #expect(AGELayout(probe(["a/b/SYS4INI.BIN", "a/b/DATA1.ALF"])) == nil)
+        #expect(AGELayout(FolderProbe(["SYS4INI.BIN"])) == nil)
+        #expect(AGELayout(FolderProbe(["a/b/SYS4INI.BIN", "a/b/DATA1.ALF"])) == nil)
     }
 }
 

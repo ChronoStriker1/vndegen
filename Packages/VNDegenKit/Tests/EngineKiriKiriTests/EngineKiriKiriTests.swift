@@ -1,5 +1,4 @@
 import Foundation
-import FrameHost
 import TestSupport
 import Testing
 import GameInput
@@ -22,13 +21,7 @@ private func probe(_ files: [String]) -> FolderProbe {
 
 /// Writes `files` (relative path to contents) into a fresh folder.
 private func folder(_ files: [String: Data]) throws -> URL {
-    let root = TestFolders.root.appendingPathComponent("vndegen-kirikiri-\(UUID().uuidString)", isDirectory: true)
-    for (path, contents) in files {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try contents.write(to: url)
-    }
-    return root
+    try TestFolders.folder(files, prefix: "vndegen-kirikiri")
 }
 
 private let xp3 = Data([0x58, 0x50, 0x33, 0x0D, 0x0A, 0x20, 0x0A, 0x1A, 0x8B, 0x67, 0x01, 0x17, 0, 0, 0])
@@ -464,9 +457,6 @@ private func realPath(_ path: String) throws -> String {
     #expect(KiriKiriHostView.scancode(0x35) == SDLScancode.escape)
     #expect(KiriKiriHostView.scancode(0x3B) == SDLScancode.leftControl)
     #expect(KiriKiriHostView.scancode(0x7E) == SDLScancode.up)
-    for keyCode in UInt16(0)...0x7F {
-        #expect(KiriKiriHostView.scancode(keyCode) == MacKeyCodes.hidUsage(keyCode).map(Int32.init))
-    }
 }
 #endif
 

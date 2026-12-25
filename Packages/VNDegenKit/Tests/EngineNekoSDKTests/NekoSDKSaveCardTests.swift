@@ -40,7 +40,6 @@ import TestSupport
     }
 
     // A card's comment, typed on the PC, is the string after the save's first byte, and everything after it moves along.
-    // VNDegen 0.26.2 read a fixed place there, so such a save from a PC showed as an empty card and didn't load.
     @Test func aSaveWithAPCCommentLoads() throws {
         let root = try game()
         defer { try? FileManager.default.removeItem(at: root) }

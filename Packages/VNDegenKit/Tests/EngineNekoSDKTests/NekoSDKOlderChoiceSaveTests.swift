@@ -8,19 +8,6 @@ import TestSupport
 // (set 1, under Wine): its PC shows a choice with no options from a save with the picture in the newer place. Its cfg.sav
 // counts the NEW card from 0.
 @Suite struct NekoSDKOlderChoiceSaveTests {
-    // A 24-bit BMP of two rows of options.
-    private func sheet() -> Data {
-        let w = 20, h = 10, row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        d.append(Data(repeating: 200, count: row * h))
-        return d
-    }
-
     private struct Fields { var first: String, newer: String, flag: Int32 }
 
     // The two picture names and the flag, from a save's start: the flow's name at 0xCD, the first place 236 bytes after it,
@@ -49,7 +36,7 @@ import TestSupport
     @Test func aChoiceIsSavedWhere87sPCReadsIt() throws {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\twaffle\\funbag_fantasy_sideboob_story_2\nFirstFlow\tflow\\t.txt\n".utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("l001_000.bmp", sheet()), ("l001_001.bmp", sheet())]),
+            "obj.pak": NekoSDKFlowFixture.archive([("l001_000.bmp", NekoSDKFlowFixture.bmp(20, 10, [200, 200, 200])), ("l001_001.bmp", NekoSDKFlowFixture.bmp(20, 10, [200, 200, 200]))]),
             "flow/t.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 3, next: 3, p: [0: 1, 1: 1], s: [1: "obj\\l001_000.bmp"]),
@@ -61,9 +48,8 @@ import TestSupport
         let data = root.appendingPathComponent("data")
         let first = try #require(NekoSDKFlowFixture.start(root, data: data))
         for _ in 0..<5 { _ = vnneko_step(first, 16) }
-        // With 87's table its title comes first, and Start runs the first flow (set 1); without one the flow is already
-        // running, and there's no Start to press.
-        _ = vnneko_debug_press(first, "start")
+        // With 87's table its title comes first, and Start runs the first flow (set 1).
+        #expect(vnneko_debug_press(first, "start"))
         for _ in 0..<5 { _ = vnneko_step(first, 16) }
         #expect(vnneko_debug_choice_count(first) == 2)
         // At the first choice, none made yet.
