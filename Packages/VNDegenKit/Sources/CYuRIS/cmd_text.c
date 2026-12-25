@@ -24,6 +24,7 @@ static void load_lines(YCall *c, const char *name) {
     YRef out;
     if (!yc_ref(c, "LET", &out) || !out.var || out.var->t != YT_STR) return;
     YVar *v = out.var;
+    if (out.index == -2) return;
     long at = out.index < 0 ? 0 : out.index;
     YFile f;
     if (yr_fs_read(y, name, NULL, &f)) {

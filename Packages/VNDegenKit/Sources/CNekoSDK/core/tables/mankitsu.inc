@@ -4,6 +4,7 @@
 // kMankitsuBonus the bonus story's ("School Swimsuit DLC", a release of its own with the same screens).
 const char kMankitsuShared[] = R"(
 screen defaults
+quickslots 91 98
 # Faces, scene-change slides and the select screen (core/mankitsu.cpp).
 parts mankitsu scroll
 # A flipbook shows each picture for its command's parameter 16 and plays the sound its anime_cfg.ini line names, as 90's

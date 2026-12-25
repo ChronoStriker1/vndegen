@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct Ev { int t; char kind[16]; int a, b; char file[512]; } Ev;
+typedef struct Ev { int t; char kind[16]; int a, b; char file[512]; long releaseFrame; } Ev;
 
 static void shot(VNY *g, const char *file) {
     int w, h;
@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
         else if (nev < 256) {
             Ev *e = &ev[nev];
             memset(e, 0, sizeof *e);
+            e->releaseFrame = -1;
             char rest[600];
             if (sscanf(argv[i], "%d:%15[^:]:%599s", &e->t, e->kind, rest) != 3) { fprintf(stderr, "bad event %s\n", argv[i]); return 2; }
             if (!strcmp(e->kind, "shot")) snprintf(e->file, sizeof e->file, "%s", rest);
@@ -71,11 +72,13 @@ int main(int argc, char **argv) {
         for (int i = 0; i < nev; i++) {
             Ev *e = &ev[i];
             if (e->t < t || e->t >= t + frame) continue;
-            if (!strcmp(e->kind, "key") || !strcmp(e->kind, "keydown")) { vny_key(g, e->a, true); }
+            if (!strcmp(e->kind, "key")) { vny_key(g, e->a, true); e->releaseFrame = frameNo + 2; }
+            else if (!strcmp(e->kind, "keydown")) { vny_key(g, e->a, true); }
             else if (!strcmp(e->kind, "keyup")) { vny_key(g, e->a, false); }
             else if (!strcmp(e->kind, "click") || !strcmp(e->kind, "rclick")) {
                 vny_mouse_move(g, e->a, e->b);
                 vny_mouse_button(g, e->kind[0] == 'r' ? VNY_MOUSE_RIGHT : VNY_MOUSE_LEFT, true);
+                e->releaseFrame = frameNo + 2;
             } else if (!strcmp(e->kind, "move")) vny_mouse_move(g, e->a, e->b);
             else if (!strcmp(e->kind, "wheel")) vny_wheel(g, e->a);
             else if (!strcmp(e->kind, "shot")) shot(g, e->file);
@@ -98,7 +101,8 @@ int main(int argc, char **argv) {
         // Clicks and key presses last two frames, as a quick press does.
         for (int i = 0; i < nev; i++) {
             Ev *e = &ev[i];
-            if (e->t + 2 * frame < t || e->t + 2 * frame >= t + frame) continue;
+            if (e->releaseFrame != frameNo) continue;
+            e->releaseFrame = -1;
             if (!strcmp(e->kind, "key")) vny_key(g, e->a, false);
             else if (!strcmp(e->kind, "click")) vny_mouse_button(g, VNY_MOUSE_LEFT, false);
             else if (!strcmp(e->kind, "rclick")) vny_mouse_button(g, VNY_MOUSE_RIGHT, false);

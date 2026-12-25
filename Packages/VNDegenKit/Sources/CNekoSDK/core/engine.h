@@ -533,7 +533,7 @@ private:
     void loadReadText();
     void saveReadText();
     void noteTextRead(const Node &n);
-    void writeReadSav();
+    bool writeReadSav();
     std::vector<std::string> readScripts_;  // read.sav's scripts, as the PC named them
     bool seenChanged_ = false;
     std::vector<std::string> viewing_;
@@ -901,6 +901,7 @@ private:
     bool mouseMoved_ = false;
 
     // Effects.
+    void clearEffects();
     int shakeType_ = 0, shakeLock_ = 1 << 30;
     int64_t shakeStart_ = 0, shakeStopAt_ = -1;
     int shakeStopMs_ = 0;

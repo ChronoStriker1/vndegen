@@ -33,7 +33,7 @@ u64 yr_le64(const u8 *p);
 u32 yr_murmur2(const u8 *data, size_t len);
 u32 yr_crc32(const u8 *data, size_t len);
 // ASCII-only lowercase copy with backslashes turned to slashes, for file and label keys.
-void yr_key(char *out, size_t size, const char *s);
+void yr_key(int enc, char *out, size_t size, const char *s);
 // Finds dir/name whatever the case of name, as Windows does. Returns a malloc'd path or NULL.
 char *yr_find_file(const char *dir, const char *name);
 void yr_log(YR *y, const char *fmt, ...);
@@ -53,6 +53,7 @@ u8 *yr_snappy_encode(const u8 *src, size_t n, size_t *outLen);
 // ---- fs.c: .ypf archives and loose files ----
 typedef struct YFile { u8 *data; size_t size; } YFile;
 bool yr_fs_open(YR *y);
+void yr_fs_rekey(YR *y);
 void yr_fs_close(YR *y);
 // Reads a game file by its script name (such as "cg/bg/bg01.png" or "ysbin\\ysc.ybn"). The extension may be left
 // out, as games do for CGs and sounds; exts lists the ones to try then. Returns false when missing.

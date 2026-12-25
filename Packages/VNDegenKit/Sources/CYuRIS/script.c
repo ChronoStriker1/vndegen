@@ -345,6 +345,12 @@ bool yr_script_open(YR *y) {
     }
     yr_file_free(&v);
     detect_encoding(y);
+    if (y->enc == YR_UTF8) yr_fs_rekey(y);
+    if (y->title[0]) {
+        char *u = yr_to_utf8(y->enc, y->title);
+        snprintf(y->title, sizeof y->title, "%s", u);
+        free(u);
+    }
     if (y->enc == YR_UTF8) yr_log(y, "text is UTF-8\n");
     yr_log(y, "project: version %u, %u commands, %u scripts, %u labels, key %08x, screen %dx%d\n", y->scriptVersion,
            y->cmdCount, y->scriptCount, y->labelCount, y->key, y->width, y->height);

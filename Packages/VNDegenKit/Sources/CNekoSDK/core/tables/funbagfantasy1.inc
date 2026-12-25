@@ -371,8 +371,8 @@ slider backvoice obj\h001_006.bmp 624 491
 step backvoice -1 obj\h001_003.bmp 596 487 2 5 0
 step backvoice 1 obj\h001_003.bmp 1044 487 2 5 1
 check mute_backvoice obj\h004_003.bmp 949 460 1 5 0
-radio backvoice_on 1 obj\h001_002.bmp 800 518 2 5 0
-radio backvoice_on 0 obj\h001_002.bmp 917 518 2 5 1
+radio mute_backvoice 0 obj\h001_002.bmp 800 518 2 5 0
+radio mute_backvoice 1 obj\h001_002.bmp 917 518 2 5 1
 radio voice_stop 1 obj\h001_002.bmp 800 546 2 5 0
 radio voice_stop 0 obj\h001_002.bmp 917 546 2 5 1
 # Individual voices: the three switches and the button to the per-character screen, not measured yet; drawn as the PC has them.
@@ -553,12 +553,12 @@ tracks 92000
 nostring
 
 screen defaults
+quickslots 101 100
 layoutcgslot 102             # 82's saves hold a CG in slot 102, and a background and a CG each take the other away
 default opacity 100          # the PC's message window is solid until Config changes it
 default textspeed 50
 default autospeed 50
 default autowait 100
-default backvoice_on 1
 default bar_always 1           # the window's own buttons (close, back, next, voice) always show, as on the PC under Wine
 textcurve textspeed 167 3      # max(0, 167 - 3v) ms a character, measured under Wine
 autocurve autospeed 104 1.04 240 0

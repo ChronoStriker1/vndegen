@@ -69,7 +69,7 @@ static float em_scale(YFont *f, int size) { return stbtt_ScaleForMappingEmToPixe
 
 int yr_text_width(YR *y, int bno, const char *s) {
     YFontSlot *slot = yr_font_slot(y, bno);
-    bool bold;
+    bool bold = false;
     YFont *f = slot_font(y, slot, &bold);
     if (!f) return 0;
     float sc = em_scale(f, slot->sy), sx = slot->sy ? sc * (float)slot->sx / (float)slot->sy : sc;
@@ -79,7 +79,7 @@ int yr_text_width(YR *y, int bno, const char *s) {
         p += yr_char_decode(y->enc, p, &cp);
         int adv, lsb;
         stbtt_GetCodepointHMetrics(&f->info, (int)cp, &adv, &lsb);
-        w += adv * sx;
+        w += adv * sx + (bold ? 1 : 0);
     }
     return (int)ceilf(w);
 }
@@ -115,7 +115,6 @@ void yr_text_draw(YR *y, YLayer *l, int bno, const char *s, int x, int y0) {
     float pen = (float)x;
     u32 top = rgb_of(slot->color), bottom = rgb_of(slot->color2);
     int cell = slot->sy > 0 ? slot->sy : 1;
-    bool bold = slot->bold;
     for (const u8 *p = (const u8 *)s; *p;) {
         u32 cp;
         p += yr_char_decode(y->enc, p, &cp);
@@ -146,12 +145,12 @@ void yr_text_draw(YR *y, YLayer *l, int bno, const char *s, int x, int y0) {
                     if (!slot->aa) a = a >= 128 ? 255 : 0;
                     if (!a) continue;
                     put(l, ox + i, oy + j, rgb, a, 1);
-                    if (bold || embolden) put(l, ox + i + 1, oy + j, rgb, a, 1);
+                    if (embolden) put(l, ox + i + 1, oy + j, rgb, a, 1);
                 }
             }
             free(bm);
         }
-        pen += adv * sx + (bold ? 1 : 0);
+        pen += adv * sx + (embolden ? 1 : 0);
     }
 }
 

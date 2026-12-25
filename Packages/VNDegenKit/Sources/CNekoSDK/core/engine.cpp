@@ -10,6 +10,8 @@
 #include <chrono>
 #include <ctime>
 #include <iterator>
+#include <mutex>
+#include <random>
 #include <sstream>
 #include <dirent.h>
 #include <strings.h>
@@ -195,6 +197,8 @@ void Engine::complain(const std::string &what) {
 }
 
 bool Engine::start(const std::string &root, const std::string &dataDir, const std::string &logPath, const std::string &fontDir, std::string &error) {
+    static std::once_flag seeded;
+    std::call_once(seeded, [] { std::srand(std::random_device{}()); });
     log_ = logPath.empty() ? stderr : std::fopen(logPath.c_str(), "a");
     if (!log_) log_ = stderr;
     root_ = root;
@@ -463,6 +467,18 @@ bool Engine::resumeSetAside() {
     return true;
 }
 
+void Engine::clearEffects() {
+    transitioning_ = false;
+    shakeType_ = 0;
+    shakeSustained_ = false;
+    shakeStopAt_ = -1;
+    shakeLock_ = 1 << 30;
+    flashMs_ = 0;
+    blur_ = false;
+    blurEnding_ = false;
+    previousValid_ = false;
+}
+
 // Back from the story to a menu, with its sound and sprites cleared.
 void Engine::endStory(const std::string &screen) {
     if (screen != "scene") {
@@ -493,6 +509,7 @@ void Engine::endStory(const std::string &screen) {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     stopMovieSound();
     windowShown_ = false;
     replaying_ = false;
@@ -539,6 +556,7 @@ void Engine::startStory() {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     scenario_.clear();
     backlog_.clear();
     windowLog_ = 0;
@@ -549,6 +567,7 @@ void Engine::startStory() {
     if (routeVar_ >= 0 && pendingRoute_) scenario_[routeVar_] = pendingRoute_;
     pendingRoute_ = 0;
     staffRollLayers_ = nullptr;
+    gt_ = {};
     previousChoice_.reset();
     previousChoiceDue_ = false;
     askedCount_ = askedColumns_ = askedResult_ = 0;
@@ -1580,15 +1599,16 @@ void Engine::saveReadText() {
         for (int id : ids) text += " " + std::to_string(id);
         text += "\n";
     }
-    writeWhole(saveDir_ + "/vndegen_read.txt", std::vector<uint8_t>(text.begin(), text.end()));
-    writeReadSav();
-    readChanged_ = false;
+    bool ok = writeWhole(saveDir_ + "/vndegen_read.txt", std::vector<uint8_t>(text.begin(), text.end()));
+    if (!ok) log("couldn't write vndegen_read.txt");
+    if (!writeReadSav()) ok = false;
+    if (ok) readChanged_ = false;
 }
 
 // read.sav as the PC writes it, so a backup carries VNDegen's reading to the PC: every script the PC listed, with its
 // ranges and any text read here since, then each script read to its end here, which is what unlocks its scene. A
 // script's ranges are runs of node ids, ending (0, 0) then (-2, -2).
-void Engine::writeReadSav() {
+bool Engine::writeReadSav() {
     std::vector<std::string> scripts = readScripts_;
     std::vector<std::string> finished;
     for (const auto &[path, on] : seen_)
@@ -1599,7 +1619,7 @@ void Engine::writeReadSav() {
             auto named = readNames_.find(path);
             scripts.push_back(named == readNames_.end() ? path : named->second);
         }
-    if (scripts.empty()) return;
+    if (scripts.empty()) return true;
     std::vector<uint8_t> out;
     auto put = [&](int32_t v) { out.insert(out.end(), reinterpret_cast<uint8_t *>(&v), reinterpret_cast<uint8_t *>(&v) + 4); };
     put(int32_t(scripts.size()));
@@ -1621,7 +1641,11 @@ void Engine::writeReadSav() {
         }
     }
     auto packed = packEntry(out);
-    if (!packed.empty()) writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "read.sav"), packed);
+    if (packed.empty() || !writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "read.sav"), packed)) {
+        log("couldn't write read.sav");
+        return false;
+    }
+    return true;
 }
 
 // Config's read-only skip stops skipping at text not read before, as the PC's does; then the text is read.
@@ -1822,7 +1846,10 @@ void Engine::saveSeen() {
     std::string text;
     for (const auto &[path, on] : seen_)
         if (on) text += path + "\n";
-    writeWhole(saveDir_ + "/vndegen_seen.txt", std::vector<uint8_t>(text.begin(), text.end()));
+    if (!writeWhole(saveDir_ + "/vndegen_seen.txt", std::vector<uint8_t>(text.begin(), text.end()))) {
+        log("couldn't write vndegen_seen.txt");
+        return;
+    }
     saveGlobals();
     seenChanged_ = false;
 }
@@ -2067,6 +2094,7 @@ bool Engine::startReplay(const GalleryEntry &scene) {
         setAsideCleared_ = windowCleared_;
     }
     choiceLine_ = false;
+    gt_ = {};
     previousChoice_.reset();
     askedCount_ = askedColumns_ = askedResult_ = 0;
     askedCells_.clear();
@@ -2089,6 +2117,7 @@ bool Engine::startReplay(const GalleryEntry &scene) {
     scene_ = {};
     back_.clear();
     front_.clear();
+    clearEffects();
     // A new run has no scene of its own yet, so a save before its first names none.
     lastScene_.clear();
     flowCallId_ = 0;
@@ -2895,10 +2924,7 @@ void Engine::restoreSave(const SaveData &d, const Sidecar &side, bool keepLine) 
     back_.clear();
     front_.clear();
     splashes_.clear();
-    transitioning_ = false;
-    shakeType_ = 0;
-    flashMs_ = 0;
-    blur_ = false;
+    clearEffects();
     scenario_ = d.variables;
     for (const auto &[number, value] : side.variables) scenario_[number] = value;
     choiceImage_ = d.choiceImage;
@@ -4874,7 +4900,10 @@ void Engine::runScene(const Node &n) {
         break;
     case 39: {  // move a sound effect left or right
         auto it = se_.find(p[0]);
-        if (it != se_.end()) audio_.setPan(it->second, p[1], p[2]);
+        if (it != se_.end()) {
+            audio_.setPan(it->second, p[1], p[2]);
+            if (auto now = seNow_.find(p[0]); now != seNow_.end()) now->second.pan = p[1];
+        }
         break;
     }
     case 40:
@@ -4978,7 +5007,10 @@ void Engine::runScene(const Node &n) {
         startFlipbook(n);
         break;
     case 34:  // a music channel moves left or right
-        if (auto it = bgm_.find(p[0]); it != bgm_.end()) audio_.setPan(it->second, p[1], p[2]);
+        if (auto it = bgm_.find(p[0]); it != bgm_.end()) {
+            audio_.setPan(it->second, p[1], p[2]);
+            if (auto now = bgmNow_.find(p[0]); now != bgmNow_.end()) now->second.pan = p[1];
+        }
         break;
     case 43:  // every voice stops
         stopKind(kKindVoice, p[0]);
@@ -6911,7 +6943,14 @@ bool Engine::soundPlaying(int kind, int channel) {
 void Engine::changeVolume(int kind, int channel, int volume, int ms) {
     auto &channels = channelsOf(kind);
     auto it = channels.find(channel);
-    if (it != channels.end()) audio_.fade(it->second, std::max(ms, 0), volume, false);
+    if (it != channels.end()) {
+        audio_.fade(it->second, std::max(ms, 0), volume, false);
+        if (kind == kKindBgm) {
+            if (auto now = bgmNow_.find(channel); now != bgmNow_.end()) now->second.volume = volume;
+        } else if (kind == kKindSe) {
+            if (auto now = seNow_.find(channel); now != seNow_.end()) now->second.volume = volume;
+        }
+    }
 }
 
 void Engine::stopChannel(int kind, int channel, int ms) {

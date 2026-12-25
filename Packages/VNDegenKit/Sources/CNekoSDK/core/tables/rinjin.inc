@@ -559,6 +559,7 @@ mousechoice
 routes obj\e011_000.bmp 818 30 51 52 53 54
 
 screen start
+flow MainFlow1
 pic obj\d005_000.bmp 390 150
 button start_prologue obj\d007_000.bmp 449 268 2 5 0
 button start_main obj\d007_000.bmp 449 350 2 5 1

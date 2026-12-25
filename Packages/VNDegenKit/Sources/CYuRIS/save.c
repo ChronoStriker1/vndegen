@@ -309,16 +309,28 @@ static Buf group_payload(YR *y, u8 cls, u8 type) {
     return b;
 }
 
-static void apply_group(YR *y, YTask *t, const u8 *d, u32 n, u32 onlyVid, YVar *onlyVar, long onlyIndex) {
+static void apply_group(YR *y, YTask *t, const u8 *d, u32 n, u8 cls, u8 type, u32 onlyVid, YVar *onlyVar, long onlyIndex) {
     const u8 *p = d, *end = d + n;
+    u32 nextId = 1000;
     while (p + 12 <= end) {
         u16 vid = yr_le16(p + 2);
         u32 clen = yr_le32(p + 4), ulen = yr_le32(p + 8);
         if (clen > (size_t)(end - p) - 12) break;
-        if (!onlyVar || vid == onlyVid) {
+        u32 targetId = vid;
+        if (targetId == 0) {
+            while (nextId < y->varCount) {
+                YVar *cand = &y->vars[nextId];
+                if (cand->scope == 1 && cand->cls == cls && (cand->t ? cand->t : cand->init.t) == type) {
+                    targetId = nextId++;
+                    break;
+                }
+                nextId++;
+            }
+        }
+        if (targetId != 0 && (!onlyVar || targetId == onlyVid)) {
             u32 got;
             u8 *raw = unpack(p + 12, clen, ulen, &got);
-            if (raw) apply_payload(y, t, raw, got, onlyVar ? onlyVar : yr_var(y, vid), onlyVar ? onlyIndex : -1, vid);
+            if (raw) apply_payload(y, t, raw, got, onlyVar ? onlyVar : yr_var(y, targetId), onlyVar ? onlyIndex : -1, targetId);
             free(raw);
         }
         p += 12 + clen;
@@ -623,11 +635,14 @@ int yr_cmd_save(YCall *c, int id) {
             if (r->kind == KIND_LAYER) apply_layer(y, r->data, r->size, lid);
             free(lid);
         } else if (r->kind == KIND_GROUP && class_of(c, &cls, &type)) {
-            apply_group(y, c->t, r->data, r->size, 0, NULL, -1);
-        } else if (yc_ref(c, "LET", &ref)) {
+            apply_group(y, c->t, r->data, r->size, cls, type, 0, NULL, -1);
+        } else if (yc_ref(c, "LET", &ref) && ref.index != -2) {
             YVar *v = ref.var ? ref.var : yr_var(y, ref.vid);
-            if (r->kind == KIND_GROUP) apply_group(y, c->t, r->data, r->size, ref.vid, v, ref.index);
-            else if (r->kind == KIND_VAR) apply_payload(y, c->t, r->data, r->size, v, ref.index, ref.vid);
+            if (r->kind == KIND_GROUP) {
+                u8 vcls = v ? v->cls : 0;
+                u8 vtype = v ? (v->t ? v->t : v->init.t) : 0;
+                apply_group(y, c->t, r->data, r->size, vcls, vtype, ref.vid, v, ref.index);
+            } else if (r->kind == KIND_VAR) apply_payload(y, c->t, r->data, r->size, v, ref.index, ref.vid);
         }
     }
     list_clear(&tmp);
