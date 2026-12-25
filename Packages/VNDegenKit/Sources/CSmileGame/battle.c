@@ -116,35 +116,7 @@ typedef struct Battle {
     float fieldLight[9], fieldModelLight[6], fieldAnimU;
 } Battle;
 
-static struct {
-    SG *g;
-    Battle *b;
-    u32 seed;
-    bool seeded;
-    BattleEnc enc;
-} registry[8];
-
-static int slot_of(SG *g, bool create) {
-    for (int i = 0; i < 8; i++)
-        if (registry[i].g == g) return i;
-    if (!create) return -1;
-    for (int i = 0; i < 8; i++)
-        if (!registry[i].g) {
-            registry[i].g = g;
-            return i;
-        }
-    return -1;
-}
-
-static Battle *get(SG *g) {
-    int s = slot_of(g, false);
-    return s >= 0 ? registry[s].b : NULL;
-}
-
-BattleEnc *battle_enc(SG *g) {
-    int s = slot_of(g, true);
-    return s >= 0 ? &registry[s].enc : NULL;
-}
+BattleEnc *battle_enc(SG *g) { return &g->battleEnc; }
 
 u32 next_rand(u32 *s) {
     u32 x = *s ? *s : 0x9e3779b9u;
@@ -272,48 +244,24 @@ static void sync_member(SG *g, Fighter *f) {
     m->state = f->hp > 0 ? (u8)(f->state & ST_POISON) : 0;
 }
 
-static void load_motions(SG *g, Fighter *f) {
+static void on_battle_motion(SG *g, Guid id, const char *name, const char *full, i32 frames, i32 ms, void *ctx) {
+    (void)id;
     static const char *names[MO_COUNT] = {"wait", "attack", "damage", "guard", "KO", "skill", "keepdown"};
-    const SgrRec *rec = resource_record(g, RES_CHARACTER, f->graphic->id);
-    if (!rec) return;
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    free(rd_str(&r));
-    for (int i = 0; i < 4; i++) rd_i32(&r);
-    int n = rd_i32(&r);
-    const char *base = f->graphic->path;
-    const char *slash = base;
-    for (const char *p = base; *p; p++)
-        if (*p == '\\' || *p == '/') slash = p + 1;
-    for (int m = 0; m < n && !r.bad; m++) {
-        i32 size = rd_i32(&r);
-        if (size <= 0 || !rd_need(&r, (size_t)size)) break;
-        Rd e = rd_make(r.p, (size_t)size);
-        rd_skip(&r, (size_t)size);
-        rd_guid(&e);
-        char *name = rd_str(&e), *path = rd_str(&e);
-        i32 frames = rd_i32(&e), ms = rd_i32(&e);
-        for (int k = 0; k < MO_COUNT && name && path && !e.bad; k++) {
-            if (strcmp(name, names[k]) != 0 || f->motion[k]) continue;
-            const char *file = path;
-            for (const char *p = path; *p; p++)
-                if (*p == '\\' || *p == '/') file = p + 1;
-            char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
-            size_t sz = 0;
-            u8 *data = pack_read(&g->data.pack, full, &sz);
-            if (data) f->motion[k] = img_decode(data, sz);
-            free(data);
-            free(full);
-            if (f->motion[k]) {
-                f->motionFrames[k] = frames > 0 ? frames : 1;
-                f->motionMs[k] = ms > 0 ? ms : 100;
-            }
+    Fighter *f = ctx;
+    for (int k = 0; k < MO_COUNT; k++) {
+        if (strcmp(name, names[k]) != 0 || f->motion[k]) continue;
+        size_t sz = 0;
+        u8 *data = pack_read(&g->data.pack, full, &sz);
+        if (data) f->motion[k] = img_decode(data, sz);
+        free(data);
+        if (f->motion[k]) {
+            f->motionFrames[k] = frames > 0 ? frames : 1;
+            f->motionMs[k] = ms > 0 ? ms : 100;
         }
-        free(name);
-        free(path);
     }
 }
+
+static void load_motions(SG *g, Fighter *f) { sg_char_motions(g, f->graphic, RES_CHARACTER, on_battle_motion, f); }
 
 static void load_graphic(SG *g, Fighter *f, Guid id) {
     f->graphic = res_find(&g->res, id);
@@ -1177,9 +1125,7 @@ static void resume_music(Battle *b) {
 }
 
 static void free_battle(SG *g) {
-    int s = slot_of(g, false);
-    if (s < 0) return;
-    Battle *b = registry[s].b;
+    Battle *b = g->battle;
     if (b) {
         for (int i = 0; i < b->count; i++) {
             model_free(b->f[i].model);
@@ -1188,7 +1134,7 @@ static void free_battle(SG *g) {
         img_free(b->gameover);
         free(b);
     }
-    registry[s].b = NULL;
+    g->battle = NULL;
 }
 
 static void finish(Battle *b, int result) {
@@ -1209,12 +1155,10 @@ static void finish(Battle *b, int result) {
 }
 
 void battle_seed(SG *g, u32 seed) {
-    int s = slot_of(g, true);
-    if (s < 0) return;
-    registry[s].seed = seed;
-    registry[s].seeded = true;
-    registry[s].enc.rng = seed;
-    if (registry[s].b) registry[s].b->rng = seed;
+    g->battleSeed = seed;
+    g->battleSeeded = true;
+    g->battleEnc.rng = seed;
+    if (g->battle) g->battle->rng = seed;
 }
 
 static void setup_stage(Battle *b) {
@@ -1311,14 +1255,12 @@ static void setup_stage(Battle *b) {
 }
 
 void sg_battle_start(SG *g, const BattleSetup *s) {
-    int slot = slot_of(g, true);
-    if (slot < 0) return;
-    if (registry[slot].b) free_battle(g);
+    if (g->battle) free_battle(g);
     Battle *b = sg_alloc(sizeof *b);
-    registry[slot].b = b;
+    g->battle = b;
     b->g = g;
     b->setup = *s;
-    b->rng = registry[slot].seeded ? registry[slot].seed : (g->clockMs * 2654435761u) ^ 0x5bd1e995u;
+    b->rng = g->battleSeeded ? g->battleSeed : (g->clockMs * 2654435761u) ^ 0x5bd1e995u;
     Party *p = PT(g);
     for (int i = 0; i < p->count && b->count < 4; i++) add_member(b, i, 0, 0);
     b->partyCount = b->count;
@@ -1333,34 +1275,34 @@ void sg_battle_start(SG *g, const BattleSetup *s) {
 }
 
 bool sg_battle_active(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     return b && b->phase != PH_DONE;
 }
 
 int sg_battle_result(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     return b ? b->result : BATTLE_NONE;
 }
 
 const char *battle_phase(SG *g) {
     static const char *names[] = {"intro", "command", "target", "list", "ally", "act", "escape", "victory", "result", "defeat", "gameover", "done"};
-    Battle *b = get(g);
+    Battle *b = g->battle;
     return b ? names[b->phase] : "none";
 }
 
 int sg_battle_member(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     return b && (b->phase == PH_COMMAND || b->phase == PH_LIST || b->phase == PH_TARGET || b->phase == PH_ALLY) ? b->member : -1;
 }
 
 int sg_battle_cursor(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     if (!b) return -1;
     return b->phase == PH_LIST ? b->listCursor : b->phase == PH_COMMAND ? b->cmdCursor : b->targetCursor;
 }
 
 int battle_monster_hp(SG *g, int index) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     if (!b || index < 0 || b->partyCount + index >= b->count) return -1;
     return b->f[b->partyCount + index].hp;
 }
@@ -1371,12 +1313,12 @@ static const char *shown_bar(Battle *b) {
 }
 
 const char *battle_bar(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     return b ? shown_bar(b) : "";
 }
 
 void battle_abort(SG *g) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     if (!b || b->phase == PH_DONE) return;
     restore_field(b);
     snd_bgm_release(g, false);
@@ -1386,8 +1328,9 @@ void battle_abort(SG *g) {
 
 void battle_close(SG *g) {
     free_battle(g);
-    int s = slot_of(g, false);
-    if (s >= 0) memset(&registry[s], 0, sizeof registry[s]);
+    g->battleSeed = 0;
+    g->battleSeeded = false;
+    memset(&g->battleEnc, 0, sizeof g->battleEnc);
 }
 
 static float clip_length(Model *m, const char *name);
@@ -1555,7 +1498,6 @@ static void draw_model(SG *g, const Cam *cam, Model *m, float x, float y, float 
                 t.v[k].shade = d > 0 ? d : 0;
             }
         }
-        if (!t.mode && t.modulate) t.mode = TRI_MODULATE;
         r3_tri_ex(&g->r3, cam, &t, t.mode, t.mode == TRI_OPAQUE ? (u8)(t.flags | TF_LIT) : t.flags);
     }
 }
@@ -1579,8 +1521,8 @@ static void draw_fighter(Battle *b, const Fighter *f, bool active) {
         tile.px = &px;
         Vert a = {f->x - 0.7f, y + 0.02f, f->z - 0.7f, 0, 0, 1}, c = {f->x + 0.7f, y + 0.02f, f->z + 0.7f, 1, 1, 1};
         Vert bb = {c.x, a.y, a.z, 1, 0, 1}, d = {a.x, a.y, c.z, 0, 1, 1};
-        r3_tri(&g->r3, cam, &(Tri){{a, bb, c}, &tile, false, false});
-        r3_tri(&g->r3, cam, &(Tri){{a, c, d}, &tile, false, false});
+        r3_tri(&g->r3, cam, &(Tri){.v = {a, bb, c}, .tex = &tile});
+        r3_tri(&g->r3, cam, &(Tri){.v = {a, c, d}, .tex = &tile});
     }
     if (f->hitMs && (f->hitMs / 60) % 2) return;
     if (f->model) {
@@ -1913,10 +1855,10 @@ static void draw_enter(Battle *b) {
 }
 
 bool battle_frame(SG *g, u32 ms) {
-    Battle *b = get(g);
+    Battle *b = g->battle;
     if (!b || b->phase == PH_DONE) {
         battle_encounter_tick(g);
-        b = get(g);
+        b = g->battle;
         if (!b || b->phase == PH_DONE) return false;
     }
     if (!b->staged) {

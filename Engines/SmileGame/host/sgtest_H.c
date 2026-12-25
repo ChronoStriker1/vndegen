@@ -4,15 +4,6 @@
 #include "hostpng.h"
 #include "sgtest.h"
 
-static int vk_of(char d) {
-    switch (d) {
-    case 'U': return VK_UP;
-    case 'D': return VK_DOWN;
-    case 'L': return VK_LEFT;
-    default: return VK_RIGHT;
-    }
-}
-
 static const char *scene(SG *g) { return vnsmilegame_scene((VNSmileGame *)g); }
 
 static bool in_scene(SG *g, const char *s) { return strcmp(scene(g), s) == 0; }
@@ -35,72 +26,6 @@ static bool upto(SG *g, const char *text, int maxPresses) {
         run(g, 250);
     }
     return false;
-}
-
-static bool blocked(SG *g, int x, int z) {
-    for (int i = 0; i < g->field.npcCount; i++)
-        if (g->field.npcs[i].visible && (int)floorf(g->field.npcs[i].x) == x && (int)floorf(g->field.npcs[i].z) == z) return true;
-    return false;
-}
-
-static bool step_ok(SG *g, int x0, int z0, int x1, int z1) {
-    if (!sgi_cell_free(g, x0, z0, x1, z1, -1)) return false;
-    return !blocked(g, x1, z1);
-}
-
-static bool walk_to(SG *g, int tx, int tz, bool dry) {
-    const Map *m = &g->field.map;
-    int n = m->w * m->h;
-    int *prev = malloc(sizeof(int) * (size_t)n), *q = malloc(sizeof(int) * (size_t)n), qh = 0, qt = 0;
-    for (int i = 0; i < n; i++) prev[i] = -2;
-    int sx = (int)floorf(g->field.player.x), sz = (int)floorf(g->field.player.z);
-    prev[sz * m->w + sx] = -1;
-    q[qt++] = sz * m->w + sx;
-    static const int dx[4] = {0, 1, 0, -1}, dz[4] = {-1, 0, 1, 0};
-    while (qh < qt) {
-        int c = q[qh++], cx = c % m->w, cz = c / m->w;
-        if (cx == tx && cz == tz) break;
-        for (int d = 0; d < 4; d++) {
-            int nx = cx + dx[d], nz = cz + dz[d];
-            if (nx < 0 || nz < 0 || nx >= m->w || nz >= m->h || prev[nz * m->w + nx] != -2) continue;
-            if (!step_ok(g, cx, cz, nx, nz)) continue;
-            prev[nz * m->w + nx] = c;
-            q[qt++] = nz * m->w + nx;
-        }
-    }
-    bool ok = prev[tz * m->w + tx] != -2;
-    if (ok && dry) {
-        int path[4096], len = 0, px = sx, pz = sz;
-        for (int c = tz * m->w + tx; c != sz * m->w + sx && len < 4096; c = prev[c]) path[len++] = c;
-        for (int i = len - 1; i >= 0; i--) {
-            int nx = path[i] % m->w, nz = path[i] / m->w;
-            putchar(nx > px ? 'R' : nx < px ? 'L' : nz > pz ? 'D' : 'U');
-            px = nx, pz = nz;
-        }
-        putchar('\n');
-    } else if (ok) {
-        int path[4096], len = 0;
-        for (int c = tz * m->w + tx; c != sz * m->w + sx && len < 4096; c = prev[c]) path[len++] = c;
-        for (int i = len - 1; i >= 0 && ok; i--) {
-            int nx = path[i] % m->w, nz = path[i] / m->w;
-            int px = (int)floorf(g->field.player.x), pz = (int)floorf(g->field.player.z);
-            int vk = nx > px ? VK_RIGHT : nx < px ? VK_LEFT : nz > pz ? VK_DOWN : VK_UP;
-            vnsmilegame_key((VNSmileGame *)g, vk, true);
-            int t = 0;
-            for (; t < 2000; t += 16) {
-                run(g, 16);
-                if (g->interp.active || sg_battle_active(g)) break;
-                if ((int)floorf(g->field.player.x) == nx && (int)floorf(g->field.player.z) == nz && !g->field.player.moving) break;
-            }
-            vnsmilegame_key((VNSmileGame *)g, vk, false);
-            run(g, 16);
-            if (g->interp.active || sg_battle_active(g)) break;
-            if (t >= 2000) ok = false;
-        }
-    }
-    free(prev);
-    free(q);
-    return ok;
 }
 
 static void where(SG *g, const char *tag) {

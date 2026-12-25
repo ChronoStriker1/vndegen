@@ -18,35 +18,13 @@ static const float kSkyGain = 1.09f;
 
 bool maplook_parse(MapLook *l, const SgrRec *rec) {
     memset(l, 0, sizeof *l);
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    rd_i32(&r);
-    free(rd_str(&r));
-    rd_i64(&r);
+    Map m;
+    Rd r;
+    bool ok = sg_map_parse_tail(&m, rec, &r);
+    l->sky = m.sky;
+    map_free(&m);
+    if (!ok) return false;
     i32 n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 24 * (size_t)n);
-    rd_i32(&r);
-    n = rd_i32(&r);
-    if (n < 0 || n > 10000) return false;
-    rd_skip(&r, 24 * (size_t)n);
-    l->sky = rd_i32(&r);
-    rd_skip(&r, 32);
-    i32 w = rd_i32(&r), h = rd_i32(&r);
-    if (r.bad || w <= 0 || h <= 0 || w > 4096 || h > 4096) return false;
-    rd_skip(&r, 4 * (size_t)w * (size_t)h);
-    n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 28 * (size_t)n);
-    n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 16 * (size_t)n);
-    rd_skip(&r, 32 + 32 + 48 + 4 + 2);
-    n = rd_i32(&r);
-    if (n < 0 || n > 4096) return false;
-    rd_skip(&r, 20 * (size_t)n);
-    n = rd_i32(&r);
     if (n < 0 || n > 4096) return false;
     l->slopes = sg_alloc(sizeof(MapChip) * (size_t)(n ? n : 1));
     for (int i = 0; i < n && !r.bad; i++) {
@@ -429,8 +407,7 @@ static void add_model(Build *b, Model *mdl, float bx, float by, float bz, int di
             }
             t.v[c].shade = sh[c];
         }
-        u8 mode = t.mode ? t.mode : t.modulate ? TRI_MODULATE : TRI_OPAQUE;
-        t.mode = mode;
+        u8 mode = t.mode;
         if (mode == TRI_OPAQUE) t.flags |= TF_LIT | TF_SHADOW | TF_CAST | TF_CULL;
         mesh_add(mode == TRI_OPAQUE && !(t.flags & TF_NOZWRITE) ? b->op : b->al, &t);
     }
@@ -451,7 +428,7 @@ static void light_setup(SG *g, View *v, float sun[3]) {
     r3_light(&g->r3, a, s, sun);
 }
 
-static bool game_camera(SG *g, float out[8]) {
+bool sg_game_camera(SG *g, float out[8]) {
     const SgrRec *rec = g->data.settingsFile.count ? &g->data.settingsFile.recs[0] : NULL;
     if (!rec) return false;
     for (u32 i = 0; i + 36 <= rec->size; i++) {
@@ -480,7 +457,7 @@ static void pose_default(SG *g, View *v) {
     ViewPose *p = &v->base;
     memset(p, 0, sizeof *p);
     float f[8] = {kDefaultPitch, 0, 0, kDefaultFov, kDefaultDistance, -1, 0, 0};
-    game_camera(g, f);
+    sg_game_camera(g, f);
     pose_from(p, f);
     p->follow = true;
     if (v->look.hasCamera && v->look.cameraKind == 0) pose_from(p, v->look.camera);
@@ -502,7 +479,6 @@ void view_free(View *v) {
     view_clear_map(v);
     free(v->actorTris);
     free(v->order);
-    img_free(v->blob);
     for (int i = 0; i < 3; i++) model_free(v->sky[i]);
     free(v);
 }
@@ -512,7 +488,6 @@ void view_unload(SG *g) {
     if (!v) return;
     view_clear_map(v);
     r3_shadow_free(&g->r3);
-    Image *blob = v->blob;
     Model *sky[3] = {v->sky[0], v->sky[1], v->sky[2]};
     Tri *actorTris = v->actorTris;
     ChunkOrder *order = v->order;
@@ -522,7 +497,6 @@ void view_unload(SG *g) {
     v->actorCap = actorCap;
     v->order = order;
     v->orderCap = orderCap;
-    v->blob = blob;
     memcpy(v->sky, sky, sizeof sky);
 }
 
@@ -576,12 +550,6 @@ void view_load(SG *g) {
     Build b = {g, f, v, &f->terrain, &v->alpha, {0}};
     light_setup(g, v, b.sun);
     mesh_free(&f->terrain);
-    if (!v->blob) {
-        size_t size = 0;
-        u8 *data = pack_read(&g->data.pack, "samples/common/res/system/circle_shadow.png", &size);
-        if (data) v->blob = img_decode(data, size);
-        free(data);
-    }
     f->objectModels = sg_realloc(f->objectModels, sizeof(Model *) * (size_t)(m->objectCount ? m->objectCount : 1));
     for (int i = 0; i < m->objectCount; i++) {
         const Res *r = res_find(&g->res, m->objects[i].id);
@@ -774,19 +742,6 @@ static float actor_lift(SG *g, const Actor *a) {
     return c[0] * (1 - fx) * (1 - fz) + c[1] * fx * (1 - fz) + c[2] * fx * fz + c[3] * (1 - fx) * fz;
 }
 
-static void draw_blob(SG *g, const Actor *a, float size) {
-    View *v = g->r3.view;
-    if (!v->blob || (a->graphic && strcasestr(a->graphic->path, "mapobject"))) return;
-    float y = a->y + actor_lift(g, a) + 0.02f, r = size * 0.5f;
-    Tri t1 = {.tex = v->blob, .mode = TRI_MODULATE, .flags = TF_NOZWRITE};
-    Vert p[4] = {{a->x - r, y, a->z - r, 0, 0, 1}, {a->x - r, y, a->z + r, 0, 1, 1}, {a->x + r, y, a->z + r, 1, 1, 1}, {a->x + r, y, a->z - r, 1, 0, 1}};
-    t1.v[0] = p[0], t1.v[1] = p[1], t1.v[2] = p[2];
-    Tri t2 = t1;
-    t2.v[0] = p[0], t2.v[1] = p[2], t2.v[2] = p[3];
-    r3_tri(&g->r3, &g->field.cam, &t1);
-    r3_tri(&g->r3, &g->field.cam, &t2);
-}
-
 static const float kFacing[4] = {3.14159265f, 1.5707963f, 0.0f, -1.5707963f};
 
 static Tri *posed_actor(SG *g, Actor *a, float ang, int *count) {
@@ -821,7 +776,6 @@ static Tri *posed_actor(SG *g, Actor *a, float ang, int *count) {
                 t.v[k].shade = d > 0 ? d : 0;
             }
         }
-        if (!t.mode && t.modulate) t.mode = TRI_MODULATE;
         out[i] = t;
     }
     *count = m->count;
@@ -855,11 +809,8 @@ int sg_sprite_rows(const Res *res, const Image *im) {
     return (res->divisions == 1 || res->flagA) && im->h / 4 >= im->w / frames ? 4 : 1;
 }
 
-void sg_actor_wait_sheet(SG *g, Actor *a) {
-    a->waitSheet = NULL;
-    a->waitFrames = a->waitMs = 0;
-    if (!a->graphic || !a->sheet) return;
-    const SgrRec *rec = resource_record(g, -1, a->graphic->id);
+void sg_char_motions(SG *g, const Res *res, int kind, void (*cb)(SG *, Guid, const char *, const char *, i32, i32, void *), void *ctx) {
+    const SgrRec *rec = resource_record(g, kind, res->id);
     if (!rec) return;
     Rd r = rd_make(rec->body, rec->size);
     rd_guid(&r);
@@ -867,6 +818,9 @@ void sg_actor_wait_sheet(SG *g, Actor *a) {
     free(rd_str(&r));
     for (int i = 0; i < 4; i++) rd_i32(&r);
     int n = rd_i32(&r);
+    const char *base = res->path, *slash = base;
+    for (const char *p = base; *p; p++)
+        if (*p == '\\' || *p == '/') slash = p + 1;
     for (int m = 0; m < n && !r.bad; m++) {
         i32 size = rd_i32(&r);
         if (size <= 0 || !rd_need(&r, (size_t)size)) break;
@@ -875,37 +829,48 @@ void sg_actor_wait_sheet(SG *g, Actor *a) {
         Guid id = rd_guid(&e);
         char *name = rd_str(&e), *path = rd_str(&e);
         i32 frames = rd_i32(&e), ms = rd_i32(&e);
-        if (name && path && !e.bad && strcmp(name, "wait") == 0) {
-            Image *im = NULL;
-            bool cached = false;
-            for (int i = 0; i < g->imageCacheCount && !cached; i++)
-                if (guid_eq(g->imageCache[i].id, id)) im = g->imageCache[i].im, cached = true;
-            if (!cached) {
-                const char *base = a->graphic->path, *slash = base, *file = path;
-                for (const char *p = base; *p; p++)
-                    if (*p == '\\' || *p == '/') slash = p + 1;
-                for (const char *p = path; *p; p++)
-                    if (*p == '\\' || *p == '/') file = p + 1;
-                char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
-                size_t sz = 0;
-                u8 *data = pack_read(&g->data.pack, full, &sz);
-                if (data) im = img_decode(data, sz);
-                free(data);
-                free(full);
-                g->imageCache = sg_realloc(g->imageCache, sizeof *g->imageCache * (size_t)(g->imageCacheCount + 1));
-                g->imageCache[g->imageCacheCount].id = id;
-                g->imageCache[g->imageCacheCount].im = im;
-                g->imageCacheCount++;
-            }
-            if (im && frames > 0) {
-                a->waitSheet = im;
-                a->waitFrames = frames;
-                a->waitMs = ms > 0 ? ms : 100;
-            }
+        if (name && path && !e.bad) {
+            const char *file = path;
+            for (const char *p = path; *p; p++)
+                if (*p == '\\' || *p == '/') file = p + 1;
+            char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
+            cb(g, id, name, full, frames, ms, ctx);
+            free(full);
         }
         free(name);
         free(path);
     }
+}
+
+static void on_wait_motion(SG *g, Guid id, const char *name, const char *full, i32 frames, i32 ms, void *ctx) {
+    Actor *a = ctx;
+    if (strcmp(name, "wait") != 0) return;
+    Image *im = NULL;
+    bool cached = false;
+    for (int i = 0; i < g->imageCacheCount && !cached; i++)
+        if (guid_eq(g->imageCache[i].id, id)) im = g->imageCache[i].im, cached = true;
+    if (!cached) {
+        size_t sz = 0;
+        u8 *data = pack_read(&g->data.pack, full, &sz);
+        if (data) im = img_decode(data, sz);
+        free(data);
+        g->imageCache = sg_realloc(g->imageCache, sizeof *g->imageCache * (size_t)(g->imageCacheCount + 1));
+        g->imageCache[g->imageCacheCount].id = id;
+        g->imageCache[g->imageCacheCount].im = im;
+        g->imageCacheCount++;
+    }
+    if (im && frames > 0) {
+        a->waitSheet = im;
+        a->waitFrames = frames;
+        a->waitMs = ms > 0 ? ms : 100;
+    }
+}
+
+void sg_actor_wait_sheet(SG *g, Actor *a) {
+    a->waitSheet = NULL;
+    a->waitFrames = a->waitMs = 0;
+    if (!a->graphic || !a->sheet) return;
+    sg_char_motions(g, a->graphic, -1, on_wait_motion, a);
 }
 
 static void draw_sprite(SG *g, const Actor *a, bool xray) {
@@ -1047,11 +1012,6 @@ void field_draw(SG *g) {
         Chunk *c = &v->chunks[order[k].index];
         for (int i = c->afirst; i < c->afirst + c->acount; i++) r3_tri(&g->r3, &f->cam, &v->alpha.tris[i]);
         tris += c->acount;
-    }
-    if (!g->r3.x->shadow.base) {
-        for (int i = 0; i < f->npcCount; i++)
-            if (f->npcs[i].visible && f->npcs[i].model) draw_blob(g, &f->npcs[i], 0.9f);
-        if (f->player.visible && f->player.model && !v->eye) draw_blob(g, &f->player, 0.9f);
     }
     for (int i = 0; i < f->npcCount; i++)
         if (f->npcs[i].visible && !f->npcs[i].model) draw_actor(g, &f->npcs[i]);

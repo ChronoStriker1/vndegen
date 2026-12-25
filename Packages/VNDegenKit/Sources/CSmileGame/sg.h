@@ -189,6 +189,12 @@ typedef struct Map {
     MapEventRef *events;
     int eventCount;
     i32 encounterRate;
+    struct {
+        Guid monster;
+        i32 a, b;
+    } encounters[16];
+    int encounterCount;
+    i32 sky;
     i32 w, h;
     i16 *height;
     i16 *chip;
@@ -197,12 +203,13 @@ typedef struct Map {
     MapStair *stairs;
     int stairCount;
     i32 colors[8];
-    Guid env, bgm, bgs;
+    Guid env, bgm, bgs, battleBgm;
     MapChip *chips;
     int chipCount;
 } Map;
 
 bool map_parse(Map *m, const SgrRec *rec);
+bool sg_map_parse_tail(Map *m, const SgrRec *rec, Rd *after);
 void map_free(Map *m);
 Guid map_chip_guid(const Map *m, int index);
 
@@ -247,6 +254,7 @@ typedef struct EventSheet {
     i32 direction;
     Guid script;
     i32 trigger;
+    char *motion;
 } EventSheet;
 
 typedef struct EventDef {
@@ -303,7 +311,6 @@ typedef struct Tri {
     Vert v[3];
     const Image *tex;
     u8 alphaTest;
-    u8 modulate;
     u8 mode;
     u8 flags;
     u8 model;
@@ -392,6 +399,7 @@ void field_draw(SG *g);
 
 #include "sg_A.h"
 #include "sg_B.h"
+#include "sg_C.h"
 #include "sg_E.h"
 #include "sg_I.h"
 
@@ -466,6 +474,10 @@ struct SG {
     SgB b;
     SgE e;
     SgI fi;
+    struct Battle *battle;
+    u32 battleSeed;
+    bool battleSeeded;
+    BattleEnc battleEnc;
 };
 
 bool sg_pressed(SG *g, u32 key);
@@ -473,7 +485,6 @@ bool sg_local_switch(SG *g, Guid event, int index);
 void text_outlined(SG *g, int x, int y, int px, const char *s, u32 color);
 
 #include "sg_D.h"
-#include "sg_C.h"
 #include "sg_K.h"
 #include "sg_L.h"
 #include "sg_M.h"

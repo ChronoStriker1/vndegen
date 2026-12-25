@@ -39,17 +39,11 @@ typedef struct vnemote_api_v1 {
     vnemote *(*open)(const uint8_t *data, size_t size, uint32_t key, char *error, size_t errorSize);
     void (*close)(vnemote *model);
     void (*set_variable)(vnemote *model, const char *name, float value, float ticks, float easing);
-    int (*play_timeline)(vnemote *model, const char *name, uint32_t flags, int loop);
-    void (*stop_timeline)(vnemote *model, const char *name);
-    int (*timeline_playing)(vnemote *model, const char *name);
-    void (*progress)(vnemote *model, float ticks);
+    int (*progress)(vnemote *model, float ticks);
     int (*build)(vnemote *model);
     const vnemote_draw *(*draws)(vnemote *model, int *count);
     const vnemote_vertex *(*vertices)(vnemote *model, int *count);
     const uint8_t *(*texture)(vnemote *model, uint32_t index, int *width, int *height);
-    int (*bounds)(vnemote *model, float out[4]);
-    int (*variable_count)(vnemote *model);
-    const char *(*variable_name)(vnemote *model, int index);
     const vnemote_stencil *(*stencils)(vnemote *model, int *count);
     void (*set_detail)(vnemote *model, float pixelsPerUnit);
     void (*reset)(vnemote *model);

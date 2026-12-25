@@ -52,6 +52,7 @@ typedef struct EmoteSlot {
     u32 lastNow;
     u32 used;
     bool failed;
+    bool progressFailed, progressLogged;
     bool built, plain;
     float ticks, scale;
     u64 hash;
@@ -537,7 +538,7 @@ static void build_job(void *ctx, int i) {
     EmoteSlot *s = ((EmoteSlot **)ctx)[i];
     const vnemote_api_v1 *e = api(NULL);
     e->set_detail(s->model, s->scale);
-    e->progress(s->model, s->ticks);
+    if (!e->progress(s->model, s->ticks)) s->progressFailed = true;
     e->build(s->model);
     int nv = 0;
     s->draws = e->draws(s->model, &s->drawCount);
@@ -661,6 +662,12 @@ void an_emote_prepare(AN *a) {
         jobs[n++] = s;
     }
     an_parallel(a, n, build_job, jobs);
+    for (int i = 0; i < n; i++) {
+        if (jobs[i]->progressFailed && !jobs[i]->progressLogged) {
+            jobs[i]->progressLogged = true;
+            an_log(a, "emote progress failed: %s", jobs[i]->name);
+        }
+    }
 }
 
 typedef struct RasterJob {

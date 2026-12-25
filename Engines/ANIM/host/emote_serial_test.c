@@ -37,9 +37,10 @@ static void mock_set_variable(vnemote *m, const char *name, float value, float t
     if (!strcmp(name, "face_mouth")) m->lastMouth = value;
 }
 
-static void mock_progress(vnemote *m, float ticks) {
+static int mock_progress(vnemote *m, float ticks) {
     (void)m;
     (void)ticks;
+    return 1;
 }
 
 static int mock_build(vnemote *m) {

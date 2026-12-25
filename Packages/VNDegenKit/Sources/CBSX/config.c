@@ -439,8 +439,7 @@ static bool near(int x, int y, const int *p) { return x >= p[0] - 4 && x < p[0] 
 
 static void set_bar(BX *b, ConfigPhase *c, int i, int mx) {
     Bar *bar = &c->bars[i];
-    int w = bar->img ? bar->img->w : 200;
-    *bar_value(b, i) = clampi((mx - bar->x) * bar_max(i) / (w > 0 ? w : 1), 0, bar_max(i));
+    *bar_value(b, i) = clampi((mx - bar->x) * bar_max(i) / bar->img->w, 0, bar_max(i));
     bx_settings_apply(b);
 }
 

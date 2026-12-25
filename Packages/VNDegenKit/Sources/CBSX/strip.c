@@ -261,13 +261,6 @@ static bool close_up(const Strip *s, const BuState *c) {
     return u && c->view == (int)(u - s->viewSig);
 }
 
-static void fixed_positions(BX *b, const Strip *s, const BuState *c, int *pos) {
-    char key[64];
-    snprintf(key, sizeof key, "fixed position%02d%c", c->no, s->poseSig[clampi(c->pose, 0, (int)strlen(s->poseSig) - 1)]);
-    pos[0] = pos[1] = pos[2] = 0;
-    if (bx_cfg_ints(&b->cfg, "free-sight screen", key, pos, 3) < 3) bx_cfg_ints(&b->cfg, "free-sight screen", "fixed position", pos, 3);
-}
-
 static bool body_span(BX *b, const Strip *s, const BuState *c, int *top, int *height) {
     char name[32], body[16];
     bx_strip_name(s, c, c->ngng, c->wear, c->under, name, sizeof name);
@@ -292,7 +285,9 @@ static int canvas_shift(BX *b, const Strip *s, const BuState *c) {
 static int free_sight(BX *b, const Strip *s, const BuState *c) {
     int pos[3], top, h;
     if (!close_up(s, c) || !body_span(b, s, c, &top, &h)) return 0;
-    fixed_positions(b, s, c, pos);
+    char name[32];
+    bx_strip_name(s, c, c->ngng, c->wear, c->under, name, sizeof name);
+    bx_fixed_positions(b, name, pos);
     if (!b->sc->minor) return -(pos[0] - b->H) - (int)(s->sight * (float)(top + h - pos[0]) + 0.5f);
     float v = (float)(b->H + top) + s->sight * (float)(h - b->H);
     int y = -((int)(v + 0.5f) - pos[0]);
@@ -479,7 +474,9 @@ static void level_sight(BX *b, Strip *s, int level) {
     s->level = level;
     BuState *c = &s->st[selected_index(s)];
     int pos[3], top, h;
-    fixed_positions(b, s, c, pos);
+    char name[32];
+    bx_strip_name(s, c, c->ngng, c->wear, c->under, name, sizeof name);
+    bx_fixed_positions(b, name, pos);
     if (body_span(b, s, c, &top, &h)) {
         float t = b->sc->minor ? (float)(pos[level] - b->H - top) / (float)(h - b->H) : (float)(pos[level] - pos[0]) / (float)(top + h - pos[0]);
         s->sight = t < 0 ? 0 : t > 1 ? 1 : t;

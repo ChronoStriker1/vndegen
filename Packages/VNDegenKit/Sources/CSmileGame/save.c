@@ -420,24 +420,6 @@ bool sg_player_at_least(SG *g, int major, int minor) {
     return ok;
 }
 
-static bool default_camera(SG *g, float *pitch, float *dist, float *fov) {
-    Sgr *f = &g->data.settingsFile;
-    for (int i = 0; i < f->count; i++) {
-        const SgrRec *r = &f->recs[i];
-        if (r->type != SGR_SETTINGS) continue;
-        for (u32 o = 12; o + 8 <= r->size; o++) {
-            float v;
-            memcpy(&v, r->body + o, 4);
-            if (v != 70.0f || get_i32(r->body + o - 8) != 0 || get_i32(r->body + o - 4) != 0) continue;
-            memcpy(pitch, r->body + o - 12, 4);
-            memcpy(dist, r->body + o + 4, 4);
-            *fov = v;
-            return *pitch < 0 && *pitch > -90 && *dist > 0 && *dist < 100;
-        }
-    }
-    return false;
-}
-
 void sg_save_new_game(SG *g) {
     SgE *e = &g->e;
     SaveData *s = &e->save;
@@ -467,28 +449,15 @@ void sg_save_new_game(SG *g) {
     s->cameraDistance = 3;
     s->cameraFov = 70;
     s->cameraScale = 0.9f;
-    if (!default_camera(g, &s->cameraPitch, &s->cameraDistance, &s->cameraFov)) sg_log(g, "save: no default camera in game settings");
-    e->haveSave = true;
-}
-
-static char *sheet_motion(SG *g, Guid event, int sheet) {
-    const SgrRec *rec = game_record(&g->data, SGR_EVENT, 0, event, NULL);
-    if (!rec || sheet < 0) return sg_strdup("");
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    i32 n = rd_i32(&r);
-    for (int i = 0; i < n && !r.bad; i++) {
-        i32 conds = rd_i32(&r);
-        if (conds < 0 || conds > 64) break;
-        rd_skip(&r, 32 * (size_t)conds);
-        free(rd_str(&r));
-        rd_skip(&r, 16 + 22 + 16);
-        char *motion = rd_str(&r);
-        if (i == sheet && !r.bad) return motion;
-        free(motion);
+    float cam[8];
+    if (sg_game_camera(g, cam)) {
+        s->cameraPitch = cam[0];
+        s->cameraFov = cam[3];
+        s->cameraDistance = cam[4];
+    } else {
+        sg_log(g, "save: no default camera in game settings");
     }
-    return sg_strdup("");
+    e->haveSave = true;
 }
 
 static const SaveHero *find_hero(const SaveData *s, Guid id) {
@@ -654,7 +623,10 @@ static void capture(SG *g, SaveData *s) {
         else ev[i].graphic = a->graphic ? a->graphic->id : old ? old->graphic : (Guid){{0}};
         if (ready && st->ev[i].motion) ev[i].motion = sg_strdup(st->ev[i].motion);
         else if (old && guid_eq(old->graphic, ev[i].graphic)) ev[i].motion = sg_strdup(old->motion);
-        else ev[i].motion = sheet_motion(g, a->eventId, event_sheet(g, &f->events[i]));
+        else {
+            int sh = event_sheet(g, &f->events[i]);
+            ev[i].motion = sg_strdup(sh >= 0 && f->events[i].sheets[sh].motion ? f->events[i].sheets[sh].motion : "");
+        }
         ev[i].dir = kToSave[a->dir & 3];
         ev[i].x = a->moving ? a->tx : a->x;
         ev[i].z = a->moving ? a->tz : a->z;

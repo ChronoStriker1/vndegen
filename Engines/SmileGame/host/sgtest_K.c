@@ -30,17 +30,6 @@ static bool copy_file(const char *from, const char *to) {
     return ok;
 }
 
-static bool read_save(int slot, SaveData *s) {
-    char path[256];
-    snprintf(path, sizeof path, "%s/Save_%02d.sgs", tmp, slot);
-    size_t n;
-    u8 *d = sg_read_file(path, &n);
-    memset(s, 0, sizeof *s);
-    bool ok = d && save_parse(s, d, n);
-    free(d);
-    return ok;
-}
-
 static const SaveEvent *save_event(const SaveData *s, const char *prefix) {
     for (int i = 0; i < s->eventCount; i++) {
         char id[37];
@@ -72,7 +61,7 @@ static void test_stair_heights_in_saves(const char *dir) {
     if (!g) return;
     CHECK(vnsmilegame_save((VNSmileGame *)g, 1));
     SaveData s;
-    CHECK(read_save(1, &s));
+    CHECK(read_saved(g, 1, &s));
     const SaveEvent *soldier = save_event(&s, "bd33d68c"), *exit = save_event(&s, "a4a61211");
     CHECK(soldier && fabsf(soldier->y - 7.6f) < 0.01f);
     CHECK(exit && fabsf(exit->y - 3.6f) < 0.01f);
@@ -93,7 +82,7 @@ static void test_queen_keeps_events(const char *dir) {
     CHECK(g->b.party.money == 100);
     CHECK(vnsmilegame_save((VNSmileGame *)g, 2));
     SaveData s;
-    CHECK(read_save(2, &s));
+    CHECK(read_saved(g, 2, &s));
     const SaveEvent *runner = save_event(&s, "fc647fc1");
     CHECK(runner && runner->x == 35.5f && runner->z == 8.5f);
     const SaveEvent *a = save_event(&s, "8af59aef"), *b = save_event(&s, "3d239643");

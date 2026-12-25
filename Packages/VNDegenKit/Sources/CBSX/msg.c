@@ -76,16 +76,7 @@ void bx_msg_init(BX *b) {
             b->choiceItem[2] = bx_image_copy(b, part);
         }
     }
-    const char *xp = bx_cfg_get(c, "message window", "x point counter");
-    char name[64];
-    if (xp && bx_cfg_field(xp, 0, name, sizeof name) > 0) {
-        b->xCounter = bx_image_copy(b, name);
-        char f[64];
-        b->xFrames = bx_cfg_field(xp, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
-        if (b->xFrames < 1) b->xFrames = 1;
-        b->xPos[0] = bx_cfg_field(xp, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-        b->xPos[1] = bx_cfg_field(xp, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    }
+    b->xCounter = bx_cfg_image(b, "message window", "x point counter", &b->xFrames, &b->xPos[0], &b->xPos[1]);
     b->choiceDatum = bx_cfg_int(c, "select window", "vertical datum line", b->H / 2);
 }
 

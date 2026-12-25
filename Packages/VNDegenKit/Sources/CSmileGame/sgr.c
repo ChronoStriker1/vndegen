@@ -103,7 +103,7 @@ void settings_free(Settings *s) {
     memset(s, 0, sizeof *s);
 }
 
-bool map_parse(Map *m, const SgrRec *rec) {
+bool sg_map_parse_tail(Map *m, const SgrRec *rec, Rd *after) {
     memset(m, 0, sizeof *m);
     Rd r = rd_make(rec->body, rec->size);
     m->id = rd_guid(&r);
@@ -123,8 +123,18 @@ bool map_parse(Map *m, const SgrRec *rec) {
     m->encounterRate = rd_i32(&r);
     n = rd_i32(&r);
     if (n < 0 || n > 10000) return false;
-    rd_skip(&r, 24 * (size_t)n);
-    rd_skip(&r, 36);
+    for (int i = 0; i < n && !r.bad; i++) {
+        i32 lo = rd_i32(&r), hi = rd_i32(&r);
+        Guid mon = rd_guid(&r);
+        if (m->encounterCount < 16) {
+            m->encounters[m->encounterCount].monster = mon;
+            m->encounters[m->encounterCount].a = lo;
+            m->encounters[m->encounterCount].b = hi;
+            m->encounterCount++;
+        }
+    }
+    m->sky = rd_i32(&r);
+    rd_skip(&r, 32);
     m->w = rd_i32(&r);
     m->h = rd_i32(&r);
     if (r.bad || m->w <= 0 || m->h <= 0 || m->w > 4096 || m->h > 4096) return false;
@@ -157,7 +167,8 @@ bool map_parse(Map *m, const SgrRec *rec) {
     m->env = rd_guid(&r);
     m->bgm = rd_guid(&r);
     m->bgs = rd_guid(&r);
-    rd_skip(&r, 32 + 4 + 2);
+    m->battleBgm = rd_guid(&r);
+    rd_skip(&r, 16 + 4 + 2);
     n = rd_i32(&r);
     if (n < 0 || n > 4096) return false;
     m->chips = sg_alloc(sizeof(MapChip) * (size_t)(n ? n : 1));
@@ -166,8 +177,11 @@ bool map_parse(Map *m, const SgrRec *rec) {
         m->chips[i].id = rd_guid(&r);
     }
     m->chipCount = n;
+    if (after) *after = r;
     return !r.bad;
 }
+
+bool map_parse(Map *m, const SgrRec *rec) { return sg_map_parse_tail(m, rec, NULL); }
 
 void map_free(Map *m) {
     free(m->name);
@@ -277,15 +291,19 @@ bool event_parse(EventDef *e, const SgrRec *rec) {
         s->direction = rd_i32(&r);
         rd_skip(&r, 18);
         s->script = rd_guid(&r);
-        free(rd_str(&r));
+        s->motion = rd_str(&r);
     }
-    if (r.bad) e->sheetCount = 0;
-    else e->sheetCount = n;
+    if (r.bad) {
+        for (int i = 0; i < n; i++) free(e->sheets[i].motion);
+        e->sheetCount = 0;
+    } else
+        e->sheetCount = n;
     return e->sheetCount > 0;
 }
 
 void event_free(EventDef *e) {
     free(e->name);
+    for (int i = 0; i < e->sheetCount; i++) free(e->sheets[i].motion);
     free(e->sheets);
     memset(e, 0, sizeof *e);
 }
