@@ -1360,7 +1360,7 @@ final class Navigator {
             }
             return
         case let .importGame(model, _)?:
-            if let button = ArchiveImportModel.Button(button) { model.handle(button) }
+            model.handle(button)
             return
         case let .artwork(editor)?:
             switch button {
@@ -1392,20 +1392,6 @@ final class Navigator {
         case .pageUp: page(false)
         case .pageDown: page(true)
         case .hub: break
-        }
-    }
-}
-
-extension ArchiveImportModel.Button {
-    init?(_ button: VirtualButton) {
-        switch button {
-        case .up: self = .up
-        case .down: self = .down
-        case .left: self = .left
-        case .right: self = .right
-        case .confirm: self = .confirm
-        case .cancel: self = .cancel
-        default: return nil
         }
     }
 }
