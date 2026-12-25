@@ -235,4 +235,16 @@ import VNCore
         #expect(AGEInputRouter.virtualKey(hidUsage: 77) == 0x23)
         #expect(AGEInputRouter.virtualKey(hidUsage: 78) == 0x22)
     }
+
+    @Test func accumulatesFractionalTrackpadScroll() {
+        var router = AGEInputRouter()
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4) == [.wheel(-1)])
+    }
 }
