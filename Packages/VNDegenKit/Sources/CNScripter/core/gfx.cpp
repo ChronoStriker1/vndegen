@@ -15,6 +15,13 @@
 
 namespace vnns {
 
+static inline uint32_t blendPx(uint32_t dst, uint32_t src, Blend blend) {
+    if (blend == Blend::Normal) return over(dst, src);
+    int sign = blend == Blend::Add ? 1 : -1;
+    return rgba(std::clamp(chR(dst) + sign * chR(src), 0, 255), std::clamp(chG(dst) + sign * chG(src), 0, 255),
+                std::clamp(chB(dst) + sign * chB(src), 0, 255), chA(dst));
+}
+
 void blit(Image &dst, const Image &src, int dx, int dy, int sx, int sy, int w, int h, int alpha, Blend blend) {
     if (alpha <= 0) return;
     if (dx < 0) { sx -= dx; w += dx; dx = 0; }
@@ -28,18 +35,7 @@ void blit(Image &dst, const Image &src, int dx, int dy, int sx, int sy, int w, i
     for (int y = 0; y < h; y++) {
         uint32_t *d = dst.row(dy + y) + dx;
         const uint32_t *s = src.row(sy + y) + sx;
-        for (int x = 0; x < w; x++) {
-            uint32_t p = scalePx(s[x], a);
-            if (blend == Blend::Normal) {
-                d[x] = over(d[x], p);
-            } else {
-                int sign = blend == Blend::Add ? 1 : -1;
-                int r = std::clamp(chR(d[x]) + sign * chR(p), 0, 255);
-                int g = std::clamp(chG(d[x]) + sign * chG(p), 0, 255);
-                int b = std::clamp(chB(d[x]) + sign * chB(p), 0, 255);
-                d[x] = rgba(r, g, b, chA(d[x]));
-            }
-        }
+        for (int x = 0; x < w; x++) d[x] = blendPx(d[x], scalePx(s[x], a), blend);
     }
 }
 
@@ -68,14 +64,7 @@ void blitTransformed(Image &dst, const Image &src, int sx, int sy, int sw, int s
             double rx = x + 0.5 - cx;
             double u = i0 * rx + i1 * ry + hw, v = i2 * rx + i3 * ry + hh;
             if (u < 0 || v < 0 || u >= sw || v >= sh) continue;
-            uint32_t p = scalePx(src.row(sy + int(v))[sx + int(u)], a);
-            if (blend == Blend::Normal) {
-                d[x] = over(d[x], p);
-            } else {
-                int sign = blend == Blend::Add ? 1 : -1;
-                d[x] = rgba(std::clamp(chR(d[x]) + sign * chR(p), 0, 255), std::clamp(chG(d[x]) + sign * chG(p), 0, 255),
-                            std::clamp(chB(d[x]) + sign * chB(p), 0, 255), chA(d[x]));
-            }
+            d[x] = blendPx(d[x], scalePx(src.row(sy + int(v))[sx + int(u)], a), blend);
         }
     }
 }
