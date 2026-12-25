@@ -26,6 +26,7 @@ function loadShim(root, opts = {}) {
         documentElement: { appendChild: () => {} },
         body: { dispatchEvent: (ev) => dispatched.push(ev) },
         querySelector: () => null,
+        querySelectorAll: () => [],
         addEventListener: () => {},
         createElement: () => ({}),
     };
@@ -155,7 +156,7 @@ function loadShim(root, opts = {}) {
 const root = nodeFs.mkdtempSync(nodePath.join(os.tmpdir(), 'nwjs-shim-test-'));
 try {
     let failRead = false;
-    const { win } = loadShim(root, {
+    const { win, dispatched } = loadShim(root, {
         onRequest(req) {
             if (failRead && req.op === 'readFile') {
                 return { error: { code: 'EACCES', message: 'permission denied' } };
@@ -227,6 +228,13 @@ try {
     const shimDirents = shimFs.readdirSync(root, { withFileTypes: true }).map((e) => [e.name, e.isFile(), e.isDirectory()]);
     const nodeDirents = nodeFs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((e) => [e.name, e.isFile(), e.isDirectory()]);
     assert.deepEqual(shimDirents, nodeDirents);
+
+    dispatched.length = 0;
+    win.__vndegen.text('insert', "'-&(% .a");
+    const keydowns = dispatched.filter((e) => e.type === 'keydown').map((e) => [e.key, e.keyCode]);
+    assert.deepEqual(keydowns, [
+        ["'", 222], ['-', 189], ['&', 55], ['(', 57], ['%', 53], [' ', 32], ['.', 190], ['a', 65],
+    ]);
 
     console.log('nwjs-shim: ok');
 } finally {

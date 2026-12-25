@@ -980,7 +980,16 @@
         }
         if (!field) {
             if (kind === 'delete') return typeKey('Backspace', 'Backspace', 8, null);
-            for (const character of value) typeKey(character, '', character.toUpperCase().charCodeAt(0), character);
+            const punct = {
+                ';': 186, ':': 186, '=': 187, '+': 187, ',': 188, '<': 188, '-': 189, '_': 189,
+                '.': 190, '>': 190, '/': 191, '?': 191, '`': 192, '~': 192, '[': 219, '{': 219,
+                '\\': 220, '|': 220, ']': 221, '}': 221, "'": 222, '"': 222,
+                '!': 49, '@': 50, '#': 51, '$': 52, '%': 53, '^': 54, '&': 55, '*': 56, '(': 57, ')': 48,
+            };
+            for (const character of value) {
+                const keyCode = /^[A-Za-z0-9 ]$/.test(character) ? character.toUpperCase().charCodeAt(0) : (punct[character] || 0);
+                typeKey(character, '', keyCode, character);
+            }
             return;
         }
         // Email fields have no selection, so typing there goes at the end.
