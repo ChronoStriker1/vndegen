@@ -967,7 +967,7 @@ extension SaveSyncService {
         #expect(try await guest.service.checkedBackUp(guest.id).backup != nil)
         guard let smbPassword else { return }
         let player = try await Setup(saves: ["file1.rmmzsave": "two"], server: server, login: .password(smbPassword), appConnector: true)
-        #expect(player.service.storedPassword() == smbPassword)
+        #expect(try player.service.storedPassword() == smbPassword)
         #expect(try await player.service.checkedBackUp(player.id).backup != nil)
         try await player.expectStoreIsWhole()
 
@@ -982,7 +982,7 @@ extension SaveSyncService {
 @Test(.enabled(if: !StoreKind.loggedIn.isEmpty), arguments: StoreKind.loggedIn) func aWrongPasswordIsRefusedAsOnTheShare(_ kind: StoreKind) async throws {
     try await TestServer.with(kind) { server in
         let player = try await Setup(saves: ["file1.rmmzsave": "one"], server: server, appConnector: true)
-        #expect(player.service.storedPassword() == serverTestPassword)
+        #expect(try player.service.storedPassword() == serverTestPassword)
         #expect(try await player.service.checkedBackUp(player.id).backup != nil)
         try player.service.setServer(server.remote(), password: "not the password", path: server.path)
         await player.service.testConnection()

@@ -679,18 +679,18 @@ func freshLibrary() async throws -> (library: LibraryStore, directory: URL) {
     let file = directory.appendingPathComponent("smb-password")
     #expect((try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) == 0o600)
     #expect(try String(contentsOf: file, encoding: .utf8) == "secret")
-    #expect(service.storedPassword() == "secret")
+    #expect(try service.storedPassword() == "secret")
     #expect(try !fm.contentsOfDirectory(atPath: directory.path).contains { $0.hasPrefix(".smb-password") })
     // The settings never hold it.
     #expect(try !String(contentsOf: directory.appendingPathComponent("settings.json"), encoding: .utf8).contains("secret"))
 
     try service.setServer(host: "nas.example", port: 445, guest: false, username: "player", password: "changed", path: "games/Ludusavi")
-    #expect(service.storedPassword() == "changed")
+    #expect(try service.storedPassword() == "changed")
     #expect((try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) == 0o600)
 
     try service.setServer(host: "nas.example", port: 445, guest: true, username: "player", password: "changed", path: "games/Ludusavi")
     #expect(!fm.fileExists(atPath: file.path))
-    #expect(service.storedPassword() == nil)
+    #expect(try service.storedPassword() == nil)
 }
 
 @MainActor
@@ -707,22 +707,22 @@ func freshLibrary() async throws -> (library: LibraryStore, directory: URL) {
 
     try service.setServer(.ftp(FTPRemote(host: " ftp.example ", username: "player")), password: "ftp secret", path: "/ludusavi-backup")
     #expect(try identity(smb) == kept)
-    #expect(service.storedPassword() == "ftp secret")
+    #expect(try service.storedPassword() == "ftp secret")
     #expect((try fm.attributesOfItem(atPath: directory.appendingPathComponent("ftp-password").path)[.posixPermissions] as? Int) == 0o600)
     try service.setServer(.webdav(WebDAVRemote(url: "https://cloud.example/dav", username: "player", vendor: .nextcloud)), password: "dav secret",
                           path: "ludusavi-backup")
     #expect(try identity(smb) == kept)
-    #expect(service.storedPassword() == "dav secret")
-    #expect(service.storedPassword(for: .smb) == "secret" && service.storedPassword(for: .ftp) == "ftp secret")
+    #expect(try service.storedPassword() == "dav secret")
+    #expect(try service.storedPassword(for: .smb) == "secret" && service.storedPassword(for: .ftp) == "ftp secret")
 
     try service.setServer(host: "nas.example", port: 445, guest: false, username: "player", password: "secret", path: "games/Ludusavi")
     #expect(try identity(smb) == kept)
     #expect(service.server == SaveServer(remote: .smb(SMBRemote(host: "nas.example", username: "player")), path: "games/Ludusavi"))
-    #expect(service.storedPassword() == "secret")
+    #expect(try service.storedPassword() == "secret")
 
-    service.forgetServer()
+    try service.forgetServer()
     #expect(!fm.fileExists(atPath: smb.path))
-    #expect(service.storedPassword(for: .ftp) == "ftp secret" && service.storedPassword(for: .webdav) == "dav secret")
+    #expect(try service.storedPassword(for: .ftp) == "ftp secret" && service.storedPassword(for: .webdav) == "dav secret")
 }
 #endif
 

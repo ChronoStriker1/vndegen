@@ -46,7 +46,7 @@ private func fileNumber(_ url: URL) throws -> UInt64 {
     try service.setServer(host: "other.example", port: 445, guest: true, username: "", password: "", path: "games/Ludusavi")
     #expect(!fm.fileExists(atPath: mirror.path))
     try fill()
-    service.forgetServer()
+    try service.forgetServer()
     #expect(!fm.fileExists(atPath: mirror.path))
     while try !leftovers().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
 

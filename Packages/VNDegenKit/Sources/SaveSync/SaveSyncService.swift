@@ -272,14 +272,14 @@ public final class SaveSyncService {
     // MARK: Server
 
     /// The share's password as kept on this device. Nil for a guest login or when none is kept.
-    public func storedPassword() -> String? {
+    public func storedPassword() throws -> String? {
         guard let remote = settings.server?.remote else { return nil }
         if case let .smb(smb) = remote, smb.isGuest { return nil }
-        return storedPassword(for: remote.kind)
+        return try storedPassword(for: remote.kind)
     }
 
-    public func storedPassword(for kind: CloudRemote.Kind) -> String? {
-        try? ServerPassword.read(kind, in: directory)
+    public func storedPassword(for kind: CloudRemote.Kind) throws -> String? {
+        try ServerPassword.read(kind, in: directory)
     }
 
     /// Saves the share's details, as Ludusavi's SMB remote and cloud path name them. A guest login keeps no password and
@@ -314,13 +314,13 @@ public final class SaveSyncService {
         connection = .notSetUp
     }
 
-    public func forgetServer() {
+    public func forgetServer() throws {
         let forgotten = settings.server
+        if let kind = forgotten?.remote.kind { try ServerPassword.save(nil, for: kind, in: directory) }
         settings.server = nil
         settings.synced = [:]
         saveSettings()
         indexLoad?.cancel()
-        if let kind = forgotten?.remote.kind { try? ServerPassword.save(nil, for: kind, in: directory) }
         discardMirror()
         storeGames = [:]
         storeMatches = StoreMatches()

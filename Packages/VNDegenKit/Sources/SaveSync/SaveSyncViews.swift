@@ -23,7 +23,13 @@ public final class SaveSyncSettingsModel {
         didSet {
             guard kind != oldValue else { return }
             if port == String(Self.defaultPort(oldValue)) { port = String(Self.defaultPort(kind)) }
-            password = service.storedPassword(for: kind) ?? ""
+            do {
+                password = try service.storedPassword(for: kind) ?? ""
+                problem = nil
+            } catch {
+                password = ""
+                problem = error.localizedDescription
+            }
         }
     }
     var host: String
@@ -56,8 +62,13 @@ public final class SaveSyncSettingsModel {
         case nil:
             break
         }
-        password = service.storedPassword() ?? ""
+        password = ""
         path = service.server?.path ?? ""
+        do {
+            password = try service.storedPassword() ?? ""
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     static func defaultPort(_ kind: CloudRemote.Kind) -> Int {
@@ -165,10 +176,14 @@ public final class SaveSyncSettingsModel {
             }
             Task { await service.testConnection() }
         case .forget:
-            service.forgetServer()
-            host = ""; port = String(Self.defaultPort(kind)); guest = true; username = ""; url = ""; vendor = .other; path = ""
-            password = service.storedPassword(for: kind) ?? ""
-            problem = nil
+            do {
+                try service.forgetServer()
+                host = ""; port = String(Self.defaultPort(kind)); guest = true; username = ""; url = ""; vendor = .other; path = ""
+                password = try service.storedPassword(for: kind) ?? ""
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
         case .matchRetention: service.manualRetention = service.manualRetention == nil ? Retention(full: 1, differential: 1) : nil
         case .fullBackups: service.manualRetention?.full = min(255, (service.manualRetention?.full ?? 1) + 1)
         case .differentialBackups: service.manualRetention?.differential = min(255, (service.manualRetention?.differential ?? 0) + 1)
