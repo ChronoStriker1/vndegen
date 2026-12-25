@@ -151,6 +151,51 @@ static void test_load_slot_clears_bgm(void) {
     rm_tree(save);
 }
 
+static void test_long_global_string_and_truncated_utf8(void) {
+    char *trunc = eg_alloc(3);
+    trunc[0] = (char)0xe3;
+    trunc[1] = (char)0x81;
+    trunc[2] = 0;
+    char *sj = eg_utf8_to_sjis(trunc);
+    free(sj);
+    free(trunc);
+
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+
+    char full[221];
+    for (int i = 0; i < 110; i++) {
+        full[i * 2] = (char)0x82;
+        full[i * 2 + 1] = (char)0xa0;
+    }
+    full[220] = 0;
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    vm_set_str_name(e, ":LongStr", full);
+    config_save(e);
+    vneagls_close(v);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNEAGLS *v2 = vneagls_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        EG *e2 = (EG *)v2;
+        Var *lv = var_find(&e2->vars, ":LongStr");
+        assert(lv != NULL && lv->v[0].s != NULL);
+        assert(strlen(lv->v[0].s) == 220);
+        assert(strcmp(lv->v[0].s, full) == 0);
+        if (pass == 0) config_save(e2);
+        vneagls_close(v2);
+    }
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -158,6 +203,7 @@ int main(void) {
     vnfont_init(table, dirs, 1);
     test_short_pak_index_rejected();
     test_load_slot_clears_bgm();
+    test_long_global_string_and_truncated_utf8();
     printf("eagls_test ok\n");
     return 0;
 }

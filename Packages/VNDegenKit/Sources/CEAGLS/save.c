@@ -720,11 +720,13 @@ void config_load(EG *e) {
         }
         const char *v = ini.values[i];
         if (v[0] == '"') {
-            char s[300];
-            snprintf(s, sizeof s, "%s", v + 1);
+            const char *s = v + 1;
             size_t l = strlen(s);
-            if (l && s[l - 1] == '"') s[l - 1] = 0;
-            char *sj = eg_utf8_to_sjis(s);
+            if (l && s[l - 1] == '"') l--;
+            char *tmp = eg_alloc(l + 1);
+            memcpy(tmp, s, l);
+            char *sj = eg_utf8_to_sjis(tmp);
+            free(tmp);
             vm_set_str_name(e, name, sj);
             free(sj);
         } else var_at(var_get(&e->vars, name, true), idx)->i = atoi(v);
