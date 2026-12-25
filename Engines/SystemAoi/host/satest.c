@@ -825,6 +825,81 @@ static void test_pcsave_clears_previous_maps(void) {
     rm_tree(dir);
 }
 
+static void test_sidecar_roundtrip_and_truncation(void) {
+    char dir[] = "/tmp/satest-sidecar-XXXXXX";
+    assert(mkdtemp(dir));
+
+    SA *s1 = sa_test_new();
+    s1->saveDir = sa_strdup(dir);
+    init_many_units(s1, 5);
+    sa_party_new_game(&s1->party, &s1->vfs);
+    for (int i = 2; i <= 5; i++) {
+        char key[16];
+        snprintf(key, sizeof key, "u%d", i);
+        assert(sa_party_join(&s1->party, &s1->vfs, key));
+    }
+    sa_party_set_reserve(&s1->party, 0, 0);
+    s1->party.post[1] = 4;
+    sa_party_add_item(&s1->party, 100, 3);
+    s1->party.equip[PARTY_FRONT + 1] = 100;
+    s1->vm.c[C_TURN] = 12;
+    s1->vm.c[C_MONEY] = 777;
+    s1->vm.f[50] = 1;
+    s1->vm.g[5] = 9;
+    s1->town.cell[0] = (Facility){100, 2, 11, 1};
+    s1->exp.explored[1][1][2 * DUN_SIDE + 3] = true;
+    s1->exp.passages[1][1][2 * DUN_SIDE + 3] = PASS_EAST;
+    s1->exp.floorInfo[1][1][0] = 3;
+    s1->dungeon.editCount = 1;
+    s1->dungeon.edit[0] = (DunEdit){1 << 16 | 1 << 8, 2, 3, 20, 100, 0};
+
+    assert(sa_save_write(s1, 0, 7));
+
+    SA *s2 = sa_test_new();
+    s2->saveDir = sa_strdup(dir);
+    init_many_units(s2, 5);
+    assert(sa_save_read(s2, 0));
+    assert_parties_equal(&s1->party, &s2->party);
+    assert(s2->vm.c[C_TURN] == 12);
+    assert(s2->vm.c[C_MONEY] == 777);
+    assert(s2->vm.f[50] == 1);
+    assert(s2->vm.g[5] == 9);
+    assert(s2->exp.explored[1][1][2 * DUN_SIDE + 3]);
+
+    assert(sa_save_write(s2, 1, 8));
+    SA *s3 = sa_test_new();
+    s3->saveDir = sa_strdup(dir);
+    init_many_units(s3, 5);
+    assert(sa_save_read(s3, 1));
+    assert_parties_equal(&s2->party, &s3->party);
+    assert(s3->vm.c[C_TURN] == 12 && s3->vm.c[C_MONEY] == 777 && s3->vm.g[5] == 9);
+
+    char *sidePath = sa_fmt("%s/vndegen/slot00.sav", dir);
+    size_t sideSize = 0;
+    u8 *sideData = sa_read_file(sidePath, &sideSize);
+    assert(sideData != NULL && sideSize > 200);
+    assert(sa_write_file(sidePath, sideData, sideSize - 1));
+    free(sideData);
+
+    SA *s4 = sa_test_new();
+    s4->saveDir = sa_strdup(dir);
+    init_many_units(s4, 5);
+    s4->vm.c[C_TURN] = 999;
+    s4->vm.g[5] = 77;
+    assert(sa_save_read(s4, 0));
+    assert(s4->vm.c[C_TURN] == 12);
+    assert(s4->vm.c[C_MONEY] == 777);
+    assert(s4->vm.g[5] == 77);
+    assert_parties_equal(&s1->party, &s4->party);
+
+    free(sidePath);
+    sa_test_free(s1);
+    sa_test_free(s2);
+    sa_test_free(s3);
+    sa_test_free(s4);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -839,6 +914,7 @@ int main(int argc, char **argv) {
     test_shop_blocks_selling_bench_equipped();
     test_shop_hover_over_100_items();
     test_pcsave_clears_previous_maps();
+    test_sidecar_roundtrip_and_truncation();
     printf("satest: all passed\n");
     return 0;
 }
