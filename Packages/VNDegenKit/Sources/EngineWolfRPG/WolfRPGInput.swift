@@ -129,6 +129,8 @@ nonisolated struct WolfRPGInputRouter {
         case 13: Int32(VNWOLF_KEY_RETURN)
         case 27: Int32(VNWOLF_KEY_ESCAPE)
         case 32: Int32(VNWOLF_KEY_SPACE)
+        case 33: Int32(VNWOLF_KEY_PAGEUP)
+        case 34: Int32(VNWOLF_KEY_PAGEDOWN)
         case 37: Int32(VNWOLF_KEY_LEFT)
         case 38: Int32(VNWOLF_KEY_UP)
         case 39: Int32(VNWOLF_KEY_RIGHT)
@@ -140,6 +142,7 @@ nonisolated struct WolfRPGInputRouter {
         case 100: 52
         case 102: 54
         case 104: 56
+        case 112...123: Int32(VNWOLF_KEY_F1) + Int32(vk - 112)
         default: nil
         }
     }
