@@ -77,10 +77,6 @@ final class RGSSSession: EngineSession {
             guard let self, running, messageBox == nil else { return }
             router.pointer(event, at: event.location).forEach(deliver)
         }
-        frameView.onScroll = { [weak self] notches in
-            guard let self, running, messageBox == nil else { return }
-            deliver(.wheel(notches))
-        }
     }
 
     private func start() {
@@ -248,7 +244,6 @@ final class RGSSSession: EngineSession {
         case let .key(code, down): vnrgss_key(code, down)
         case let .mouseMove(to): vnrgss_mouse_move(Float(to.x), Float(to.y))
         case let .mouseButton(button, down): vnrgss_mouse_button(button, down)
-        case let .wheel(notches): vnrgss_wheel(Float(notches))
         }
     }
 
@@ -281,10 +276,7 @@ final class RGSSSession: EngineSession {
 
     func terminate() {
         if !running, !stopped { failedToStart = true }
-        if running {
-            finish(byGame: false)
-            RGSSPlugin.record(problem: nil, dataDirectory: launch.dataDirectory)
-        }
+        finish(byGame: false)
         stopped = true
     }
 }

@@ -35,7 +35,6 @@ struct RGSSMessageBoxView: View {
                             .font(.headline)
                             .lineLimit(2)
                     }
-                    // As tall as the text, up to half the screen; a longer message scrolls.
                     ScrollView {
                         Text(box.text)
                             .font(.body)

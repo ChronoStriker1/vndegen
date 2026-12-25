@@ -10,7 +10,35 @@ extension EngineID {
 /// RPG Maker XP, VX, and VX Ace, the RGSS engines, run on VNDegen's own RGSS runtime (Engines/RGSSRuntime). One plugin
 /// per version, as for MV and MZ, so each has its own badge.
 nonisolated public struct RGSSPlugin: EnginePlugin {
-    public enum Flavor: Sendable { case xp, vx, vxAce }
+    public enum Flavor: CaseIterable, Sendable {
+        case xp, vx, vxAce
+
+        /// The packed archive and the scripts file each version's editor writes.
+        var archive: String {
+            switch self {
+            case .xp: "Game.rgssad"
+            case .vx: "Game.rgss2a"
+            case .vxAce: "Game.rgss3a"
+            }
+        }
+
+        var scripts: String {
+            switch self {
+            case .xp: "Data/Scripts.rxdata"
+            case .vx: "Data/Scripts.rvdata"
+            case .vxAce: "Data/Scripts.rvdata2"
+            }
+        }
+
+        /// The RGSS major version in `Game.ini`'s `Library=RGSS<n>xx.dll`.
+        var rgss: Character {
+            switch self {
+            case .xp: "1"
+            case .vx: "2"
+            case .vxAce: "3"
+            }
+        }
+    }
 
     public let flavor: Flavor
     /// The folder of an installed runtime package, or nil when it isn't installed.
@@ -31,16 +59,8 @@ nonisolated public struct RGSSPlugin: EnginePlugin {
         }
     }
 
-    private var version: RGSSLayout.Version {
-        switch flavor {
-        case .xp: .xp
-        case .vx: .vx
-        case .vxAce: .vxAce
-        }
-    }
-
     public func detect(_ probe: FolderProbe) -> EngineMatch? {
-        guard let layout = RGSSLayout(probe), layout.version == version else { return nil }
+        guard let layout = RGSSLayout(probe), layout.version == flavor else { return nil }
         return EngineMatch(engine: descriptor.id, confidence: .certain, evidence: layout.evidence)
     }
 
