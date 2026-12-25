@@ -36,7 +36,7 @@ public final class FrameView: FrameHostBaseView {
     private var textures: [MTLTexture] = []
     private var lastUse: [MTLCommandBuffer?] = []
     private(set) var current = 0
-    private var shown: [UInt8] = []
+    private var rowBytes = 0
     private var shownOnScreen = false
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
@@ -94,29 +94,42 @@ public final class FrameView: FrameHostBaseView {
     /// Uploads a frame of RGBA8 pixels, rows packed, and draws it.
     public func present(_ pixels: UnsafeRawPointer, width: Int, height: Int) {
         guard let device, width > 0, height > 0 else { return }
-        let count = width * height * 4
-        let sameSize = texture?.width == width && texture?.height == height
-        if sameSize, shown.count == count, shown.withUnsafeBytes({ memcmp($0.baseAddress!, pixels, count) == 0 }) {
-            if !shownOnScreen { redraw() }
-            return
-        }
-        if !sameSize {
+        let tight = width * 4
+        if texture?.width == width, texture?.height == height {
+            if rows(of: pixels, tight: tight, height: height, match: textures[current]) {
+                if !shownOnScreen { redraw() }
+                return
+            }
+            current = (current + 1) % textures.count
+        } else {
+            let align = max(device.minimumLinearTextureAlignment(for: .rgba8Unorm), 1)
+            rowBytes = (tight + align - 1) / align * align
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
             desc.usage = .shaderRead
-            textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: desc) }
+            desc.storageMode = .shared
+            textures = (0..<3).compactMap { _ in
+                device.makeBuffer(length: rowBytes * height, options: .storageModeShared)?
+                    .makeTexture(descriptor: desc, offset: 0, bytesPerRow: rowBytes)
+            }
             lastUse = Array(repeating: nil, count: textures.count)
             current = 0
             NotificationCenter.default.post(name: .gamePictureSizeChanged, object: self)
-        } else {
-            current = (current + 1) % textures.count
         }
-        guard current < textures.count else { return }
+        guard current < textures.count, let target = textures[current].buffer?.contents() else { return }
         if let buffer = lastUse[current], buffer.status != .completed, buffer.status != .error { buffer.waitUntilCompleted() }
-        textures[current].replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 4)
-        if shown.count != count { shown = [UInt8](repeating: 0, count: count) }
-        shown.withUnsafeMutableBytes { _ = memcpy($0.baseAddress!, pixels, count) }
+        if rowBytes == tight {
+            memcpy(target, pixels, tight * height)
+        } else {
+            for y in 0..<height { memcpy(target + y * rowBytes, pixels + y * tight, tight) }
+        }
         shownOnScreen = false
         redraw()
+    }
+
+    private func rows(of pixels: UnsafeRawPointer, tight: Int, height: Int, match texture: MTLTexture) -> Bool {
+        guard let shown = texture.buffer?.contents() else { return false }
+        if rowBytes == tight { return memcmp(shown, pixels, tight * height) == 0 }
+        return (0..<height).allSatisfy { memcmp(shown + $0 * rowBytes, pixels + $0 * tight, tight) == 0 }
     }
 
     /// The frame's rectangle in the view, in points: as large as fits, centred.
