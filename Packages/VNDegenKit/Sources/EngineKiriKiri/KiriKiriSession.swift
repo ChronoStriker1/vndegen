@@ -55,7 +55,7 @@ final class KiriKiriSession: EngineSession {
     #endif
     private var quitTimer: Timer?
     private var stopWaiters: [CheckedContinuation<Void, Never>] = []
-    private let keyHold = KeyHoldDelay<Int32>(shortestPress: shortestPress)
+    private let keyHold = KeyHoldDelay<Int32>(shortestPress: KiriKiriSession.shortestPress)
 
     /// Longest the game gets to close after the hub ends it. The engine itself ends a game after 3 seconds when the
     /// game is still waiting on a quit dialog of its own.

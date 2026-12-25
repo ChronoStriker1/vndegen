@@ -32,7 +32,7 @@ final class RGSSSession: EngineSession {
     #if DEBUG
     private let pacing = FramePacing(tag: "RGSSFRAMES", rate: .drawnFrames)
     #endif
-    private let keyHold = KeyHoldDelay<UInt32>(shortestPress: shortestPress)
+    private let keyHold = KeyHoldDelay<UInt32>(shortestPress: RGSSSession.shortestPress)
     private let rgssCheats = RGSSCheats()
     var cheats: (any CheatSession)? { rgssCheats }
     /// The game's message box while it is up. The game waits on it, and the player's input goes to it.
