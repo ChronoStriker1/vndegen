@@ -56,7 +56,7 @@ public:
         return true;
     }
 
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         if (layer == Layer::Menu && viewing_ < 0) drawCards(host, out);
         if (layer == Layer::Screen && viewing_ >= 0) drawViewer(host, out);
     }

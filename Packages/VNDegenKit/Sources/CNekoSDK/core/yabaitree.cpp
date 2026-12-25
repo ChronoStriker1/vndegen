@@ -99,7 +99,7 @@ public:
         return true;
     }
 
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         if (!open_ || layer != Layer::Screen) return;
         if (!loaded_) readTrees(host);
         partPut(host, out, "obj\\m000_000.bmp", 0, 8);

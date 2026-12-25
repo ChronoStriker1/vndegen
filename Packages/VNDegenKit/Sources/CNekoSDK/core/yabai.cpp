@@ -44,7 +44,7 @@ public:
         }
         return comments_.step(host);
     }
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         if (layer == Layer::UnderWindow && !hidden_) comments_.draw(host, out);
     }
     // The message window's Comment button (msg_button.ini's `#inner Comment`, a toggle) hides the comments and shows

@@ -845,7 +845,7 @@ void registerCoreCommands(std::unordered_map<std::string, CommandFn> &t) {
                           "menu_window", "menu_click_def", "menu_click_page", "repaint", "filelogoff", "windowchip",
                           "lookbacksp", "lookbackbutton", "lookbackcolor", "lookbackvoice", "lookbackoff",
                           "kidokumode", "useescspc2", "shell", "winexec", "flushout",
-                          "heartmode"})
+                          "heartmode", "btndown", "btnarea"})
         t[n] = ignoreArgs;
 }
 

@@ -793,11 +793,12 @@ static uint64_t fnv1a(const Bytes &data) {
 }
 
 // The hash a call record file names, if it is one.
-static std::optional<uint64_t> recordHash(const std::string &path) {
+static std::optional<uint64_t> recordHash(const std::string &path, Bytes *out = nullptr) {
     Bytes record;
     if (!readFile(path, record) || record.size() < 16 || memcmp(record.data(), "VNDCALLS", 8) != 0) return {};
     uint64_t h = 0;
     for (int k = 0; k < 8; k++) h |= uint64_t(record[8 + size_t(k)]) << (8 * k);
+    if (out) *out = std::move(record);
     return h;
 }
 
@@ -889,12 +890,8 @@ bool Engine::loadGame(int slot) {
     // The save's call record: the one in place, or one a save left beside it.
     for (const char *suffix : {".calls", ".calls.new"}) {
         Bytes record;
-        if (!ponscripter_ || !loadedCalls_.empty() || !readFile(savePath(slot) + suffix, record) ||
-            record.size() < 16 || memcmp(record.data(), "VNDCALLS", 8) != 0)
-            continue;
-        uint64_t h = 0;
-        for (int k = 0; k < 8; k++) h |= uint64_t(record[8 + size_t(k)]) << (8 * k);
-        if (h == fnv1a(data)) loadedCalls_.assign(record.begin() + 16, record.end());
+        if (ponscripter_ && loadedCalls_.empty() && recordHash(savePath(slot) + suffix, &record) == fnv1a(data))
+            loadedCalls_.assign(record.begin() + 16, record.end());
     }
     std::string error;
     bool restored = false;
@@ -1284,15 +1281,7 @@ void Engine::saveSystemData() {
         std::string path = fs_.hostPath(joinPath(saveDir_, file));
         if (!fs_.write(path, out.data(), out.size())) logf("could not write %s", path.c_str());
     };
-    if (fileLogOn_) {
-        std::vector<std::string> names;
-        for (const std::string &k : fileLogOrder_) {
-            // A tag such as ":c;file" logs only its file part.
-            size_t semi = k.find(';');
-            names.push_back(k[0] == ':' && semi != std::string::npos ? k.substr(semi + 1) : k);
-        }
-        writeLog("NScrflog.dat", names);
-    }
+    if (fileLogOn_) writeLog("NScrflog.dat", fileLogOrder_);
     if (labelLogOn_) {
         std::vector<std::string> names;
         for (int idx : labelLogOrder_) names.push_back(script_.labels()[size_t(idx)]);

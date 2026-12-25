@@ -215,7 +215,7 @@ public:
         return true;
     }
 
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         reopen(host);
         if (layer != Layer::Screen || phase_ == Phase::Closed) return;
         if (phase_ == Phase::Pick) drawPick(host, out);

@@ -267,7 +267,7 @@ public:
         return fading || sliding;
     }
 
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         if (layer == Layer::Menu && menu_ == "title") drawTitle(host, out);
         if (layer == Layer::UnderWindow) menuFrame_ = false;
         if (layer == Layer::MenuUnder) menuFrame_ = true;

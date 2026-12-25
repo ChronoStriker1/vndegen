@@ -3410,50 +3410,37 @@ void Engine::composeSlots(Canvas &out) {
                     x += w - 2;
                 }
             };
-            if (info.exists) {
-                x = drawNumber(dateDigits, info.date[0], 4, x, y, dateColumns);
+            if (info.exists || (dash && dateDigits)) {
+                auto part = [&](int index, int count) {
+                    if (info.exists) {
+                        x = drawNumber(dateDigits, info.date[index], count, x, y, dateColumns);
+                    } else {
+                        int w = dateDigits->w / 10;
+                        for (int i = 0; i < count; i++) drawPart(out, *dash, x + i * w, y, 0, 0, dash->w, dash->h, 1);
+                        x += count * w;
+                    }
+                };
+                part(0, 4);
                 mark(slash, 10);
-                x = drawNumber(dateDigits, info.date[1], 2, x, y, dateColumns);
+                part(1, 2);
                 // `dateslash2 DX`: the second slash that much further on, as Test Game 87's sits 2 pixels right (set 1).
                 x += offset("dateslash2", 0);
                 mark(slash, 10);
-                x = drawNumber(dateDigits, info.date[2], 2, x, y, dateColumns);
+                part(2, 2);
                 x += offset("dategap", 0);
                 // Test Game 85 has the time on a line of its own.
                 if (screen_->setting("timeat")) {
                     x = cx + offset("timeat", 0);
                     y = cy + offset("timeat", 1);
                 }
-                x = drawNumber(dateDigits, info.date[3], 2, x, y, dateColumns);
+                part(3, 2);
                 mark(colon, 11);
-                x = drawNumber(dateDigits, info.date[4], 2, x, y, dateColumns);
+                part(4, 2);
                 // Test Game 84's dates stop at the minute, and with `slotnoseconds` Test Game 87's too (set 1).
-                if (dateColumns == 10 && !screen_->setting("slotnoseconds")) {
+                if (!info.exists || (dateColumns == 10 && !screen_->setting("slotnoseconds"))) {
                     mark(colon, 11);
-                    x = drawNumber(dateDigits, info.date[5], 2, x, y);
+                    part(5, 2);
                 }
-            } else if (dash && dateDigits) {
-                int w = dateDigits->w / 10;
-                auto dashes = [&](int count) {
-                    for (int i = 0; i < count; i++) drawPart(out, *dash, x + i * w, y, 0, 0, dash->w, dash->h, 1);
-                    x += count * w;
-                };
-                dashes(4);
-                mark(slash, 10);
-                dashes(2);
-                x += offset("dateslash2", 0);
-                mark(slash, 10);
-                dashes(2);
-                x += offset("dategap", 0);
-                if (screen_->setting("timeat")) {
-                    x = cx + offset("timeat", 0);
-                    y = cy + offset("timeat", 1);
-                }
-                dashes(2);
-                mark(colon, 11);
-                dashes(2);
-                mark(colon, 11);
-                dashes(2);
             }
     }
 }
@@ -3853,14 +3840,14 @@ void Engine::composeScreen(Canvas &out) {
             drawPicture(out, risen, towardX, towardY);
         }
     GamePart *part = menuPart();
-    if (part) part->draw(*partHost_, out, Layer::MenuUnder, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::MenuUnder);
     composeSlots(out);
     composeGallery(out);
     if (viewingImage_) return;
     composeTrackCards(out);
     composeTrackTime(out);
     composeSettingsWidgets(out);
-    if (part) part->draw(*partHost_, out, Layer::Menu, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::Menu);
     bool fromTitle = returnTo_ == "title";
     // `helplast`: hovered help draws after every button, as Test Games 92 and 93 draw their side menu's bubbles over the
     // entry above.
@@ -4027,7 +4014,7 @@ void Engine::composeScreen(Canvas &out) {
             for (int x = 0; x < out.w; x++)
                 for (int c = 0; c < 3; c++) row[x * 4 + c] = uint8_t(std::lround(float(row[x * 4 + c]) * m[c]));
         }
-    if (part) part->draw(*partHost_, out, Layer::Screen, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::Screen);
     if (dialogOpen_) composeDialog(out);
 }
 
@@ -6940,7 +6927,6 @@ void Engine::composeScene(Canvas &out, const Sprites &sprites) {
     for (const auto &[slot, s] : sprites) {
         if (!s.image && !s.held) continue;
         composeSplashes(out, drawnTo, slot);
-        drawParts(out, Layer::Slot, drawnTo, slot);
         drawnTo = slot;
         if (s.held) {
             // A part's own slot, which the part draws.
@@ -7024,7 +7010,6 @@ void Engine::composeScene(Canvas &out, const Sprites &sprites) {
         draw(middleX + dx, middleY + dy, v.scaleX * zoom, v.scaleY * zoom, s.waveOn ? &shifts : nullptr);
     }
     composeSplashes(out, drawnTo, INT_MAX);
-    drawParts(out, Layer::Slot, drawnTo, INT_MAX);
 }
 
 void Engine::compose() {

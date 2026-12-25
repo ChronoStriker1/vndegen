@@ -564,11 +564,9 @@ public:
     int btnTimeout_ = 0;
     int64_t btnStart_ = 0;
     int lastBtnTime_ = 0;
-    bool btnDown_ = false;
     bool transBtn_ = false;
     std::set<std::string> btnKeys_;  // getcursor, getenter, ... for the next wait
     bool useWheel_ = false, useEscSpc_ = false;
-    int btnArea_ = 0;
     void startButtonWait(const VarRef &result, bool clearAfter, bool textButtons);
     void updateHover();
     int hitButton(int x, int y);

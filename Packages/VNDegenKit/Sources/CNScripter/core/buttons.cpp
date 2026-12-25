@@ -260,18 +260,10 @@ void cmdBtnKey(E &e, const std::string &name) {
         e.transBtn_ = true;
         return;
     }
-    if (name == "btndown") {
-        // btndown [1|0]: button waits return as the button goes down rather than up.
-        e.skipSpaces();
-        e.btnDown_ = e.atStatementEnd() || e.readInt() != 0;
-        return;
-    }
     e.btnKeys_.insert(key);
 }
 
 void cmdBtnNoWindowErase(E &e, const std::string &) { e.btnNoWindowErase_ = true; }
-
-void cmdBtnArea(E &e, const std::string &) { e.btnArea_ = e.readInt(); }
 
 void cmdGetMousePos(E &e, const std::string &) {
     e.setVar(e.readVar(), e.mouseX_);
@@ -687,9 +679,8 @@ void registerButtonCommands(std::unordered_map<std::string, CommandFn> &t) {
     t["btntime2"] = cmdBtnTime;
     t["getbtntimer"] = cmdGetBtnTimer;
     for (const char *n : {"getcursor", "getenter", "gettab", "getfunction", "getpage", "getpageup", "getinsert",
-                          "getzxc", "getskipoff", "getmclick", "spclclk", "transbtn", "btndown"})
+                          "getzxc", "getskipoff", "getmclick", "spclclk", "transbtn"})
         t[n] = cmdBtnKey;
-    t["btnarea"] = cmdBtnArea;
     t["btnnowindowerase"] = cmdBtnNoWindowErase;
     t["getmousepos"] = cmdGetMousePos;
     t["clickpos"] = cmdClickPos;

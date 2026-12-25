@@ -86,17 +86,29 @@ int FileSystem::openArchive(const std::string &path, uint64_t &size) {
 
 // .nsa and .sar: big-endian entry count and data offset, then NUL-terminated names, each with (in .nsa only) a
 // compression byte, then the offset from the data start, the stored size and (in .nsa only) the original size.
-bool FileSystem::addNsa(const std::string &path, bool sar) {
+void FileSystem::addNsa(const std::string &path, bool sar) {
     uint64_t fileSize = 0;
     int idx = openArchive(path, fileSize);
-    if (idx < 0) return false;
+    if (idx < 0) {
+        logf("archive %s: could not open", path.c_str());
+        return;
+    }
     FILE *f = archives_[idx];
     uint8_t head[6];
-    if (fread(head, 1, 6, f) != 6) return false;
+    if (fread(head, 1, 6, f) != 6) {
+        logf("archive %s: header too short", path.c_str());
+        return;
+    }
     uint32_t count = be16(head), base = be32(head + 2);
-    if (base < 6 || base > fileSize) return false;
+    if (base < 6 || base > fileSize) {
+        logf("archive %s: bad index size %u", path.c_str(), base);
+        return;
+    }
     Bytes index(base - 6);
-    if (fread(index.data(), 1, index.size(), f) != index.size()) return false;
+    if (fread(index.data(), 1, index.size(), f) != index.size()) {
+        logf("archive %s: index truncated", path.c_str());
+        return;
+    }
     size_t p = 0;
     for (uint32_t i = 0; i < count; i++) {
         size_t end = p;
@@ -104,7 +116,7 @@ bool FileSystem::addNsa(const std::string &path, bool sar) {
         size_t need = sar ? 8 : 13;
         if (end + 1 + need > index.size()) {
             logf("archive %s: index ends early", path.c_str());
-            return false;
+            return;
         }
         std::string name(reinterpret_cast<const char *>(&index[p]), end - p);
         p = end + 1;
@@ -121,22 +133,33 @@ bool FileSystem::addNsa(const std::string &path, bool sar) {
         // An entry that runs past the end of the file is skipped rather than read.
         if (e.offset + e.size <= fileSize) entries_.emplace(normalizePath(name), e);
     }
-    return true;
 }
 
 // .ns2: a little-endian header size, then entries of a quoted name and a little-endian size, then the data in the
 // same order. The header ends with one byte ('e') after the last entry.
-bool FileSystem::addNs2(const std::string &path) {
+void FileSystem::addNs2(const std::string &path) {
     uint64_t fileSize = 0;
     int idx = openArchive(path, fileSize);
-    if (idx < 0) return false;
+    if (idx < 0) {
+        logf("archive %s: could not open", path.c_str());
+        return;
+    }
     FILE *f = archives_[idx];
     uint8_t head[4];
-    if (fread(head, 1, 4, f) != 4) return false;
+    if (fread(head, 1, 4, f) != 4) {
+        logf("archive %s: header too short", path.c_str());
+        return;
+    }
     uint32_t base = le32(head);
-    if (base < 5 || base > fileSize) return false;
+    if (base < 5 || base > fileSize) {
+        logf("archive %s: bad index size %u", path.c_str(), base);
+        return;
+    }
     Bytes index(base - 4);
-    if (fread(index.data(), 1, index.size(), f) != index.size()) return false;
+    if (fread(index.data(), 1, index.size(), f) != index.size()) {
+        logf("archive %s: index truncated", path.c_str());
+        return;
+    }
     uint64_t offset = base;
     size_t p = 0;
     while (p < index.size() && index[p] == '"') {
@@ -149,7 +172,6 @@ bool FileSystem::addNs2(const std::string &path) {
         offset += size;
         p = end + 5;
     }
-    return true;
 }
 
 std::vector<std::string> FileSystem::topLevelFiles() const {
@@ -242,6 +264,16 @@ bool FileSystem::write(const std::string &path, const void *data, size_t size) c
     return writeFile(path, data, size);
 }
 
+static uint32_t readBits(const uint8_t *data, size_t &pos, size_t end, int n) {
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t bit = pos < end ? (data[pos >> 3] >> (7 - (pos & 7))) & 1 : 0;
+        v = v << 1 | bit;
+        pos++;
+    }
+    return v;
+}
+
 // SPB: big-endian width and height, then an MSB-first bit stream with the blue, green and red planes in turn. Each
 // plane starts with the first pixel's 8-bit value, then codes groups of four pixels with a 3-bit code: 0 repeats the
 // previous value, 1..5 give each pixel a delta of code+2 bits, 6 gives raw 8-bit values, and 7 is followed by one
@@ -258,15 +290,7 @@ bool decodeSpb(const uint8_t *data, size_t size, Bytes &bmp) {
         return false;
     }
     size_t bitPos = 32, bitEnd = size * 8;
-    auto bits = [&](int n) {
-        uint32_t v = 0;
-        for (int i = 0; i < n; i++) {
-            uint32_t bit = bitPos < bitEnd ? (data[bitPos >> 3] >> (7 - (bitPos & 7))) & 1 : 0;
-            v = v << 1 | bit;
-            bitPos++;
-        }
-        return v;
-    };
+    auto bits = [&](int n) { return readBits(data, bitPos, bitEnd, n); };
     uint32_t stride = (w * 3 + 3) & ~3u;
     uint32_t pixels = w * h;
     bmp.assign(54 + size_t(stride) * h, 0);
@@ -331,15 +355,7 @@ bool decodeLzss(const uint8_t *data, size_t size, uint32_t originalSize, Bytes &
     uint8_t ring[256] = {0};
     unsigned wp = 239;
     size_t bitPos = 0, bitEnd = size * 8;
-    auto bits = [&](int n) {
-        uint32_t v = 0;
-        for (int i = 0; i < n; i++) {
-            uint32_t bit = (data[bitPos >> 3] >> (7 - (bitPos & 7))) & 1;
-            v = v << 1 | bit;
-            bitPos++;
-        }
-        return v;
-    };
+    auto bits = [&](int n) { return readBits(data, bitPos, bitEnd, n); };
     while (out.size() < originalSize && bitPos + 9 <= bitEnd) {
         if (bits(1)) {
             uint8_t c = uint8_t(bits(8));

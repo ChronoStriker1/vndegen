@@ -46,8 +46,8 @@ private:
     };
     void indexDir(const std::string &dir, const std::string &prefix);
     bool onDisk(std::string_view name, std::string &path) const;
-    bool addNsa(const std::string &path, bool sar);
-    bool addNs2(const std::string &path);
+    void addNsa(const std::string &path, bool sar);
+    void addNs2(const std::string &path);
     int openArchive(const std::string &path, uint64_t &size);
 
     std::string root_;
