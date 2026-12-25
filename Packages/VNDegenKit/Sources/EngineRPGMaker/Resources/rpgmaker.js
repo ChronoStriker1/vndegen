@@ -540,8 +540,7 @@
         const upload = VideoResource.prototype.upload;
         VideoResource.prototype.upload = function (renderer, baseTexture, glTexture, source) {
             const state = videoStates.get(this);
-            const kept = !state ? null : state.mode === 'kept' ? state.frames[state.shown].canvas
-                : null;
+            const kept = state && state.mode === 'kept' ? state.frames[state.shown].canvas : null;
             return upload.call(this, renderer, baseTexture, glTexture, source || kept);
         };
         const dispose = VideoResource.prototype.dispose;
@@ -559,7 +558,6 @@
         let state = videoStates.get(resource);
         if (!state || state.video !== video) {
             state = watchVideo(video);
-            state.resource = resource;
             videoStates.set(resource, state);
         }
         if (state.mode !== 'kept') return state.presented;
@@ -574,7 +572,7 @@
         state.tick = now;
         if (!video.paused && !sessionPaused) {
             const position = state.position + elapsed / 1000 * video.playbackRate;
-            state.position = video.loop ? position % state.length : Math.min(position, state.length);
+            state.position = position % state.length;
         }
         const frames = state.frames;
         let shown = 0;
@@ -673,7 +671,6 @@
         if (state.length === null) {
             state.mode = 'ready';
         } else if (state.length > frames[frames.length - 1].time) {
-            // A clip that plays once stays at its end once there.
             const position = state.position % state.length;
             Object.assign(state, { mode: 'kept', position, tick: now, shown: 0 });
         } else {
@@ -691,15 +688,9 @@
     // The length a WebM file states in its Segment Info and when each video frame starts, or null.
     function fileTimeline(url) {
         if (!fileTimelines.has(url)) {
-            fileTimelines.set(url, readWebM(url).then((timeline) => timeline && {
-                length: timeline.length, times: timeline.times,
-            }));
+            fileTimelines.set(url, fetch(url).then((response) => response.arrayBuffer()).then(webmTimeline).catch(() => null));
         }
         return fileTimelines.get(url);
-    }
-
-    function readWebM(url) {
-        return fetch(url).then((response) => response.arrayBuffer()).then(webmTimeline).catch(() => null);
     }
 
     function webmTimeline(buffer) {
