@@ -2,6 +2,7 @@
 import CArtemis
 import CVNVideo
 import Foundation
+import OSLog
 
 /// Plays the music, sound effects, and voices the core asks for in its media commands. Artemis games ship Ogg Vorbis,
 /// which stb_vorbis decodes, and sometimes WAV. Each sound plays on a player node of its own, mixed by AVAudioEngine.
@@ -202,7 +203,7 @@ final class ArtemisAudio {
             }
         }
         startEngine(playing: true)
-        channel.player.play()
+        if engine.isRunning { channel.player.play() }
         return channel
     }
 
@@ -223,7 +224,11 @@ final class ArtemisAudio {
     /// started with no node connected, as on iOS when a game is resumed before its first sound.
     private func startEngine(playing: Bool? = nil) {
         guard !paused, !engine.isRunning, playing ?? (music != nil || !sounds.isEmpty || !movieSounds.isEmpty) else { return }
-        try? engine.start()
+        do {
+            try engine.start()
+        } catch {
+            artemisLog.error("audio engine failed to start: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func restartAfterInterruption() {
