@@ -119,9 +119,7 @@ bool CommentStream::load(PartHost &host, const std::string &path) {
     }
     path_ = path;
     groups_ = parseCommentList(std::string(bytes->begin(), bytes->end()));
-    playing_.clear();
     cursors_.clear();
-    ended_ = false;
     return true;
 }
 
@@ -131,8 +129,6 @@ bool CommentStream::load(PartHost &host, const std::string &path) {
 // both at once, in pairs, lines from the middle of each first, and plays nothing for a number no block has, as three of
 // 96's lists ask (lead, under Wine, the text read by OCR). The spread within A to B is taken as even.
 void CommentStream::play(PartHost &host, int group) {
-    playing_.push_back(group);
-    ended_ = false;
     bool any = false;
     for (const CommentGroup &block : groups_) {
         if (block.number != group || block.lines.empty()) continue;
@@ -179,8 +175,6 @@ void CommentStream::lines(PartHost &host, const std::vector<std::string> &texts)
 // left three seconds on, where those on their way would have taken six (lead, under Wine).
 void CommentStream::end(PartHost &host) {
     if (!live_.empty()) host.redraw();
-    ended_ = true;
-    playing_.clear();
     cursors_.clear();
     pending_.clear();
     live_.clear();
@@ -239,31 +233,25 @@ void CommentStream::draw(PartHost &host, Canvas &out) const {
     }
 }
 
-// `list PATH`, `group N` for each group started, `ended`. Those on their way and placed lines aren't kept, as a save
+// `list PATH`. Those on their way and placed lines aren't kept, as a save
 // comes between a scene's lines and the PC's saves hold none of them.
 void CommentStream::saveState(std::vector<std::string> &lines) const {
     if (!path_.empty()) lines.push_back("list " + path_);
-    for (int group : playing_) lines.push_back("group " + std::to_string(group));
-    if (ended_) lines.push_back("ended");
 }
 
 void CommentStream::loadState(PartHost &host, const std::vector<std::string> &lines) {
     reset();
     for (const std::string &line : lines) {
         if (line.rfind("list ", 0) == 0) load(host, line.substr(5));
-        else if (line.rfind("group ", 0) == 0) playing_.push_back(std::atoi(line.c_str() + 6));
-        else if (line == "ended") ended_ = true;
     }
 }
 
 void CommentStream::reset() {
     path_.clear();
     groups_.clear();
-    playing_.clear();
     cursors_.clear();
     pending_.clear();
     live_.clear();
-    ended_ = false;
 }
 
 }  // namespace neko

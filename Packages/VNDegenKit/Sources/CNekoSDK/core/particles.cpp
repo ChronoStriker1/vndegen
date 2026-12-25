@@ -143,14 +143,14 @@ private:
     static void fill(SavedSprite &s, const std::vector<std::string> &names, const int p[10]) {
         for (size_t i = 0; i < 3; i++) s.names[i] = i < names.size() ? names[i] : "";
         s.fixedBytes = {
-            {kAtCount, int32(p[1])},
-            {kAtEvery, float32(float(p[2]) / 1000)},
-            {kAtLife, float32(float(p[7]) / 1000)},
-            {kAtP8, int32(p[8])},
-            {kAtP9, int32(p[9])},
-            {kAtP3, int32(p[3])},
-            {kAtP4, float32(float(p[4]))},
-            {kAtP5, float32(float(p[5]))},
+            {kAtCount, bytes4<int32_t>(p[1])},
+            {kAtEvery, bytes4<float>(float(p[2]) / 1000)},
+            {kAtLife, bytes4<float>(float(p[7]) / 1000)},
+            {kAtP8, bytes4<int32_t>(p[8])},
+            {kAtP9, bytes4<int32_t>(p[9])},
+            {kAtP3, bytes4<int32_t>(p[3])},
+            {kAtP4, bytes4<float>(float(p[4]))},
+            {kAtP5, bytes4<float>(float(p[5]))},
         };
     }
     // A float from a save as a whole number: a save's bytes may be anything.
@@ -158,12 +158,8 @@ private:
         if (!std::isfinite(v)) return 0;
         return int(std::lround(std::clamp(v, -1.0e9f, 1.0e9f)));
     }
-    static std::vector<uint8_t> int32(int32_t v) {
-        std::vector<uint8_t> b(4);
-        std::memcpy(b.data(), &v, 4);
-        return b;
-    }
-    static std::vector<uint8_t> float32(float v) {
+    template <typename T>
+    static std::vector<uint8_t> bytes4(T v) {
         std::vector<uint8_t> b(4);
         std::memcpy(b.data(), &v, 4);
         return b;

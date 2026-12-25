@@ -68,11 +68,9 @@ private:
 
     std::string path_;
     std::vector<CommentGroup> groups_;
-    std::vector<int> playing_;  // the groups started, in order, for a save
     std::vector<Pending> pending_;
     std::vector<Cursor> cursors_;
     std::vector<Live> live_;
-    bool ended_ = false;
 };
 
 }  // namespace neko

@@ -533,11 +533,8 @@ void Engine::stopTitleMusic(int fadeMs) {
     titleMusic_ = 0;
 }
 
-void Engine::startStory() {
-    titleKept_ = false;
+void Engine::resetRun() {
     choiceLine_ = false;
-    setAside_.reset();
-    setAsideChoice_.reset();
     stopTrack();
     stopTitleMusic(500);
     screen_ = nullptr;
@@ -546,22 +543,33 @@ void Engine::startStory() {
     back_.clear();
     front_.clear();
     clearEffects();
-    scenario_.clear();
-    backlog_.clear();
-    windowLog_ = 0;
     choiceImage_.clear();
     choiceMade_ = false;
-    replaying_ = false;
     waiting_ = Waiting::None;
-    if (routeVar_ >= 0 && pendingRoute_) scenario_[routeVar_] = pendingRoute_;
-    pendingRoute_ = 0;
-    staffRollLayers_ = nullptr;
     gt_ = {};
     previousChoice_.reset();
-    previousChoiceDue_ = false;
     askedCount_ = askedColumns_ = askedResult_ = 0;
     askedCells_.clear();
     resetParts();
+    // A new run has no scene of its own yet, so a save before its first names none.
+    lastScene_.clear();
+    flowCallId_ = 0;
+    flowCallNumbered_ = false;
+}
+
+void Engine::startStory() {
+    titleKept_ = false;
+    setAside_.reset();
+    setAsideChoice_.reset();
+    resetRun();
+    scenario_.clear();
+    backlog_.clear();
+    windowLog_ = 0;
+    replaying_ = false;
+    if (routeVar_ >= 0 && pendingRoute_) scenario_[routeVar_] = pendingRoute_;
+    pendingRoute_ = 0;
+    staffRollLayers_ = nullptr;
+    previousChoiceDue_ = false;
     std::string first = config_.text(storyFlowKey_.c_str());
     // A game with no flow scripts starts at its story table's first flow, or past the prologue at the story flow `screen
     // start` names.
@@ -572,10 +580,6 @@ void Engine::startStory() {
         waiting_ = Waiting::Ended;
         return;
     }
-    // A new run has no scene of its own yet, so a save before its first names none.
-    lastScene_.clear();
-    flowCallId_ = 0;
-    flowCallNumbered_ = false;
     stack_.push_back({flow, flow->first()});
     log("story from %s", first.c_str());
     dirty_ = true;
@@ -2060,34 +2064,14 @@ bool Engine::startReplay(const GalleryEntry &scene) {
         setAsideLine_ = choiceLine_;
         setAsideCleared_ = windowCleared_;
     }
-    choiceLine_ = false;
-    gt_ = {};
-    previousChoice_.reset();
-    askedCount_ = askedColumns_ = askedResult_ = 0;
-    askedCells_.clear();
+    resetRun();
     choiceResult_ = 0;
-    choiceImage_.clear();
-    choiceMade_ = false;
-    stopTrack();
-    stopTitleMusic(500);
-    screen_ = nullptr;
     viewingImage_ = false;
     viewAuto_ = false;
     // The anime viewer's movie and its sound go with it; coming back opens the picture afresh.
     stopViewerMovie();
-    resetParts();
-    stack_.clear();
-    scene_ = {};
-    back_.clear();
-    front_.clear();
-    clearEffects();
-    // A new run has no scene of its own yet, so a save before its first names none.
-    lastScene_.clear();
-    flowCallId_ = 0;
-    flowCallNumbered_ = false;
     stack_.push_back({flow, flow->first()});
     replaying_ = true;
-    waiting_ = Waiting::None;
     dirty_ = true;
     return true;
 }
@@ -2558,7 +2542,8 @@ void Engine::saveGlobals() {
     for (size_t i = 0; i < tracks_.size(); i++)
         if (seen(tracks_[i])) setFlag(configLayout("tracks", kTrackFlagsAt) + i * 4);
     auto packed = packEntry(configFile_);
-    if (!packed.empty()) writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "cfg.sav"), packed);
+    if (packed.empty() || !writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "cfg.sav"), packed))
+        complain("cfg.sav couldn't be written.");
 }
 
 // MARK: Saves
