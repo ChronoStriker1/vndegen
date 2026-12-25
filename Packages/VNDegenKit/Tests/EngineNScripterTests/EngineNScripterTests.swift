@@ -131,6 +131,19 @@ private func probe(_ files: [String]) -> FolderProbe {
     #expect(router.translate(.scroll(dy: NScripterInputRouter.pointsPerNotch)) { $0 } == [.wheel(-1)])
 }
 
+@Test func fractionalTrackpadNotchesAccumulate() {
+    var up = NScripterInputRouter()
+    #expect(up.scroll(notches: 0.4) == [])
+    #expect(up.scroll(notches: 0.4) == [])
+    #expect(up.scroll(notches: 0.4) == [.wheel(1)])
+    #expect(up.scroll(notches: 0.4) == [])
+    #expect(up.scroll(notches: 0.5) == [.wheel(1)])
+    var down = NScripterInputRouter()
+    #expect(down.scroll(notches: -0.4) == [])
+    #expect(down.scroll(notches: -0.4) == [])
+    #expect(down.scroll(notches: -0.4) == [.wheel(-1)])
+}
+
 /// Runs a small script on the runtime and reads its frame back.
 @Test func theRuntimeDrawsAScriptsBackground() throws {
     let dir = TestFolders.root.appendingPathComponent("vnns-\(UUID().uuidString)")

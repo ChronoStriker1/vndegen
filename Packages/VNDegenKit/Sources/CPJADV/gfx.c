@@ -36,9 +36,11 @@ Image *pj_image(PJ *p, const char *name) {
         return NULL;
     }
     size_t budget = (size_t)160 << 20, bytes = (size_t)im->w * (size_t)im->h * 4;
+    int slot = -1;
     for (int i = 0; i < n; i++)
         if (p->cache[i].img) bytes += (size_t)p->cache[i].img->w * (size_t)p->cache[i].img->h * 4;
-    while (bytes > budget) {
+        else if (slot < 0) slot = i;
+    while (bytes > budget || slot < 0) {
         int victim = -1;
         u32 best = ~0u;
         for (int i = 0; i < n; i++)
@@ -50,10 +52,8 @@ Image *pj_image(PJ *p, const char *name) {
         bytes -= (size_t)p->cache[victim].img->w * (size_t)p->cache[victim].img->h * 4;
         pj_image_free(p->cache[victim].img);
         p->cache[victim].img = NULL;
+        if (slot < 0) slot = victim;
     }
-    int slot = -1;
-    for (int i = 0; i < n && slot < 0; i++)
-        if (!p->cache[i].img) slot = i;
     if (slot < 0) {
         pj_log(p, "picture cache full, not caching %s", name);
         return im;

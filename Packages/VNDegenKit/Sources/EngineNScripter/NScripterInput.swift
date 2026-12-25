@@ -20,6 +20,7 @@ nonisolated struct NScripterInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrolledNotches = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -49,6 +50,14 @@ nonisolated struct NScripterInputRouter {
             // Content scrolling down is the wheel turned toward the player, which NScripter counts as negative.
             return [.wheel(-notches)]
         }
+    }
+
+    mutating func scroll(notches: Double) -> [NScripterInput] {
+        scrolledNotches += notches
+        let whole = Int(scrolledNotches.rounded(.towardZero))
+        guard whole != 0 else { return [] }
+        scrolledNotches -= Double(whole)
+        return [.wheel(whole)]
     }
 
     /// A pointer event whose location is already in the frame, from the session view itself.

@@ -263,7 +263,22 @@ NSFN(nsUpdate) {
 std::string quoted(lua_State *L, int index) {
     size_t n = 0;
     const char *s = luaL_checklstring(L, index, &n);
-    return "\"" + std::string(s, n) + "\"";
+    std::string raw(s, n);
+    if (raw.find('"') == std::string::npos) return "\"" + raw + "\"";
+    std::string out;
+    for (size_t pos = 0; pos < raw.size();) {
+        size_t q = raw.find('"', pos);
+        if (!out.empty()) out += '+';
+        if (q == pos) {
+            out += "`\"`";
+            pos++;
+        } else {
+            out += '"' + raw.substr(pos, q == std::string::npos ? std::string::npos : q - pos) + '"';
+            if (q == std::string::npos) break;
+            pos = q;
+        }
+    }
+    return out;
 }
 std::string num(lua_State *L, int index) {
     lua_Number v = luaL_checknumber(L, index);

@@ -14,6 +14,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -166,6 +167,8 @@ struct SystemUi {
     // input's window and field size, in the units its arguments use (4/3 of a pixel); 0 for the PC's default.
     int dlgW = 0, dlgH = 0, fieldW = 0, fieldH = 0;
     int rowTop = 0, rowH = 0, boxX = 0, boxW = 0;
+    int scroll = 0, visibleRows = 0;
+    std::array<int, 4> prevRect = {0, 0, 0, 0}, nextRect = {0, 0, 0, 0};
     std::vector<std::array<int, 4>> buttons;  // where the dialogs drew each item, x y w h, for the pointer
     // The wait the screen interrupted, restored when it closes.
     WaitKind prevWait = WaitKind::None;
@@ -179,6 +182,7 @@ public:
         std::string gameRoot;
         std::string saveRoot;  // where saves go when the script names no savedir; normally gameRoot
         bool englishWordWrap = false;
+        uint32_t seed = 0;
     };
 
     explicit Engine(Config cfg);
@@ -524,6 +528,7 @@ public:
     std::string pageTag_;               // the current page's [tag]
     int maxLogPages_ = 50;
     std::unique_ptr<FontRasterizer> fonts_;
+    std::map<std::tuple<uint32_t, int, int, bool>, Glyph> glyphCache_;
     struct SpFont {
         bool set = false;
         std::string name;
@@ -648,6 +653,7 @@ public:
     void resetGame(bool fromDefine = false);
     struct Input {
         bool click = false, clickUp = false, rclick = false, mclick = false;
+        bool mouseMoved = false;
         int wheel = 0;
         std::vector<int> keys;  // pressed this frame
     } in_;
