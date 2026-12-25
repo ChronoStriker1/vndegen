@@ -23,7 +23,7 @@ typedef struct Policy {
 typedef struct Equip {
     Table items;
     Image *bg, *art[20], *icon[EQUIP_ICONS], *label[21];
-    int unit, item, hover;
+    int unit, item, hover, unitScroll, itemScroll;
 } Equip;
 
 #define SHOP_ICONS 100
@@ -378,6 +378,7 @@ void sa_equip_init(Equip *e, Vfs *vfs);
 void sa_equip_free(Equip *e);
 void sa_equip_open(SA *s);
 bool sa_equip_frame(SA *s);
+void sa_equip_wheel(SA *s, int notches);
 void sa_shop_init(Shop *p, Vfs *vfs);
 void sa_shop_free(Shop *p);
 void sa_shop_open(SA *s);

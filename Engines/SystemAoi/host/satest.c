@@ -604,6 +604,52 @@ static void test_missing_battle_group_frees_backdrop(void) {
     sa_test_free(s);
 }
 
+static void test_equip_scroll(void) {
+    SA *s = sa_test_new();
+    table_init(&s->party.units, 1, 64);
+    add_unit_row(&s->party.units, 0, 1, "darkus", "Darkus", 170, 50, 10, 1);
+    sa_party_new_game(&s->party, &s->vfs);
+
+    table_init(&s->equip.items, 30, 10);
+    for (int i = 0; i < 30; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Sword%02d", i);
+        table_set_int(&s->equip.items, i, 0, 100 + i);
+        table_set_text(&s->equip.items, i, 1, name);
+        table_set_int(&s->equip.items, i, 3, -1);
+        table_set_text(&s->equip.items, i, 5, "剣");
+        sa_party_add_item(&s->party, 100 + i, 1);
+    }
+
+    sa_equip_open(s);
+    vnsystemaoi_wheel((VNSystemAoi *)s, -5);
+    s->mouseX = 625 + 10;
+    s->mouseY = 76 + 22 * 26 + 5;
+    s->clicked = true;
+    sa_equip_frame(s);
+    s->mouseX = 2 + 10;
+    s->mouseY = 76 + 5;
+    s->clicked = true;
+    sa_equip_frame(s);
+    assert(s->party.equip[PARTY_FRONT + 1] == 127);
+
+    s->mouseX = 900 + 5;
+    s->mouseY = 686 + 5;
+    s->clicked = true;
+    sa_equip_frame(s);
+    s->mouseX = 625 + 10;
+    s->mouseY = 76 + 22 * 26 + 5;
+    s->clicked = true;
+    sa_equip_frame(s);
+    s->mouseX = 2 + 10;
+    s->mouseY = 76 + 5;
+    s->clicked = true;
+    sa_equip_frame(s);
+    assert(s->party.equip[PARTY_FRONT + 1] == 128);
+
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -613,6 +659,7 @@ int main(int argc, char **argv) {
     test_resume_preserves_counters();
     test_speed_special_round_one_order();
     test_missing_battle_group_frees_backdrop();
+    test_equip_scroll();
     printf("satest: all passed\n");
     return 0;
 }

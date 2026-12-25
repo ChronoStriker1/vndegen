@@ -1684,6 +1684,10 @@ void vnsystemaoi_text(VNSystemAoi *sa, const char *utf8) { sa_savescreen_text((S
 
 void vnsystemaoi_wheel(VNSystemAoi *sa, int notches) {
     SA *s = (SA *)sa;
+    if (s->mode == MODE_EQUIP) {
+        sa_equip_wheel(s, notches);
+        return;
+    }
     if (s->mode == MODE_SHOP) {
         sa_shop_wheel(s, notches);
         return;
