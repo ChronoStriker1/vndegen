@@ -215,14 +215,12 @@ nonisolated enum ArchiveExtractor {
         let isZip = source.volumes.count == 1 && source.volumes[0].pathExtension.lowercased() == "zip"
         let deflate64 = isZip ? try? Deflate64Entries(zip: source.volumes[0]) : nil
         let fm = FileManager.default
-        var progress = ImportProgress(total: total)
-        var lastReport = ContinuousClock.now
+        var tracker = ExtractionTracker(total: total, folder: folder, reserve: reserve)
         var lastParent: URL?
         var folders: (entry: ArraySlice<String>, url: URL)?
         /// Each file written so far, by its path in lowercase. Extraction starts in an empty folder, so these are all its
         /// files, and reading them here keeps a folder's listing from being read again after every file.
         var files: [String: URL] = [:]
-        var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
 
         while let entry = try reader.next() {
             try Task.checkCancellation()
@@ -246,29 +244,23 @@ nonisolated enum ArchiveExtractor {
             case .other:
                 continue
             case .directory:
-                try meter.use(entryOverhead)
+                try tracker.use(entryOverhead)
                 try fm.createDirectory(at: url, withIntermediateDirectories: true)
             case .file:
-                try meter.use(entryOverhead)
+                try tracker.use(entryOverhead)
                 let parent = url.deletingLastPathComponent()
                 if parent != lastParent {
                     try fm.createDirectory(at: parent, withIntermediateDirectories: true)
                     lastParent = parent
                 }
-                let file = try FileDescriptor.open(
-                    FilePath(url.path), .writeOnly, options: [.create, .truncate],
-                    permissions: [.ownerReadWrite, .groupRead, .otherRead])
+                let file = try ExtractionTracker.openOutput(url)
                 defer { try? file.close() }
 
                 func write(_ block: UnsafeRawBufferPointer, at offset: Int64) throws {
                     try Task.checkCancellation()
-                    try meter.use(Int64(block.count))
+                    try tracker.use(Int64(block.count))
                     _ = try file.writeAll(toAbsoluteOffset: offset, block)
-                    progress.bytes += Int64(block.count)
-                    if ContinuousClock.now - lastReport > .milliseconds(100) {
-                        report(progress)
-                        lastReport = .now
-                    }
+                    tracker.wrote(Int64(block.count), report: report)
                 }
                 if let deflate64, let location = deflate64.entries[entry.rawName] {
                     var offset: Int64 = 0
@@ -279,89 +271,99 @@ nonisolated enum ArchiveExtractor {
                 } else {
                     try reader.readData(write)
                 }
-                progress.files += 1
+                tracker.progress.files += 1
             }
         }
-        return progress
+        return tracker.progress
+    }
+
+    private struct ExtractionTracker {
+        var progress: ImportProgress
+        private var lastReport = ContinuousClock.now
+        private var meter: SpaceMeter
+
+        init(total: ArchiveContents, folder: URL, reserve: Int64) {
+            progress = ImportProgress(total: total)
+            meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
+        }
+
+        mutating func use(_ bytes: Int64) throws { try meter.use(bytes) }
+
+        mutating func wrote(_ bytes: Int64, finished: Bool = false, report: (ImportProgress) -> Void) {
+            progress.bytes += bytes
+            if finished { progress.files += 1 }
+            if ContinuousClock.now - lastReport > .milliseconds(100) {
+                report(progress)
+                lastReport = .now
+            }
+        }
+
+        mutating func createDirectories(_ directories: [String], in folder: URL) throws {
+            for directory in directories {
+                try meter.use(ArchiveExtractor.entryOverhead)
+                try FileManager.default.createDirectory(at: FileCase.resolve(directory, in: folder), withIntermediateDirectories: true)
+            }
+        }
+
+        static func openOutput(_ url: URL) throws -> FileDescriptor {
+            try FileDescriptor.open(FilePath(url.path), .writeOnly, options: [.create, .truncate],
+                                    permissions: [.ownerReadWrite, .groupRead, .otherRead])
+        }
     }
 
     private static func extract(
         _ installer: InstallerContents, from source: ArchiveSource, into folder: URL, total: ArchiveContents,
         reserve: Int64, progress report: (ImportProgress) -> Void
     ) throws -> ImportProgress {
-        var progress = ImportProgress(total: total)
-        var lastReport = ContinuousClock.now
-        var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
+        var tracker = ExtractionTracker(total: total, folder: folder, reserve: reserve)
         for (game, volumes) in installer.selected {
-            try meter.use(Int64(game.directoryCount) * entryOverhead)
+            try tracker.use(Int64(game.directoryCount) * entryOverhead)
             let (setup, slices) = source.installerVolumes(volumes)
             do {
                 try game.extract(setup: setup, slices: slices, into: folder) { bytes, finished in
-                    try meter.use(Int64(bytes) + (finished ? entryOverhead : 0))
-                    progress.bytes += Int64(bytes)
-                    if finished { progress.files += 1 }
-                    if ContinuousClock.now - lastReport > .milliseconds(100) {
-                        report(progress)
-                        lastReport = .now
-                    }
+                    try tracker.use(Int64(bytes) + (finished ? entryOverhead : 0))
+                    tracker.wrote(Int64(bytes), finished: finished, report: report)
                 }
             } catch let error as GameInstallerError {
                 throw ArchiveError.installer(error)
             }
         }
-        return progress
+        return tracker.progress
     }
 
     private static func extract(
         _ pack: EnigmaPack, from exe: URL, into folder: URL, total: ArchiveContents,
         reserve: Int64, progress report: (ImportProgress) -> Void
     ) throws -> ImportProgress {
-        var progress = ImportProgress(total: total)
-        var lastReport = ContinuousClock.now
-        var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
+        var tracker = ExtractionTracker(total: total, folder: folder, reserve: reserve)
+        try tracker.createDirectories(pack.directories, in: folder)
         let fm = FileManager.default
-        for directory in pack.directories {
-            try meter.use(entryOverhead)
-            try fm.createDirectory(at: FileCase.resolve(directory, in: folder), withIntermediateDirectories: true)
-        }
         let handle = try FileHandle(forReadingFrom: exe)
         defer { try? handle.close() }
         for entry in pack.files {
             try Task.checkCancellation()
-            try meter.use(entryOverhead)
+            try tracker.use(entryOverhead)
             let url = FileCase.resolve(entry.path, in: folder)
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let file = try FileDescriptor.open(
-                FilePath(url.path), .writeOnly, options: [.create, .truncate],
-                permissions: [.ownerReadWrite, .groupRead, .otherRead])
+            let file = try ExtractionTracker.openOutput(url)
             defer { try? file.close() }
             try pack.copy(entry, from: handle) { block in
                 try Task.checkCancellation()
-                try meter.use(Int64(block.count))
+                try tracker.use(Int64(block.count))
                 _ = try file.writeAll(block)
-                progress.bytes += Int64(block.count)
-                if ContinuousClock.now - lastReport > .milliseconds(100) {
-                    report(progress)
-                    lastReport = .now
-                }
+                tracker.wrote(Int64(block.count), report: report)
             }
-            progress.files += 1
+            tracker.progress.files += 1
         }
-        return progress
+        return tracker.progress
     }
 
     private static func extract(
         _ cabinet: Cabinet, from exe: URL, into folder: URL, total: ArchiveContents,
         reserve: Int64, progress report: (ImportProgress) -> Void
     ) throws -> ImportProgress {
-        var progress = ImportProgress(total: total)
-        var lastReport = ContinuousClock.now
-        var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
-        let fm = FileManager.default
-        for directory in cabinet.directories {
-            try meter.use(entryOverhead)
-            try fm.createDirectory(at: FileCase.resolve(directory, in: folder), withIntermediateDirectories: true)
-        }
+        var tracker = ExtractionTracker(total: total, folder: folder, reserve: reserve)
+        try tracker.createDirectories(cabinet.directories, in: folder)
         var open: (index: Int, file: FileDescriptor, left: Int64)?
         defer { try? open?.file.close() }
         do {
@@ -370,26 +372,19 @@ nonisolated enum ArchiveExtractor {
                 if open?.index != index {
                     try open?.file.close()
                     open = nil
-                    try meter.use(entryOverhead)
+                    try tracker.use(entryOverhead)
                     let entry = cabinet.files[index]
-                    open = (index, try FileDescriptor.open(
-                        FilePath(FileCase.resolve(entry.path, in: folder).path), .writeOnly, options: [.create, .truncate],
-                        permissions: [.ownerReadWrite, .groupRead, .otherRead]), entry.size)
+                    open = (index, try ExtractionTracker.openOutput(FileCase.resolve(entry.path, in: folder)), entry.size)
                 }
-                try meter.use(Int64(block.count))
+                try tracker.use(Int64(block.count))
                 _ = try open!.file.writeAll(block)
                 open!.left -= Int64(block.count)
-                if open!.left == 0 { progress.files += 1 }
-                progress.bytes += Int64(block.count)
-                if ContinuousClock.now - lastReport > .milliseconds(100) {
-                    report(progress)
-                    lastReport = .now
-                }
+                tracker.wrote(Int64(block.count), finished: open!.left == 0, report: report)
             }
         } catch let error as EnigmaPack.Failure {
             throw ArchiveError.packedGame(error)
         }
-        return progress
+        return tracker.progress
     }
 
     /// The folder that becomes the game: the archive's only top-level folder, a CD's game folder, or the whole extraction
