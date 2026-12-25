@@ -201,20 +201,24 @@ final class Navigator {
                 // A swipe can close the Ludusavi page under its keyboard, which would otherwise be open next time.
                 if case .settingsPage(.saves)? = oldValue { saveSettings.keyboard?.close() }
             }
-            if sheet == nil, !pendingLicenses.isEmpty {
-                sheet = .license(pendingLicenses.removeFirst())
+            if Self.isPresentedSheet(oldValue), !Self.isPresentedSheet(sheet) {
+                dismissingSheet = true
+            } else if Self.isPresentedSheet(sheet) {
+                dismissingSheet = false
             }
         }
     }
+    private static func isPresentedSheet(_ sheet: Sheet?) -> Bool {
+        switch sheet {
+        case nil, .screenshots?, .video?: false
+        default: true
+        }
+    }
+
     /// The sheet SwiftUI presents: every sheet but the screenshot viewer, which fills the screen, something a sheet can't
     /// do on a Mac or an iPad, so the library shows it as an overlay.
     var presentedSheet: Sheet? {
-        get {
-            switch sheet {
-            case .screenshots?, .video?: nil
-            default: sheet
-            }
-        }
+        get { Self.isPresentedSheet(sheet) ? sheet : nil }
         set { sheet = newValue }
     }
     @ObservationIgnored private var focusBeforeSheet: Target?
@@ -280,20 +284,34 @@ final class Navigator {
     /// Runtime packages games need, such as RPG Maker RTPs, and their installs.
     let runtimes: RuntimeInstalls
     @ObservationIgnored private var pendingLicenses: [LicenseRequest] = []
+    @ObservationIgnored private var dismissingSheet = false
 
     init(hub: Hub) {
         self.hub = hub
         runtimes = RuntimeInstalls(library: hub.library)
         runtimes.onLicense = { [weak self] request in
             guard let self else { return request.respond(false) }
+            if dismissingSheet || !pendingLicenses.isEmpty {
+                pendingLicenses.append(request)
+                return
+            }
             switch sheet {
             case .importGame?, .license?:
                 pendingLicenses.append(request)
+            case nil, .screenshots?, .video?:
+                sheet = .license(request)
             default:
                 // Another sheet the player opened meanwhile, such as the artwork editor, gives way to the license.
-                sheet = .license(request)
+                pendingLicenses.append(request)
+                sheet = nil
             }
         }
+    }
+
+    func sheetDismissed() {
+        dismissingSheet = false
+        guard sheet == nil, !pendingLicenses.isEmpty else { return }
+        sheet = .license(pendingLicenses.removeFirst())
     }
 
     var route: Route? { path.last }
@@ -822,7 +840,9 @@ final class Navigator {
     func offerRemovingEngineFiles(_ id: GameID, onlyIfAny: Bool = false) {
         Task {
             let plan = await hub.library.engineFilePlan(for: id)
-            guard let game = hub.library.game(id), isVisible(game), !onlyIfAny || (plan.problem == nil && !plan.files.isEmpty && sheet == nil) else { return }
+            guard let game = hub.library.game(id), isVisible(game),
+                  !onlyIfAny || (plan.problem == nil && !plan.files.isEmpty && sheet == nil && !dismissingSheet && pendingLicenses.isEmpty)
+            else { return }
             let title = hub.displayTitle(game)
             if let problem = plan.problem { return showError("Can't remove \(title)'s engine files", problem) }
             guard !plan.files.isEmpty else {
