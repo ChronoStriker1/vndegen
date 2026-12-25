@@ -207,12 +207,7 @@ final class NekoSDKSession: EngineSession {
             // Content scrolling down is the wheel turned toward the player.
             vnneko_mouse_wheel(engine, Int32(-notches))
         case let .key(key, pressed):
-            // A key bound to a button, or a debug hook's key: Enter and Space go where the keyboard's would.
-            switch key.keyCode {
-            case 13: hostKey(40, pressed)
-            case 32: hostKey(44, pressed)
-            default: break
-            }
+            if let usage = Self.hidUsage(forKeyCode: key.keyCode) { hostKey(usage, pressed) }
         }
     }
 
@@ -253,6 +248,22 @@ final class NekoSDKSession: EngineSession {
         #else
         vnneko_set_window_state(engine, false, false)
         #endif
+    }
+
+    nonisolated static func hidUsage(forKeyCode keyCode: Int) -> Int? {
+        switch keyCode {
+        case 13: 40
+        case 17: 224
+        case 27: 41
+        case 32: 44
+        case 33: 75
+        case 34: 78
+        case 37: 80
+        case 38: 82
+        case 39: 79
+        case 40: 81
+        default: nil
+        }
     }
 
     private func hostKey(_ usage: Int, _ pressed: Bool) {
