@@ -47,6 +47,54 @@ static void join(char *out, size_t size, char **stack, int depth, const char *na
     strncat(out, name, size - strlen(out) - 1);
 }
 
+static bool bsa_read_entries(ResIndex *x, int arc, const u8 *d, size_t n, int count, long fileSize, bool named) {
+    int start = x->count;
+    char *stack[32];
+    int depth = 0;
+    char path[512];
+    const u8 *names = named ? d + (size_t)count * 12 : NULL;
+    size_t namesLen = named ? n - (size_t)count * 12 : 0;
+    bool ok = true;
+    for (int i = 0; i < count && ok; i++) {
+        char fixed[33];
+        const char *nm;
+        u32 off, size;
+        if (named) {
+            u32 no = rd32(d + 12 * i);
+            off = rd32(d + 12 * i + 4);
+            size = rd32(d + 12 * i + 8);
+            if (no >= namesLen || !memchr(names + no, 0, namesLen - no)) {
+                ok = false;
+                break;
+            }
+            nm = (const char *)names + no;
+        } else {
+            const u8 *r = d + 40 * i;
+            memcpy(fixed, r, 32);
+            fixed[32] = 0;
+            nm = fixed;
+            off = rd32(r + 32);
+            size = rd32(r + 36);
+        }
+        if (!*nm) ok = false;
+        else if (nm[0] == '>') {
+            if (depth < 32) stack[depth++] = bx_strdup(nm + 1);
+        } else if (nm[0] == '<') {
+            if (depth) free(stack[--depth]);
+        } else if ((u64)off + size > (u64)fileSize) ok = false;
+        else {
+            join(path, sizeof path, stack, depth, nm);
+            ix_add(x, path, arc, off, size);
+        }
+    }
+    while (depth) free(stack[--depth]);
+    if (!ok) {
+        for (int i = start; i < x->count; i++) free(x->e[i].name);
+        x->count = start;
+    }
+    return ok;
+}
+
 static bool read_index(Archives *a, int arc, ResIndex *x) {
     FILE *f = a->f[arc];
     u8 h[16];
@@ -63,64 +111,9 @@ static bool read_index(Archives *a, int arc, ResIndex *x) {
         free(d);
         return false;
     }
-    int start = x->count;
-    char *stack[32];
-    int depth = 0;
-    char path[512];
     bool ok = false;
-    if (version > 1 && (size_t)count * 12 <= n) {
-        const u8 *names = d + (size_t)count * 12;
-        size_t namesLen = n - (size_t)count * 12;
-        ok = true;
-        for (int i = 0; i < count && ok; i++) {
-            u32 no = rd32(d + 12 * i), off = rd32(d + 12 * i + 4), size = rd32(d + 12 * i + 8);
-            if (no >= namesLen || !memchr(names + no, 0, namesLen - no)) {
-                ok = false;
-                break;
-            }
-            const char *nm = (const char *)names + no;
-            if (!*nm) ok = false;
-            else if (nm[0] == '>') {
-                if (depth < 32) stack[depth++] = bx_strdup(nm + 1);
-            } else if (nm[0] == '<') {
-                if (depth) free(stack[--depth]);
-            } else if ((u64)off + size > (u64)fileSize) ok = false;
-            else {
-                join(path, sizeof path, stack, depth, nm);
-                ix_add(x, path, arc, off, size);
-            }
-        }
-        while (depth) free(stack[--depth]);
-        if (!ok) {
-            for (int i = start; i < x->count; i++) free(x->e[i].name);
-            x->count = start;
-        }
-    }
-    if (!ok && (size_t)count * 40 <= n) {
-        ok = true;
-        for (int i = 0; i < count && ok; i++) {
-            const u8 *r = d + 40 * i;
-            char nm[33];
-            memcpy(nm, r, 32);
-            nm[32] = 0;
-            u32 off = rd32(r + 32), size = rd32(r + 36);
-            if (!nm[0]) ok = false;
-            else if (nm[0] == '>') {
-                if (depth < 32) stack[depth++] = bx_strdup(nm + 1);
-            } else if (nm[0] == '<') {
-                if (depth) free(stack[--depth]);
-            } else if ((u64)off + size > (u64)fileSize) ok = false;
-            else {
-                join(path, sizeof path, stack, depth, nm);
-                ix_add(x, path, arc, off, size);
-            }
-        }
-        while (depth) free(stack[--depth]);
-        if (!ok) {
-            for (int i = start; i < x->count; i++) free(x->e[i].name);
-            x->count = start;
-        }
-    }
+    if (version > 1 && (size_t)count * 12 <= n) ok = bsa_read_entries(x, arc, d, n, count, fileSize, true);
+    if (!ok && (size_t)count * 40 <= n) ok = bsa_read_entries(x, arc, d, n, count, fileSize, false);
     free(d);
     return ok;
 }
