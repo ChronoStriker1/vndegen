@@ -142,15 +142,18 @@ static Image *thumb(AN *a, int slot) {
 
 enum { CARD_LINES = 2, CARD_LINE_CHARS = 20 };
 
-static void card_comment(const char *in, char *out, size_t cap) {
+void an_card_comment(const char *in, char *out, size_t cap) {
     size_t n = 0;
     int lines = 0;
     out[0] = 0;
     while (*in && lines < CARD_LINES) {
         size_t len = 0, cut = 0;
-        while (in[len] && !(in[len] == '@' && in[len + 1] == 'n') && len < CARD_LINE_CHARS) {
+        int chars = 0;
+        while (in[len] && !(in[len] == '@' && in[len + 1] == 'n') && chars < CARD_LINE_CHARS) {
             if (in[len] == ' ') cut = len;
-            len++;
+            u32 cp;
+            len += (size_t)an_utf8_decode(in + len, &cp);
+            chars++;
         }
         bool more = in[len] && !(in[len] == '@' && in[len + 1] == 'n');
         if (more && in[len] != ' ' && cut) len = cut;
@@ -267,7 +270,7 @@ static void draw_slots(AN *a, bool saving) {
         if (L->commentBytes) wrap_comment(a, L, info.comment, lines, sizeof lines);
         else {
             char *utf = an_sjis_to_utf8(info.comment);
-            card_comment(utf, lines, sizeof lines);
+            an_card_comment(utf, lines, sizeof lines);
             free(utf);
         }
         an_text_draw(a, r.x + 78, r.y + 180, lines, CARD_TEXT_SIZE, L->comment, 0, 0, 18);

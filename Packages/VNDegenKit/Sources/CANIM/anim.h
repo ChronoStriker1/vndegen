@@ -440,6 +440,7 @@ bool an_quick_load(AN *a);
 void an_confirm(AN *a, int message, int action, int arg);
 void an_do_action(AN *a, int action, int arg);
 void an_slots_open(AN *a, bool saving);
+void an_card_comment(const char *in, char *out, size_t cap);
 void an_volume_open(AN *a);
 void an_volume_defaults(AN *a);
 void an_settings_open(AN *a);

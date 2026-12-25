@@ -696,6 +696,15 @@ static void test_autosave_bumps_save_serial(void) {
     rm_tree(dir);
 }
 
+static void test_card_comment_counts_utf8_chars(void) {
+    char out[256];
+    an_card_comment("I don\xe2\x80\x99t think that\xe2\x80\x99s right", out, sizeof out);
+    assert(strcmp(out, "I don\xe2\x80\x99t think that\xe2\x80\x99s@nright") == 0);
+
+    an_card_comment("\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b\xe4\xba\x94\xe5\x85\xad\xe4\xb8\x83\xe5\x85\xab", out, sizeof out);
+    assert(strcmp(out, "\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b\xe4\xba\x94\xe5\x85\xad\xe4\xb8\x83\xe5\x85\xab") == 0);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -706,6 +715,7 @@ int main(void) {
     test_extra_music_restores_title_bgm_after_stop();
     test_flow_open_clamps_max_scroll_at_small_zoom();
     test_autosave_bumps_save_serial();
+    test_card_comment_counts_utf8_chars();
     printf("all anim tests passed\n");
     return 0;
 }
