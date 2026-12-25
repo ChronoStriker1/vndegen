@@ -470,7 +470,7 @@ nonisolated struct System4InputRouter {
 
     /// A key the session view read from a hardware keyboard, by USB HID usage. A held key's repeats are ignored.
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [System4Input] {
-        guard let vk = Self.windowsKey(hidUsage: hidUsage) else { return [] }
+        guard let vk = VirtualKey.forUsage(hidUsage) else { return [] }
         if pressed {
             guard hostKeysDown.insert(hidUsage).inserted else { return [] }
         } else {
@@ -515,29 +515,5 @@ nonisolated struct System4InputRouter {
             guard count == 1 else { return [] }
         }
         return [.key(vk, down: pressed)]
-    }
-
-    /// Windows virtual-key codes from USB HID usages.
-    static func windowsKey(hidUsage u: Int) -> Int32? {
-        switch u {
-        case 4...29: Int32(65 + u - 4)  // A to Z
-        case 30...38: Int32(49 + u - 30)  // 1 to 9
-        case 39: 48  // 0
-        case 40, 88: 13  // Return
-        case 41: 27  // Escape
-        case 42: 8  // Backspace
-        case 43: 9  // Tab
-        case 44: 32  // Space
-        case 58...69: Int32(112 + u - 58)  // F1 to F12
-        case 75: 33  // Page Up
-        case 78: 34  // Page Down
-        case 79: 39  // right
-        case 80: 37  // left
-        case 81: 40  // down
-        case 82: 38  // up
-        case 224, 228: 17  // Control
-        case 225, 229: 16  // Shift
-        default: nil
-        }
     }
 }
