@@ -116,6 +116,7 @@ nonisolated struct SiglusInputRouter {
 
     /// Presses held, by key: virtual keys, and -1 and -2 for the left and right mouse buttons.
     private var held: [Int32: Int] = [:]
+    private var hostKeysDown: Set<Int32> = []
     private var scrolled = 0.0
 
     mutating func translate(_ event: ControllerEvent) -> [SiglusInput] {
@@ -142,7 +143,11 @@ nonisolated struct SiglusInputRouter {
 
     /// A key the session view read from the keyboard. A repeat goes straight through and leaves the press count alone.
     mutating func hostKey(_ key: Int32, pressed: Bool, isRepeat: Bool) -> [SiglusInput] {
-        if isRepeat { return pressed ? [.key(key, down: true, repeat: true)] : [] }
+        let repeating = isRepeat || (pressed && !hostKeysDown.insert(key).inserted)
+        if !pressed {
+            guard hostKeysDown.remove(key) != nil else { return [] }
+        }
+        if repeating { return pressed ? [.key(key, down: true, repeat: true)] : [] }
         return hold(key, pressed)
     }
 
@@ -159,6 +164,7 @@ nonisolated struct SiglusInputRouter {
     mutating func releaseAll() -> [SiglusInput] {
         let releases = held.keys.sorted().map { Self.input($0, down: false) }
         held = [:]
+        hostKeysDown = []
         scrolled = 0
         return releases
     }

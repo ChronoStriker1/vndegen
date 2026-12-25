@@ -147,6 +147,15 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
         #expect(router.hostKey(13, pressed: false, isRepeat: false) == [.key(13, down: false)])
     }
 
+    @Test func unflaggedHostKeyRepeatsDoNotLeaveKeyStuckDown() {
+        var router = SiglusInputRouter()
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true, repeat: true)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true, repeat: true)])
+        #expect(router.hostKey(13, pressed: false, isRepeat: false) == [.key(13, down: false)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true)])
+    }
+
     @Test func scrollingTurnsTheWheel() {
         var router = SiglusInputRouter()
         #expect(router.scroll(30) == [])
