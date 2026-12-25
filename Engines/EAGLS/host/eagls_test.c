@@ -196,6 +196,37 @@ static void test_long_global_string_and_truncated_utf8(void) {
     rm_tree(save);
 }
 
+static void test_indexed_global_string_roundtrip(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    vm_set_str_name(e, "@Arr[0]", "zero");
+    vm_set_str_name(e, "@Arr[2]", "two");
+    config_save(e);
+    vneagls_close(v);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNEAGLS *v2 = vneagls_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        EG *e2 = (EG *)v2;
+        Var *av = var_find(&e2->vars, "@Arr");
+        assert(av != NULL && av->n >= 3);
+        assert(av->v[0].s && !strcmp(av->v[0].s, "zero"));
+        assert(av->v[2].s && !strcmp(av->v[2].s, "two"));
+        if (pass == 0) config_save(e2);
+        vneagls_close(v2);
+    }
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -204,6 +235,7 @@ int main(void) {
     test_short_pak_index_rejected();
     test_load_slot_clears_bgm();
     test_long_global_string_and_truncated_utf8();
+    test_indexed_global_string_roundtrip();
     printf("eagls_test ok\n");
     return 0;
 }

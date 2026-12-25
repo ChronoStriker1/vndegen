@@ -727,7 +727,7 @@ void config_load(EG *e) {
             memcpy(tmp, s, l);
             char *sj = eg_utf8_to_sjis(tmp);
             free(tmp);
-            vm_set_str_name(e, name, sj);
+            vm_set_str_name(e, k, sj);
             free(sj);
         } else var_at(var_get(&e->vars, name, true), idx)->i = atoi(v);
     }
