@@ -27,16 +27,7 @@ static Font *font_load(const char *name, int bold) {
     Font *f = &fonts[nfonts++];
     snprintf(f->path, sizeof f->path, "%s", m.path);
     f->face = m.face;
-    size_t n = 0;
-    FILE *fp = fopen(m.path, "rb");
-    if (fp) {
-        fseek(fp, 0, SEEK_END);
-        n = (size_t)ftell(fp);
-        fseek(fp, 0, SEEK_SET);
-        f->data = ag_alloc(n);
-        if (fread(f->data, 1, n, fp) != n) { free(f->data); f->data = NULL; }
-        fclose(fp);
-    }
+    f->data = ag_read_file(m.path, NULL);
     int off = f->data ? stbtt_GetFontOffsetForIndex(f->data, m.face) : -1;
     f->ok = off >= 0 && stbtt_InitFont(&f->info, f->data, off);
     return f->ok ? f : NULL;
@@ -107,7 +98,6 @@ static void blit_mask(Image *im, const Mask *m, int x, int y, u32 rgb) {
             int da = (int)(d >> 24);
             if (a == 255 || da == 0) {
                 *p = (rgb & 0xffffff) | (u32)(da > a ? da : a) << 24;
-                if (da == 0) *p = (rgb & 0xffffff) | (u32)a << 24;
                 continue;
             }
             int na = da > a ? da : a;
@@ -120,8 +110,6 @@ static void blit_mask(Image *im, const Mask *m, int x, int y, u32 rgb) {
         }
     }
 }
-
-static u32 rgb_of(i32 c) { u32 v = (u32)c; return (v >> 16 & 255) | (v & 0xff00) | (v & 255) << 16; }
 
 static void draw_mask(Text *t, Image *im, const Mask *m, int x, int y) {
     if (!m->c) return;
@@ -172,7 +160,7 @@ static bool pen_init(AG *g, Pen *p) {
     return true;
 }
 
-static int glyph(AG *g, Pen *p, Image *im, const u8 *s, int x, int y, bool draw, int *adv) {
+static int glyph(Pen *p, Image *im, const u8 *s, int x, int y, bool draw, int *adv) {
     u32 cp;
     int len = ag_sjis_decode(s, &cp);
     Text *t = p->t;
@@ -193,7 +181,6 @@ static int glyph(AG *g, Pen *p, Image *im, const u8 *s, int x, int y, bool draw,
     if (draw && im && m.c) draw_mask(t, im, &m, x + m.x0 + off, y + p->ascent + m.y0);
     free(m.c);
     *adv = a;
-    (void)g;
     return len;
 }
 
@@ -203,21 +190,9 @@ void text_draw_string(AG *g, Image *im, int x, int y, const char *s) {
     const u8 *q = (const u8 *)s;
     while (*q) {
         int a;
-        q += glyph(g, &p, im, q, x, y, true, &a);
+        q += glyph(&p, im, q, x, y, true, &a);
         x += a;
     }
-}
-
-static int string_width(AG *g, const char *s) {
-    Pen p;
-    if (!pen_init(g, &p)) return 0;
-    int w = 0;
-    for (const u8 *q = (const u8 *)s; *q;) {
-        int a;
-        q += glyph(g, &p, NULL, q, 0, 0, false, &a);
-        w += a;
-    }
-    return w;
 }
 
 static Layout *layout(AG *g, i32 slot) {
@@ -236,12 +211,8 @@ void text_init(AG *g) {
     t->effColor = 0x606060;
     t->leading = 8;
     t->rubySize = 12;
-    t->delay = 5;
     t->cur = 1;
     t->recording = true;
-    t->winAlpha = 8;
-    t->autoTime[0] = 1000;
-    t->autoTime[1] = 2000;
     for (int i = 0; i < 10; i++) { t->lay[i].indHandle = -1; t->lay[i].boundR = 0x7fffffff; t->lay[i].boundB = 0x7fffffff; }
 }
 
@@ -321,7 +292,6 @@ void text_tick(AG *g) {
             bool chain = L->rec[L->shown].chain == 1;
             publish(g, i, L->shown++);
             if (!chain) L->nextAt += (u32)(t->delay > 0 ? t->delay : 0);
-            if (t->delay <= 0) continue;
         }
     }
     indicator_place(g);
@@ -342,7 +312,6 @@ static int op_define(AG *g) {
     i32 li = layout_index(g, arg_i(g, 1));
     Layout *L = layout(g, arg_i(g, 1));
     if (!L) return OP_NEXT;
-    L->defined = true;
     L->w = arg_i(g, 2);
     L->h = arg_i(g, 3);
     L->ox = arg_i(g, 4);
@@ -442,7 +411,7 @@ static void show_into(AG *g, i32 li, const char *s, bool record, bool wrap) {
         int a;
         u32 cp;
         int len = ag_sjis_decode(q, &cp);
-        glyph(g, &p, NULL, q, 0, 0, false, &a);
+        glyph(&p, NULL, q, 0, 0, false, &a);
         int b = L->cy + t->size + (t->effMode ? t->effY : 0);
         if (wrap && L->cy + t->size > L->boundB && L->boundB != 0x7fffffff) break;
         if (wrap && L->cx + a > L->boundR && L->boundR != 0x7fffffff && !closing_class(cp)) {
@@ -456,7 +425,7 @@ static void show_into(AG *g, i32 li, const char *s, bool record, bool wrap) {
             b = L->cy + t->size + (t->effMode ? t->effY : 0);
         }
         if (rn + len < (int)sizeof row - 1) { memcpy(row + rn, q, (size_t)len); rn += len; }
-        q += glyph(g, &p, im, q, L->cx, L->cy, true, &a);
+        q += glyph(&p, im, q, L->cx, L->cy, true, &a);
         GlyphRec r = { 0, L->cx, L->cy, L->cx + a, b };
         rec_push(L, r);
         L->cx += a;
@@ -498,8 +467,8 @@ void text_render_records(AG *g, i32 li, int first, bool reflow, i32 flags, i32 c
             L->cx = r->d[1];
             L->cy = r->d[2];
             t->size = r->d[9] > 0 ? r->d[9] : ss;
-            t->color = (i32)(((u32)r->d[5] >> 16 & 255) | ((u32)r->d[5] & 0xff00) | ((u32)r->d[5] & 255) << 16);
-            t->effColor = (i32)(((u32)r->d[6] >> 16 & 255) | ((u32)r->d[6] & 0xff00) | ((u32)r->d[6] & 255) << 16);
+            t->color = (i32)rgb_of(r->d[5]);
+            t->effColor = (i32)rgb_of(r->d[6]);
         }
         if (flags & 2) { t->color = col; t->effColor = eff; }
         show_into(g, li, r->text ? r->text : "", false, false);
@@ -695,13 +664,6 @@ static int op_font_name(AG *g) {
     return OP_NEXT;
 }
 
-
-
-
-
-
-static int op_nop(AG *g) { (void)g; return OP_NEXT; }
-
 static int op_auto_time_get(AG *g) {
     i32 s = arg_i(g, 1);
     arg_set_i(g, 2, s == 0 || s == 1 ? g->text.autoTime[s] : 0);
@@ -738,10 +700,7 @@ static int op_numeric_glyphs(AG *g) {
     if (st < 0 || st > 10 || cap <= 0) return OP_NEXT;
     if (cap > 31) cap = 31;
     i32 *s = g->text.tabStyle[st];
-    for (int i = 0; i < cap; i++) {
-        Obj *o = gfx_obj(g, base + i, false);
-        if (o) { i32 h = o->handle; Obj *q = o; (void)q; gfx_erase(g, h); }
-    }
+    for (int i = 0; i < cap; i++) gfx_erase(g, base + i);
     char a[32];
     snprintf(a, sizeof a, "%lld", (long long)(v < 0 ? -(i64)v : v));
     int n = (int)strlen(a);
@@ -814,5 +773,4 @@ void text_register(void) {
     vm_register(0x2dc, op_font_count);
     vm_register(0x2dd, op_font_name);
     vm_register(0x2de, op_font_find);
-    (void)string_width;
 }

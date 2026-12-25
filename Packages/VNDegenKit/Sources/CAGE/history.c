@@ -1,7 +1,5 @@
 #include "age.h"
 
-static u32 bgr(i32 c) { u32 v = (u32)c; return (v >> 16 & 255) | (v & 0xff00) | (v & 255) << 16; }
-
 static HistRec *push(AG *g) {
     Text *t = &g->text;
     if (t->nrec >= t->crec) {
@@ -26,8 +24,8 @@ void hist_text(AG *g, i32 layout, i32 l, i32 tp, i32 rt, i32 b, const char *s) {
     r->d[2] = tp;
     r->d[3] = rt;
     r->d[4] = b;
-    r->d[5] = (i32)bgr(t->color);
-    r->d[6] = (i32)bgr(t->effColor);
+    r->d[5] = (i32)rgb_of(t->color);
+    r->d[6] = (i32)rgb_of(t->effColor);
     r->d[8] = t->effMode;
     r->d[9] = t->size;
     r->text = ag_strdup(s);
@@ -38,8 +36,8 @@ void hist_break(AG *g, i32 layout) {
     if (!t->recording) return;
     HistRec *r = push(g);
     r->d[0] = layout;
-    r->d[5] = (i32)bgr(t->color);
-    r->d[6] = (i32)bgr(t->effColor);
+    r->d[5] = (i32)rgb_of(t->color);
+    r->d[6] = (i32)rgb_of(t->effColor);
     r->d[8] = t->effMode;
     r->d[10] |= HF_BREAK;
 }
@@ -65,7 +63,6 @@ void hist_boundary(AG *g, i32 layout) {
     t->ent[t->nent].first = t->nrec;
     t->anchor = t->nent;
     t->nent++;
-    t->navOff = 0;
     t->armGroup = true;
 }
 
@@ -75,7 +72,6 @@ void hist_clear(AG *g) {
     t->nrec = 0;
     t->nent = 0;
     t->anchor = 0;
-    t->navOff = 0;
     t->armGroup = false;
 }
 

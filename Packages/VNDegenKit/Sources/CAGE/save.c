@@ -121,6 +121,22 @@ static char *save_path(AG *g, const char *name) {
     return p;
 }
 
+static char *slot_path(AG *g, int slot, const char *ext) {
+    char name[32];
+    snprintf(name, sizeof name, "SAVE%02d.%s", slot, ext);
+    return save_path(g, name);
+}
+
+static void put_packed(Buf *out, const Buf *in) {
+    size_t pn = 0;
+    u8 *packed = lzss_pack(in->d, in->n, &pn);
+    b32(out, (u32)in->n);
+    b32(out, (u32)in->n);
+    if (pn < in->n) { b32(out, (u32)pn); bput(out, packed, pn); }
+    else { b32(out, (u32)in->n); bput(out, in->d, in->n); }
+    free(packed);
+}
+
 static void save_versions(AG *g, i32 *v1, i32 *v2) {
     const char *s = store_setting(&g->st, "SAVEVERSION");
     int v = s ? atoi(s) : 320;
@@ -135,20 +151,9 @@ static bool container_write(AG *g, const char *path, const u8 *payload, size_t n
     b32(&chk, crc_msb(payload, n));
     b32(&chk, crc_ref(payload, n));
     bput(&chk, payload, n);
-    size_t packedN = 0;
-    u8 *packed = lzss_pack(chk.d, chk.n, &packedN);
     Buf src = { 0 };
-    b32(&src, (u32)chk.n);
-    b32(&src, (u32)chk.n);
-    if (packedN < chk.n) {
-        b32(&src, (u32)packedN);
-        bput(&src, packed, packedN);
-    } else {
-        b32(&src, (u32)chk.n);
-        bput(&src, chk.d, chk.n);
-    }
+    put_packed(&src, &chk);
     while (src.n & 3) bzero_(&src, 1);
-    free(packed);
     size_t words = src.n / 4;
     Buf ex = { 0 };
     u32 seed = (u32)time(NULL) * 2654435761u, mult = ((u32)rand() | 1u) & 0xffff;
@@ -264,13 +269,7 @@ static void history_tail(AG *g, Buf *t) {
     for (size_t i = 0; i < s.n; i++) s.d[i] = (u8)~s.d[i];
     bput(&h, s.d, s.n);
     free(s.d);
-    size_t pn = 0;
-    u8 *packed = lzss_pack(h.d, h.n, &pn);
-    b32(t, (u32)h.n);
-    b32(t, (u32)h.n);
-    if (pn < h.n) { b32(t, (u32)pn); bput(t, packed, pn); }
-    else { b32(t, (u32)h.n); bput(t, h.d, h.n); }
-    free(packed);
+    put_packed(t, &h);
     free(h.d);
 }
 
@@ -371,9 +370,7 @@ static bool numbered_write(AG *g, int slot) {
     bput(&b, rec, sizeof rec);
     Buf tail = { 0 };
     history_tail(g, &tail);
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.DAT", slot);
-    char *p = save_path(g, name);
+    char *p = slot_path(g, slot, "DAT");
     bool ok = container_write(g, p, b.d, b.n, tail.d, tail.n);
     free(p);
     free(b.d);
@@ -383,9 +380,7 @@ static bool numbered_write(AG *g, int slot) {
 }
 
 static bool numbered_read(AG *g, int slot) {
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.DAT", slot);
-    char *p = save_path(g, name);
+    char *p = slot_path(g, slot, "DAT");
     size_t n = 0, tn = 0;
     u8 *tail = NULL, hdr[0x124];
     u8 *b = container_read(g, p, &n, &tail, &tn, hdr);
@@ -767,9 +762,7 @@ static void write_sth(AG *g, int slot, Image *im) {
             row[x * 3 + 2] = (u8)c;
         }
     }
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.STH", slot);
-    char *p = save_path(g, name);
+    char *p = slot_path(g, slot, "STH");
     ag_write_file(p, d, n);
     free(p);
     free(d);
@@ -784,9 +777,7 @@ static int op_save(AG *g) {
 }
 
 static int op_meta(AG *g) {
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.DAT", arg_i(g, 2));
-    char *p = save_path(g, name);
+    char *p = slot_path(g, arg_i(g, 2), "DAT");
     char real[2048];
     FILE *f = ag_casepath_resolve(p, real, sizeof real) > 0 ? fopen(real, "rb") : NULL;
     free(p);
@@ -808,17 +799,6 @@ static int op_meta(AG *g) {
 
 static int op_load(AG *g) {
     if (!numbered_read(g, arg_i(g, 2))) { arg_set_i(g, 1, 1); return OP_NEXT; }
-    for (int i = 0; i < AG_FRAMES; i++) {
-        Frame *f = &g->fr[i];
-        if (f->sc) script_free(f->sc);
-        free(f->li);
-        if (f->ls) for (u32 k = 0; k < f->nls; k++) free(f->ls[k].s);
-        free(f->ls);
-        free(f->lir);
-        free(f->lsr);
-        memset(f, 0, sizeof *f);
-    }
-    g->top = 0;
     g->wait = W_NONE;
     g->coState = 0;
     g->in.nhot = 0;
@@ -868,21 +848,19 @@ static int unlink_save(const char *path) {
 }
 
 static int op_delete(AG *g) {
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.DAT", arg_i(g, 2));
-    char *p = save_path(g, name);
+    i32 slot = arg_i(g, 2);
+    char *p = slot_path(g, slot, "DAT");
     int a = unlink_save(p);
     free(p);
-    snprintf(name, sizeof name, "SAVE%02d.STH", arg_i(g, 2));
-    p = save_path(g, name);
+    p = slot_path(g, slot, "STH");
     int b = unlink_save(p);
     free(p);
     arg_set_i(g, 1, b ? 2 : a ? 1 : 0);
     return OP_NEXT;
 }
 
-static bool copy_file(AG *g, const char *from, const char *to) {
-    char *a = save_path(g, from), *b = save_path(g, to);
+static bool copy_slot(AG *g, i32 from, i32 to, const char *ext) {
+    char *a = slot_path(g, from, ext), *b = slot_path(g, to, ext);
     size_t n = 0;
     u8 *d = ag_read_file(a, &n);
     bool ok = d && ag_write_file(b, d, n);
@@ -893,12 +871,8 @@ static bool copy_file(AG *g, const char *from, const char *to) {
 }
 
 static int op_copy(AG *g) {
-    char a[32], b[32], c[32], d[32];
-    snprintf(a, sizeof a, "SAVE%02d.DAT", arg_i(g, 2));
-    snprintf(b, sizeof b, "SAVE%02d.DAT", arg_i(g, 3));
-    snprintf(c, sizeof c, "SAVE%02d.STH", arg_i(g, 2));
-    snprintf(d, sizeof d, "SAVE%02d.STH", arg_i(g, 3));
-    bool x = copy_file(g, a, b), y = copy_file(g, c, d);
+    i32 from = arg_i(g, 2), to = arg_i(g, 3);
+    bool x = copy_slot(g, from, to, "DAT"), y = copy_slot(g, from, to, "STH");
     arg_set_i(g, 1, !y ? 2 : !x ? 1 : 0);
     return OP_NEXT;
 }
@@ -912,9 +886,7 @@ static int op_thumb_write(AG *g) {
 }
 
 static int op_thumb_read(AG *g) {
-    char name[32];
-    snprintf(name, sizeof name, "SAVE%02d.STH", arg_i(g, 2));
-    char *p = save_path(g, name);
+    char *p = slot_path(g, arg_i(g, 2), "STH");
     size_t n = 0;
     u8 *d = ag_read_file(p, &n);
     free(p);

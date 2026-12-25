@@ -38,6 +38,7 @@ static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p
 static inline void wr16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline u32 rgb_of(i32 c) { u32 v = (u32)c; return (v >> 16 & 255) | (v & 0xff00) | (v & 255) << 16; }
 
 size_t ag_lzss(const u8 *src, size_t srcLen, u8 *dst, size_t dstLen);
 
@@ -317,28 +318,23 @@ typedef struct Hotspot {
 typedef struct Input {
     int mx, my;
     u32 buttons;
-    u32 buttonsPrev;
     u32 latch;
     u32 pollAt;
     int wheel;
     u8 keys[256];
     u8 keyAction[256];
     u8 mouseSlot[8];
-    i32 joyButton[32];
     int actionCount;
     u32 mask;
     int scan;
-    bool scanEmptyDone;
     u32 mouseTarget;
     i32 mouseInterval;
     u32 mouseLast;
-    int mouseOwner;
     Hotspot hot[100];
     int nhot;
     bool hotArmed;
     u32 clicks;
     u32 pressed;
-    u32 prevMask;
     int hit, hovered;
     int lastMx, lastMy;
     u32 waitStart;
@@ -371,7 +367,6 @@ typedef struct Sound {
     u32 bgmFadeStart, bgmFadeDur;
     bool bgmFading;
     bool muteNext;
-    u32 duckFlags;
     i32 sfxDelayCh[10];
     u32 sfxDelayAt[10];
     i32 sfxDelayMode[10];
@@ -395,7 +390,6 @@ typedef struct GlyphRec {
 } GlyphRec;
 
 typedef struct Layout {
-    bool defined;
     i32 w, h, ox, oy;
     i32 boundR, boundB;
     i32 resetX, resetY;
@@ -426,7 +420,7 @@ typedef struct Text {
     i32 size, bold, color, effColor, effMode, effX, effY, leading, rubySize, delay, aspect;
     i32 cur;
     Layout lay[10];
-    bool waitIndicator, followLast;
+    bool followLast;
     bool indActive;
     int indLayout;
     u32 indStart;
@@ -435,7 +429,7 @@ typedef struct Text {
     int nrec, crec;
     HistEntry *ent;
     int nent, cent;
-    int anchor, navOff;
+    int anchor;
     bool armGroup;
     i32 winAlpha;
     i32 autoTime[2];
@@ -521,7 +515,6 @@ struct VNAge {
     bool timedRunning;
     int coState;
     u32 coResume;
-    int coFrame;
     int saveFrame;
     Frame pre[AG_FRAMES];
     ProfInt *pint;
