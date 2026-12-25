@@ -40,6 +40,7 @@ typedef struct S3Audio {
     Wav wav;
     Music music;
     vnmidi_font *font;
+    bool fontLogged;
     vnmidi_player *midi;
     float scratch[CHUNK * 2];
     char **tracks;       // _inmm.ini: tracks[k] is the file for CD track k + 2
@@ -65,11 +66,7 @@ void s3_audio_init(S3 *s) {
     S3Audio *a = s3_alloc(sizeof *a);
     pthread_mutex_init(&a->lock, NULL);
     a->rate = s->cfg.audioRate > 0 ? s->cfg.audioRate : 44100;
-    if (s->cfg.soundFontPath) {
-        char err[256] = "";
-        a->font = vnmidi_font_load_fallback(s->cfg.soundFontPath, s->cfg.fallbackSoundFontPath, err, sizeof err);
-        if (err[0]) s3_log(s, "SoundFont: %s", err);
-    }
+    if (s->cfg.soundFontPath) a->font = vnmidi_font_load_async(s->cfg.soundFontPath, s->cfg.fallbackSoundFontPath);
     read_inmm(s, a);
     s->audio = a;
 }
@@ -225,6 +222,11 @@ void s3_midi_play(S3 *s, int n, int loops) {
     s3_midi_stop(s);
     S3Blob b;
     if (!s3_archive_get(&s->ma, (u32)n, &b, NULL)) { s3_log(s, "MIDI %d missing", n); return; }
+    const char *fontError = a->font && !a->fontLogged ? vnmidi_font_error(a->font) : NULL;
+    if (fontError) {
+        a->fontLogged = true;
+        if (fontError[0]) s3_log(s, "SoundFont: %s", fontError);
+    }
     char err[256] = "";
     vnmidi_player *p = vnmidi_player_open(a->font, b.data, b.size, a->rate, err, sizeof err);
     if (!p) { s3_log(s, "MIDI %d: %s", n, err); return; }

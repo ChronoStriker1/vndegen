@@ -30,15 +30,24 @@ static const float quiet_level = 1e-4f;  // -80 dBFS
 
 // TinySoundFont's count of the players sharing a font's samples isn't atomic, so copying and closing take this lock.
 static pthread_mutex_t share_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t load_lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct vnmidi_font {
     tsf *base;
+    int loading, freed;
+    vnmidi_player *waiting;
+    char *path, *fallback;
+    char error[512];
 };
 
 enum state { PLAYING, ENDING, STOPPED, DONE };
 
 struct vnmidi_player {
     tsf *synth;  // NULL without a font
+    vnmidi_font *font;
+    vnmidi_player *next_waiting;
+    tsf *loaded;
+    atomic_int waiting, waited;
     tml_message *song;
     int rate, length_ms, marker_ms;
     char error[160];
@@ -94,7 +103,9 @@ vnmidi_font *vnmidi_font_load(const char *path, char *error, size_t error_size) 
         return NULL;
     }
     struct tsf_stream stream = {file, file_read, file_skip};
+    pthread_mutex_lock(&load_lock);
     tsf *base = tsf_load(&stream);
+    pthread_mutex_unlock(&load_lock);
     fclose(file);
     if (!base) {
         set_error(error, error_size, "%s isn't a SoundFont vnmidi can read", path);
@@ -126,12 +137,90 @@ vnmidi_font *vnmidi_font_load_fallback(const char *path, const char *fallback, c
     return font;
 }
 
+static tsf *player_synth(tsf *base, int sample_rate) {
+    tsf *synth = tsf_copy(base);
+    if (!synth) return NULL;
+    if (!tsf_set_max_voices(synth, MAX_VOICES) || !tsf_channel_set_bank(synth, CHANNELS - 1, 0)) {
+        tsf_close(synth);
+        return NULL;
+    }
+    tsf_set_output(synth, TSF_STEREO_INTERLEAVED, sample_rate, output_gain_db);
+    return synth;
+}
+
+static void font_release(vnmidi_font *font) {
+    tsf_close(font->base);
+    free(font->path);
+    free(font->fallback);
+    free(font);
+}
+
+static void *font_loader(void *arg) {
+    vnmidi_font *font = arg;
+    char error[sizeof font->error] = "";
+    vnmidi_font *loaded = vnmidi_font_load_fallback(font->path, font->fallback, error, sizeof error);
+    pthread_mutex_lock(&share_lock);
+    font->base = loaded ? loaded->base : NULL;
+    snprintf(font->error, sizeof font->error, "%s", error);
+    for (vnmidi_player *p = font->waiting; p; p = p->next_waiting) {
+        p->loaded = font->base ? player_synth(font->base, p->rate) : NULL;
+        if (!p->loaded)
+            snprintf(p->error, sizeof p->error, "%s",
+                     font->base ? "out of memory opening a MIDI file" : "no SoundFont loaded, so MIDI music is silent");
+        p->font = NULL;
+        atomic_store_explicit(&p->waiting, 0, memory_order_release);
+    }
+    font->waiting = NULL;
+    font->loading = 0;
+    if (font->freed) font_release(font);
+    pthread_mutex_unlock(&share_lock);
+    free(loaded);
+    return NULL;
+}
+
+static char *copy_string(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *c = malloc(n);
+    if (c) memcpy(c, s, n);
+    return c;
+}
+
+vnmidi_font *vnmidi_font_load_async(const char *path, const char *fallback) {
+    vnmidi_font *font = calloc(1, sizeof *font);
+    if (!font) return NULL;
+    font->path = copy_string(path);
+    font->fallback = fallback ? copy_string(fallback) : NULL;
+    if (!font->path || (fallback && !font->fallback)) {
+        font_release(font);
+        return NULL;
+    }
+    font->loading = 1;
+    pthread_attr_t attr;
+    pthread_t thread;
+    int started = !pthread_attr_init(&attr);
+    if (started) {
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        pthread_attr_setstacksize(&attr, 4 << 20);
+        started = !pthread_create(&thread, &attr, font_loader, font);
+        pthread_attr_destroy(&attr);
+    }
+    if (!started) font_loader(font);
+    return font;
+}
+
+const char *vnmidi_font_error(vnmidi_font *font) {
+    pthread_mutex_lock(&share_lock);
+    const char *error = font->loading ? NULL : font->error;
+    pthread_mutex_unlock(&share_lock);
+    return error;
+}
+
 void vnmidi_font_free(vnmidi_font *font) {
     if (!font) return;
     pthread_mutex_lock(&share_lock);
-    tsf_close(font->base);
+    if (font->loading) font->freed = 1;
+    else font_release(font);
     pthread_mutex_unlock(&share_lock);
-    free(font);
 }
 
 // Ends every sound within about 10 ms: a quick release rather than a cut, which would click.
@@ -271,27 +360,31 @@ vnmidi_player *vnmidi_player_open(vnmidi_font *font, const void *data, size_t si
         set_error(error, error_size, "can't read the MIDI file, or it has no events");
         return NULL;
     }
-    p->rate = sample_rate;
     p->marker_ms = -1;
     for (const tml_message *m = p->song; m; m = m->next) {
         p->length_ms = (int)m->time;
         if (m->type == TML_CONTROL_CHANGE && (m->control & 127) == 111 && p->marker_ms < 0) p->marker_ms = (int)m->time;
     }
 
-    if (font) {
-        pthread_mutex_lock(&share_lock);
-        p->synth = tsf_copy(font->base);
-        pthread_mutex_unlock(&share_lock);
+    p->rate = sample_rate;
+    int no_memory = 0;
+    pthread_mutex_lock(&share_lock);
+    if (font && font->loading) {
+        p->font = font;
+        p->next_waiting = font->waiting;
+        font->waiting = p;
+        atomic_init(&p->waiting, 1);
+    } else if (font && font->base) {
         // Creating every channel and voice now keeps render from allocating.
-        if (!p->synth || !tsf_set_max_voices(p->synth, MAX_VOICES) ||
-            !tsf_channel_set_bank(p->synth, CHANNELS - 1, 0)) {
-            vnmidi_player_close(p);
-            set_error(error, error_size, "out of memory opening a MIDI file");
-            return NULL;
-        }
-        tsf_set_output(p->synth, TSF_STEREO_INTERLEAVED, sample_rate, output_gain_db);
+        no_memory = !(p->synth = player_synth(font->base, sample_rate));
     } else {
         snprintf(p->error, sizeof p->error, "no SoundFont loaded, so MIDI music is silent");
+    }
+    pthread_mutex_unlock(&share_lock);
+    if (no_memory) {
+        vnmidi_player_close(p);
+        set_error(error, error_size, "out of memory opening a MIDI file");
+        return NULL;
     }
 
     atomic_init(&p->volume, 1.0f);
@@ -310,16 +403,27 @@ vnmidi_player *vnmidi_player_open(vnmidi_font *font, const void *data, size_t si
 
 void vnmidi_player_close(vnmidi_player *player) {
     if (!player) return;
-    if (player->synth) {
-        pthread_mutex_lock(&share_lock);
-        tsf_close(player->synth);
-        pthread_mutex_unlock(&share_lock);
+    pthread_mutex_lock(&share_lock);
+    if (player->font) {
+        vnmidi_player **link = &player->font->waiting;
+        while (*link != player) link = &(*link)->next_waiting;
+        *link = player->next_waiting;
     }
+    tsf_close(player->synth);
+    tsf_close(player->loaded);
+    pthread_mutex_unlock(&share_lock);
     tml_free(player->song);
     free(player);
 }
 
-const char *vnmidi_player_error(const vnmidi_player *player) { return player->error[0] ? player->error : NULL; }
+const char *vnmidi_player_error(const vnmidi_player *player) {
+    if (atomic_load_explicit(&player->waiting, memory_order_acquire)) return NULL;
+    return player->error[0] ? player->error : NULL;
+}
+
+int vnmidi_player_waited(const vnmidi_player *player) {
+    return atomic_load_explicit(&player->waited, memory_order_relaxed);
+}
 
 static int loop_target(vnmidi_player *p) {
     int start = atomic_load_explicit(&p->loop_start_ms, memory_order_relaxed);
@@ -337,6 +441,23 @@ int vnmidi_player_render(vnmidi_player *p, float *out, int frames) {
         p->ms = 0;
     } else if (request >= 0) {
         jump(p, request);
+    }
+
+    if (!p->synth && atomic_load_explicit(&p->waiting, memory_order_acquire)) {
+        memset(out, 0, (size_t)frames * 2 * sizeof(float));
+        atomic_store_explicit(&p->waited, 1, memory_order_relaxed);
+        atomic_store_explicit(&p->position_ms, (int)p->ms, memory_order_relaxed);
+        atomic_store_explicit(&p->playing, p->state == PLAYING, memory_order_relaxed);
+        return p->state == PLAYING ? frames : 0;
+    }
+    atomic_store_explicit(&p->waited, 0, memory_order_relaxed);
+    if (p->loaded) {
+        p->synth = p->loaded;
+        p->loaded = NULL;
+        if (p->state == PLAYING) {
+            p->state = STOPPED;
+            jump(p, p->ms);
+        }
     }
 
     float tempo = atomic_load_explicit(&p->tempo, memory_order_relaxed);

@@ -133,7 +133,7 @@ Add the new plugin to the `engines` list in `App/VNDegenApp.swift`. The detector
 
 An engine that looks fonts up by Windows name resolves them with `vnfont_resolve` from `Engines/Shared/vnfont.h`. It compiles `vnfont.c` into the engine and passes `vnfont_init` the table and folders that `FontPack.table` and `FontPack.folders` give. See [fonts.md](fonts.md).
 
-An engine that plays MIDI music uses vnmidi from `Engines/Shared/vnmidi.h`. It compiles `vnmidi.c`, or depends on the `CVNMidi` package target, and loads the General MIDI SoundFont from `MIDISoundFont.url`, the player's from Settings or the bundled one, with `MIDISoundFont.fallbackURL` through `vnmidi_font_load_fallback`. See [midi.md](midi.md).
+An engine that plays MIDI music uses vnmidi from `Engines/Shared/vnmidi.h`. It compiles `vnmidi.c`, or depends on the `CVNMidi` package target, and loads the General MIDI SoundFont from `MIDISoundFont.url`, the player's from Settings or the bundled one, with `MIDISoundFont.fallbackURL` through `vnmidi_font_load_async`, which decodes it on a thread of its own. See [midi.md](midi.md).
 
 An engine that plays movies uses vnvideo from `Engines/Shared/vnvideo.h`, through the `CVNVideo` package target, for MPEG-1 and for Ogg Theora with Opus sound. See [video.md](video.md).
 

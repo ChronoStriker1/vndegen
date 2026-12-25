@@ -49,6 +49,7 @@ struct Decoder {
     int64_t length = -1;                         // in frames, or -1 until the end is reached
     int64_t tagLoopStart = -1, tagLoopEnd = -1;  // the file's own loop, if it has one
     int64_t pos = 0;
+    bool waiting = false;
 
     virtual ~Decoder() = default;
     // Reads up to `frames` frames of interleaved samples. Fewer means the file ended.
@@ -193,7 +194,7 @@ struct SoundFont {
     std::mutex mutex;
     std::string path, fallback;
     vnmidi_font *font = nullptr;
-    bool tried = false;
+    bool tried = false, logged = false;
 
     ~SoundFont() { if (font) vnmidi_font_free(font); }
 };
@@ -204,7 +205,8 @@ struct MidiDecoder : Decoder {
     ~MidiDecoder() override { vnmidi_player_close(player); }
     int read(float *out, int frames) override {
         int n = vnmidi_player_render(player, out, frames);
-        pos += n;
+        waiting = vnmidi_player_waited(player);
+        if (!waiting) pos += n;
         return n;
     }
     bool seek(int64_t frame) override {
@@ -226,13 +228,12 @@ std::unique_ptr<Decoder> openMidi(const std::vector<uint8_t> &bytes, SoundFont &
         std::lock_guard lock(sf.mutex);
         if (!sf.tried) {
             sf.tried = true;
-            char error[256] = "";
             if (sf.path.empty()) log("audio: no SoundFont set, MIDI files play silently");
-            else {
-                sf.font = vnmidi_font_load_fallback(sf.path.c_str(), sf.fallback.c_str(), error, sizeof error);
-                if (!sf.font) log("audio: can't load SoundFont: " + std::string(error));
-                else if (*error) log("audio: " + std::string(error));
-            }
+            else sf.font = vnmidi_font_load_async(sf.path.c_str(), sf.fallback.c_str());
+        }
+        if (const char *error = sf.font && !sf.logged ? vnmidi_font_error(sf.font) : nullptr) {
+            sf.logged = true;
+            if (*error) log("audio: SoundFont: " + std::string(error));
         }
         font = sf.font;
     }
@@ -503,6 +504,7 @@ struct Audio::Impl {
             if (s.loop && end > 0 && !s.tempoNative) want = int(std::clamp<int64_t>(end - d.pos, 0, chunkFrames));
             int64_t before = d.pos;
             int n = want > 0 ? d.read(buf, want) : 0;
+            if (d.waiting) break;
             if (n > 0) {
                 emptySinceSeek = false;
                 for (int i = 0; i < n; i++) {

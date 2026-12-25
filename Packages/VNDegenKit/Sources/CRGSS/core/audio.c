@@ -94,6 +94,7 @@ static float gain_for(int volume) {
 }
 
 static void ensure_font(void);
+static void log_font(void);
 
 // MARK: Streams
 
@@ -152,6 +153,7 @@ static Stream *stream_open(uint8_t *data, size_t size, const char *name) {
         s->frames = (int64_t)s->wav.totalPCMFrameCount;
     } else if (has_prefix(data, size, "MThd")) {
         ensure_font();
+        log_font();
         char error[256] = "";
         s->midi = vnmidi_player_open(soundFont, data, size, AUDIO_RATE, error, sizeof error);
         if (!s->midi) {
@@ -395,9 +397,8 @@ void audio_set_movie(vnvideo *video) {
 
 // MARK: The host's side
 
-// The SoundFont the host asked for, loaded when the game first plays MIDI, on the game thread, since decoding it takes
-// a moment. The player may have chosen another in Settings since the last game.
 static char wantedFont[2048], wantedFallback[2048], loadedFonts[4100];
+static bool fontLogged;
 
 static void ensure_font(void) {
     char wanted[sizeof loadedFonts];
@@ -408,11 +409,17 @@ static void ensure_font(void) {
     if (wantedFont[0] || wantedFallback[0]) {
         const char *path = wantedFont[0] ? wantedFont : wantedFallback;
         const char *fallback = wantedFont[0] && wantedFallback[0] ? wantedFallback : NULL;
-        char error[512] = "";
-        soundFont = vnmidi_font_load_fallback(path, fallback, error, sizeof error);
-        if (error[0]) rgss_log("audio: SoundFont: %s", error);
+        soundFont = vnmidi_font_load_async(path, fallback);
     }
+    fontLogged = false;
     snprintf(loadedFonts, sizeof loadedFonts, "%s", wanted);
+}
+
+static void log_font(void) {
+    const char *error = !fontLogged && soundFont ? vnmidi_font_error(soundFont) : NULL;
+    if (!error) return;
+    fontLogged = true;
+    if (error[0]) rgss_log("audio: SoundFont: %s", error);
 }
 
 void audio_start(const char *path, const char *fallback) {
