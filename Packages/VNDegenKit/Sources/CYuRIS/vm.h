@@ -144,6 +144,7 @@ void yr_fail(YR *y, const char *fmt, ...);
 
 // ---- expr.c ----
 YVal yr_eval(YR *y, YTask *t, const u8 *p, u32 n);
+YVal yr_binary(u8 op, YVal a, YVal b);
 bool yr_lvalue(YR *y, YTask *t, const u8 *p, u32 n, YRef *out);
 i64 yr_ref_value(u32 vid, long index);
 YVal yr_ref_get(YR *y, YTask *t, const YRef *r);
