@@ -16,7 +16,7 @@ VNAge *vnage_open(const VNAgeConfig *cfg, char *err, size_t errSize) {
     if (cfg->logPath) g->log = fopen(cfg->logPath, "a");
     g->gameDir = ag_strdup(cfg->gameDir);
     g->saveDir = cfg->saveDir ? ag_strdup(cfg->saveDir) : NULL;
-    if (!store_open(&g->st, cfg->gameDir, err, errSize)) { vnage_close(g); return NULL; }
+    if (!store_open(g, &g->st, cfg->gameDir, err, errSize)) { vnage_close(g); return NULL; }
     g->width = 1024;
     g->height = 576;
     const char *sx = store_setting(&g->st, "SCREENX"), *sy = store_setting(&g->st, "SCREENY");

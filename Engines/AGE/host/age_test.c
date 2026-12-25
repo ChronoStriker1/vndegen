@@ -811,6 +811,32 @@ static void test_entry19(void) {
     rm_rf(dir);
 }
 
+static void test_entry20(void) {
+    char dir[128], logPath[300], aaiPath[300];
+    make_temp_dir(dir, sizeof dir);
+    snprintf(logPath, sizeof logPath, "%s/age.log", dir);
+    snprintf(aaiPath, sizeof aaiPath, "%s/APPEND01.AAI", dir);
+    u32 code[] = {0x2};
+    size_t sn = 0;
+    u8 *sc = make_script(code, 1, &sn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}};
+    write_game(dir, "Test AGE", items, 1, NULL, 0);
+    free(sc);
+    ag_write_file(aaiPath, "S4AC", 4);
+
+    VNAgeConfig cfg = {.gameDir = dir, .logPath = logPath, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry20 open with broken AAI");
+    if (n) vnage_close(n);
+
+    size_t ln = 0;
+    u8 *log = ag_read_file(logPath, &ln);
+    check(log && strstr((const char *)log, "APPEND01.AAI") != NULL, "entry20 broken append catalog is logged");
+    free(log);
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -826,6 +852,7 @@ int main(void) {
     test_entry17();
     test_entry18();
     test_entry19();
+    test_entry20();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

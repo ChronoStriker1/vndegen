@@ -140,7 +140,7 @@ static bool load_catalog(Store *s, const char *path, bool append, char *err, siz
     return ok;
 }
 
-bool store_open(Store *s, const char *dir, char *err, size_t errSize) {
+bool store_open(AG *g, Store *s, const char *dir, char *err, size_t errSize) {
     memset(s, 0, sizeof *s);
     s->dir = ag_strdup(dir);
     char *p = ag_fmt("%s/SYS4INI.BIN", dir);
@@ -157,7 +157,7 @@ bool store_open(Store *s, const char *dir, char *err, size_t errSize) {
         if (l < 4 || strcasecmp(n + l - 4, ".AAI")) continue;
         char *q = ag_fmt("%s/%s", dir, n);
         char e2[256];
-        if (!load_catalog(s, q, true, e2, sizeof e2)) ag_log(NULL, "%s", e2);
+        if (!load_catalog(s, q, true, e2, sizeof e2)) ag_log(g, "%s", e2);
         free(q);
     }
     return true;

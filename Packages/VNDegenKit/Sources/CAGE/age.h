@@ -77,7 +77,7 @@ typedef struct Store {
     char gameId[0xe8];
 } Store;
 
-bool store_open(Store *s, const char *dir, char *err, size_t errSize);
+bool store_open(AG *g, Store *s, const char *dir, char *err, size_t errSize);
 void store_close(Store *s);
 const CatEntry *store_entry(Store *s, u32 id);
 u8 *store_read(Store *s, u32 id, size_t *size);
