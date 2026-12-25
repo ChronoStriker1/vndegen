@@ -647,7 +647,7 @@ int sa_party_post_effect(const Party *p, int unit, int post);
 int sa_party_post_index(const Party *p, const char *name);
 void sa_party_set_post(Party *p, int post, int unit);
 void sa_party_unit_stats(const Party *p, int row, int level, int *out);
-void sa_party_unbench(Party *p, Vfs *vfs, int index, int slot);
+bool sa_party_unbench(Party *p, Vfs *vfs, int index, int slot);
 int sa_party_members(const Party *p);
 int sa_party_max_hp(const Party *p, int slot);
 int sa_party_max_mp(const Party *p, int slot);

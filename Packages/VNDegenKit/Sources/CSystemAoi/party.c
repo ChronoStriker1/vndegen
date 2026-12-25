@@ -617,8 +617,8 @@ int sa_party_members(const Party *p) {
     return n;
 }
 
-bool sa_party_bench(Party *p, int slot) {
-    if (slot < 0 || slot >= PARTY_SLOTS || !p->unit[slot] || p->benchCount == PARTY_BENCH || sa_party_members(p) <= 1) return false;
+static bool bench_slot(Party *p, int slot) {
+    if (slot < 0 || slot >= PARTY_SLOTS || !p->unit[slot] || p->benchCount == PARTY_BENCH) return false;
     Bench *b = &p->bench[p->benchCount++];
     b->unit = p->unit[slot];
     b->hp = p->hp[slot];
@@ -636,12 +636,16 @@ bool sa_party_bench(Party *p, int slot) {
     return true;
 }
 
-void sa_party_unbench(Party *p, Vfs *vfs, int index, int slot) {
-    if (index < 0 || index >= p->benchCount || slot < 0 || slot >= PARTY_SLOTS) return;
+bool sa_party_bench(Party *p, int slot) {
+    return sa_party_members(p) > 1 && bench_slot(p, slot);
+}
+
+bool sa_party_unbench(Party *p, Vfs *vfs, int index, int slot) {
+    if (index < 0 || index >= p->benchCount || slot < 0 || slot >= PARTY_SLOTS || sa_party_unit_row(p, p->bench[index].unit) < 0) return false;
     Bench b = p->bench[index];
     memmove(p->bench + index, p->bench + index + 1, sizeof(Bench) * (size_t)(p->benchCount - index - 1));
     p->benchCount--;
-    if (p->unit[slot]) sa_party_bench(p, slot);
+    if (p->unit[slot]) bench_slot(p, slot);
     sa_party_place(p, vfs, slot, b.unit);
     p->hp[slot] = b.hp;
     p->mp[slot] = b.mp;
@@ -650,4 +654,5 @@ void sa_party_unbench(Party *p, Vfs *vfs, int index, int slot) {
     p->equip[slot] = b.equip;
     p->sp[slot] = b.sp;
     memcpy(p->trained[slot], b.trained, sizeof b.trained);
+    return true;
 }

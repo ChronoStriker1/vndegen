@@ -341,8 +341,7 @@ static void apply(SA *s, int from, int to) {
         if (sa_party_bench(p, mainSlot[from - HOVER_MAIN]) && is_tile(to)) sa_party_set_reserve(p, p->benchCount - 1, to - HOVER_BENCH);
     } else if (b >= 0 && is_main(to)) {
         int unit = p->bench[b].unit;
-        leave_post(p, unit);
-        sa_party_unbench(p, &s->vfs, b, mainSlot[to - HOVER_MAIN]);
+        if (sa_party_unbench(p, &s->vfs, b, mainSlot[to - HOVER_MAIN])) leave_post(p, unit);
     } else if (b >= 0 && is_tile(to)) {
         leave_post(p, p->bench[b].unit);
         sa_party_set_reserve(p, b, to - HOVER_BENCH);
