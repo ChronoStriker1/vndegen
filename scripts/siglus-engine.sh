@@ -24,7 +24,7 @@ if artifact_ready "$dest/.vndegen-engine" "$dest/VNSiglus.xcframework" "$dest/li
 ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$header"; echo "$ios_target $mac_target"; cd "$engines" &&
+key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$root/scripts/lib/rust_notices.py" "$header"; echo "$ios_target $mac_target"; cd "$engines" &&
   find siglus_rs vnsiglus wmv_stub licenses -name target -prune -o -type f -print0 |
   LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
 outputs=("$dest/VNSiglus.xcframework" "$dest/licenses")
@@ -51,52 +51,21 @@ rust_build_cdylib_xcframework VNSiglus libvnsiglus.dylib --release --locked -p v
 (cd "$src" && rustup run "$toolchain" cargo metadata --locked --format-version 1 >"$work/metadata.json")
 (cd "$src" && rustup run "$toolchain" cargo tree --locked -p vnsiglus --features reallive --target aarch64-apple-ios -e normal,build \
   --prefix none --format '{p}' >"$work/crates.txt")
-python3 - "$engines" "$work" "$artifact_stage/licenses" <<'PY'
-import json, os, re, sys
+PYTHONPATH="$root/scripts/lib" python3 - "$engines" "$work" "$artifact_stage/licenses" <<'PY'
+import os, sys
+from rust_notices import collect_crate_notices, write_notice
 engines, work, out = sys.argv[1:]
 src = os.path.join(engines, "siglus_rs")
 texts = os.path.join(engines, "licenses")
-meta = json.load(open(os.path.join(work, "metadata.json")))
-packages = {(p["name"], p["version"]): p for p in meta["packages"]}
-license_file = re.compile(r"(?i)^(licen[cs]e|copying|notice|unlicense|copyright)")
-def write(name, text):
-    with open(os.path.join(out, name + ".txt"), "w") as f:
-        f.write(text)
-write("SiglusEngine and RealLive - siglus_rs", "siglus_rs, https://github.com/xmoezzz/siglus_rs. Its source, with "
+write_notice(out, "SiglusEngine and RealLive - siglus_rs", "siglus_rs, https://github.com/xmoezzz/siglus_rs. Its source, with "
       "VNDegen's changes, is Engines/Siglus/siglus_rs in VNDegen's repository.\n\n"
       + open(os.path.join(src, "LICENSE-MPL-2.0")).read())
-write("SiglusEngine and RealLive - libtheora", "theora-rs in siglus_rs is a rewrite of libtheora 1.2.0, "
+write_notice(out, "SiglusEngine and RealLive - libtheora", "theora-rs in siglus_rs is a rewrite of libtheora 1.2.0, "
       "https://gitlab.xiph.org/xiph/theora.\n\n" + open(os.path.join(texts, "libtheora.txt")).read())
-missing = []
-seen = set()
-for line in open(os.path.join(work, "crates.txt")):
-    parts = line.split()
-    if len(parts) < 2 or (parts[0], parts[1]) in seen:
-        continue
-    seen.add((parts[0], parts[1]))
-    package = packages[(parts[0], parts[1].lstrip("v"))]
-    folder = os.path.dirname(package["manifest_path"])
-    if folder.startswith(engines + os.sep):
-        continue  # siglus_rs's crates, under its license above, and VNDegen's own, under VNDegen's
-    files = sorted(f for f in os.listdir(folder) if license_file.match(f) and os.path.isfile(os.path.join(folder, f)))
-    title = f"{package['name']} {package['version']}"
-    header = f"{title}, {package.get('repository') or package.get('homepage') or 'crates.io'}\n"
-    if files:
-        body = "\n\n".join(open(os.path.join(folder, f), errors="replace").read() for f in files)
-    else:
-        expression = package.get("license") or ""
-        chosen = next((spdx for spdx in ("MIT", "Zlib", "Apache-2.0", "MPL-2.0", "CC0-1.0") if re.search(rf"\b{re.escape(spdx)}\b", expression)), None)
-        if not chosen:
-            missing.append(f"{title} ({expression or 'no license'})")
-            continue
-        authors = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in package.get("authors") or []) or f"the {package['name']} authors"
-        body = f"License: {expression}, used under {chosen}.\n\n"
-        if chosen in ("MIT", "Zlib"):
-            body += f"Copyright (c) {authors}\n\n"
-        body += open(os.path.join(texts, chosen + ".txt")).read()
-    write(f"SiglusEngine and RealLive - {title}", header + "\n" + body)
-if missing:
-    sys.exit("error: no license text for " + ", ".join(missing))
+collect_crate_notices(
+    work, out, "SiglusEngine and RealLive", texts=texts,
+    accepted=("MIT", "Zlib", "Apache-2.0", "MPL-2.0", "CC0-1.0"), exclude_prefix=engines,
+)
 print(f"{len(os.listdir(out))} notices")
 PY
 artifact_commit siglus "$key"

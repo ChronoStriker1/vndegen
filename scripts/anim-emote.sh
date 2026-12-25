@@ -24,7 +24,7 @@ if artifact_ready "$dest/.vndegen-engine" "$dest/VNEmote.xcframework" "$dest/lic
 ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$header"; echo "$ios_target $mac_target"; cd "$engine" &&
+key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$root/scripts/lib/rust_notices.py" "$header"; echo "$ios_target $mac_target"; cd "$engine" &&
   find vnemote third_party vendor -name target -prune -o -type f -print0 |
   LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
 outputs=("$dest/VNEmote.xcframework" "$dest/licenses")
@@ -49,41 +49,16 @@ rust_build_cdylib_xcframework VNEmote libvnemote.dylib --release --offline --loc
 (cd "$src" && rustup run "$toolchain" cargo metadata --offline --locked --format-version 1 >"$work/metadata.json")
 (cd "$src" && rustup run "$toolchain" cargo tree --offline --locked --target aarch64-apple-ios -e normal,build \
   --prefix none --format '{p}' >"$work/crates.txt")
-python3 - "$engine" "$work" "$artifact_stage/licenses" <<'PY'
-import json, os, re, sys
+PYTHONPATH="$root/scripts/lib" python3 - "$engine" "$work" "$artifact_stage/licenses" <<'PY'
+import os, sys
+from rust_notices import collect_crate_notices, write_notice
 engine, work, out = sys.argv[1:]
 eluna = os.path.join(engine, "third_party", "eluna_rs")
-meta = json.load(open(os.path.join(work, "metadata.json")))
-packages = {(p["name"], p["version"]): p for p in meta["packages"]}
-license_file = re.compile(r"(?i)^(licen[cs]e|copying|notice|unlicense|copyright)")
-def write(name, text):
-    with open(os.path.join(out, name + ".txt"), "w") as f:
-        f.write(text)
-write("ANIM E-mote - eluna", "eluna, https://github.com/xmoezzz/eluna. Its library's source is "
+write_notice(out, "ANIM E-mote - eluna", "eluna, https://github.com/xmoezzz/eluna. Its library's source is "
       "Engines/ANIM/third_party/eluna_rs in VNDegen's repository.\n\n" + open(os.path.join(eluna, "LICENSE-MPL-2.0")).read())
-write("ANIM E-mote - eluna player", "The ANIM runtime's E-mote drawing follows eluna's player, "
+write_notice(out, "ANIM E-mote - eluna player", "The ANIM runtime's E-mote drawing follows eluna's player, "
       "https://github.com/xmoezzz/eluna, under the MIT license.\n\n" + open(os.path.join(eluna, "LICENSE-MIT.txt")).read())
-missing = []
-seen = set()
-for line in open(os.path.join(work, "crates.txt")):
-    parts = line.split()
-    if len(parts) < 2 or (parts[0], parts[1]) in seen:
-        continue
-    seen.add((parts[0], parts[1]))
-    package = packages[(parts[0], parts[1].lstrip("v"))]
-    folder = os.path.dirname(os.path.realpath(package["manifest_path"]))
-    if not folder.startswith(os.path.join(os.path.realpath(engine), "vendor") + os.sep):
-        continue
-    files = sorted(f for f in os.listdir(folder) if license_file.match(f) and os.path.isfile(os.path.join(folder, f)))
-    title = f"{package['name']} {package['version']}"
-    if not files:
-        missing.append(title)
-        continue
-    header = f"{title}, {package.get('repository') or package.get('homepage') or 'crates.io'}\n"
-    body = "\n\n".join(open(os.path.join(folder, f), errors="replace").read() for f in files)
-    write(f"ANIM E-mote - {title}", header + "\n" + body)
-if missing:
-    sys.exit("error: no license text for " + ", ".join(missing))
+collect_crate_notices(work, out, "ANIM E-mote", only_prefix=os.path.join(engine, "vendor"))
 print(f"{len(os.listdir(out))} notices")
 PY
 artifact_commit anim "$key"
