@@ -69,7 +69,11 @@ static void print_state(EG *t) {
 }
 
 static int choice_y(EG *t, int pick) {
-    ChoiceBox *c = &t->choice[pick - 1 < 0 ? 0 : pick - 1];
+    int idx = pick - 1;
+    if (idx < 0) idx = 0;
+    if (t->choiceCount > 0 && idx >= t->choiceCount) idx = t->choiceCount - 1;
+    if (idx >= 8) idx = 7;
+    ChoiceBox *c = &t->choice[idx];
     return c->y + c->h / 2;
 }
 
