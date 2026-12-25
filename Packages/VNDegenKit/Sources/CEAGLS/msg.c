@@ -120,7 +120,6 @@ void msg_show(EG *e, int id, const char *text) {
     e->textId = id;
     e->textShown = 0;
     e->textStart = e->now;
-    e->textDone = false;
     e->autoAt = 0;
     layout(e);
     add_log(e);
@@ -171,12 +170,12 @@ void msg_draw(EG *e, u32 *dst) {
         const Font *f = msg_font(e, 1);
         int x0 = e->nameRect[0], y0 = e->nameRect[1], x1 = e->nameRect[2], y1 = e->nameRect[3];
         int tw = text_width(e->speaker, f->size, f->spacing);
-        text_draw(e, dst, e->W, e->H, e->speaker, (x0 + x1 - tw) / 2, (y0 + y1 - f->size) / 2, f->size, f->spacing, 0xffffffffu, false);
+        text_draw(dst, e->W, e->H, e->speaker, (x0 + x1 - tw) / 2, (y0 + y1 - f->size) / 2, f->size, f->spacing, 0xffffffffu, false);
     }
     int shown = e->textShown < cellCount ? e->textShown : cellCount;
     for (int i = 0; i < shown; i++) {
         Cell *c = &cells[i];
-        text_draw(e, dst, e->W, e->H, c->ch, c->x, c->y, c->size, c->spacing, c->color, true);
+        text_draw(dst, e->W, e->H, c->ch, c->x, c->y, c->size, c->spacing, c->color, true);
     }
     if (e->text && shown >= cellCount && e->th[0].wait == W_TEXT && e->mesImg[3]) {
         int r[9] = {0};
@@ -236,6 +235,6 @@ void choice_draw(EG *e, u32 *dst) {
         int x = hov ? c->hx : c->x, y = hov ? c->hy : c->y;
         if (im) blit_part(dst, e->W, e->H, im, hov ? c->hsx : c->sx, hov ? c->hsy : c->sy, c->w, c->h, x, y, 255);
         const Font *f = msg_font(e, 0);
-        text_draw(e, dst, e->W, e->H, c->text, x + (hov ? c->htx : c->tx), y + (hov ? c->hty : c->ty), f->size, f->spacing, e->textWhite ? 0xffffffffu : TEXT_COLOR, true);
+        text_draw(dst, e->W, e->H, c->text, x + (hov ? c->htx : c->tx), y + (hov ? c->hty : c->ty), f->size, f->spacing, e->textWhite ? 0xffffffffu : TEXT_COLOR, true);
     }
 }

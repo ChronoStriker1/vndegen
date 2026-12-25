@@ -1,10 +1,5 @@
 #include "br.h"
 
-static int kv(Node *entry, const char *key, int dflt) {
-    Node *v = sx_cdr_value(sx_find(entry, key));
-    return v && v->t == N_INT ? v->i : dflt;
-}
-
 static MsgCfg *msg_cfg(BR *e, int id) {
     if (id < 0 || id >= BR_MSGWIN) id = 0;
     MsgCfg *c = &e->msgCfg[id];
@@ -16,28 +11,26 @@ static MsgCfg *msg_cfg(BR *e, int id) {
         c->loaded = false;
         return msg_cfg(e, 0);
     }
-    c->x = kv(entry, "window-position-x", 40);
-    c->y = kv(entry, "window-position-y", 400);
-    c->w = kv(entry, "window-width", 720);
-    c->h = kv(entry, "window-height", 200);
+    c->x = sx_kv_int(entry, "window-position-x", 40);
+    c->y = sx_kv_int(entry, "window-position-y", 400);
     c->bg = sx_cdr_value(sx_find(entry, "window-bg-imageUrl"));
-    c->tx = kv(entry, "ta-offset-x", 10);
-    c->ty = kv(entry, "ta-offset-y", 32);
-    c->tw = kv(entry, "ta-width", 700);
-    c->th = kv(entry, "ta-height", 176);
-    c->size = kv(entry, "ta-font-size", 22);
-    c->cpl = kv(entry, "ta-chars-per-line", 0);
-    c->pitch = kv(entry, "ta-line-pitch", 0);
-    c->ruby = kv(entry, "ta-ruby-font-size", 12);
-    c->edge = (u32)kv(entry, "ta-font-edge-color.r", 0) | (u32)kv(entry, "ta-font-edge-color.g", 0) << 8 | (u32)kv(entry, "ta-font-edge-color.b", 0) << 16;
-    c->edgeOn = kv(entry, "ta-font-edge-color.a", 255) > 0;
-    c->kwx = kv(entry, "ta-keywait-icon-posx", c->tw - c->size);
-    c->kwy = kv(entry, "ta-keywait-icon-posy", c->th - c->size);
-    c->kwIcon = kv(entry, "ta-keywait-icon", 200);
-    c->kwIconAuto = kv(entry, "ta-keywait-icon-1", 201);
-    c->speed[0] = kv(entry, "ta-display-speed-low", 100);
-    c->speed[1] = kv(entry, "ta-display-speed-middle", 30);
-    c->speed[2] = kv(entry, "ta-display-speed-high", 10);
+    c->tx = sx_kv_int(entry, "ta-offset-x", 10);
+    c->ty = sx_kv_int(entry, "ta-offset-y", 32);
+    c->tw = sx_kv_int(entry, "ta-width", 700);
+    c->th = sx_kv_int(entry, "ta-height", 176);
+    c->size = sx_kv_int(entry, "ta-font-size", 22);
+    c->cpl = sx_kv_int(entry, "ta-chars-per-line", 0);
+    c->pitch = sx_kv_int(entry, "ta-line-pitch", 0);
+    c->ruby = sx_kv_int(entry, "ta-ruby-font-size", 12);
+    c->edge = (u32)sx_kv_int(entry, "ta-font-edge-color.r", 0) | (u32)sx_kv_int(entry, "ta-font-edge-color.g", 0) << 8 | (u32)sx_kv_int(entry, "ta-font-edge-color.b", 0) << 16;
+    c->edgeOn = sx_kv_int(entry, "ta-font-edge-color.a", 255) > 0;
+    c->kwx = sx_kv_int(entry, "ta-keywait-icon-posx", c->tw - c->size);
+    c->kwy = sx_kv_int(entry, "ta-keywait-icon-posy", c->th - c->size);
+    c->kwIcon = sx_kv_int(entry, "ta-keywait-icon", 200);
+    c->kwIconAuto = sx_kv_int(entry, "ta-keywait-icon-1", 201);
+    c->speed[0] = sx_kv_int(entry, "ta-display-speed-low", 100);
+    c->speed[1] = sx_kv_int(entry, "ta-display-speed-middle", 30);
+    c->speed[2] = sx_kv_int(entry, "ta-display-speed-high", 10);
     return c;
 }
 
@@ -175,7 +168,7 @@ void msg_append(BR *e, const char *s) {
         put_glyph(e, p);
         p += br_sjis_len(p);
     }
-    if (e->skipping || m->instant) m->shown = m->count;
+    if (e->skipping) m->shown = m->count;
     m->lastReveal = e->now;
 }
 
@@ -231,7 +224,7 @@ bool msg_typing(BR *e) { return e->msg.shown < e->msg.count; }
 void msg_tick(BR *e) {
     Msg *m = &e->msg;
     reveal(e);
-    bool advance = e->lPress || e->wheelDown;
+    bool advance = e->lPress;
     if (e->skipping) {
         m->shown = m->count;
         e->wait = W_NONE;
@@ -258,7 +251,7 @@ static void draw_glyph_layer(BR *e, Image *L, Glyph *g, MsgCfg *c) {
 
 void msg_draw(BR *e, u32 *dst) {
     Msg *m = &e->msg;
-    if (!m->visible || e->msgHidden) return;
+    if (!m->visible) return;
     MsgCfg *c = msg_cfg(e, m->win);
     Image *bg = image_url(e, c->bg);
     if (bg) {

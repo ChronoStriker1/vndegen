@@ -7,8 +7,6 @@ static const char *cfg_text(Node *res, const char *key, const char *dflt) {
     return s ? s : dflt;
 }
 
-static int cfg_num(Node *res, const char *key, int dflt) { return sx_int(sx_cdr_value(sx_find(res, key)), dflt); }
-
 static bool cfg_load(BR *e) {
     size_t n;
     u8 *d = br_read_game(e, "ams.cfg", &n);
@@ -20,20 +18,19 @@ static bool cfg_load(BR *e) {
     snprintf(c->scriptDir, sizeof c->scriptDir, "%s", cfg_text(res, ":script-basedir", "scene"));
     snprintf(c->scriptBase, sizeof c->scriptBase, "%s", cfg_text(res, ":script-basename", "brs"));
     snprintf(c->scriptExt, sizeof c->scriptExt, "%s", cfg_text(res, ":script-extension", "bso"));
-    c->scriptDigits = cfg_num(res, ":script-num-digits", 6);
+    c->scriptDigits = sx_kv_int(res, ":script-num-digits", 6);
     snprintf(c->imageDir, sizeof c->imageDir, "%s", cfg_text(res, ":storage-basedir", "image"));
     snprintf(c->partsDir, sizeof c->partsDir, "%s", cfg_text(res, ":parts-basedir", "parts"));
     snprintf(c->partsBase, sizeof c->partsBase, "%s", cfg_text(res, ":parts-basename", "pt"));
-    c->partsDigits = cfg_num(res, ":parts-num-digits", 6);
+    c->partsDigits = sx_kv_int(res, ":parts-num-digits", 6);
     snprintf(c->musicDir, sizeof c->musicDir, "%s", cfg_text(res, ":music-basedir", "music"));
     snprintf(c->musicBase, sizeof c->musicBase, "%s", cfg_text(res, ":music-basename", "bruns"));
-    c->musicDigits = cfg_num(res, ":music-num-digits", 2);
+    c->musicDigits = sx_kv_int(res, ":music-num-digits", 2);
     snprintf(c->effectDir, sizeof c->effectDir, "%s", cfg_text(res, ":effect-basedir", "effect"));
     snprintf(c->effectBase, sizeof c->effectBase, "%s", cfg_text(res, ":effect-basename", "efc"));
-    c->effectDigits = cfg_num(res, ":effect-num-digits", 4);
+    c->effectDigits = sx_kv_int(res, ":effect-num-digits", 4);
     snprintf(c->voiceDir, sizeof c->voiceDir, "%s", cfg_text(res, ":voice-basedir", "voice"));
-    c->voiceDigits = cfg_num(res, ":voice-num-digits", 8);
-    c->voiceSceneDigits = cfg_num(res, ":voice-scene-num-digits", 1);
+    c->voiceDigits = sx_kv_int(res, ":voice-num-digits", 8);
     Node *consts = sx_find(c->root, ":flag-constants");
     c->initialScript = sx_int(sx_cdr_value(sx_assoc(consts, 1)), 9000);
     c->titleScript = 9000;
@@ -104,17 +101,13 @@ VNBruns *vnbruns_open(const VNBrunsConfig *cfg, char *err, size_t errSize) {
     e->unknownSeen = br_alloc(10000);
     e->nextScript = -2;
     e->rng = (u32)cfg->startTime;
-    e->textSpeed = 1;
     e->menu.show = true;
     e->menu.autohide = true;
     e->menu.rclick = true;
     e->mixer = mixer_new();
-    e->volMaster = 100;
     e->dlgResult = 1;
-    for (int i = 0; i < 3; i++) e->vol[i] = 100;
     for (int i = 0; i < BR_CHANNELS; i++) e->chanGain[i] = 1;
     for (int i = 0; i < 4; i++) e->music[i] = -1;
-    e->autoMs = 1500;
     if (!cfg_load(e)) {
         if (err && errSize) snprintf(err, errSize, "The game's ams.cfg can't be read.");
         vnbruns_close((VNBruns *)e);
@@ -244,8 +237,6 @@ void vnbruns_audio(VNBruns *n, float *out, int frames) {
 
 void vnbruns_set_paused(VNBruns *n, bool paused) { ((BR *)n)->paused = paused; }
 
-void vnbruns_request_quit(VNBruns *n) { ((BR *)n)->quit = true; }
-
 void vnbruns_enable_dialogs(VNBruns *n, bool on) { ((BR *)n)->dialogs = on; }
 
 int vnbruns_dialog(VNBruns *n, const char **title, const char **text, int *maxBytes) {
@@ -259,7 +250,7 @@ int vnbruns_dialog(VNBruns *n, const char **title, const char **text, int *maxBy
 void vnbruns_dialog_answer(VNBruns *n, bool ok, const char *utf8) {
     BR *e = (BR *)n;
     if (!e->dlgKind) return;
-    if (e->dlgKind == BR_DIALOG_TEXT && ok) {
+    if (e->dlgKind == VNBRUNS_DIALOG_TEXT && ok) {
         const char *in = utf8 ? utf8 : "";
         char *wide = br_alloc(strlen(in) * 3 + 1);
         size_t w = 0;
@@ -293,14 +284,6 @@ void vnbruns_dialog_answer(VNBruns *n, bool ok, const char *utf8) {
     free(e->dlgText);
     e->dlgTitle = e->dlgText = NULL;
     e->wait = W_NONE;
-}
-
-const char *vnbruns_title(VNBruns *n) {
-    static char buf[256];
-    char *u = br_sjis_to_utf8(((BR *)n)->title);
-    snprintf(buf, sizeof buf, "%s", u);
-    free(u);
-    return buf;
 }
 
 const char *vnbruns_problem(VNBruns *n) {

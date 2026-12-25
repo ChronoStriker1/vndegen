@@ -104,7 +104,7 @@ static float get_f32(const u8 *p) {
     return v;
 }
 
-static size_t put_log(IP *t, u8 *raw) {
+static void put_log(IP *t, u8 *raw) {
     size_t o = O_LOG + 4;
     int first = 0;
     for (;;) {
@@ -136,15 +136,10 @@ static size_t put_log(IP *t, u8 *raw) {
         raw[o++] = 0;
     }
     wr32(raw + O_LOG, (u32)(o - O_LOG - 4));
-    return o;
 }
 
 static void get_log(IP *t, const u8 *raw) {
-    for (int i = 0; i < t->logCount; i++) {
-        free(t->logs[i].name);
-        free(t->logs[i].text);
-    }
-    t->logCount = 0;
+    log_clear(t);
     size_t len = rd32(raw + O_LOG), o = O_LOG + 4, end = O_LOG + 4 + (len < LOG_MAX ? len : LOG_MAX);
     while (o < end && raw[o] == 0xff) {
         o++;

@@ -11,6 +11,7 @@
 #define config_load eg_config_load
 #define config_save eg_config_save
 #define config_defaults eg_config_defaults
+#define draw_masked eg_draw_masked
 #define fill_rect eg_fill_rect
 #define game_to_title eg_game_to_title
 #define gfx_close eg_gfx_close
@@ -28,8 +29,6 @@
 #define gfx_transition eg_gfx_transition
 #define gfx_transition_done eg_gfx_transition_done
 #define global_load eg_global_load
-#define global_save eg_global_save
-#define image_copy eg_image_copy
 #define image_free eg_image_free
 #define image_new eg_image_new
 #define ini_free eg_ini_free
@@ -39,6 +38,7 @@
 #define load_slot eg_load_slot
 #define lzss_pack eg_lzss_pack
 #define lzss_unpack eg_lzss_unpack
+#define mask_color eg_mask_color
 #define mixer_free eg_mixer_free
 #define mixer_mix eg_mixer_mix
 #define mixer_new eg_mixer_new
@@ -76,10 +76,12 @@
 #define script_free eg_script_free
 #define script_label eg_script_label
 #define script_parse eg_script_parse
+#define set_sysvar eg_set_sysvar
 #define snd_play eg_snd_play
 #define snd_playing eg_snd_playing
 #define snd_stop_all eg_snd_stop_all
 #define snd_volumes eg_snd_volumes
+#define sysvar eg_sysvar
 #define text_advance eg_text_advance
 #define text_draw eg_text_draw
 #define text_init eg_text_init
@@ -112,6 +114,7 @@
 #define vm_str eg_vm_str
 #define win_draw eg_win_draw
 #define win_update eg_win_update
+#define xor_stream eg_xor_stream
 #define gallery_draw eg_gallery_draw
 #define gallery_free eg_gallery_free
 #define gallery_open eg_gallery_open

@@ -58,8 +58,6 @@ static Node *sub(Node *list, const char *key) {
 
 static Node *get(Node *list, const char *key) { return sx_cdr_value(sx_find(list, key)); }
 
-static int geti(Node *list, const char *key, int dflt) { return sx_int(get(list, key), dflt); }
-
 static bool getb(Node *list, const char *key, bool dflt) {
     Node *v = get(list, key);
     if (sx_sym(v, "#t")) return true;
@@ -147,10 +145,8 @@ static bool move_damaged(BR *e, const char *path) {
 }
 
 void sys_load(BR *e) {
-    char rel[128];
-    snprintf(rel, sizeof rel, "save/bruns-system0.dat");
     size_t n;
-    u8 *d = br_read_game(e, rel, &n);
+    u8 *d = br_read_game(e, "save/bruns-system0.dat", &n);
     if (d) {
         Node *def = sx_parse((const char *)d, n);
         if (def->n) flags_from(e, def->k[0]);
@@ -223,7 +219,12 @@ bool sys_save(BR *e) {
     return ok;
 }
 
-void sys_mark_dirty(BR *e) { e->sysDirty = true; }
+static const struct {
+    const char *k;
+    int i;
+} motionParams[] = {{"MC-a", LP_A}, {"MC-b", LP_B}, {"MC-g", LP_G}, {"MC-r", LP_R}, {"MT-h", LP_MTH}, {"MT-w", LP_MTW}, {"MT-y", LP_MTY}, {"MT-x", LP_MTX},
+                    {"MI-h", LP_MIH}, {"MI-w", LP_MIW}, {"MI-y", LP_MIY}, {"MI-x", LP_MIX}, {"mask-switch", LP_MSWITCH}, {"mask-system", LP_MSYS},
+                    {"T-h", LP_TH}, {"T-w", LP_TW}, {"T-y", LP_TY}, {"T-x", LP_TX}, {"I-h", LP_IH}, {"I-w", LP_IW}, {"I-y", LP_IY}, {"I-x", LP_IX}, {"main-switch", LP_SWITCH}};
 
 static Node *layer_node(BR *e, Layer *l) {
     Node *n = nl();
@@ -245,13 +246,7 @@ static Node *layer_node(BR *e, Layer *l) {
     kvi(n, "mainSACtrl", l->pic >= 0 ? -1 : 2);
     kvi(n, "mainPictureNo", l->pic);
     Node *m = sub(n, "motionParams");
-    static const struct {
-        const char *k;
-        int i;
-    } mp[] = {{"MC-a", LP_A}, {"MC-b", LP_B}, {"MC-g", LP_G}, {"MC-r", LP_R}, {"MT-h", LP_MTH}, {"MT-w", LP_MTW}, {"MT-y", LP_MTY}, {"MT-x", LP_MTX},
-              {"MI-h", LP_MIH}, {"MI-w", LP_MIW}, {"MI-y", LP_MIY}, {"MI-x", LP_MIX}, {"mask-switch", LP_MSWITCH}, {"mask-system", LP_MSYS},
-              {"T-h", LP_TH}, {"T-w", LP_TW}, {"T-y", LP_TY}, {"T-x", LP_TX}, {"I-h", LP_IH}, {"I-w", LP_IW}, {"I-y", LP_IY}, {"I-x", LP_IX}, {"main-switch", LP_SWITCH}};
-    for (size_t i = 0; i < sizeof mp / sizeof *mp; i++) kvi(m, mp[i].k, l->v[mp[i].i]);
+    for (size_t i = 0; i < sizeof motionParams / sizeof *motionParams; i++) kvi(m, motionParams[i].k, l->v[motionParams[i].i]);
     kvi(n, "compositeOp", 1);
     kvb(n, "visible", l->visible);
     kvi(n, "order", l->order);
@@ -265,13 +260,13 @@ static Node *layer_node(BR *e, Layer *l) {
 
 static void layer_from(BR *e, Node *n) {
     int no = sx_int(n->k[0], -1);
-    Layer *l = layer_new(e, no, geti(n, "mode", 1));
-    l->order = geti(n, "order", no);
-    l->group = geti(n, "groupNo", -1);
+    Layer *l = layer_new(e, no, sx_kv_int(n, "mode", 1));
+    l->order = sx_kv_int(n, "order", no);
+    l->group = sx_kv_int(n, "groupNo", -1);
     l->visible = getb(n, "visible", true);
-    l->pic = geti(n, "mainPictureNo", -1);
-    l->tmParts = geti(n, "hitTestParts", -1);
-    l->amMode = geti(n, "hitTestAMMode", 0);
+    l->pic = sx_kv_int(n, "mainPictureNo", -1);
+    l->tmParts = sx_kv_int(n, "hitTestParts", -1);
+    l->amMode = sx_kv_int(n, "hitTestAMMode", 0);
     Node *evn = sx_find(n, "hitTestEventNo");
     for (int i = 1; evn && i < evn->n; i++) {
         int m = sx_int(evn->k[i]->k[0], -1);
@@ -287,13 +282,7 @@ static void layer_from(BR *e, Node *n) {
         l->tmCursor = br_strdup(sx_str(sx_cdr_value(cm->k[1])) ? sx_str(sx_cdr_value(cm->k[1])) : "");
     }
     Node *m = sx_find(n, "motionParams");
-    static const struct {
-        const char *k;
-        int i;
-    } mp[] = {{"MC-a", LP_A}, {"MC-b", LP_B}, {"MC-g", LP_G}, {"MC-r", LP_R}, {"MT-h", LP_MTH}, {"MT-w", LP_MTW}, {"MT-y", LP_MTY}, {"MT-x", LP_MTX},
-              {"MI-h", LP_MIH}, {"MI-w", LP_MIW}, {"MI-y", LP_MIY}, {"MI-x", LP_MIX}, {"mask-switch", LP_MSWITCH}, {"mask-system", LP_MSYS},
-              {"T-h", LP_TH}, {"T-w", LP_TW}, {"T-y", LP_TY}, {"T-x", LP_TX}, {"I-h", LP_IH}, {"I-w", LP_IW}, {"I-y", LP_IY}, {"I-x", LP_IX}, {"main-switch", LP_SWITCH}};
-    for (size_t i = 0; i < sizeof mp / sizeof *mp; i++) l->v[mp[i].i] = geti(m, mp[i].k, l->v[mp[i].i]);
+    for (size_t i = 0; i < sizeof motionParams / sizeof *motionParams; i++) l->v[motionParams[i].i] = sx_kv_int(m, motionParams[i].k, l->v[motionParams[i].i]);
     memcpy(l->from, l->v, sizeof l->v);
     l->dur = 0;
 }
@@ -422,14 +411,14 @@ Node *state_capture(BR *e, bool globals) {
 }
 
 static void obj_from(BR *e, Node *n) {
-    Obj *o = obj_create(e, geti(n, "kind", OBJ_BTN), geti(n, "id", 0), geti(n, "parts", 0), geti(n, "layer", 1), geti(n, "x", 0), geti(n, "y", 0), geti(n, "z", 0), geti(n, "alpha", 255), geti(n, "flag", 0));
+    Obj *o = obj_create(e, sx_kv_int(n, "kind", OBJ_BTN), sx_kv_int(n, "id", 0), sx_kv_int(n, "parts", 0), sx_kv_int(n, "layer", 1), sx_kv_int(n, "x", 0), sx_kv_int(n, "y", 0), sx_kv_int(n, "z", 0), sx_kv_int(n, "alpha", 255), sx_kv_int(n, "flag", 0));
     if (!o) return;
-    o->event = geti(n, "event", -1);
-    o->hoverEvent = geti(n, "hoverEvent", -1);
+    o->event = sx_kv_int(n, "event", -1);
+    o->hoverEvent = sx_kv_int(n, "hoverEvent", -1);
     o->disabled = getb(n, "disabled", false);
     o->hidden = getb(n, "hidden", false);
-    o->w = geti(n, "w", 0);
-    o->h = geti(n, "h", 0);
+    o->w = sx_kv_int(n, "w", 0);
+    o->h = sx_kv_int(n, "h", 0);
     const char *t = sx_str(get(n, "text"));
     if (t) o->text = br_strdup(t);
 }
@@ -442,22 +431,22 @@ bool state_apply(BR *e, Node *st, bool globals) {
     int sp = 0;
     for (int i = 1; i < stack->n && sp < BR_STACK; i++) {
         Node *fr = stack->k[i];
-        Script *sc = script_get(e, geti(fr, "sce", -1));
+        Script *sc = script_get(e, sx_kv_int(fr, "sce", -1));
         if (!sc) return false;
-        Unit *u = geti(fr, "set", -1) >= 0 ? &sc->set : script_sub(sc, geti(fr, "sub", -1));
+        Unit *u = sx_kv_int(fr, "set", -1) >= 0 ? &sc->set : script_sub(sc, sx_kv_int(fr, "sub", -1));
         if (!u) return false;
         Frame *f = &frames[sp++];
         memset(f, 0, sizeof *f);
         f->sc = sc;
         f->u = u;
-        f->pc = geti(fr, "pc", 0);
+        f->pc = sx_kv_int(fr, "pc", 0);
         Node *loc = sx_find(fr, "local");
         for (int k = 1; loc && k < loc->n && k - 1 < BR_LOCALS; k++) f->local[k - 1] = sx_int(loc->k[k], 0);
     }
     memcpy(e->stack, frames, sizeof(Frame) * (size_t)sp);
     e->sp = sp;
-    e->acc = geti(us, "acc", 0);
-    e->reflag = geti(us, "reflag", 0);
+    e->acc = sx_kv_int(us, "acc", 0);
+    e->reflag = sx_kv_int(us, "reflag", 0);
     e->wait = W_NONE;
     Node *dlk = sx_find(st, "dlkstate");
     if (globals) {
@@ -471,17 +460,13 @@ bool state_apply(BR *e, Node *st, bool globals) {
         Node *w = sx_find(st, "word");
         for (int i = 1; w && i < w->n; i++) *vm_word(e, sx_int(w->k[i]->k[0], -1)) = sx_int(sx_cdr_value(w->k[i]), 0);
     }
-    layers_reset(e);
-    image_free(e->transFrom);
-    image_free(e->frozenImg);
-    e->transFrom = e->frozenImg = NULL;
-    e->frozen = false;
+    layers_free(e);
     Node *lay = sx_find(dlk, "layer");
     Node *pl = sx_find(lay, "picture");
     for (int i = 1; pl && i < pl->n; i++) {
         Node *p = pl->k[i];
         Node *url = get(p, "url");
-        pic_new(e, geti(p, "layer", -1), sx_int(p->k[0], -1), url && url->t == N_INT ? url->i : -1, url && url->t == N_STR ? url->s : NULL, geti(p, "type", 1), geti(p, "numsel", 1));
+        pic_new(e, sx_kv_int(p, "layer", -1), sx_int(p->k[0], -1), url && url->t == N_INT ? url->i : -1, url && url->t == N_STR ? url->s : NULL, sx_kv_int(p, "type", 1), sx_kv_int(p, "numsel", 1));
     }
     Node *ll = sx_find(lay, "layer");
     for (int i = 1; ll && i < ll->n; i++) layer_from(e, ll->k[i]);
@@ -493,20 +478,20 @@ bool state_apply(BR *e, Node *st, bool globals) {
     Node *pn = get(pic, "picno");
     bg_set(e, pn && pn->t == N_INT ? pn->i : -1, 0);
     Node *fader = sx_find(dlk, "fader");
-    int fa = geti(fader, "a", -1);
-    if (fa > 0) overlay_set(e, (u32)geti(fader, "r", 0) | (u32)geti(fader, "g", 0) << 8 | (u32)geti(fader, "b", 0) << 16, fa, 0);
+    int fa = sx_kv_int(fader, "a", -1);
+    if (fa > 0) overlay_set(e, (u32)sx_kv_int(fader, "r", 0) | (u32)sx_kv_int(fader, "g", 0) << 8 | (u32)sx_kv_int(fader, "b", 0) << 16, fa, 0);
     else overlay_set(e, 0, 0, 0);
     Node *mus = sx_find(dlk, "music");
     for (int i = 0; i < 4; i++) {
         Node *m = mus && i + 1 < mus->n ? mus->k[i + 1] : NULL;
         Node *t = get(m, "music");
-        e->chanGain[CH_MUSIC + i] = (float)geti(m, "volume", 100) / 100.0f;
+        e->chanGain[CH_MUSIC + i] = (float)sx_kv_int(m, "volume", 100) / 100.0f;
         if (t && t->t == N_INT) snd_music(e, i, t->i, 0);
         else snd_stop(e, CH_MUSIC + i, 0);
     }
     snd_apply_volumes(e);
     Node *mw = sx_find(dlk, "msgwin");
-    msg_select(e, geti(mw, "cfgno", 0));
+    msg_select(e, sx_kv_int(mw, "cfgno", 0));
     msg_show(e, getb(mw, "visible", false));
     const char *text = sx_str(get(mw, "text"));
     if (globals) history_free(e);
@@ -521,8 +506,6 @@ bool state_apply(BR *e, Node *st, bool globals) {
     e->menu.enable = getb(menu, "enable", false);
     return true;
 }
-
-static Node *slot_find(Node *map, int slot) { return sx_assoc(map, slot); }
 
 static Node *fms(BR *e) { return ensure(e->sysRoot, "flowmodestate"); }
 
@@ -585,14 +568,13 @@ bool save_slot(BR *e, int slot, const char *comment) {
     kv(si, "comment", ns(comment && *comment ? comment : "\x81\x69\x83\x52\x83\x81\x83\x93\x83\x67\x81\x6a"));
     kvi(si, "savetime", (i32)time(NULL));
     kvi(si, "sceneno", 0);
-    e->slotShotDirty = true;
     return sys_save(e);
 }
 
-Node *slot_info(BR *e, int slot) { return slot_find(sx_find(sx_find(e->sysRoot, "flowmodestate"), "saveData"), slot); }
+Node *slot_info(BR *e, int slot) { return sx_assoc(sx_find(sx_find(e->sysRoot, "flowmodestate"), "saveData"), slot); }
 
 Node *slot_state(BR *e, int slot) {
-    Node *s = slot_find(sx_find(sx_find(e->sysRoot, "flowmodestate"), "stateMap"), slot);
+    Node *s = sx_assoc(sx_find(sx_find(e->sysRoot, "flowmodestate"), "stateMap"), slot);
     if (!s) return NULL;
     Node *st = nl();
     for (int i = 1; i < s->n; i++) add(st, s->k[i]);
@@ -616,26 +598,9 @@ bool slot_comment(BR *e, int slot, const char *comment) {
     return sys_save(e);
 }
 
-void seen_text(BR *e, int script, int line) {
-    Node *rv = ensure(e->sysRoot, "resource-view-flag");
-    int key = 10000 + script;
-    Node *row = sx_assoc(rv, key);
-    if (!row) {
-        row = add(rv, nl());
-        add(row, ni(key));
-    }
-    for (int i = 1; i < row->n; i++)
-        if (row->k[i]->i == line) return;
-    add(row, ni(line));
-    e->sysDirty = true;
-}
+void seen_text(BR *e, int script, int line) { view_flag_set(e, 10000 + script, line, true); }
 
-bool seen_text_has(BR *e, int script, int line) {
-    Node *row = sx_assoc(sx_find(e->sysRoot, "resource-view-flag"), 10000 + script);
-    for (int i = 1; row && i < row->n; i++)
-        if (row->k[i]->i == line) return true;
-    return false;
-}
+bool seen_text_has(BR *e, int script, int line) { return view_flag(e, 10000 + script, line); }
 
 static Node *view_row(BR *e, int key, bool create) {
     Node *rv = ensure(e->sysRoot, "resource-view-flag");

@@ -4,10 +4,6 @@
 #define PAGES 5
 #define QUICK_SLOT 99
 
-typedef struct Rect {
-    int x, y, w, h;
-} Rect;
-
 struct UI {
     Image *sheet, *map;
     int hover;
@@ -18,7 +14,6 @@ struct UI {
     int cfgPage;
     int drag;
     int logTop;
-    int prevMode;
     Rect slotBase;
     bool hasSlotBase;
     int infoPage;
@@ -26,13 +21,13 @@ struct UI {
     bool hasInfo[SLOTS_PER_PAGE];
 };
 
-static u32 rgb_at(const Image *m, int x, int y) {
+u32 rgb_at(const Image *m, int x, int y) {
     if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
     u32 p = m->px[(size_t)y * m->w + x];
     return (p & 0xff) << 16 | (p & 0xff00) | (p >> 16 & 0xff);
 }
 
-static bool find_rect(const Image *a, u32 rgb, int y0, int y1, Rect *r) {
+bool find_rect(const Image *a, u32 rgb, int y0, int y1, Rect *r) {
     if (!a) return false;
     u32 want = (rgb >> 16 & 0xff) | (rgb & 0xff00) | (rgb & 0xff) << 16;
     int minx = a->w, miny = a->h, maxx = -1, maxy = -1;
@@ -63,8 +58,6 @@ static void ui_close(IP *t) {
     t->uiMode = UI_NONE;
     t->dirty = true;
 }
-
-void ui_init(IP *t) { (void)t; }
 
 void ui_free(IP *t) { ui_close(t); }
 
@@ -110,8 +103,6 @@ void ui_open(IP *t, int mode) {
     ui_close(t);
     UI *u = ip_alloc(sizeof *u);
     u->hover = -1;
-    u->confirm = 0;
-    u->confirmHover = 0;
     u->infoPage = -1;
     const char *sheet = NULL, *map = NULL;
     switch (mode) {
@@ -281,13 +272,6 @@ static void slots_update(IP *t) {
     t->dirty = true;
 }
 
-typedef struct CfgItem {
-    int id;
-    int kind;
-} CfgItem;
-
-enum { CK_TOGGLE, CK_SLIDER, CK_BUTTON };
-
 static int *slider_value(IP *t, int id) {
     switch (id) {
     case 0xb4: return &t->winAlpha;
@@ -364,9 +348,7 @@ static void config_draw(IP *t) {
 }
 
 static void slider_set(IP *t, int id, Rect tr) {
-    int *v = slider_value(t, id);
-    if (!v) return;
-    *v = clampi((t->mx - tr.x - 4) * 255 / (tr.w - 9), 0, 255);
+    *slider_value(t, id) = clampi((t->mx - tr.x - 4) * 255 / (tr.w - 9), 0, 255);
     t->dirty = true;
 }
 
@@ -389,13 +371,13 @@ static void config_update(IP *t) {
         if (find_rect(u->map, (u32)u->drag << 8, 0, 600, &tr)) slider_set(t, u->drag, tr);
         return;
     }
-    if (u->drag && !t->lDown) {
+    if (u->drag) {
         u->drag = 0;
         config_apply(t);
         t->click = false;
         return;
     }
-    if (!t->click && !(t->lDown && !u->drag)) return;
+    if (!t->click && !t->lDown) return;
     u32 c = rgb_at(u->map, t->mx, t->my + (u->cfgPage ? 800 : 0));
     int id = (int)(c >> 8 & 0xff);
     if (u->cfgPage) {

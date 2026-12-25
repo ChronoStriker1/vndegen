@@ -67,7 +67,7 @@ static void test_skip_read_only_mode(void) {
     make_dir(save, sizeof save);
     make_game(game, "#GAMEINFO Brand Test\r\n", "line one\r\n\r\nline two\r\n\r\nline three\r\n\r\n");
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -139,7 +139,7 @@ static void test_backlog_reaches_newest_multiline(void) {
     snprintf(p, sizeof p, "%s/DATA/PARTS/rireki.IES", game);
     write_ies(p, 30, 600, 0x000000);
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -179,7 +179,7 @@ static void test_missing_script_ends_session(void) {
     make_dir(save, sizeof save);
     make_game(game, "#GAMEINFO Brand Test\r\n", "<nowhere>\r\n");
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -197,7 +197,7 @@ static void test_small_iel1_save_rejected(void) {
     make_dir(save, sizeof save);
     make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -222,7 +222,7 @@ static void test_save_info_case_insensitive(void) {
     make_dir(save, sizeof save);
     make_game(game, "#GAMEINFO Brand Test\r\n", "#SCENE_NAME SceneOne\r\nhello\r\n\r\n");
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -247,7 +247,7 @@ static void test_slot_pitch_roundtrip(void) {
     make_dir(save, sizeof save);
     make_game(game, "#GAMEINFO Brand Test\r\n", "#SCENE_NAME PitchTest\r\n#SET F005 = 7\r\n#SPEED 8\r\n#SIZE 20\r\nhello\r\n\r\n");
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -284,7 +284,7 @@ static void test_system_zero_opacity_and_damaged_backup(void) {
     snprintf(sys, sizeof sys, "%s/_SYSDAT.DAT", save);
     write_bytes(sys, "truncated", 9);
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .logPath = log, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .logPath = log, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -347,7 +347,7 @@ static void test_wav_too_many_channels_rejected(void) {
     snprintf(p, sizeof p, "%s/DATA/SE/SE01.wav", game);
     write_pcm_wav(p, 9, 4);
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -372,7 +372,7 @@ static void test_save_page_caches_slot_info(void) {
     snprintf(p, sizeof p, "%s/DATA/PARTS/DataA.IES", game);
     write_ies(p, 800, 600, 0x000000);
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);
@@ -453,7 +453,7 @@ static void test_config_slider_release_does_not_click_underneath(void) {
     snprintf(p, sizeof p, "%s/DATA/PARTS/configA.IES", game);
     write_ies_rects(p, 800, 1400, 100, 100, 120, 30, 0x009800, 260, 100, 40, 30, 0x009600);
 
-    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
     char err[256];
     VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
     assert(v != NULL);

@@ -9,8 +9,6 @@
 
 #include "hostpng.h"
 #include "hostwav.h"
-static int press(VNIkura *n, int x, int y, int button);
-static int run(VNIkura *n, int ms);
 
 static HostWav wav;
 static float audio[2048];
@@ -52,7 +50,7 @@ static int choice_button(IK *t, int pick) {
     int seen = 0;
     for (int k = 0; k < IK_BUTTONS; k++) {
         Button *b = &t->buttons[k];
-        if (!b->made || !b->shown || !b->enabled || !b->bound || b->layer < 0 || b->layer >= t->layerCount) continue;
+        if (!b->made || !b->enabled || !b->bound || b->layer < 0 || b->layer >= t->layerCount) continue;
         if (!layer_drawn(t, b->layer) || b->layer == t->msg.layer) continue;
         if (++seen == pick) return k;
     }

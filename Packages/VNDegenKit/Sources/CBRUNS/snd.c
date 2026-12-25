@@ -137,14 +137,12 @@ static Voice *voice_open(BR *e, const char *rel) {
 }
 
 static float channel_volume(BR *e, int ch) {
-    if (e->muted) return 0;
     int k = ch < CH_SE ? 0 : ch < CH_VOICE ? 1 : 2;
-    return (float)e->vol[k] / 100.0f * (float)e->volMaster / 100.0f * e->chanGain[ch];
+    return (float)e->vol[k] / 100.0f * e->chanGain[ch];
 }
 
 void snd_apply_volumes(BR *e) {
     Mixer *m = e->mixer;
-    if (!m) return;
     pthread_mutex_lock(&m->lock);
     for (int ch = 0; ch < BR_CHANNELS; ch++) m->chanVol[ch] = channel_volume(e, ch);
     pthread_mutex_unlock(&m->lock);
@@ -162,10 +160,6 @@ static void fade_out(BR *e, Voice *v, int ms) {
 }
 
 static void start(BR *e, Voice *v, int ch, bool loop, int fadeMs) {
-    if (!e->mixer || ch < 0 || ch >= BR_CHANNELS) {
-        voice_free(v);
-        return;
-    }
     v->loop = loop;
     v->step = (double)v->rate / (double)e->audioRate;
     v->gain = fadeMs > 0 ? 0 : 1;
@@ -189,7 +183,6 @@ void snd_stop(BR *e, int ch, int fadeMs) {
 }
 
 bool snd_playing(BR *e, int ch) {
-    if (!e->mixer || ch < 0 || ch >= BR_CHANNELS) return false;
     pthread_mutex_lock(&e->mixer->lock);
     bool r = e->mixer->v[ch] && !e->mixer->v[ch]->done;
     pthread_mutex_unlock(&e->mixer->lock);
@@ -233,10 +226,6 @@ void snd_voice(BR *e, int slot, int num) {
     }
     start(e, v, CH_VOICE + slot, false, 0);
 }
-
-void snd_se_hover(BR *e) {}
-
-void snd_se_click(BR *e) {}
 
 void snd_volume(BR *e, int ch, int vol, int ms) {
     if (ch < 0 || ch >= BR_CHANNELS) return;

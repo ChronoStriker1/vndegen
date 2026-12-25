@@ -3,8 +3,6 @@
 #include <ctype.h>
 #include <sys/types.h>
 
-static const char idxKey[] = "1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik,9ol.0p;/-@:^[]";
-
 static u32 hash_name(const char *s) {
     u32 h = 2166136261u;
     for (; *s; s++) h = (h ^ (u8)tolower((u8)*s)) * 16777619u;
@@ -41,7 +39,7 @@ bool pak_open(Pak *p, const char *dir, const char *base) {
     size_t len = n - 4;
     u32 seed;
     eg_rand_seed(&seed, (i32)rd32(raw + len));
-    for (size_t i = 0; i < len; i++) raw[i] ^= (u8)idxKey[eg_rand(&seed) % (int)(sizeof idxKey - 1)];
+    xor_stream(raw, len, &seed);
     size_t entry = len / 10000;
     if (entry > 40) entry = 40;
     bool longOff = entry == 40;

@@ -125,8 +125,6 @@ void ik_lower(char *s) {
     }
 }
 
-int ik_sjis_len(const u8 *p) { return sjis_lead(p[0]) && p[1] ? 2 : 1; }
-
 #include "vnsjis.h"
 
 int ik_sjis_decode(const u8 *p, u32 *cp) {

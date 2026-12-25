@@ -211,4 +211,6 @@ Node *sx_cdr_value(Node *pair) {
 
 int sx_int(const Node *n, int dflt) { return n && n->t == N_INT ? n->i : dflt; }
 
+int sx_kv_int(Node *list, const char *key, int dflt) { return sx_int(sx_cdr_value(sx_find(list, key)), dflt); }
+
 const char *sx_str(const Node *n) { return n && (n->t == N_STR || n->t == N_SYM) ? n->s : NULL; }

@@ -16,7 +16,6 @@ typedef struct VNIPACConfig {
     const char *saveDir;
     const char *logPath;
     int audioRate;
-    long long startTime;
 } VNIPACConfig;
 
 VNIPAC *vnipac_open(const VNIPACConfig *config, char *err, size_t errSize);
@@ -37,7 +36,6 @@ void vnipac_wheel(VNIPAC *ip, int notches);
 
 void vnipac_audio(VNIPAC *ip, float *out, int frames);
 void vnipac_set_paused(VNIPAC *ip, bool paused);
-void vnipac_request_quit(VNIPAC *ip);
 
 const char *vnipac_title(VNIPAC *ip);
 const char *vnipac_problem(VNIPAC *ip);

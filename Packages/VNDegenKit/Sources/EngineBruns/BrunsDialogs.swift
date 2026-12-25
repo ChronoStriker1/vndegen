@@ -1,5 +1,6 @@
 import Foundation
 import VNCore
+import FrameHost
 #if canImport(UIKit)
 import SwiftUI
 import UIKit
@@ -50,9 +51,7 @@ struct LicenceView: View {
 func askToAcceptLicence(title: String, file: URL, over view: PlatformView, done: @escaping (Bool) -> Void) {
     let text = licenceText(file)
     #if canImport(UIKit)
-    var presenter = view.window?.rootViewController
-    while let shown = presenter?.presentedViewController { presenter = shown }
-    guard let presenter else { return done(true) }
+    guard let presenter = PageSheet.topController(of: view) else { return done(true) }
     let controller = UIHostingController(rootView: LicenceView(title: title, text: text) { [weak presenter] accepted in
         presenter?.dismiss(animated: true)
         done(accepted)

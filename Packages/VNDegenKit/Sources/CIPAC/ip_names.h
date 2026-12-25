@@ -8,11 +8,11 @@
 #define choice_draw ip_choice_draw
 #define choice_update ip_choice_update
 #define fill_rect ip_fill_rect
+#define find_rect ip_find_rect
 #define frame_rect ip_frame_rect
 #define game_to_title ip_game_to_title
 #define gfx_apply_now ip_gfx_apply_now
 #define gfx_begin_transition ip_gfx_begin_transition
-#define gfx_click_at ip_gfx_click_at
 #define gfx_close ip_gfx_close
 #define gfx_compose ip_gfx_compose
 #define gfx_finish_transition ip_gfx_finish_transition
@@ -32,6 +32,7 @@
 #define image_new ip_image_new
 #define load_slot ip_load_slot
 #define load_system ip_load_system
+#define log_clear ip_log_clear
 #define lzss_decode ip_lzss_decode
 #define lzss_encode ip_lzss_encode
 #define mixer_free ip_mixer_free
@@ -45,6 +46,7 @@
 #define msg_reveal ip_msg_reveal
 #define msg_show ip_msg_show
 #define msg_update ip_msg_update
+#define rgb_at ip_rgb_at
 #define save_exists ip_save_exists
 #define save_info ip_save_info
 #define save_slot ip_save_slot
@@ -60,7 +62,6 @@
 #define snd_bgm_stop ip_snd_bgm_stop
 #define snd_se ip_snd_se
 #define snd_se_stop ip_snd_se_stop
-#define snd_sys ip_snd_sys
 #define snd_voice ip_snd_voice
 #define snd_voice_playing ip_snd_voice_playing
 #define snd_voice_stop ip_snd_voice_stop
@@ -78,7 +79,6 @@
 #define text_width ip_text_width
 #define ui_draw ip_ui_draw
 #define ui_free ip_ui_free
-#define ui_init ip_ui_init
 #define ui_open ip_ui_open
 #define ui_update ip_ui_update
 #define viewer_next ip_viewer_next

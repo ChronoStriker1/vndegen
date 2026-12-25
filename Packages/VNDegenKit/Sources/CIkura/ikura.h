@@ -30,7 +30,6 @@ bool ik_file_exists(const char *path);
 bool ik_mkdirs(const char *dir);
 void ik_log(IK *t, const char *fmt, ...);
 int ik_sjis_decode(const u8 *p, u32 *cp);
-int ik_sjis_len(const u8 *p);
 char *ik_sjis_to_utf8(const char *s);
 bool ik_ieq(const char *a, const char *b);
 void ik_lower(char *s);
@@ -39,6 +38,13 @@ static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p
 static inline void wr16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline u32 over(u32 d, u32 r, u32 g, u32 b, u32 a) {
+    u32 da = d >> 24;
+    if (a == 255 || !da) return r | g << 8 | b << 16 | a << 24;
+    u32 ia = 255 - a, w = da * ia / 255, oa = a + w;
+    return (r * a + (d & 0xff) * w) / oa | ((g * a + ((d >> 8) & 0xff) * w) / oa) << 8 |
+           ((b * a + ((d >> 16) & 0xff) * w) / oa) << 16 | oa << 24;
+}
 
 enum { AR_GRP, AR_SNR, AR_SE, AR_BGM, AR_DATA, AR_VOICE, AR_KINDS };
 
@@ -78,7 +84,6 @@ Image *image_decode(const u8 *data, size_t size);
 typedef struct Script {
     char name[16];
     u8 *data;
-    size_t size;
     u32 *labels;
     int labelCount;
     i16 *labelAt;
@@ -122,11 +127,10 @@ typedef struct ButtonTip {
 typedef struct Scroll {
     int img, page;
     int cells[9];
-    bool dragging;
 } Scroll;
 
 typedef struct Button {
-    bool made, shown, enabled;
+    bool made, enabled;
     int type, layer, x, y, w, h;
     ButtonState state[4];
     u8 stateFlag[4];
@@ -153,7 +157,7 @@ typedef struct Glyph Glyph;
 
 typedef struct Font {
     bool ok, embolden;
-    int size, shadow, ascent;
+    int shadow, ascent;
     float scale;
     u8 *data;
     void *info;
@@ -169,14 +173,13 @@ typedef struct MsgChar {
 } MsgChar;
 
 typedef struct MsgWin {
-    int layer, x, y, right, bottom, pitch;
-    int nameLayer, nameX, nameY, nameW, nameH, nameImg, nameCount;
+    int layer, x, y, right, pitch;
+    int nameX, nameY, nameW, nameH, nameImg, nameCount;
     int nameSrc[32][2];
-    int curLayer, curX, curY, curW, curH, curImg, curFrames;
+    int curX, curY, curW, curH, curImg, curFrames;
     int curSrc[16][2];
     int font;
     u32 colour, shadow;
-    bool shown;
     MsgChar *chars;
     int count, cap, revealed;
     int penX, penY;
@@ -251,10 +254,6 @@ typedef struct Automap {
     u8 *bits;
 } Automap;
 
-typedef struct SeSlot {
-    char name[16];
-} SeSlot;
-
 struct IK {
     char *gameDir, *saveDir;
     FILE *log;
@@ -324,7 +323,7 @@ struct IK {
     int nameCount;
     bool namesLoaded;
     Mixer *mixer;
-    SeSlot slots[IK_SLOTS];
+    char seNames[IK_SLOTS][16];
     char bgmName[16];
     bool bgmLoop;
     int buttonCount;
@@ -342,6 +341,13 @@ struct IK {
 };
 
 u32 ik_value(IK *t, u32 raw);
+static inline int val(IK *t, const u8 *p) { return (int)ik_value(t, rd32(p)); }
+typedef struct {
+    char s[64];
+} Name;
+Name name_arg(const u8 *a, int n);
+bool flag(IK *t, u32 i);
+void set_flag(IK *t, u32 i, bool on);
 void vm_start(IK *t, const char *script);
 void vm_run(IK *t);
 void gfx_init(IK *t);
