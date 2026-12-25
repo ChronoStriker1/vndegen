@@ -201,6 +201,7 @@ void game_to_title(EG *e) {
     movie_close_all(e);
     msg_clear(e);
     e->bgmName[0][0] = e->bgmName[1][0] = 0;
+    e->bgmLoop[0] = e->bgmLoop[1] = 0;
     e->choiceCount = 0;
     e->winHidden = false;
     e->editing = false;

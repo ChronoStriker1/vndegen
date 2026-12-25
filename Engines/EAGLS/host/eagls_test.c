@@ -61,12 +61,103 @@ static void test_short_pak_index_rejected(void) {
     rm_tree(dir);
 }
 
+static void write_pak(const char *dir, const char *base, const char *name, const u8 *data, size_t len) {
+    char p[512];
+    snprintf(p, sizeof p, "%s/%s.pak", dir, base);
+    write_bytes(p, data, len);
+    size_t idxLen = 10000 * 32;
+    u8 *idx = eg_alloc(idxLen + 4);
+    snprintf((char *)idx, 20, "%s", name);
+    wr32(idx + 20, 0);
+    wr32(idx + 24, (u32)len);
+    static const char key[] = "1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik,9ol.0p;/-@:^[]";
+    u32 seed;
+    eg_rand_seed(&seed, 0);
+    for (size_t i = 0; i < idxLen; i++) idx[i] ^= (u8)key[eg_rand(&seed) % 46];
+    snprintf(p, sizeof p, "%s/%s.idx", dir, base);
+    write_bytes(p, idx, idxLen + 4);
+    free(idx);
+}
+
+static u8 *encrypt_script(const char *text, size_t *outLen) {
+    size_t n = strlen(text);
+    size_t total = 3600 + n + 2;
+    u8 *d = eg_alloc(total);
+    memcpy(d + 3600, text, n);
+    static const char key[] = "EAGLS_SYSTEM";
+    u32 seed;
+    eg_rand_seed(&seed, 0);
+    for (size_t i = 0; i < n; i += 2) d[3600 + i] ^= (u8)key[eg_rand(&seed) % 12];
+    *outLen = total;
+    return d;
+}
+
+static void make_game(const char *dir, const char *scriptText, const char *iniText) {
+    char sub[512];
+    snprintf(sub, sizeof sub, "%s/CG", dir);
+    mkdir(sub, 0755);
+    u8 bmp[4] = {0};
+    write_pak(sub, "CGPACK", "dummy.bmp", bmp, sizeof bmp);
+    snprintf(sub, sizeof sub, "%s/Script", dir);
+    mkdir(sub, 0755);
+    size_t sn = 0;
+    u8 *sc = encrypt_script(scriptText, &sn);
+    write_pak(sub, "SCPACK", "IniScriptPri.dat", sc, sn);
+    free(sc);
+    snprintf(sub, sizeof sub, "%s/EAGLS.ini", dir);
+    write_bytes(sub, iniText, strlen(iniText));
+}
+
+static void test_load_slot_clears_bgm(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n&2\"world\"\n", "WindowTitle=Test\n");
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    assert(vneagls_frame(v, 20));
+    assert(e->th[0].wait == W_TEXT);
+
+    e->bgmName[0][0] = 0;
+    snprintf(e->bgmName[1], sizeof e->bgmName[1], "WAVE\\02");
+    e->bgmLoop[0] = 0;
+    e->bgmLoop[1] = 1;
+    assert(save_slot(e, 0));
+
+    snprintf(e->bgmName[0], sizeof e->bgmName[0], "WAVE\\01");
+    e->bgmName[1][0] = 0;
+    e->bgmLoop[0] = 1;
+    e->bgmLoop[1] = 0;
+
+    assert(load_slot(e, 0));
+    assert(e->bgmName[0][0] == 0);
+    assert(e->bgmLoop[0] == 0);
+    assert(!strcmp(e->bgmName[1], "WAVE\\02") && e->bgmLoop[1] == 1);
+
+    assert(vneagls_frame(v, 20));
+    assert(save_slot(e, 1));
+    snprintf(e->bgmName[0], sizeof e->bgmName[0], "WAVE\\09");
+    e->bgmLoop[0] = 1;
+    assert(load_slot(e, 1));
+    assert(e->bgmName[0][0] == 0 && e->bgmLoop[0] == 0);
+    assert(!strcmp(e->bgmName[1], "WAVE\\02") && e->bgmLoop[1] == 1);
+
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
     snprintf(table, sizeof table, "%s/fonts.tsv", EG_FONTS_DIR);
     vnfont_init(table, dirs, 1);
     test_short_pak_index_rejected();
+    test_load_slot_clears_bgm();
     printf("eagls_test ok\n");
     return 0;
 }

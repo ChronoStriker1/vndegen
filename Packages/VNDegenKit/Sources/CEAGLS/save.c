@@ -646,6 +646,8 @@ bool load_slot(EG *e, int slot) {
         return false;
     }
     snd_stop_all(e);
+    e->bgmName[0][0] = e->bgmName[1][0] = 0;
+    e->bgmLoop[0] = e->bgmLoop[1] = 0;
     msg_clear(e);
     for (int i = 1; i < EG_THREADS; i++) e->th[i].active = false;
     read_vars(e, b);
