@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the VP9 decoder framework, or the standalone converter for a focused check.
 set -euo pipefail
+script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$0")/.."
 root=$PWD
 platform=${1:?mac or ios-sim}
 vpx_sources() {
-  cat "$0"
+  cat "$script"
   (cd Engines/Shared/third_party/libvpx && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256)
 }
 if [ "$platform" = bundle ]; then
@@ -15,7 +16,7 @@ if [ "$platform" = bundle ]; then
   if artifact_current "$product/.stamp" "$key"; then exit 0; fi
   artifact_begin vpx "$key"
   if [ -n "$artifact_stage" ]; then
-    for slice in mac mac-x86 ios ios-sim; do "$0" "$slice" library; done
+    for slice in mac mac-x86 ios ios-sim; do "$script" "$slice" library; done
     mkdir -p build/alpha/universal-mac
     lipo -create build/alpha/{mac,mac-x86}/vpx/libvpx.a -output build/alpha/universal-mac/libvpx.a
     headers="$root/build/alpha/headers"
