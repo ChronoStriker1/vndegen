@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int failures;
 
@@ -199,11 +200,60 @@ static void test_entry7(void) {
     free_ex(e);
 }
 
+static void make_temp_dir(char *buf, size_t n) {
+    snprintf(buf, n, "/tmp/exhibit-test-XXXXXX");
+    if (!mkdtemp(buf)) abort();
+}
+
+static void write_solid_gyu(const char *path, int w, int h, u32 color) {
+    u32 *px = ex_alloc(sizeof(u32) * (size_t)w * (size_t)h);
+    for (int i = 0; i < w * h; i++) px[i] = color;
+    size_t n = 0;
+    u8 *g = gyu_encode(px, w, h, &n);
+    ex_write_file(path, g, n);
+    free(g);
+    free(px);
+}
+
+static void test_entry8(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    char evdir[256], p1[300], p2[300];
+    snprintf(evdir, sizeof evdir, "%s/res/g/ev/00", dir);
+    ex_mkdirs(evdir);
+    snprintf(p1, sizeof p1, "%s/0001.gyu", evdir);
+    snprintf(p2, sizeof p2, "%s/0002.gyu", evdir);
+    write_solid_gyu(p1, 16, 16, 0xff0000ffu);
+    write_solid_gyu(p2, 16, 16, 0xff00ff00u);
+
+    EX *e = make_ex();
+    free(e->gameDir);
+    e->gameDir = ex_strdup(dir);
+    e->focus = 2;
+    gfx_draw_cg(e, 1, 0);
+    gfx_frame(e);
+    check((e->screen[0] & 0xffffff) == 0x0000ffu, "entry8 first cg red");
+    gfx_draw_cg(e, 2, 0);
+    check(e->cgBlurSrc == NULL, "entry8 blur cache cleared on cg change");
+    gfx_frame(e);
+    check((e->screen[0] & 0xffffff) == 0x00ff00u, "entry8 second cg green");
+    free_ex(e);
+
+    unlink(p1);
+    unlink(p2);
+    rmdir(evdir);
+    snprintf(evdir, sizeof evdir, "%s/res/g/ev", dir); rmdir(evdir);
+    snprintf(evdir, sizeof evdir, "%s/res/g", dir); rmdir(evdir);
+    snprintf(evdir, sizeof evdir, "%s/res", dir); rmdir(evdir);
+    rmdir(dir);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
     test_entry1_mid_skip();
     test_entry7();
+    test_entry8();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

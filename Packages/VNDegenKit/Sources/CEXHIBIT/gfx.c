@@ -88,6 +88,9 @@ void gfx_draw_cg(EX *e, int id, int ms) {
         e->cgFade.active = false;
     }
     e->cg = NULL;
+    image_free(e->cgBlur);
+    e->cgBlur = NULL;
+    e->cgBlurSrc = NULL;
     e->cgColor = 0xff000000u;
     e->cgId = id;
     if (id < 0) {
