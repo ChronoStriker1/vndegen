@@ -282,8 +282,7 @@ static void close_data(BX *b) {
 
 static void do_save(BX *b, int slot) {
     DataPhase *d = b->data;
-    bx_save_slot(b, slot);
-    bx_snd_play(b, CH_SYS, RX_SYS, "done", false, 0);
+    if (bx_save_slot(b, slot)) bx_snd_play(b, CH_SYS, RX_SYS, "done", false, 0);
     forget(d);
     reorder(b, d);
 }

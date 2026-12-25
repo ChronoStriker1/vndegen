@@ -346,10 +346,76 @@ static void test_config_title_from_custom_map_returns_to_title(void) {
     rm_tree(dir);
 }
 
+static void test_data_save_only_plays_done_on_success(void) {
+    char tmpl[] = "/tmp/bsx_savedone_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    size_t oggSize = 0;
+    u8 *ogg = bx_read_file(BX_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    BsaItem sItems[] = {{"done.ogg", ogg, oggSize}};
+    char *sPath = bx_fmt("%s/sesys.bsa", dir);
+    write_bsa(sPath, sItems, 1);
+    free(sPath);
+    free(ogg);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n[data screen]\ndata slots = 2\nslot0 pos = 10, 10\nslot1 pos = 200, 10\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    char *blockDir = bx_fmt("%s/save/no001", dir);
+    assert(bx_mkdirs(blockDir));
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    assert(vnbsx_frame(v, 20));
+    bx_open_data(b, true);
+
+    b->mx = 210;
+    b->my = 20;
+    b->click = true;
+    bx_data_update(b);
+    assert(!bx_snd_playing(b, CH_SYS));
+
+    assert(rmdir(blockDir) == 0);
+    free(blockDir);
+    b->mx = 210;
+    b->my = 20;
+    b->click = true;
+    bx_data_update(b);
+    assert(bx_snd_playing(b, CH_SYS));
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
     test_config_title_from_custom_map_returns_to_title();
+    test_data_save_only_plays_done_on_success();
     printf("all bsx tests passed\n");
     return 0;
 }
