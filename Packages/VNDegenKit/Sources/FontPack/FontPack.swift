@@ -8,8 +8,8 @@ import VNCore
 /// download the Chinese and Korean ones as runtime packages. One table, `fonts.tsv` in `Engines/Shared/fonts`, maps
 /// the Windows names to them, and every engine reads it: native engines through `vnfont.h`, the rest through this API.
 nonisolated public enum FontPack {
-    /// A substitute font file. When the caller asked for bold or italic and the table has no such face, `embolden` or
-    /// `slant` says to draw the regular face bolder or slanted.
+    /// A substitute font file. When the caller asked for bold and the table has no such face, `embolden` says to draw
+    /// the regular face bolder.
     public struct Match: Sendable, Equatable {
         public let file: URL
         /// The face's index in a font collection, 0 for a single font.
@@ -17,7 +17,6 @@ nonisolated public enum FontPack {
         public let bold: Bool
         public let italic: Bool
         public let embolden: Bool
-        public let slant: Bool
     }
 
     /// One line of the table whose font is installed.
@@ -109,7 +108,6 @@ nonisolated extension FontPack.Match {
         bold = match.bold != 0
         italic = match.italic != 0
         embolden = match.embolden != 0
-        slant = match.slant != 0
     }
 }
 
