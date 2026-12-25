@@ -133,6 +133,7 @@ static void start_view(EG *e, Gallery *g, const char *base) {
         snprintf(f, sizeof f, "%sr%d", base, r);
         if (seen(e, f)) snprintf(g->view[g->viewCount++], 16, "%s", f);
     }
+    if (!g->viewCount) snprintf(g->view[g->viewCount++], 16, "%s", base);
     g->viewIdx = 0;
     view_load(e, g);
 }
