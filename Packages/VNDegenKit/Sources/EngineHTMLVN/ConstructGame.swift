@@ -17,23 +17,13 @@ nonisolated struct ConstructGame: Equatable, Sendable {
 
 nonisolated extension ConstructGame {
     init?(_ probe: FolderProbe) {
-        let candidates = Set(probe.entries.compactMap { entry -> String? in
-            let parts = entry.split(separator: "/")
-            guard parts.count <= 3, Self.rootMarkers.contains(parts.last!.lowercased()) else { return nil }
-            return parts.dropLast().joined(separator: "/")
-        }).union([""])
-        let roots = candidates.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
-        for root in roots {
-            let folder = root.isEmpty ? probe.root : probe.root.appendingPathComponent(root, isDirectory: true)
-            for webRoot in Self.webRoots {
-                let web = GameFolder(root: folder, webRoot: webRoot)
-                guard ["/index.html", "/data.json", "/" + Self.runtimeFile].allSatisfy({ web.read(servedPath: $0, limit: 1) != nil })
-                else { continue }
-                self.init(root: root, webRoot: webRoot)
-                return
-            }
-        }
-        return nil
+        guard let found = findHTMLVNRoot(
+            in: probe,
+            markers: Self.rootMarkers,
+            webRoots: Self.webRoots,
+            required: ["/index.html", "/data.json", "/" + Self.runtimeFile]
+        ) else { return nil }
+        self.init(root: found.root, webRoot: found.webRoot)
     }
 
     init?(folder: URL) {
@@ -43,4 +33,27 @@ nonisolated extension ConstructGame {
     func folder(in copied: URL) -> URL {
         root.isEmpty ? copied : copied.appendingPathComponent(root, isDirectory: true)
     }
+}
+
+nonisolated func findHTMLVNRoot(
+    in probe: FolderProbe,
+    markers: Set<String>,
+    webRoots: [String],
+    required: [String]
+) -> (root: String, webRoot: String, web: GameFolder)? {
+    let candidates = Set(probe.entries.compactMap { entry -> String? in
+        let parts = entry.split(separator: "/")
+        guard parts.count <= 3, markers.contains(parts.last!.lowercased()) else { return nil }
+        return parts.dropLast().joined(separator: "/")
+    }).union([""])
+    let roots = candidates.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
+    for root in roots {
+        let folder = root.isEmpty ? probe.root : probe.root.appendingPathComponent(root, isDirectory: true)
+        for webRoot in webRoots {
+            let web = GameFolder(root: folder, webRoot: webRoot)
+            guard required.allSatisfy({ web.read(servedPath: $0, limit: 1) != nil }) else { continue }
+            return (root, webRoot, web)
+        }
+    }
+    return nil
 }

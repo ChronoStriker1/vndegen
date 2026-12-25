@@ -37,25 +37,15 @@ nonisolated extension VisualNovelMakerGame {
     /// The shallowest game in the folder, checking the copied folder and the folders up to two levels down that the
     /// library's listing shows holding a game's files. An archive import wraps a game in a folder named after the archive.
     init?(_ probe: FolderProbe) {
-        let candidates = Set(probe.entries.compactMap { entry -> String? in
-            let parts = entry.split(separator: "/")
-            guard parts.count <= 3, Self.rootMarkers.contains(parts.last!.lowercased()) else { return nil }
-            return parts.dropLast().joined(separator: "/")
-        }).union([""])
-        let roots = candidates.sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
-        for root in roots {
-            let folder = root.isEmpty ? probe.root : probe.root.appendingPathComponent(root, isDirectory: true)
-            for webRoot in Self.webRoots {
-                let web = GameFolder(root: folder, webRoot: webRoot)
-                guard ["/index.html", "/" + Self.engineFile, "/data/SCRIPTS.js"].allSatisfy({ web.read(servedPath: $0, limit: 1) != nil })
-                else { continue }
-                let packaging: Packaging = webRoot.hasPrefix("resources/") ? .electron
-                    : webRoot == "package.nw" || web.read(servedPath: "/package.json", limit: 1) != nil ? .nwjs : .browser
-                self.init(root: root, webRoot: webRoot, packaging: packaging)
-                return
-            }
-        }
-        return nil
+        guard let found = findHTMLVNRoot(
+            in: probe,
+            markers: Self.rootMarkers,
+            webRoots: Self.webRoots,
+            required: ["/index.html", "/" + Self.engineFile, "/data/SCRIPTS.js"]
+        ) else { return nil }
+        let packaging: Packaging = found.webRoot.hasPrefix("resources/") ? .electron
+            : found.webRoot == "package.nw" || found.web.read(servedPath: "/package.json", limit: 1) != nil ? .nwjs : .browser
+        self.init(root: found.root, webRoot: found.webRoot, packaging: packaging)
     }
 
     init?(folder: URL) {
