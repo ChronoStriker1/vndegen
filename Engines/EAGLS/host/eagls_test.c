@@ -402,6 +402,27 @@ static void test_sound_mode_sheet_freed(void) {
     rm_tree(save);
 }
 
+static void test_load_tab_switch_captures_thumb(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    assert(vneagls_frame(v, 20));
+    for (int i = 0; i < e->W * e->H; i++) e->screen[i] = 0xff336699u;
+    assert(e->thumb == NULL);
+    ui_open(e, UI_LOAD);
+    assert(e->thumb != NULL && e->thumb->px[0] == 0xff336699u);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -416,6 +437,7 @@ int main(void) {
     test_movie_loop_reopen_safe();
     test_closing_nop_offset_distinct();
     test_sound_mode_sheet_freed();
+    test_load_tab_switch_captures_thumb();
     printf("eagls_test ok\n");
     return 0;
 }

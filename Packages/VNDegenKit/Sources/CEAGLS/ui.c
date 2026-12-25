@@ -153,6 +153,7 @@ void ui_notice(EG *e, const char *text) {
 static void open_saveload(EG *e, int mode, bool fromTitle) {
     UI *u = e->ui;
     u->fromTitle = fromTitle;
+    if (!fromTitle) save_capture_thumb(e);
     u->checkKind = 0;
     u->hover = 0;
     if (fromTitle) sheet_load(e, &u->loadT, "LoadT");
