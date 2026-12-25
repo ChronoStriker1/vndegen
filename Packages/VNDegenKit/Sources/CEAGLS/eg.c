@@ -147,6 +147,7 @@ void vneagls_close(VNEAGLS *n) {
     var_clear(&e->vars);
     for (int i = 0; i < PK_COUNT; i++) pak_close(&e->pak[i]);
     ini_free(&e->ini);
+    eg_read_free(e);
     free(e->global);
     if (e->log) fclose(e->log);
     free(e->gameDir);
@@ -167,6 +168,7 @@ static void set_sysvar(EG *e, const char *name, i32 value) {
 }
 
 static void advance(EG *e) {
+    if (e->th[0].sc) eg_read_mark(e, e->th[0].sc->name, e->textId);
     e->th[0].wait = W_NONE;
     e->autoAt = 0;
 }
@@ -175,8 +177,10 @@ static void text_wait(EG *e) {
     Thread *t = &e->th[0];
     if (t->wait != W_TEXT) return;
     msg_update(e);
-    bool skip = sysvar(e, ":SkipFlg") || e->keyDown[0x11];
     if (e->editing) return;
+    bool canSkip = e->skipUnread || e->textRead;
+    if (!canSkip && sysvar(e, ":SkipFlg")) set_sysvar(e, ":SkipFlg", 0);
+    bool skip = canSkip && (sysvar(e, ":SkipFlg") || e->keyDown[0x11]);
     if (skip) {
         msg_reveal(e);
         advance(e);

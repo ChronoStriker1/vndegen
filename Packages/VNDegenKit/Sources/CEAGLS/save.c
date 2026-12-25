@@ -688,6 +688,56 @@ void config_defaults(EG *e) {
     e->volBgm = e->volSe = e->volVoice = e->volMovie = 100;
 }
 
+static ReadScript *read_script(EG *e, const char *script, bool create) {
+    if (!script || !*script) return NULL;
+    for (int i = 0; i < e->readScriptCount; i++)
+        if (eg_ieq(e->readScripts[i].name, script)) return &e->readScripts[i];
+    if (!create) return NULL;
+    e->readScripts = eg_realloc(e->readScripts, sizeof(ReadScript) * (size_t)(e->readScriptCount + 1));
+    ReadScript *rs = &e->readScripts[e->readScriptCount++];
+    memset(rs, 0, sizeof *rs);
+    rs->name = eg_strdup(script);
+    return rs;
+}
+
+bool eg_read_has(EG *e, const char *script, int id) {
+    if (id < 0 || id > 1000000) return false;
+    ReadScript *rs = read_script(e, script, false);
+    int byte = id >> 3;
+    return rs && byte < rs->bytes && ((rs->bits[byte] >> (id & 7)) & 1);
+}
+
+void eg_read_mark(EG *e, const char *script, int id) {
+    if (id < 0 || id > 1000000) return;
+    ReadScript *rs = read_script(e, script, true);
+    if (!rs) return;
+    int byte = id >> 3;
+    if (byte >= rs->bytes) {
+        int nb = byte + 16;
+        rs->bits = eg_realloc(rs->bits, (size_t)nb);
+        memset(rs->bits + rs->bytes, 0, (size_t)(nb - rs->bytes));
+        rs->bytes = nb;
+    }
+    rs->bits[byte] |= (u8)(1 << (id & 7));
+}
+
+void eg_read_free(EG *e) {
+    for (int i = 0; i < e->readScriptCount; i++) {
+        free(e->readScripts[i].name);
+        free(e->readScripts[i].bits);
+    }
+    free(e->readScripts);
+    e->readScripts = NULL;
+    e->readScriptCount = 0;
+}
+
+static int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
 void config_load(EG *e) {
     char *path = config_path(e);
     size_t n;
@@ -709,6 +759,21 @@ void config_load(EG *e) {
     }
     for (int i = 0; i < ini.count; i++) {
         const char *k = ini.keys[i];
+        if (!strncmp(k, "Read_", 5)) {
+            const char *v = ini.values[i];
+            size_t len = strlen(v) / 2;
+            if (!len || len > 131072) continue;
+            ReadScript *rs = read_script(e, k + 5, true);
+            if (!rs) continue;
+            free(rs->bits);
+            rs->bits = eg_alloc(len);
+            rs->bytes = (int)len;
+            for (size_t b = 0; b < len; b++) {
+                int hi = hex_nibble(v[b * 2]), lo = hex_nibble(v[b * 2 + 1]);
+                rs->bits[b] = hi >= 0 && lo >= 0 ? (u8)(hi << 4 | lo) : 0;
+            }
+            continue;
+        }
         if (k[0] != ':' && k[0] != '@') continue;
         char name[96];
         int idx = 0;
@@ -768,6 +833,15 @@ void config_save(EG *e) {
             }
         }
         if (!any) PUT("%s[0]=0\n", v->name);
+    }
+    for (int i = 0; i < e->readScriptCount; i++) {
+        ReadScript *rs = &e->readScripts[i];
+        int len = rs->bytes;
+        while (len > 0 && !rs->bits[len - 1]) len--;
+        if (!len) continue;
+        PUT("Read_%s=", rs->name);
+        for (int b = 0; b < len; b++) PUT("%02x", rs->bits[b]);
+        PUT("\n");
     }
 #undef PUT
     char dir[2048];

@@ -258,6 +258,55 @@ static void test_log_ini_rect_no_overflow(void) {
     rm_tree(save);
 }
 
+static void test_skip_unread_setting(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"line one\"\n&2\"line two\"\n&3\"line three\"\n", "WindowTitle=Test\n");
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    assert(e->skipUnread == 0);
+    assert(vneagls_frame(v, 20));
+    assert(e->th[0].wait == W_TEXT && e->textId == 1);
+
+    var_at(var_get(&e->vars, ":SkipFlg", true), 0)->i = 1;
+    vneagls_key(v, 0x11, true);
+    assert(vneagls_frame(v, 20));
+    assert(e->th[0].wait == W_TEXT && e->textId == 1);
+    assert(var_at(var_find(&e->vars, ":SkipFlg"), 0)->i == 0);
+    vneagls_key(v, 0x11, false);
+
+    assert(vneagls_frame(v, 200));
+    vneagls_key(v, 0x0d, true);
+    assert(vneagls_frame(v, 20));
+    vneagls_key(v, 0x0d, false);
+    assert(e->th[0].wait == W_TEXT && e->textId == 2);
+    vneagls_close(v);
+
+    VNEAGLS *v2 = vneagls_open(&cfg, err, sizeof err);
+    assert(v2 != NULL);
+    EG *e2 = (EG *)v2;
+    assert(vneagls_frame(v2, 20));
+    assert(e2->th[0].wait == W_TEXT && e2->textId == 1);
+    var_at(var_get(&e2->vars, ":SkipFlg", true), 0)->i = 1;
+    assert(vneagls_frame(v2, 20));
+    assert(vneagls_frame(v2, 20));
+    assert(e2->th[0].wait == W_TEXT && e2->textId == 2);
+    assert(var_at(var_find(&e2->vars, ":SkipFlg"), 0)->i == 0);
+
+    e2->skipUnread = 1;
+    var_at(var_get(&e2->vars, ":SkipFlg", true), 0)->i = 1;
+    assert(vneagls_frame(v2, 20));
+    assert(e2->th[0].wait == W_TEXT && e2->textId == 3);
+    vneagls_close(v2);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -268,6 +317,7 @@ int main(void) {
     test_long_global_string_and_truncated_utf8();
     test_indexed_global_string_roundtrip();
     test_log_ini_rect_no_overflow();
+    test_skip_unread_setting();
     printf("eagls_test ok\n");
     return 0;
 }
