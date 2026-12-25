@@ -123,7 +123,7 @@ u8 *lzss_pack(const u8 *src, size_t n, size_t *outLen) {
     return out;
 }
 
-static void xor_stream(u8 *d, size_t n, u32 *seed) {
+void xor_stream(u8 *d, size_t n, u32 *seed) {
     for (size_t i = 0; i < n; i++) d[i] ^= (u8)xorKey[eg_rand(seed) % 46];
 }
 
@@ -381,24 +381,23 @@ bool save_slot(EG *e, int slot) {
     }
     u8 *block = eg_alloc(BLOCK);
     build_block(e, block);
-    size_t na, nb;
+    size_t na;
     u8 *pa = lzss_pack(block, BLOCK, &na);
-    u8 *pb = lzss_pack(block, BLOCK, &nb);
     size_t tl;
     u8 *tr = build_trailer(e, &tl);
-    size_t total = 128 + 8 + na + nb + 1 + tl;
+    size_t total = 128 + 8 + na * 2 + 1 + tl;
     u8 *f = eg_alloc(total);
     memcpy(f, banner, sizeof banner);
     wr32(f + 128, (u32)na);
-    wr32(f + 132, (u32)nb);
+    wr32(f + 132, (u32)na);
     memcpy(f + 136, pa, na);
-    memcpy(f + 136 + na, pb, nb);
+    memcpy(f + 136 + na, pa, na);
     i8 seedByte = (i8)(time(NULL) % 255);
     u32 seed;
     eg_rand_seed(&seed, seedByte);
-    xor_stream(f + 136, na + nb, &seed);
-    f[136 + na + nb] = (u8)seedByte;
-    memcpy(f + 137 + na + nb, tr, tl);
+    xor_stream(f + 136, na * 2, &seed);
+    f[136 + na * 2] = (u8)seedByte;
+    memcpy(f + 137 + na * 2, tr, tl);
     char dir[2048];
     snprintf(dir, sizeof dir, "%s/Save", e->saveDir);
     eg_mkdirs(dir);
@@ -408,7 +407,6 @@ bool save_slot(EG *e, int slot) {
     free(path);
     free(f);
     free(pa);
-    free(pb);
     free(tr);
     free(block);
     ui_slots_changed(e);

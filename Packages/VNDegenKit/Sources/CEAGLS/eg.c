@@ -155,12 +155,12 @@ void vneagls_close(VNEAGLS *n) {
     free(e);
 }
 
-static i32 sysvar(EG *e, const char *name) {
+i32 sysvar(EG *e, const char *name) {
     Var *v = var_find(&e->vars, name);
     return v ? var_at(v, 0)->i : 0;
 }
 
-static void set_sysvar(EG *e, const char *name, i32 value) {
+void set_sysvar(EG *e, const char *name, i32 value) {
     Var *v = var_get(&e->vars, name, true);
     var_at(v, 0)->i = value;
 }

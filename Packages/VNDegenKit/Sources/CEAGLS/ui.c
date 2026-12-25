@@ -59,14 +59,14 @@ static void sheet_free(Sheet *s) {
     memset(s, 0, sizeof *s);
 }
 
-static int mask_color(const Image *m, int x, int y) {
+int mask_color(const Image *m, int x, int y) {
     if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
     u32 p = m->px[(size_t)y * m->w + x];
     if (m->alpha && !(p >> 24)) return 0;
     return (int)(p & 0xff);
 }
 
-static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image *mask, int color, int ox, int oy) {
+void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image *mask, int color, int ox, int oy) {
     if (!src || !mask || !color) return;
     int w = src->w < mask->w ? src->w : mask->w, h = src->h < mask->h ? src->h : mask->h;
     for (int y = 0; y < h; y++) {
@@ -81,24 +81,12 @@ static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image 
             if (dx < 0 || dx >= dw) continue;
             u32 p = s[x];
             u32 a = src->alpha ? p >> 24 : 255;
-            if (a >= 255) d[dx] = p | 0xff000000u;
-            else if (a) {
-                u32 ia = 255 - a, q = d[dx];
-                d[dx] = (((p & 0xff) * a + (q & 0xff) * ia) / 255) | ((((p >> 8) & 0xff) * a + ((q >> 8) & 0xff) * ia) / 255) << 8 |
-                        ((((p >> 16) & 0xff) * a + ((q >> 16) & 0xff) * ia) / 255) << 16 | 0xff000000u;
-            }
+            if (a) d[dx] = blend_px(d[dx], p, a);
         }
     }
 }
 
 static int ini_rect(EG *e, const char *key, int *r, int max) { return ini_ints(&e->ini, key, r, max); }
-
-static i32 sysvar(EG *e, const char *name) {
-    Var *v = var_find(&e->vars, name);
-    return v ? var_at(v, 0)->i : 0;
-}
-
-static void set_sysvar(EG *e, const char *name, i32 value) { var_at(var_get(&e->vars, name, true), 0)->i = value; }
 
 static void sound(EG *e, const char *name) { snd_play(e, name, 0, 2, 0); }
 
