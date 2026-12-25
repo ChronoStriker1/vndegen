@@ -1008,6 +1008,7 @@ static void use_skill(SG *g, Menu *m, const SkillDef *s, Member *user, int targe
     if (user->mp < s->mpCost) return;
     user->mp -= s->mpCost;
     for (int i = 0; i < p->count; i++) {
+        if (s->target == TARGET_SELF && &p->members[i] != user) continue;
         if (s->target == TARGET_ALLY && i != target) continue;
         Member *mb = &p->members[i];
         if (mb->hp <= 0) continue;
@@ -1135,6 +1136,7 @@ static void update_skills(SG *g, Menu *m) {
     }
     sgb_sound(g, SND_DECIDE);
     if (s->target == TARGET_ALLIES) use_skill(g, m, s, mb, -1);
+    else if (s->target == TARGET_SELF) use_skill(g, m, s, mb, m->member);
     else {
         m->cur[P_SKILL_TARGET] = 0;
         go(m, P_SKILL_TARGET);

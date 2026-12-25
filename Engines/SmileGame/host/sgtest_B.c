@@ -269,8 +269,63 @@ static int shots(const char *which, const char *dir, const char *out) {
     return 0;
 }
 
+static SG *bare_menu_game(void) {
+    SG *g = sg_alloc(sizeof *g);
+    g->w = 960;
+    g->h = 544;
+    g->fb = sg_alloc(sizeof(u32) * 960 * 544);
+    r3_init(&g->r3, 960, 544);
+    sg_e_open(g);
+    g->scene = SCENE_FIELD;
+    g->b.loaded = true;
+    Tables *t = &g->b.tables;
+    t->skillCount = 1;
+    t->skills = sg_alloc(sizeof(SkillDef));
+    t->skills[0] = (SkillDef){.id = {{10}}, .name = sg_strdup("SelfHeal"), .fieldUse = 1, .mpCost = 5, .target = TARGET_SELF, .power = 20};
+    t->heroCount = 2;
+    t->heroes = sg_alloc(sizeof(HeroDef) * 2);
+    for (int i = 0; i < 2; i++) {
+        HeroDef *h = &t->heroes[i];
+        h->id.b[0] = (u8)(20 + i);
+        h->name = sg_strdup(i == 0 ? "Hero1" : "Hero2");
+        h->level = 1;
+        h->hp.base = 50;
+        h->mp.base = 20;
+    }
+    Party *p = &g->b.party;
+    for (int i = 0; i < 2; i++) {
+        party_add_hero(g, t->heroes[i].id);
+        p->members[i].hp = 10;
+    }
+    p->members[0].learned[0] = t->skills[0].id;
+    p->members[0].learnedCount = 1;
+    return g;
+}
+
+static void free_bare_menu(SG *g) {
+    sgb_close(g);
+    sg_e_close(g);
+    interp_free(&g->interp);
+    r3_free(&g->r3);
+    free(g->fb);
+    free(g);
+}
+
+static void test_self_skill(void) {
+    SG *g = bare_menu_game();
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DOOO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "skills") == 0);
+    CHECK(g->b.party.members[0].hp == 30);
+    CHECK(g->b.party.members[0].mp == 15);
+    CHECK(g->b.party.members[1].hp == 10);
+    free_bare_menu(g);
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "shots") == 0) return shots(argv[2], argv[3], argv[4]);
+    test_self_skill();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette table checks skipped\n");
