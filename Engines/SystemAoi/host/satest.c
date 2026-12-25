@@ -1060,6 +1060,30 @@ static void test_failed_resume_clears_flag(void) {
     sa_test_free(s);
 }
 
+static void test_extra_crafted_sam_vfs(void) {
+    char dir[] = "/tmp/satest-sam-XXXXXX";
+    assert(mkdtemp(dir));
+    u8 sam[16 + 4 + 8 + 4] = {0};
+    sam[0] = 'V';
+    sam[1] = 'F';
+    wr16(sam + 2, 0x200);
+    wr16(sam + 4, 1);
+    wr16(sam + 6, 4);
+    wr32(sam + 16 + 4, 2);
+    sam[16 + 4 + 8] = 'a';
+    char *samPath = sa_fmt("%s/sam.vfs", dir);
+    assert(sa_write_file(samPath, sam, sizeof sam));
+    free(samPath);
+
+    SA *s = sa_test_new();
+    s->gameDir = sa_strdup(dir);
+    s->saveDir = sa_strdup(dir);
+    sa_extra_init(s);
+    assert(s->extra.sampleCount == 0);
+    sa_test_free(s);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1077,6 +1101,7 @@ int main(int argc, char **argv) {
     test_crystal_bounds();
     test_carry_write_failure_logged();
     test_failed_resume_clears_flag();
+    test_extra_crafted_sam_vfs();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);

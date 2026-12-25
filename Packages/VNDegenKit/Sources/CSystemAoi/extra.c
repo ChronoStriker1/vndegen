@@ -160,6 +160,10 @@ static void load_samples(SA *s) {
         return;
     }
     int count = rd16(h + 4), size = rd16(h + 6);
+    if (size < 0x12) {
+        fclose(f);
+        return;
+    }
     u8 *index = sa_alloc((size_t)count * size + 8);
     if (fread(index, 1, (size_t)count * size + 8, f) != (size_t)count * size + 8) {
         free(index);
