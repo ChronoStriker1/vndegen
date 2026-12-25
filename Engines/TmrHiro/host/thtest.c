@@ -475,6 +475,52 @@ static void test_choice_leak(void) {
     rm_tree(tmp);
 }
 
+static void render_with_font(const char *fontName, u32 *outBuf, int w, int h) {
+    char tmp[] = "/tmp/thtest-fnt.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256], fontLine[128];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    snprintf(fontLine, sizeof fontLine, "TEXT_FONT_NAME=%s", fontName);
+    const char *sysLines[] = {"[GAMESYSTEM]", "GAME_TITLE=FontTest", "DEF_WINDOW_WIDTH=64", "DEF_WINDOW_HEIGHT=64", "[MESSAGEWINDOW]", fontLine};
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 6, &sysSz);
+    RecBuf rb = {0};
+    rb_add(&rb, 0x00, 0x00, "Hello", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        memset(outBuf, 0, sizeof(u32) * (size_t)w * (size_t)h);
+        text_draw((TH *)v, outBuf, w, h, "AgQ", 2, 2, 24, 0xffffffffu, false, -1);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
+static void test_font_reset(void) {
+    u32 bufA[64 * 40], bufB[64 * 40];
+    render_with_font("Times New Roman", bufA, 64, 40);
+    render_with_font("Courier New", bufB, 64, 40);
+    bool anyA = false, anyB = false, diff = false;
+    for (int i = 0; i < 64 * 40; i++) {
+        if (bufA[i]) anyA = true;
+        if (bufB[i]) anyB = true;
+        if (bufA[i] != bufB[i]) diff = true;
+    }
+    CHECK(anyA && anyB && diff);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -486,6 +532,7 @@ int main(void) {
     test_system_skip_and_read_color();
     test_grd_huffman_overflow();
     test_choice_leak();
+    test_font_reset();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
