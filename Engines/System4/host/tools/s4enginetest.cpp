@@ -240,6 +240,47 @@ void testGlobalSaveDelegatesAndRefs(const std::string &dir) {
     }
 }
 
+void writeSolidQnt(const std::string &path, uint8_t r, uint8_t g, uint8_t b) {
+    std::vector<uint8_t> rgba(4 * 4 * 4);
+    for (size_t i = 0; i < rgba.size(); i += 4) { rgba[i] = r; rgba[i + 1] = g; rgba[i + 2] = b; rgba[i + 3] = 255; }
+    std::vector<uint8_t> qnt = encodeQNT(rgba.data(), 4, 4);
+    save::writeFile(path, qnt.data(), qnt.size());
+}
+
+void testPartsLoopCancelledBySetPartsCG(const std::string &dir) {
+    std::string sub = dir + "/parts_loop";
+    fs::create_directories(sub);
+    writeSolidQnt(sub + "/loop00", 20, 20, 200);
+    writeSolidQnt(sub + "/loop01", 20, 200, 20);
+    writeSolidQnt(sub + "/still", 200, 20, 20);
+
+    Game g(GameConfig{sub, sub});
+    g.noThread = true;
+    g.screenW = 16;
+    g.screenH = 16;
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    g.vm->rootDir = g.vm->saveDir = sub;
+
+    callHll("PartsEngine.Parts_SetLoopCG",
+            {{HllArg::Int, 1}, {HllArg::Str, 0, 0, 0, "loop"}, {HllArg::Int, 0}, {HllArg::Int, 2}, {HllArg::Int, 100}, {HllArg::Int, 1}});
+    callHll("ChipmunkSpriteEngine.Update", {});
+    std::vector<uint8_t> f;
+    int w, h;
+    g.takeFrame(f, w, h);
+    check(f[2] > 180 && f[0] < 40, "loop starts on loop00 (blue)");
+
+    callHll("PartsEngine.Parts_SetPartsCG", {{HllArg::Int, 1}, {HllArg::Str, 0, 0, 0, "still"}, {HllArg::Int, 0}, {HllArg::Int, 1}});
+    callHll("ChipmunkSpriteEngine.Update", {});
+    g.takeFrame(f, w, h);
+    check(f[0] > 180 && f[1] < 40, "SetPartsCG shows still picture (red)");
+
+    g.step(100);
+    callHll("ChipmunkSpriteEngine.Update", {});
+    g.takeFrame(f, w, h);
+    check(f[0] > 180 && f[1] < 40, "still picture stays red after loop interval, got R=" + std::to_string(f[0]) + " G=" + std::to_string(f[1]));
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -253,6 +294,7 @@ int main(int argc, char **argv) {
     testDamagedWavChunkOverflow();
     testFadeResetOnStopAndEnd();
     testGlobalSaveDelegatesAndRefs(argv[1]);
+    testPartsLoopCancelledBySetPartsCG(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

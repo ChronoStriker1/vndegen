@@ -493,6 +493,9 @@ S4_HLL(PartsEngine, Parts_SetPartsCG) {
     if (!s) { c.retBool(false); return; }
     s->cgName = c.s(1);
     s->cg = s->cgName.empty() ? nullptr : G().cgCachedNamed(s->cgName);
+    s->loopBase.clear();
+    s->loopStart = s->loopCount = s->loopMs = 0;
+    s->loopShown = -1;
     s->hasBuilt = false;
     get(c.i(0)).dirty = true;
     c.retBool(s->cgName.empty() || s->cg != nullptr);
