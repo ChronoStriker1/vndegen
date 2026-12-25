@@ -335,6 +335,28 @@ void testPartsSaveLoadExtremeSteps(const std::string &dir) {
     check(callHll("PartsEngine.IsExist", {{HllArg::Int, 10}}) == 1, "failed Load preserves existing parts");
 }
 
+void testMultiSpriteSwitchCgAndText(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+
+    callHll("StoatSpriteEngine.MultiSprite_SetText", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Str, 0, 0, 0, "A"}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    check(g.sprites.get(1000000).hasOwn, "MultiSprite initially draws text");
+
+    callHll("StoatSpriteEngine.MultiSprite_SetCG", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Int, 5}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    check(!g.sprites.get(1000000).hasOwn, "MultiSprite switches to CG");
+
+    callHll("StoatSpriteEngine.MultiSprite_SetCG", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Int, 0}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    check(g.sprites.get(1000000).hasOwn, "MultiSprite switches back to text after clearing CG");
+
+    callHll("StoatSpriteEngine.MultiSprite_SetCG", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Int, 5}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    check(!g.sprites.get(1000000).hasOwn, "MultiSprite switches back to same CG after text");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -351,6 +373,7 @@ int main(int argc, char **argv) {
     testPartsLoopCancelledBySetPartsCG(argv[1]);
     testPartsGettersDoNotCreate(argv[1]);
     testPartsSaveLoadExtremeSteps(argv[1]);
+    testMultiSpriteSwitchCgAndText(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

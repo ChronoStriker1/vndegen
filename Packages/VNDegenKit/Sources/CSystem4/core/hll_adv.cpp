@@ -104,6 +104,7 @@ void applyMulti(Multi &m) {
         s.hasOwn = false;
         s.own = {};
         m.shownCg = m.cg;
+        m.shownText.clear();
     } else if (m.cg <= 0 && m.shownText != m.text) {
         TextStyle st = styleOf(m.props);
         int edge = int(st.edgeWeight + 0.5f);
@@ -112,6 +113,7 @@ void applyMulti(Multi &m) {
         s.hasOwn = true;
         s.own.create(std::max(1, textWidth(m.text, st, m.charSpace) + edge * 2), st.size + edge * 2, true);
         drawText(s.own, edge, edge, m.text, st, m.charSpace);
+        m.shownCg = -1;
         m.shownText = m.text;
     }
     int dx, dy;
