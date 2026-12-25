@@ -487,6 +487,25 @@ static void testVolumeRespectsChVol() {
     assert(voicePeak > 0.15f && voicePeak < 0.25f);
 }
 
+static void testLuaQuotedDoubleQuotes() {
+    vnns_set_glyph_function(stubGlyph, nullptr);
+    TempDir dir("vnns-lua-quoted");
+    std::ofstream(dir.path / "system.lua")
+        << "function NSCOM_loadq()\n"
+           "  NSSpLoad(1, ':s/20,20,0;#FFFFFFSay \"hi\"')\n"
+           "end\n";
+    std::ofstream(dir.path / "0.txt")
+        << "*define\nluasub loadq\ngame\n*start\nloadq\nclick\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    assert(engine.scene_.sp[1].loaded);
+    assert(engine.scene_.sp[1].img.tag == ":s/20,20,0;#FFFFFFSay \"hi\"");
+    assert(engine.scene_.sp[1].x == engine.width() && engine.scene_.sp[1].y == engine.height());
+    vnns_set_glyph_function(nullptr, nullptr);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -499,5 +518,6 @@ int main() {
     testTextExBtnInitialHover();
     testSelectFirstUpSelectsLast();
     testVolumeRespectsChVol();
+    testLuaQuotedDoubleQuotes();
     return 0;
 }
