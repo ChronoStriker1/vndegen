@@ -106,7 +106,69 @@ static void test_missing_se_no_oob(void) {
     remove_tree(dir);
 }
 
+static void make_epa_1x1(u8 out[20], u8 r, u8 g, u8 b) {
+    memset(out, 0, 20);
+    out[0] = 'E';
+    out[1] = 'P';
+    out[3] = 1;
+    out[4] = 1;
+    wr32(out + 8, 1);
+    wr32(out + 12, 1);
+    out[16] = 3;
+    out[17] = b;
+    out[18] = g;
+    out[19] = r;
+}
+
+static void test_image_cache_evicts_full_slots(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-cache");
+    u8 scenario[0x20 + 4];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    scenario[0x20] = 1;
+    scenario[0x23] = 0x01;
+    u8 text[16];
+    make_minimal_text(text);
+    u8 epa[20];
+    make_epa_1x1(epa, 255, 0, 0);
+
+    enum { N = 135 };
+    char names[N][24];
+    Entry entries[N + 2];
+    entries[0] = (Entry){"scenario.dat", scenario, sizeof scenario};
+    entries[1] = (Entry){"textdata.bin", text, sizeof text};
+    for (int i = 0; i < N; i++) {
+        snprintf(names[i], sizeof names[i], "img%03d.EPA", i);
+        entries[i + 2] = (Entry){names[i], epa, sizeof epa};
+    }
+    char arc[128], saveDir[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    write_pac(arc, entries, N + 2);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.audioRate = 0;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 1;
+    char err[256] = {0};
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *p = (PJ *)v;
+    Image *last = NULL;
+    for (int i = 0; i < N; i++) {
+        last = pj_image(p, names[i]);
+        assert(last != NULL);
+    }
+    assert(pj_image(p, names[N - 1]) == last);
+    vnpjadv_close(v);
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
+    test_image_cache_evicts_full_slots();
     return 0;
 }
