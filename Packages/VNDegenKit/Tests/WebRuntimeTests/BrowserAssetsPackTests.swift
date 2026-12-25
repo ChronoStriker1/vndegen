@@ -37,12 +37,6 @@ private func unityGame(files: [(String, Data)], entries: [(String, Int64, Int32)
     return root
 }
 
-private func text(_ response: FileResponse) async throws -> String {
-    var body = Data()
-    try await response.body?.stream { body.append($0); return true }
-    return String(decoding: body, as: UTF8.self)
-}
-
 @Test func browserAssetsMembersAreServedFromInsideThePack() async throws {
     let root = try unityGame(files: [
         ("index.html", Data("<html>story</html>".utf8)), ("aya/1_smirk.jpg", Data("jpeg".utf8)), ("Death.jpg", Data("death".utf8)),
