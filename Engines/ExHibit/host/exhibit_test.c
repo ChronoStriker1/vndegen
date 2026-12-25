@@ -683,6 +683,47 @@ static void test_entry32(void) {
     if (system(cmd) != 0) abort();
 }
 
+static void test_entry33(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    char vdir[256], p1[300], p3[300];
+    snprintf(vdir, sizeof vdir, "%s/res/s/v/00", dir);
+    ex_mkdirs(vdir);
+    snprintf(p1, sizeof p1, "%s/00001.v", vdir);
+    snprintf(p3, sizeof p3, "%s/00003.v", vdir);
+    size_t sz = 0;
+    u8 *ogg = ex_read_file(EX_TEST_OGG, &sz);
+    ex_write_file(p1, ogg, sz);
+    ex_write_file(p3, ogg, sz);
+    free(ogg);
+
+    EX *e = make_ex();
+    free(e->gameDir);
+    e->gameDir = ex_strdup(dir);
+    history_add(e, "A", "Past 1", 1);
+    history_add(e, "B", "Past 2", -1);
+    history_add(e, "C", "Current", 3);
+    e->msg.active = true;
+    check(ui_open(e, 105), "entry33 backlog opened");
+
+    e->mouseX = 540;
+    e->mouseY = 395;
+    e->lPress = true;
+    ui_input(e);
+    check(!snd_playing(e, EX_CH_VOICE), "entry33 empty row for current line does not play voice");
+
+    e->mouseX = 540;
+    e->mouseY = 95;
+    e->lPress = true;
+    ui_input(e);
+    check(snd_playing(e, EX_CH_VOICE), "entry33 past row voice mark still plays");
+
+    free_ex(e);
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+    if (system(cmd) != 0) abort();
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -702,6 +743,7 @@ int main(void) {
     test_entry30();
     test_entry31();
     test_entry32();
+    test_entry33();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
