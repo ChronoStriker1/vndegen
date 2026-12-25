@@ -439,6 +439,39 @@ static void test_damaged_slot_offset_wrap_rejected(void) {
     rm_tree(save);
 }
 
+static void test_save_name_bounded_to_12_bytes(void) {
+    char game[256], save[256], expect[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+
+    ScrBuf sb = {0};
+    scr_u16(&sb, 0x0100, 14);
+    scr_u16(&sb, 0x0200, 29);
+    scr_u16(&sb, 0x0300, 640);
+    scr_u16(&sb, 0x0400, 512);
+    scr_u32(&sb, 0x0700, 80);
+    scr_open_save(&sb, "SAVEGAME.SAV", 50);
+    scr_op(&sb, 0x0706, NULL, 0);
+    size_t startLen = 0;
+    u8 *start = scr_finish(&sb, NULL, 0, &startLen);
+    make_minimal_game(game, start, startLen);
+    free(start);
+
+    VNIkuraConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
+    char err[256] = "";
+    VNIkura *v = vnikura_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IK *t = (IK *)v;
+    assert(vnikura_frame(v, 20));
+    snprintf(expect, sizeof expect, "%s/SAVEGAME.SAV", save);
+    assert(t->save.path != NULL && strcmp(t->save.path, expect) == 0);
+    assert(t->save.slots == 50);
+
+    vnikura_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IK_FONTS_DIR};
     char table[1024];
@@ -448,6 +481,7 @@ int main(void) {
     test_raidy2_fresh_save_and_damaged_backup();
     test_save_slot_compacts_on_resize();
     test_damaged_slot_offset_wrap_rejected();
+    test_save_name_bounded_to_12_bytes();
     printf("ikura_test ok\n");
     return 0;
 }

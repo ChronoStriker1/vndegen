@@ -850,7 +850,7 @@ bool save_exec(IK *t, u16 op, const u8 *a, int n) {
     case 0x0a00: {
         char name[16];
         int k = 0;
-        while (k < n && k < 15 && a[k]) {
+        while (k < n && k < NAME_LEN && a[k]) {
             name[k] = (char)a[k];
             k++;
         }
