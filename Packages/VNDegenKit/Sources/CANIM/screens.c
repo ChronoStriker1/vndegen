@@ -284,7 +284,7 @@ static void draw_slots(AN *a, bool saving) {
 }
 
 void an_slots_open(AN *a, bool saving) {
-    if (saving) an_capture_shot(a);
+    if (a->screen == SCR_NONE && a->phase == PH_GAME) an_capture_shot(a);
     a->screen = saving ? SCR_SAVE : SCR_LOAD;
     a->slotPage = a->lastSlot >= 0 && a->lastSlot < 160 ? a->lastSlot / 8 : 0;
 }

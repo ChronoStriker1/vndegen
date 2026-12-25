@@ -705,6 +705,35 @@ static void test_card_comment_counts_utf8_chars(void) {
     assert(strcmp(out, "\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b\xe4\xba\x94\xe5\x85\xad\xe4\xb8\x83\xe5\x85\xab") == 0);
 }
 
+static void test_switch_load_to_save_keeps_scene_thumbnail(void) {
+    char tmpl[] = "/tmp/anim_shot_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    a->phase = PH_GAME;
+    a->screen = SCR_NONE;
+    an_gfx_fill(a->fb, a->W, a->H, 0xff0000ffu);
+    an_slots_open(a, false);
+    an_gfx_fill(a->fb, a->W, a->H, 0xff00ff00u);
+    a->mx = 950;
+    a->my = 680;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->screen == SCR_SAVE);
+    assert(a->shot[0] == 0xff0000ffu);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -716,6 +745,7 @@ int main(void) {
     test_flow_open_clamps_max_scroll_at_small_zoom();
     test_autosave_bumps_save_serial();
     test_card_comment_counts_utf8_chars();
+    test_switch_load_to_save_keeps_scene_thumbnail();
     printf("all anim tests passed\n");
     return 0;
 }
