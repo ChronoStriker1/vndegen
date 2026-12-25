@@ -103,7 +103,7 @@ void yr_sysvars_init(YR *y, u32 version) {
         y->sys[14] = (YSysVar){ S_LIST, 0 };
         y->sys[15] = (YSysVar){ S_LISTNUM, 0 };
     }
-    int chr = v491 ? 120 : 127;
+    int chr = v488 ? 120 : 127;
     if (version >= 481 && y->sys[chr].kind == S_OTHER) y->sys[chr] = (YSysVar){ S_CHR, 0 };
     if (version >= 550) {
         y->sys[50] = (YSysVar){ S_REF_INT, 0 };
