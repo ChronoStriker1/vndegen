@@ -219,7 +219,7 @@ static void read_trailer(Dungeon *d, const u8 *data, size_t n) {
     }
     for (int i = 0; i < crystals && ok; i++) {
         int x = trailer_int(data, n, &at, &ok), y = trailer_int(data, n, &at, &ok);
-        if (ok && d->crystalCount < DUN_CRYSTALS) {
+        if (ok && d->crystalCount < DUN_CRYSTALS && x >= 0 && x < d->w && y >= 0 && y < d->h) {
             d->crystal[d->crystalCount][0] = x;
             d->crystal[d->crystalCount++][1] = y;
         }

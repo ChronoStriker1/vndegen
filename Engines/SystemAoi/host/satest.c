@@ -987,6 +987,45 @@ static void test_satool_wav_unwritable(const char *satool) {
     rm_tree(dir);
 }
 
+static void test_crystal_bounds(void) {
+    char dir[] = "/tmp/satest-crystal-XXXXXX";
+    assert(mkdtemp(dir));
+    size_t base = 48 + (size_t)(4 * 4) * 104;
+    size_t total = base + 4 + 12 + 2 * 8;
+    u8 *map = sa_alloc(total);
+    wr32(map + 4, 4);
+    wr32(map + 8, 4);
+    wr32(map + 44, 2);
+    wr32(map + base + 16, 100000);
+    wr32(map + base + 20, 0);
+    wr32(map + base + 24, 1);
+    wr32(map + base + 28, 2);
+    TestFile files[1] = {{"mp0101.amd", map, total}};
+    char *vfsPath = sa_fmt("%s/map.vfs", dir);
+    write_vfs(vfsPath, files, 1);
+    free(vfsPath);
+    free(map);
+
+    SA *s = sa_test_new();
+    assert(sa_vfs_open(&s->vfs, dir));
+    assert(sa_dungeon_read_map(&s->dungeon, &s->vfs, "mp0101.amd"));
+    assert(s->dungeon.crystalCount == 1);
+    assert(s->dungeon.crystal[0][0] == 1 && s->dungeon.crystal[0][1] == 2);
+
+    s->exp.dungeon = 1;
+    s->exp.floor = 1;
+    s->exp.floorInfo[1][1][1] = 0x81 | (0x81 << 8);
+    s->dungeon.crystal[1][0] = 100000;
+    s->dungeon.crystal[1][1] = 0;
+    s->dungeon.crystalCount = 2;
+    s->dungeon.cell[2 * DUN_SIDE + 1][6] = 60;
+    sa_actions_enter(s);
+    assert(s->dungeon.cell[2 * DUN_SIDE + 1][6] == 61);
+
+    sa_test_free(s);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1001,6 +1040,7 @@ int main(int argc, char **argv) {
     test_shop_hover_over_100_items();
     test_pcsave_clears_previous_maps();
     test_sidecar_roundtrip_and_truncation();
+    test_crystal_bounds();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
