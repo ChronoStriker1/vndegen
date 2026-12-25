@@ -559,6 +559,21 @@ static void test_fx_bounds(void) {
     free_bare(g);
 }
 
+static void test_fx_clear_on_map_load(void) {
+    SG *g = bare_game();
+    g->field.map.w = 1;
+    g->field.map.h = 1;
+    g->field.map.height = sg_alloc(sizeof(i16));
+    g->field.map.chip = sg_alloc(sizeof(i16));
+    g->field.loaded = true;
+    Image im = {.w = 8, .h = 8};
+    g->fi.fx[0] = (SgiFx){.im = &im, .cols = 1, .rows = 1, .total = 1000, .target = 0};
+    sga_map_loaded(g);
+    CHECK(g->fi.fx[0].im == NULL);
+    field_free(&g->field);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
@@ -567,6 +582,7 @@ int main(int argc, char **argv) {
     test_picture_fade_move();
     test_event_sheet_op();
     test_fx_bounds();
+    test_fx_clear_on_map_load();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");
