@@ -422,6 +422,26 @@ static void testStopFadeAtZeroGain() {
     assert(!mixer.playing(vnns::AudioMixer::kBgm));
 }
 
+static void testTextExBtnInitialHover() {
+    vnns_set_glyph_function(stubGlyph, nullptr);
+    TempDir dir("vnns-textexbtn");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "lsph 5,\":s/20,20,0;#FFFFFFX\",200,200\n"
+           "<1Link>/\n"
+           "textexbtn 1,\"P5\"\n"
+           "textbtnwait %0\n"
+           "end\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    engine.mouseMove(engine.win_.tx + 4, engine.win_.ty + 4);
+    for (int i = 0; i < 20 && engine.wait_ != vnns::WaitKind::Button; i++) assert(engine.step(200));
+    assert(engine.wait_ == vnns::WaitKind::Button);
+    assert(engine.shown_.sp[5].visible);
+    vnns_set_glyph_function(nullptr, nullptr);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -431,5 +451,6 @@ int main() {
     testSaveMenuScrolling();
     testRestingPointerDoesNotOverrideKeys();
     testStopFadeAtZeroGain();
+    testTextExBtnInitialHover();
     return 0;
 }

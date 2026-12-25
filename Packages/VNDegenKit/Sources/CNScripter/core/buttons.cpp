@@ -76,6 +76,7 @@ void Engine::startButtonWait(const VarRef &result, bool clearAfter, bool textBut
             Button b;
             b.number = num;
             b.kind = Button::TextLink;
+            if (auto it = textBtnCtrl_.find(num); it != textBtnCtrl_.end()) b.hoverCtrl = it->second;
             buttons_.push_back(b);
         }
     textBtnOff_ = false;
@@ -244,10 +245,6 @@ void cmdBtnWait(E &e, const std::string &name) {
             for (Button &b : e.buttons_)
                 if (b.number == num) b.hoverCtrl = ctrl;
     e.startButtonWait(v, name == "btnwait", text);
-    if (text)
-        for (Button &b : e.buttons_)
-            if (b.kind == Button::TextLink)
-                if (auto it = e.textBtnCtrl_.find(b.number); it != e.textBtnCtrl_.end()) b.hoverCtrl = it->second;
 }
 
 void cmdBtnTime(E &e, const std::string &name) {
