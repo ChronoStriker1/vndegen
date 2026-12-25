@@ -476,7 +476,11 @@ static void answer(SA *s) {
         int count = 0;
         for (int i = 0; i < SAVE_SLOTS; i++)
             if (v->sum[i].used && v->sum[i].count > count) count = v->sum[i].count;
-        sa_save_write(s, slot, count + 1);
+        if (!sa_save_write(s, slot, count + 1)) {
+            v->confirm = slot;
+            v->ask = ASK_COMMENT;
+            return;
+        }
         v->comment[0] = 0;
         refresh(s);
         return;
