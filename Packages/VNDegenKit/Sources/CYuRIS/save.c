@@ -636,7 +636,7 @@ int yr_cmd_save(YCall *c, int id) {
             free(lid);
         } else if (r->kind == KIND_GROUP && class_of(c, &cls, &type)) {
             apply_group(y, c->t, r->data, r->size, cls, type, 0, NULL, -1);
-        } else if (yc_ref(c, "LET", &ref)) {
+        } else if (yc_ref(c, "LET", &ref) && ref.index != -2) {
             YVar *v = ref.var ? ref.var : yr_var(y, ref.vid);
             if (r->kind == KIND_GROUP) {
                 u8 vcls = v ? v->cls : 0;

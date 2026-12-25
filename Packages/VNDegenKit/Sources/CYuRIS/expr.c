@@ -234,13 +234,16 @@ bool yr_lvalue(YR *y, YTask *t, const u8 *p, u32 n, YRef *out) {
         yv_free(&s.v[i]);
     }
     if (op == 'v' || out->nsub == 0) out->index = -1;
-    else if (out->var) out->index = yr_var_index(out->var, out->nsub, out->sub);
+    else if (out->var) {
+        long idx = yr_var_index(out->var, out->nsub, out->sub);
+        out->index = idx < 0 ? -2 : idx;
+    }
     return true;
 }
 
 YVal yr_ref_get(YR *y, YTask *t, const YRef *r) {
     if (!r->var) return r->vid < 1000 ? yr_sys_get(y, t, &r->sys, r->nsub, r->sub) : yv_int(0);
-    return yr_var_get(r->var, r->index < 0 ? 0 : r->index);
+    return yr_var_get(r->var, r->index == -1 ? 0 : r->index);
 }
 
 void yr_ref_set(YR *y, YTask *t, const YRef *r, const YVal *v) {
@@ -252,7 +255,8 @@ void yr_ref_set(YR *y, YTask *t, const YRef *r, const YVal *v) {
     }
     if (!r->var) { if (r->vid < 1000) yr_sys_set(y, t, &r->sys, r->nsub, r->sub, v); return; }
     if (!r->var->count) yr_var_declare(y, r->var, r->var->init.t ? r->var->init.t : v->t, 0, NULL, NULL);
-    if (r->index < 0) {   // a whole array takes the value in every element
+    if (r->index == -2) return;
+    if (r->index == -1) {   // a whole array takes the value in every element
         for (u32 i = 0; i < r->var->count; i++) yr_var_set(r->var, (long)i, v);
         return;
     }

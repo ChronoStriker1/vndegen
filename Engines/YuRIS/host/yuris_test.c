@@ -801,6 +801,43 @@ static void test_math_rnd_seeded_per_instance_from_start_time(void) {
     free_save_yr(c);
 }
 
+static void test_oob_array_ref_does_not_overwrite_whole_array(void) {
+    YR *y = make_save_yr(480, "/tmp");
+    y->vars[1001].ints[0] = 11;
+    y->vars[1001].ints[1] = 22;
+    y->vars[1001].ints[2] = 33;
+
+    u8 oobTok[] = {
+        'V', 3, 0, '@', (u8)(1001 & 0xff), (u8)(1001 >> 8),
+        'B', 1, 0, 3,
+        ')', 1, 0, 0,
+    };
+    YRef ref;
+    assert(yr_lvalue(y, NULL, oobTok, (u32)sizeof oobTok, &ref));
+    YVal got = yr_ref_get(y, NULL, &ref);
+    assert(got.t == YT_INT && got.i == 0);
+    yv_free(&got);
+
+    YVal seven = yv_int(7);
+    yr_ref_set(y, NULL, &ref, &seven);
+    assert(y->vars[1001].ints[0] == 11);
+    assert(y->vars[1001].ints[1] == 22);
+    assert(y->vars[1001].ints[2] == 33);
+
+    u8 wholeTok[] = {
+        'v', 3, 0, '@', (u8)(1001 & 0xff), (u8)(1001 >> 8),
+        ')', 1, 0, 0,
+    };
+    assert(yr_lvalue(y, NULL, wholeTok, (u32)sizeof wholeTok, &ref));
+    YVal nine = yv_int(9);
+    yr_ref_set(y, NULL, &ref, &nine);
+    assert(y->vars[1001].ints[0] == 9);
+    assert(y->vars[1001].ints[1] == 9);
+    assert(y->vars[1001].ints[2] == 9);
+
+    free_save_yr(y);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -811,6 +848,7 @@ int main(void) {
     test_sound_negative_start_delay_uses_output_rate();
     test_windowinfo_caption_returns_game_encoding();
     test_math_rnd_seeded_per_instance_from_start_time();
+    test_oob_array_ref_does_not_overwrite_whole_array();
     puts("yuris_test: ok");
     return 0;
 }
