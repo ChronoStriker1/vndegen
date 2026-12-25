@@ -1,33 +1,15 @@
 import Foundation
 import VNCore
 
-nonisolated struct PJADVLayout: Equatable, Sendable {
-    var root: String
-    var evidence: String
+nonisolated struct PJADVLayout: FolderLayout {
+    let match: FolderMatch
 
     init?(_ probe: FolderProbe) {
-        var best: PJADVLayout?
-        for entry in probe.entries.sorted() {
-            let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count <= 2, parts.last?.lowercased() == "archive.dat" else { continue }
-            let folder = parts.dropLast().joined(separator: "/")
-            if let current = best, parts.count - 1 >= current.depth { continue }
-            guard let head = probe.read(entry, limit: 1 << 16), Self.isScenarioArchive(head) else { continue }
-            best = PJADVLayout(root: folder, evidence: entry)
-        }
-        guard let best else { return nil }
-        self = best
-    }
-
-    private init(root: String, evidence: String) {
-        self.root = root
-        self.evidence = evidence
-    }
-
-    private var depth: Int { root.isEmpty ? 0 : root.split(separator: "/").count }
-
-    func url(in folder: URL) -> URL {
-        root.isEmpty ? folder : folder.appendingPathComponent(root, isDirectory: true)
+        guard let match = probe.findRoot(marker: "archive.dat", where: { _, entry in
+            guard let head = probe.read(entry, limit: 1 << 16) else { return false }
+            return Self.isScenarioArchive(head)
+        }) else { return nil }
+        self.match = match
     }
 
     static func isScenarioArchive(_ head: Data) -> Bool {
