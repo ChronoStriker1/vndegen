@@ -94,17 +94,13 @@ nonisolated final class ArchiveReader {
 
         if let offset, volumes.count == 1 {
             if carchive_open_window(archive, volumes[0].path, offset) != ARCHIVE_OK {
-                let error = currentError()
-                _ = archive_read_free(archive)
-                throw error
+                throw currentError()
             }
             return
         }
         if let cue, volumes.count == 2 {
             if carchive_open_raw_sectors(archive, volumes[1].path, cue.sectorSize, cue.dataOffset) != ARCHIVE_OK {
-                let error = currentError()
-                _ = archive_read_free(archive)
-                throw error
+                throw currentError()
             }
             return
         }
@@ -113,9 +109,7 @@ nonisolated final class ArchiveReader {
         var pointers = paths.map { $0.map { UnsafePointer($0) } } + [nil]
         let result = archive_read_open_filenames(archive, &pointers, 1 << 20)
         if result != ARCHIVE_OK {
-            let error = currentError()
-            _ = archive_read_free(archive)
-            throw error
+            throw currentError()
         }
     }
 

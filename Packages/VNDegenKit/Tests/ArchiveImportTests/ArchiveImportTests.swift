@@ -467,6 +467,20 @@ func aZip64FieldCutShortIsRefusedNotACrash(extra: [UInt8]) throws {
 
 // MARK: Cleanup
 
+@Test func openingAFileThatIsNoArchiveFailsWithoutCrashing() throws {
+    let folder = try temporaryDirectory()
+    defer { try? fm.removeItem(at: folder) }
+    let image = folder.appendingPathComponent("track.bin"), missing = folder.appendingPathComponent("missing.zip")
+    try Data("not an archive".utf8).write(to: image)
+    let cue = try #require(CueSheet("FILE \"track.bin\" BINARY\n  TRACK 01 MODE1/2352"))
+    for _ in 0..<200 {
+        #expect(throws: ArchiveError.self) { try ArchiveReader([image], password: nil) }
+        #expect(throws: ArchiveError.self) { try ArchiveReader([missing], password: nil) }
+        #expect(throws: ArchiveError.self) { try ArchiveReader([image], password: nil, offset: 4) }
+        #expect(throws: ArchiveError.self) { try ArchiveReader([folder.appendingPathComponent("track.cue"), image], password: nil, cue: cue) }
+    }
+}
+
 @MainActor @Test func cleansUpAfterAFailedImport() async throws {
     let games = try temporaryDirectory()
     // Damage the Deflate64 data in the middle of the zip, so extraction fails partway through.
