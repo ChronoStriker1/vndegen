@@ -1,3 +1,5 @@
+import CSiglus
+import Darwin
 import Foundation
 import TestSupport
 import Testing
@@ -195,4 +197,28 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
     host.pictureSize = CGSize(width: 1280, height: 720)
     #expect(changes.count == 1)
     #expect((host as GamePictureSource).pictureSize == CGSize(width: 1280, height: 720))
+}
+
+@MainActor @Test func realLiveMarksFailureWhenOpenFails() throws {
+    let root = try folder(["Gameexe.ini": Data()])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = root.appending(path: "data", directoryHint: .isDirectory)
+    var api = VNSiglusApiV1()
+    api.struct_size = UInt32(MemoryLayout<VNSiglusApiV1>.size)
+    api.string_free = { free($0) }
+    api.set_log_file = { _ in }
+    api.set_default_font = { _ in 1 }
+    api.add_font = { _, _, _ in }
+    api.reallive_open = { _, _, error in
+        error?.pointee = strdup("damaged SEEN.TXT")
+        return nil
+    }
+    var exited = false
+    let launch = GameLaunch(game: Game(id: GameID("rl")), folder: root, dataDirectory: data) { exited = true }
+    let session = RealLiveSession(launch, root: root, core: SiglusCore(api: api))
+    session.start()
+    #expect(exited)
+    #expect(session.failedToStart)
+    #expect(session.startFailureReason == "damaged SEEN.TXT")
+    #expect(!SiglusEngineLock.inUse)
 }

@@ -9,6 +9,8 @@ import VNCore
 /// thread and composites each frame on the CPU, which `FrameView` shows. Its sound plays through the engine's own Core
 /// Audio output. The game ending itself ends the session through `onExit`.
 final class RealLiveSession: EngineSession {
+    private(set) var failedToStart = false
+    private(set) var startFailureReason: String?
     let view: PlatformView
     private let frameView = FrameView()
     private let core: SiglusCore
@@ -43,7 +45,7 @@ final class RealLiveSession: EngineSession {
         }
     }
 
-    private func start() {
+    func start() {
         guard game == nil, !stopped else { return }
         SiglusEngineLock.inUse = true
         let logURL = launch.dataDirectory.appending(path: "logs/reallive.txt")
@@ -54,7 +56,10 @@ final class RealLiveSession: EngineSession {
         core.prepare(log: logURL, font: FontPack.resolve("MS PGothic")?.file, fonts: FontPack.entries)
         var error: UnsafeMutablePointer<CChar>?
         guard let opened = core.api.reallive_open!(root.path, saves.path, &error) else {
-            siglusLog.error("\(self.launch.game.id.rawValue, privacy: .public): \(self.core.take(error), privacy: .public)")
+            let reason = core.take(error)
+            failedToStart = true
+            startFailureReason = reason
+            siglusLog.error("\(self.launch.game.id.rawValue, privacy: .public): \(reason, privacy: .public)")
             return finish(byGame: true)
         }
         game = opened
