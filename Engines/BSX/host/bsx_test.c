@@ -646,6 +646,72 @@ static void test_close_frees_thumb_and_anims(void) {
     rm_tree(dir);
 }
 
+static float peak_bsx_audio(VNBSX *v, int frames) {
+    float *buf = bx_alloc(sizeof(float) * (size_t)frames * 2);
+    vnbsx_audio(v, buf, frames);
+    float peak = 0;
+    for (int i = 0; i < frames * 2; i++) {
+        float a = buf[i] < 0 ? -buf[i] : buf[i];
+        if (a > peak) peak = a;
+    }
+    free(buf);
+    return peak;
+}
+
+static void test_cmd_0x31_without_name_stops_all_bgv_loops(void) {
+    char tmpl[] = "/tmp/bsx_bgvstop_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *strs[] = {"ab001"};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, strs, 1, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    size_t oggSize = 0;
+    u8 *ogg = bx_read_file(BX_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    BsaItem vItems[] = {{"ab001.ogg", ogg, oggSize}};
+    char *vPath = bx_fmt("%s/Voice.bsa", dir);
+    write_bsa(vPath, vItems, 1);
+    free(vPath);
+    free(ogg);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    b->args[1] = (Val){1, 0};
+    bx_cmd(b, 0x30);
+    assert(peak_bsx_audio(v, 1024) > 0.01f);
+
+    b->args[1] = (Val){0, 0};
+    bx_cmd(b, 0x31);
+    assert(peak_bsx_audio(v, 1024) == 0.0f);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -655,6 +721,7 @@ int main(void) {
     test_load_and_title_clear_replay_mode();
     test_title_start_resets_dress_without_uaf();
     test_close_frees_thumb_and_anims();
+    test_cmd_0x31_without_name_stops_all_bgv_loops();
     printf("all bsx tests passed\n");
     return 0;
 }
