@@ -78,6 +78,8 @@ typedef struct Store {
     PacFile *files;
     int fileCount;
     PacGroup groups[PAC_KINDS];
+    char **skipped;
+    int skippedCount;
 } Store;
 
 bool store_open(Store *s, const char *dir, char *err, size_t errSize);

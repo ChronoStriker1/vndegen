@@ -100,7 +100,10 @@ bool store_open(Store *s, const char *dir, char *err, size_t errSize) {
             if (n == 1) snprintf(path, sizeof path, "%s/%s.pac", dir, archives[a].base);
             else snprintf(path, sizeof path, "%s/%s_%d.pac", dir, archives[a].base, n);
             if (th_path_resolve(path, real, sizeof real) != 1) continue;
-            read_index(s, archives[a].kind, real);
+            if (!read_index(s, archives[a].kind, real)) {
+                s->skipped = th_realloc(s->skipped, sizeof(char *) * (size_t)(s->skippedCount + 1));
+                s->skipped[s->skippedCount++] = th_strdup(real);
+            }
         }
     }
     if (!s->groups[PAC_SCRIPT].count || !s->groups[PAC_IMAGE].count) {
@@ -115,6 +118,8 @@ void store_close(Store *s) {
     for (int i = 0; i < s->fileCount; i++)
         if (s->files[i].f) fclose(s->files[i].f);
     free(s->files);
+    for (int i = 0; i < s->skippedCount; i++) free(s->skipped[i]);
+    free(s->skipped);
     for (int k = 0; k < PAC_KINDS; k++) {
         for (int i = 0; i < s->groups[k].count; i++) free(s->groups[k].entries[i].name);
         free(s->groups[k].entries);
