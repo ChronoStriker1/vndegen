@@ -98,7 +98,7 @@ static int find_name_key(const u8 *e, const u8 *end) {
     return -1;
 }
 
-static bool scan(YFS *fs, u16 arc, const u8 *dir, size_t dirSize, u32 count, int tail, bool commit) {
+static bool scan(YFS *fs, int enc, u16 arc, const u8 *dir, size_t dirSize, u32 count, int tail, bool commit) {
     const u8 *p = dir, *end = dir + dirSize;
     int key = count ? find_name_key(p, end) : 0;
     if (key < 0) return false;
@@ -112,7 +112,7 @@ static bool scan(YFS *fs, u16 arc, const u8 *dir, size_t dirSize, u32 count, int
             char name[256], k[256];
             for (int j = 0; j < n; j++) name[j] = (char)(p[5 + j] ^ key);
             name[n] = 0;
-            yr_key(k, sizeof k, name);
+            yr_key(enc, k, sizeof k, name);
             YEntry e = { yr_strdup(k), arc, q[1], yr_le32(q + 2), yr_le32(q + 6), 0, (u64)arc << 32 | i, NULL };
             e.offset = tail == 12 ? yr_le64(q + 10) : yr_le32(q + 10);
             put(fs, e);
@@ -141,8 +141,8 @@ static bool add_archive(YR *y, const char *path) {
     static const int tails[] = { 12, 8, 4 };
     for (int t = 0; t < 3 && !ok; t++)
         for (int s = 0; s < 2 && !ok; s++)
-            if (sizes[s] <= got && scan(fs, arc, dir, sizes[s], count, tails[t], false)) {
-                scan(fs, arc, dir, sizes[s], count, tails[t], true);
+            if (sizes[s] <= got && scan(fs, y->enc, arc, dir, sizes[s], count, tails[t], false)) {
+                scan(fs, y->enc, arc, dir, sizes[s], count, tails[t], true);
                 ok = true;
             }
     free(dir);
@@ -203,11 +203,11 @@ static int override_loose(YR *y, const char *dir, const char *rel, int depth) {
                 if (depth < 6 && strcasecmp(e->d_name, "save")) n += override_loose(y, path, sub, depth + 1);
             } else if (S_ISREG(st.st_mode)) {
                 char key[1024];
-                yr_key(key, sizeof key, sub);
+                yr_key(YR_UTF8, key, sizeof key, sub);
                 YEntry *hit = find_entry(y, key);
                 if (!hit) {
                     char *sj = yr_from_utf8(YR_SJIS, sub);
-                    yr_key(key, sizeof key, sj);
+                    yr_key(YR_SJIS, key, sizeof key, sj);
                     free(sj);
                     hit = find_entry(y, key);
                 }
@@ -237,6 +237,21 @@ bool yr_fs_open(YR *y) {
     int loose = override_loose(y, y->gameDir, "", 0);
     if (loose) yr_log(y, "loose files replace %d archive entries\n", loose);
     return true;
+}
+
+void yr_fs_rekey(YR *y) {
+    YFS *fs = y->fs;
+    if (!fs || !fs->cap) return;
+    YEntry *old = fs->table;
+    u32 oldCap = fs->cap;
+    fs->table = yr_alloc(sizeof(YEntry) * oldCap);
+    fs->used = 0;
+    for (u32 i = 0; i < oldCap; i++) if (old[i].key) {
+        yr_key(y->enc, old[i].key, strlen(old[i].key) + 1, old[i].key);
+        put(fs, old[i]);
+    }
+    free(old);
+    override_loose(y, y->gameDir, "", 0);
 }
 
 void yr_fs_close(YR *y) {
@@ -297,7 +312,7 @@ static YEntry *find_entry(YR *y, const char *key) {
 // Looks one exact name up: the archives first, then a loose file in the game folder or its data folder.
 static bool read_one(YR *y, const char *name, YFile *out, bool probe) {
     char key[1024];
-    yr_key(key, sizeof key, name);
+    yr_key(y->enc, key, sizeof key, name);
     const char *k = key;
     while (k[0] == '.' && k[1] == '/') k += 2;
     if (!strncmp(k, "data/", 5) && !find_entry(y, k)) k += 5;
@@ -361,7 +376,7 @@ static int by_order(const void *a, const void *b) {
 int yr_fs_list(YR *y, const char *folder, char ***out) {
     YFS *fs = y->fs;
     char prefix[512];
-    yr_key(prefix, sizeof prefix, folder);
+    yr_key(y->enc, prefix, sizeof prefix, folder);
     size_t n = strlen(prefix);
     if (n && prefix[n - 1] != '/' && n + 1 < sizeof prefix) { prefix[n++] = '/'; prefix[n] = 0; }
     Listed *found = NULL;

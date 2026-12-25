@@ -345,6 +345,7 @@ bool yr_script_open(YR *y) {
     }
     yr_file_free(&v);
     detect_encoding(y);
+    if (y->enc == YR_UTF8) yr_fs_rekey(y);
     if (y->title[0]) {
         char *u = yr_to_utf8(y->enc, y->title);
         snprintf(y->title, sizeof y->title, "%s", u);

@@ -896,6 +896,37 @@ static void test_text_width_includes_synthetic_bold_advance(void) {
     free_save_yr(y);
 }
 
+static void test_utf8_key_folds_slash_and_case_after_multibyte(void) {
+    char dir[] = "/tmp/yuris_utf8key_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    const char *arcEntry = "\xe3\x81\x82\\A.png";
+    const char *payload = "utf8-archive";
+    char ypfPath[512];
+    snprintf(ypfPath, sizeof ypfPath, "%s/data.ypf", dir);
+    write_ypf(ypfPath, arcEntry, payload, strlen(payload));
+
+    YR *y = make_save_yr(481, dir);
+    y->enc = YR_SJIS;
+    yr_fs_open(y);
+    y->enc = YR_UTF8;
+    yr_fs_rekey(y);
+    YFile f;
+    assert(yr_fs_read(y, "\xe3\x81\x82/a.png", NULL, &f));
+    assert(f.size == strlen(payload) && memcmp(f.data, payload, f.size) == 0);
+    yr_file_free(&f);
+
+    char k[64];
+    yr_key(YR_UTF8, k, sizeof k, "\xe3\x81\x82" "A.png");
+    assert(strcmp(k, "\xe3\x81\x82" "a.png") == 0);
+    yr_key(YR_SJIS, k, sizeof k, "\x83\x5c\\A.png");
+    assert(strcmp(k, "\x83\x5c/a.png") == 0);
+
+    yr_fs_close(y);
+    free_save_yr(y);
+    unlink(ypfPath);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -909,6 +940,7 @@ int main(void) {
     test_oob_array_ref_does_not_overwrite_whole_array();
     test_real_bold_font_is_not_synthetically_emboldened();
     test_text_width_includes_synthetic_bold_advance();
+    test_utf8_key_folds_slash_and_case_after_multibyte();
     puts("yuris_test: ok");
     return 0;
 }

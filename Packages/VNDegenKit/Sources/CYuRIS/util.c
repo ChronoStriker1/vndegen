@@ -131,12 +131,12 @@ int yr_name_ncmp(int enc, const char *a, const char *b, size_t n) {
     return 0;
 }
 
-void yr_key(char *out, size_t size, const char *s) {
+void yr_key(int enc, char *out, size_t size, const char *s) {
     size_t i = 0;
     for (; s[i] && i + 1 < size; i++) {
         char c = s[i];
         u8 b = (u8)c;
-        if (((b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc)) && s[i + 1] && i + 2 < size) {
+        if (enc == YR_SJIS && ((b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc)) && s[i + 1] && i + 2 < size) {
             out[i] = c;
             i++;
             out[i] = s[i];
