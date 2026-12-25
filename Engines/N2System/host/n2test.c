@@ -654,6 +654,30 @@ static void test_sound_position_restore_and_loop(void) {
     close_game(&g, true);
 }
 
+static void test_text_wrap_preserves_space(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  CreateWindow(\"box\", 10, 20, 400, 760, 180, false);\n"
+                  "  SetAlias(\"box\", \"box\");\n"
+                  "  <PRE @box>[t1]\nword next\n</PRE>\n"
+                  "  LoadText(\"\", \"@box\", \"t1\", $box_w, 150, 0, 24);\n"
+                  "  Request(\"@t1\", PushText);\n"
+                  "  Request(\"@t1\", Enter);\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    int w = text_width(n, "word");
+    assert(w > 0);
+    Value bw = v_num(w);
+    var_set(n, "$box_w", &bw);
+    step_frames(n, 4, 16);
+    Value *last = var_get(n, "$SYSTEM_last_text");
+    assert(last != NULL && last->t == V_STR);
+    assert(strcmp(last->s->s, "word next") == 0);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -674,6 +698,7 @@ static const TestCase tests[] = {
     {"shake_zero_duration_clears_offset", test_shake_zero_duration_clears_offset},
     {"slot_truncated_no_leak", test_slot_truncated_no_leak},
     {"sound_position_restore_and_loop", test_sound_position_restore_and_loop},
+    {"text_wrap_preserves_space", test_text_wrap_preserves_space},
 };
 
 int main(int argc, char **argv) {

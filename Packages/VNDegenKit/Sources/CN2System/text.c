@@ -282,6 +282,7 @@ static void put_char(N2 *n, TextObj *t, u32 cp, Style *st) {
             start--;
         if (cp == ' ') {
             new_line(t);
+            buf_u8(&t->log, ' ');
             return;
         }
         if (start > 0 && start < t->count && t->items[start].x > 0) {
