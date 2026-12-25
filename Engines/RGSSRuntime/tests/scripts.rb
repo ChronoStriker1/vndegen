@@ -3,6 +3,7 @@ require 'tmpdir'
 require 'zlib'
 require_relative '../ruby/common'
 require_relative '../ruby/rpg3_data'
+require_relative '../ruby/rpg_audio'
 require_relative '../ruby/rpg3'
 
 def load_data(_path) = $test_sections
