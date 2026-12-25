@@ -411,6 +411,7 @@ void gfx_draw_cg(EX *e, int id, int ms);
 Image *cg_image(EX *e, int id);
 int gfx_billboard(EX *e, char *args);
 int gfx_remove_billboard(EX *e, char *args);
+void bb_clear(Billboard *b);
 bool gfx_busy(EX *e);
 
 void view_prepare(EX *e, const char *spec);

@@ -117,11 +117,7 @@ void vnexhibit_close(VNExHibit *n) {
     mixer_free(e->mixer);
     view_destroy(e);
     for (int i = 0; i < EX_BILLBOARDS; i++)
-        if (e->bb[i].used) {
-            if (e->bb[i].ownImg) image_free(e->bb[i].img);
-            image_free(e->bb[i].mask);
-            free(e->bb[i].srcFile);
-        }
+        if (e->bb[i].used) bb_clear(&e->bb[i]);
     image_free(e->cg);
     image_free(e->cgPrev);
     image_free(e->cgBlur);

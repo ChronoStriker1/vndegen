@@ -110,12 +110,7 @@ char *save_state(EX *e, size_t *len) {
 
 void state_reset(EX *e) {
     for (int i = 0; i < EX_BILLBOARDS; i++)
-        if (e->bb[i].used) {
-            if (e->bb[i].ownImg) image_free(e->bb[i].img);
-            image_free(e->bb[i].mask);
-            free(e->bb[i].srcFile);
-            memset(&e->bb[i], 0, sizeof e->bb[i]);
-        }
+        if (e->bb[i].used) bb_clear(&e->bb[i]);
     for (int i = 0; i < EX_ACTORS; i++) chara_leave(e, e->actors[i].used ? e->actors[i].chara : -1, 0);
     for (int i = 0; i < 4; i++) {
         image_free(e->portraits[i].img);

@@ -139,7 +139,7 @@ static Billboard *bb_find(EX *e, int id, bool create) {
     return NULL;
 }
 
-static void bb_clear(Billboard *b) {
+void bb_clear(Billboard *b) {
     if (b->ownImg) image_free(b->img);
     image_free(b->mask);
     free(b->srcFile);
