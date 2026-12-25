@@ -202,10 +202,103 @@ static void test_entry2(void) {
     rm_rf(dir);
 }
 
+static float age_mix_peak(VNAge *n, int frames) {
+    float *buf = ag_alloc(sizeof(float) * (size_t)frames * 2);
+    vnage_audio(n, buf, frames);
+    float peak = 0;
+    for (int i = 0; i < frames * 2; i++) {
+        float a = fabsf(buf[i]);
+        if (a > peak) peak = a;
+    }
+    free(buf);
+    return peak;
+}
+
+static void test_entry3(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    size_t mn = 0;
+    u8 *mpg = ag_read_file(AG_TEST_MPG, &mn);
+    check(mpg && mn > 0, "entry3 read test mpg");
+
+    u32 codeDelay[] = {
+        0x236, 0, 1, 0, 5, 0, 0, 0, 400,
+        0x82, 0, 10000, 0, 0, 0, 0, 0, 0, 0, 0,
+        0x2,
+    };
+    size_t sn = 0;
+    u8 *sc = make_script(codeDelay, sizeof codeDelay / sizeof codeDelay[0], &sn);
+    ResItem items[] = {
+        {"SYSTEM4.BIN", sc, sn},
+        {"CLIP.MPG", mpg, mn},
+    };
+    write_game(dir, "Test AGE", items, 2, NULL, 0);
+    free(sc);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry3 delay open");
+    if (n) {
+        vnage_frame(n, 16);
+        usleep(80000);
+        float duringDelay = 0;
+        for (int i = 0; i < 15; i++) {
+            vnage_frame(n, 20);
+            float p = age_mix_peak(n, 882);
+            if (p > duringDelay) duringDelay = p;
+        }
+        check(duringDelay == 0.0f, "entry3 movie audio silent during start delay");
+        float afterDelay = 0;
+        for (int i = 0; i < 20; i++) {
+            vnage_frame(n, 20);
+            usleep(5000);
+            float p = age_mix_peak(n, 882);
+            if (p > afterDelay) afterDelay = p;
+        }
+        check(afterDelay > 0.05f, "entry3 movie audio audible after start delay");
+        vnage_close(n);
+    }
+
+    int audible0 = 0, audible300 = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        u32 posMs = pass == 0 ? 0 : 300;
+        u32 codePos[] = {
+            0x241, 0, 1, 0, 5, 0, 0, 0, 0, 0, posMs,
+            0x82, 0, 10000, 0, 0, 0, 0, 0, 0, 0,
+            0x2,
+        };
+        sc = make_script(codePos, sizeof codePos / sizeof codePos[0], &sn);
+        ResItem it2[] = {{"SYSTEM4.BIN", sc, sn}, {"CLIP.MPG", mpg, mn}};
+        write_game(dir, "Test AGE", it2, 2, NULL, 0);
+        free(sc);
+        n = vnage_open(&cfg, err, sizeof err);
+        check(n != NULL, "entry3 pos open");
+        if (n) {
+            int blocks = 0;
+            vnage_frame(n, 16);
+            usleep(80000);
+            for (int i = 0; i < 120; i++) {
+                vnage_frame(n, 20);
+                usleep(3000);
+                float p = age_mix_peak(n, 882);
+                if (p > 0.01f) blocks++;
+            }
+            if (pass == 0) audible0 = blocks;
+            else audible300 = blocks;
+            vnage_close(n);
+        }
+    }
+    check(audible0 >= 20 && audible300 > 0 && audible0 - audible300 >= 10, "entry3 posMs skips initial audio");
+    free(mpg);
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
     test_entry2();
+    test_entry3();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
