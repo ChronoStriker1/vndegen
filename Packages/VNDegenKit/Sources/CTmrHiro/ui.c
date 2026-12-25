@@ -512,7 +512,7 @@ static void draw_saveload(TH *t, bool save) {
         blit_part(t->screen, t->W, t->H, sheet, pp[2] + p * (pp[11] ? pp[11] : pp[9]), pp[3] + row * pp[5], pp[4], pp[5], pp[0] + p * pp[9], pp[1], 255);
     }
     if (ap[4]) blit_part(t->screen, t->W, t->H, sheet, ap[2], ap[3] + (u->page == 10 || u->hover == 30 ? ap[5] : 0), ap[4], ap[5], ap[0], ap[1], 255);
-    if (dp[4]) blit_part(t->screen, t->W, t->H, sheet, dp[2], dp[3] + (u->hover == 31 ? dp[5] : 0), dp[4], dp[5], dp[0], dp[1], 255);
+    if (dp[4]) blit_part(t->screen, t->W, t->H, sheet, dp[2], dp[3], dp[4], dp[5], dp[0], dp[1], 255);
     if (rp[4]) blit_part(t->screen, t->W, t->H, sheet, rp[2], rp[3] + (u->hover == 32 ? rp[5] : 0), rp[4], rp[5], rp[0], rp[1], 255);
 }
 
@@ -520,13 +520,11 @@ static void update_saveload(TH *t, bool save) {
     UI *u = ui_get(t);
     const char *sec = save ? "SAVE" : "LOAD";
     char key[32];
-    int pp[17] = {0}, ap[6] = {0}, dp[6] = {0}, rp[6] = {0};
+    int pp[17] = {0}, ap[6] = {0}, rp[6] = {0};
     snprintf(key, sizeof key, "%s_PAGE_POS", sec);
     ini_ints(&t->sys, sec, key, pp, 17);
     snprintf(key, sizeof key, "%s_AUTO_POS", sec);
     ini_ints(&t->sys, sec, key, ap, 6);
-    snprintf(key, sizeof key, "%s_DEL_POS", sec);
-    ini_ints(&t->sys, sec, key, dp, 6);
     snprintf(key, sizeof key, "%s_RETURN_POS", sec);
     ini_ints(&t->sys, sec, key, rp, 6);
     int hover = -1;
@@ -538,7 +536,6 @@ static void update_saveload(TH *t, bool save) {
     for (int p = 0; p < pp[6]; p++)
         if (inside(t->mx, t->my, pp[0] + p * pp[9], pp[1], pp[4], pp[5])) hover = 20 + p;
     if (ap[4] && inside(t->mx, t->my, ap[0], ap[1], ap[4], ap[5])) hover = 30;
-    if (dp[4] && inside(t->mx, t->my, dp[0], dp[1], dp[4], dp[5])) hover = 31;
     if (rp[4] && inside(t->mx, t->my, rp[0], rp[1], rp[4], rp[5])) hover = 32;
     if (hover != u->hover) t->dirty = true;
     u->hover = hover;

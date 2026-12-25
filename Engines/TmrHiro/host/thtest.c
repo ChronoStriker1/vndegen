@@ -620,6 +620,77 @@ static void test_qsave_toast_expires_on_choice(void) {
     rm_tree(tmp);
 }
 
+static void make_two_tone_grd(u8 out[80], u8 topR, u8 topG, u8 topB, u8 botR, u8 botG, u8 botB) {
+    memset(out, 0, 80);
+    out[0] = 1;
+    out[1] = 1;
+    wr16(out + 2, 20);
+    wr16(out + 4, 40);
+    wr16(out + 6, 24);
+    wr16(out + 8, 0);
+    wr16(out + 10, 20);
+    wr16(out + 12, 0);
+    wr16(out + 14, 40);
+    wr32(out + 20, 16);
+    wr32(out + 24, 16);
+    wr32(out + 28, 16);
+    u8 bot[3] = {botR, botG, botB}, top[3] = {topR, topG, topB};
+    for (int c = 0; c < 3; c++) {
+        u8 *p = out + 32 + c * 16;
+        for (int k = 0; k < 4; k++) { p[k * 2] = 0x80 | 100; p[k * 2 + 1] = bot[c]; }
+        for (int k = 0; k < 4; k++) { p[8 + k * 2] = 0x80 | 100; p[8 + k * 2 + 1] = top[c]; }
+    }
+}
+
+static void test_saveload_delete_no_highlight(void) {
+    char tmp[] = "/tmp/thtest-del.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {
+        "[GAMESYSTEM]", "GAME_TITLE=DelTest", "DEF_WINDOW_WIDTH=80", "DEF_WINDOW_HEIGHT=64",
+        "[SAVE]", "SAVE_DEL_POS=10,10,0,0,20,20", "SAVE_RETURN_POS=40,10,0,0,20,20",
+    };
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 7, &sysSz);
+    RecBuf rb = {0};
+    rb_add(&rb, 0x00, 0x00, "Hello", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    u8 btnGrd[80];
+    make_two_tone_grd(btnGrd, 0, 0, 200, 200, 0, 0);
+    PacItem grdItems[2] = {{"bl", emptyGrd, sizeof emptyGrd}, {"sys_save_button", btnGrd, sizeof btnGrd}};
+    CHECK(write_pac(grdPath, grdItems, 2));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        ui_open(t, UI_SAVE);
+        vnth_mouse_move(v, 0, 0);
+        vnth_frame(v, 16);
+        int w, h;
+        const u32 *px = vnth_pixels(v, &w, &h);
+        u32 normalPx = px[15 * w + 15];
+        CHECK((normalPx & 0xffffffu) == 0xc80000u);
+        vnth_mouse_move(v, 15, 15);
+        vnth_frame(v, 16);
+        CHECK((px[15 * w + 15] & 0xffffffu) == 0xc80000u);
+        vnth_mouse_move(v, 45, 15);
+        vnth_frame(v, 16);
+        CHECK((px[15 * w + 45] & 0xffffffu) == 0x0000c8u);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -634,6 +705,7 @@ int main(void) {
     test_font_reset();
     test_backlog_max();
     test_qsave_toast_expires_on_choice();
+    test_saveload_delete_no_highlight();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
