@@ -7,6 +7,7 @@
         let size = '';
         let bitrate = 0;
         let needsKey = true;
+        let needsBlack = true;
         let inFlight = 0;
         const clock = () => performance.timeOrigin + performance.now();
         let origin = 0;
@@ -36,6 +37,12 @@
             if (!socket || socket.readyState !== 1 || inFlight > 5 || encoder && encoder.encodeQueueSize > 2) {
                 frame.close();
                 return;
+            }
+            if (needsBlack) {
+                needsBlack = false;
+                const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+                canvas.getContext('2d', { alpha: false }).fillRect(0, 0, canvas.width, canvas.height);
+                encode(new VideoFrame(canvas, { timestamp: frame.timestamp - 1000 }));
             }
             const next = frame.displayWidth + 'x' + frame.displayHeight;
             if (!encoder || next !== size) {
@@ -74,12 +81,15 @@
             bitrate = data.bitrate;
             socket = new WebSocket(data.url);
             socket.binaryType = 'arraybuffer';
-            socket.addEventListener('open', () => postMessage({ connected: true }));
+            socket.addEventListener('open', () => {
+                socket.send(JSON.stringify({ clock: clock() - origin }));
+                postMessage({ connected: true });
+            });
             socket.addEventListener('close', () => fail('closed'));
             socket.addEventListener('message', (event) => {
-                const { shown } = JSON.parse(event.data);
+                const { sent } = JSON.parse(event.data);
                 inFlight = Math.max(0, inFlight - 1);
-                latency.push(clock() - origin - shown);
+                latency.push(clock() - origin - sent);
                 if (latency.length < 300) return;
                 latency.sort((a, b) => a - b);
                 postMessage({ latency: { median: latency[150], p95: latency[285], max: latency[299] }, size });

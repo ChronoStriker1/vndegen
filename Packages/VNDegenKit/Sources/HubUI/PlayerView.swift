@@ -21,7 +21,7 @@ struct PlayerView: View {
     /// The game view's frame in the global space, for touch controls that keep below it.
     @State private var gameFrame = CGRect.zero
     @State private var pictureSize: CGSize?
-    @State private var tv = TVOutput()
+    @State private var airPlay = AirPlayOutput()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hubMetrics) private var metrics
 
@@ -31,7 +31,7 @@ struct PlayerView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gameFrame = $0 }
                 .modifier(GamePane(height: gamePaneHeight, top: gamePaneTop, clearance: metrics.gameClearance(picture, pictureSize: pictureSize)))
             #if os(iOS)
-            if tv.isPlaying { Color.black.ignoresSafeArea() }
+            if airPlay.isPlaying { Color.black.ignoresSafeArea() }
             #endif
             if !menu.isOpen, !isCovered, !session.drawsOwnMenu {
                 // The same frame as the game's view, so its normalized locations match the game's.
@@ -80,7 +80,7 @@ struct PlayerView: View {
                     .accessibilityHidden(true)
             }
             if onTV, overlayMode == .off {
-                PlayingOnTV(name: tv.receiver?.name ?? "TV")
+                PlayingOnTV(name: airPlay.device?.name ?? "TV")
             }
             #endif
             if menu.isOpen {
@@ -88,7 +88,7 @@ struct PlayerView: View {
                                onResume: resume, onQuit: hub.endSession, onMethod: setMethod, onMapping: openMapping,
                                onGameItem: choose, onCheats: openCheats,
                                picture: picture, onPicture: { picture = $0 },
-                               tv: tv, onTV: toggleTV)
+                               airPlay: airPlay, onAirPlay: openAirPlay, onAirPlayDevice: playOnTV, onAirPlayBack: closeAirPlay)
                     .besideSideCamera(metrics)
                     .transition(.opacity)
             } else if overlayMode?.hasOverlay != true {
@@ -128,7 +128,7 @@ struct PlayerView: View {
         .onAppear {
             readPictureSize()
             #if DEBUG
-            if TVOutput.startsAtLaunch { tv.look() }
+            if Self.airPlayTo != nil { airPlay.look() }
             #endif
             hub.input.mouse.start()
             applyInputMode()
@@ -153,14 +153,19 @@ struct PlayerView: View {
                 session.setPaused(false)
             }
         }
-        .onChange(of: tv.receiver) { _, receiver in
-            menu.offersTV = receiver != nil
+        .onChange(of: airPlay.devices) { _, devices in
+            if !devices.contains(where: { $0.id == menu.airPlayFocus }) { menu.airPlayFocus = devices.first?.id }
             #if DEBUG
-            if receiver != nil, TVOutput.startsAtLaunch, tv.state == .off { tv.play(session) }
+            if airPlay.state == .off, airPlay.failure == nil, let device = devices.first(where: { $0.name == Self.airPlayTo }) {
+                airPlay.play(session, on: device)
+            }
             #endif
         }
+        .onChange(of: airPlay.isPlaying) { _, isPlaying in
+            if isPlaying, menu.page == .airPlay { resume() }
+        }
         .onChange(of: onTV && overlayMode == .cursor, initial: true) { _, shows in session.tv?.tvShowsPointer = shows }
-        .onDisappear { tv.stop() }
+        .onDisappear { airPlay.close() }
         #if os(iOS)
         .onDisappear { OrientationLock.apply(nil) }
         // The game's view takes the keyboard back from the on-screen keyboard, so a hardware keyboard reaches it again.
@@ -175,15 +180,47 @@ struct PlayerView: View {
 
     private var onTV: Bool {
         #if os(iOS)
-        tv.isPlaying
+        airPlay.isPlaying
         #else
         false
         #endif
     }
 
-    private func toggleTV() {
-        if tv.state == .off { tv.play(session) } else { tv.stop() }
-        resume()
+    #if DEBUG
+    private static let airPlayTo = UserDefaults.standard.string(forKey: "airPlayTo")
+    #endif
+
+    private func openAirPlay() {
+        if airPlay.isPlaying {
+            airPlay.stop()
+            return resume()
+        }
+        airPlay.look()
+        menu.airPlayFocus = airPlay.devices.first?.id
+        menu.page = .airPlay
+    }
+
+    private func playOnTV(_ device: AirPlayDevice) {
+        if airPlay.device?.id == device.id { airPlay.stop() } else { airPlay.play(session, on: device) }
+    }
+
+    private func closeAirPlay() {
+        if !airPlay.isPlaying { airPlay.stop() }
+        menu.page = .main
+        menu.focus = .airPlay
+    }
+
+    private func navigateAirPlay(_ button: VirtualButton) {
+        let devices = airPlay.devices
+        let index = devices.firstIndex { $0.id == menu.airPlayFocus } ?? 0
+        switch button {
+        case .up where !devices.isEmpty: menu.airPlayFocus = devices[max(0, index - 1)].id
+        case .down where !devices.isEmpty: menu.airPlayFocus = devices[min(devices.count - 1, index + 1)].id
+        case .confirm where !devices.isEmpty: playOnTV(devices[index])
+        case .cancel, .left: closeAirPlay()
+        case .hub, .menu: resume()
+        default: break
+        }
     }
 
     private var game: Game? {
@@ -274,6 +311,7 @@ struct PlayerView: View {
         case .main: break
         case .game: return navigateGameMenu(button)
         case .cheats: return navigateCheats(button)
+        case .airPlay: return navigateAirPlay(button)
         }
         let items = menu.items(for: method)
         let index = items.firstIndex(of: menu.focus) ?? 0
@@ -285,12 +323,12 @@ struct PlayerView: View {
             case .method: setMethod(method.stepped(by: button == .left ? -1 : 1))
             case .mouseStyle: setMethod(method.switchingMouseStyle)
             case .picture: picture = picture.other
-            case .resume, .tv, .gameMenu, .cheats, .quit, .controllerMouse, .mapping: break
+            case .resume, .airPlay, .gameMenu, .cheats, .quit, .controllerMouse, .mapping: break
             }
         case .confirm:
             switch menu.focus {
             case .resume: resume()
-            case .tv: toggleTV()
+            case .airPlay: openAirPlay()
             case .gameMenu: menu.openGameMenu()
             case .cheats: openCheats()
             case .quit: hub.endSession()
@@ -369,7 +407,7 @@ struct PlayerView: View {
         menu.page = .main
         menu.isOpen = true
         menu.offersCheats = session.cheats != nil
-        if session.tv != nil { tv.look() }
+        menu.offersAirPlay = session.tv != nil
         applyInputMode()
         session.setPaused(true)
         menu.gameItems = []
@@ -384,6 +422,7 @@ struct PlayerView: View {
     private func resume() {
         mappingEditor = nil
         menuLoad?.cancel()
+        if airPlay.state != .playing { airPlay.stop() }
         menu.page = .main
         menu.isOpen = false
         applyInputMode()
@@ -430,13 +469,13 @@ struct PlayerView: View {
 @MainActor
 @Observable
 final class PlayerMenu {
-    enum Item { case resume, tv, gameMenu, cheats, quit, method, controllerMouse, mouseStyle, mapping, picture }
+    enum Item { case resume, airPlay, gameMenu, cheats, quit, method, controllerMouse, mouseStyle, mapping, picture }
     /// What the menu's card shows: its main buttons, or a page that one of them opened.
-    enum Page { case main, game, cheats }
+    enum Page { case main, game, cheats, airPlay }
 
     /// Top to bottom. Game commands show when the game has any. The control method only matters on a touch device.
     func items(for method: ControlMethod) -> [Item] {
-        let session: [Item] = [.resume] + (offersTV ? [.tv] : []) + (gameItems.isEmpty ? [] : [.gameMenu]) + (offersCheats ? [.cheats] : []) + [.quit]
+        let session: [Item] = [.resume] + (offersAirPlay ? [.airPlay] : []) + (gameItems.isEmpty ? [] : [.gameMenu]) + (offersCheats ? [.cheats] : []) + [.quit]
         guard Platform.current == .iOS else { return session + [.mapping] }
         var items = session + [.method]
         if method.kind == .controller { items.append(.controllerMouse) }
@@ -454,7 +493,8 @@ final class PlayerMenu {
     var gameFocus: GameMenuItem.ID?
     var offersCheats = false
     var offersPicture = false
-    var offersTV = false
+    var offersAirPlay = false
+    var airPlayFocus: AirPlayDevice.ID?
     /// The Cheats page, made the first time it opens.
     var cheats: CheatsPage?
 
@@ -517,8 +557,10 @@ private struct PlayerMenuView: View {
     let onCheats: () -> Void
     let picture: SideCameraPicture
     let onPicture: (SideCameraPicture) -> Void
-    let tv: TVOutput
-    let onTV: () -> Void
+    let airPlay: AirPlayOutput
+    let onAirPlay: () -> Void
+    let onAirPlayDevice: (AirPlayDevice) -> Void
+    let onAirPlayBack: () -> Void
     @State private var cardSize = CGSize.zero
 
     var body: some View {
@@ -536,6 +578,9 @@ private struct PlayerMenuView: View {
                         CheatsView(page: cheats, showsFocus: showsFocus) { menu.closeCheats() }
                             .padding(isNarrow || metrics.isShort ? 16 : 28)
                     }
+                case .airPlay:
+                    AirPlayView(menu: menu, airPlay: airPlay, showsFocus: showsFocus, onChoose: onAirPlayDevice, onBack: onAirPlayBack)
+                        .padding(isNarrow ? 20 : 28)
                 }
             }
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
@@ -585,8 +630,8 @@ private struct PlayerMenuView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
             menuButton("Resume", systemImage: "play.fill", item: .resume, kind: .primary, action: onResume)
-            if let receiver = tv.receiver {
-                menuButton(tv.state == .off ? "Play on \(receiver.name)" : "Stop playing on \(receiver.name)", systemImage: "tv", item: .tv, action: onTV)
+            if menu.offersAirPlay {
+                menuButton(airPlay.isPlaying ? "Stop AirPlay" : "AirPlay", systemImage: "airplay.video", item: .airPlay, action: onAirPlay)
             }
             if !menu.gameItems.isEmpty {
                 menuButton("Game commands", systemImage: "list.bullet", item: .gameMenu, action: menu.openGameMenu)
