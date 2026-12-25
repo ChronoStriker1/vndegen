@@ -178,6 +178,8 @@ void cmdLoopBgm(E &e, const std::string &) {
     std::string head = e.readStr();
     e.readComma();
     std::string loop = e.readStr();
+    e.bgmName_.clear();
+    e.bgmLoop_ = false;
     e.loopBgmHead_ = head;
     e.loopBgmTail_ = loop;
     Bytes data;
@@ -189,6 +191,8 @@ void cmdLoopBgmStop(E &e, const std::string &) {
     e.loopBgmPending_ = false;
     e.loopBgmHead_.clear();
     e.loopBgmTail_.clear();
+    e.bgmName_.clear();
+    e.bgmLoop_ = false;
     e.audio_.stop(AudioMixer::kBgm, e.bgmFadeOut_);
     e.audio_.stop(AudioMixer::kLoopBgmTail, e.bgmFadeOut_);
 }

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -7,6 +8,7 @@
 #include <fstream>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "engine.h"
@@ -157,8 +159,70 @@ static void testLoopBgmPendingCleared() {
     }
 }
 
+static float renderPeak(vnns::AudioMixer &audio) {
+    float buf[1024 * 2] = {};
+    float peak = 0;
+    for (int i = 0; i < 40; i++) {
+        audio.render(buf, 1024);
+        for (float v : buf) peak = std::max(peak, std::fabs(v));
+        if (peak > 0.01f) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return peak;
+}
+
+static void testLoopBgmSaveRoundTrip() {
+    TempDir dir("vnns-loopbgm-save");
+    writeWav(dir.path / "a.wav", 44100, 44100, 4000);
+    writeWav(dir.path / "h.wav", 44100, 44100, 8000);
+    writeWav(dir.path / "t.wav", 44100, 44100, 20000);
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "bgm \"a.wav\"\n"
+           "loopbgm \"h.wav\",\"t.wav\"\n"
+           "saveoff\n"
+           "savegame 1\n"
+           "bgm \"(0.1)a.wav\"\n"
+           "saveon\n"
+           "saveoff\n"
+           "savegame 2\n"
+           "bgmonce \"(0.1)a.wav\"\n"
+           "saveon\n"
+           "saveoff\n"
+           "savegame 3\n"
+           "click\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    assert(engine.loadSlot(1));
+    assert(engine.bgmName_.empty());
+    assert(!engine.bgmLoop_);
+    assert(engine.loopBgmHead_ == "h.wav");
+    assert(engine.loopBgmTail_ == "t.wav");
+    assert(engine.audio_.playing(vnns::AudioMixer::kBgm));
+    float peakT = renderPeak(engine.audio_);
+    assert(peakT > 0.5f && peakT < 0.7f);
+
+    engine.playBgm("(0.1)a.wav", false);
+    assert(!engine.bgmLoop_);
+    assert(engine.loadSlot(2));
+    assert(engine.bgmName_ == "(0.1)a.wav");
+    assert(engine.bgmLoop_);
+    assert(engine.loopBgmHead_.empty() && engine.loopBgmTail_.empty());
+    assert(engine.audio_.playing(vnns::AudioMixer::kBgm));
+    float peakA = renderPeak(engine.audio_);
+    assert(peakA > 0.08f && peakA < 0.2f);
+
+    assert(engine.loadSlot(3));
+    assert(engine.bgmName_.empty());
+    assert(!engine.bgmLoop_);
+    assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
+    testLoopBgmSaveRoundTrip();
     return 0;
 }
