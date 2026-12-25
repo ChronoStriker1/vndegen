@@ -611,6 +611,11 @@ static void capture(SG *g, SaveData *s) {
     capture_party(g, s);
     memcpy(s->switches, g->switches, SAVE_SWITCHES);
     memcpy(s->vars, g->vars, sizeof(i32) * SAVE_VARS);
+    int bgm, se, speed;
+    menu_config_get(g, &bgm, &se, &speed);
+    put_i32(s->config + 2, bgm);
+    put_i32(s->config + 6, se);
+    put_i32(s->config + 10, speed);
     SaveLocal *locals = sg_alloc(sizeof(SaveLocal) * (size_t)(g->localCount * 4 + s->localCount + 1));
     int n = 0;
     for (int i = 0; i < g->localCount; i++)
@@ -787,6 +792,6 @@ bool sg_save_read(SG *g, int slot) {
         }
     sgi_pictures_load(g, &e->save);
     st->started = true;
-    snd_set_master(g, get_i32(s.config + 2), get_i32(s.config + 6));
+    menu_config_set(g, get_i32(s.config + 2), get_i32(s.config + 6), get_i32(s.config + 10));
     return true;
 }

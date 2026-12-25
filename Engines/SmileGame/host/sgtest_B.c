@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "png.h"
 #include "sg.h"
@@ -323,9 +324,85 @@ static void test_self_skill(void) {
     free_bare_menu(g);
 }
 
+static i32 rd_le32(const u8 *p) { return (i32)((u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24); }
+
+static void test_config(void) {
+    SG *g = bare_menu_game();
+    char tmp[] = "/tmp/sgtestB.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    g->saveDir = sg_strdup(tmp);
+    g->gameDir = ".";
+    sg_save_new_game(g);
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DDDDDDO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "config") == 0);
+    keys(g, "LLLLLLDLLLDL");
+    int bgm = 0, se = 0, spd = -1;
+    snd_get_master(g, &bgm, &se);
+    CHECK(bgm == 40 && se == 70);
+    menu_config_get(g, &bgm, &se, &spd);
+    CHECK(bgm == 40 && se == 70 && spd == 0);
+    CHECK(sg_save_write(g, 0));
+    char *path = sg_save_path(g, 0);
+    size_t sz = 0;
+    u8 *raw = sg_read_file(path, &sz);
+    SaveData s;
+    CHECK(raw && save_parse(&s, raw, sz));
+    if (raw && save_parse(&s, raw, sz)) {
+        CHECK(rd_le32(s.config + 2) == 40);
+        CHECK(rd_le32(s.config + 6) == 70);
+        CHECK(rd_le32(s.config + 10) == 0);
+        menu_config_set(g, 100, 100, 1);
+        menu_config_set(g, rd_le32(s.config + 2), rd_le32(s.config + 6), rd_le32(s.config + 10));
+        menu_config_get(g, &bgm, &se, &spd);
+        CHECK(bgm == 40 && se == 70 && spd == 0);
+        snd_get_master(g, &bgm, &se);
+        CHECK(bgm == 40 && se == 70);
+        save_free(&s);
+    }
+    free(raw);
+    free(path);
+    keys(g, "XX");
+    frames(g, 200);
+    Cmd msg = {CMD_MESSAGE, 0, sg_alloc(sizeof(CmdArg) * 3), 3};
+    msg.args[0] = (CmdArg){ARG_STR, 0, {{0}}, sg_strdup("Hello world test message")};
+    msg.args[1] = (CmdArg){ARG_INT, 2, {{0}}, NULL};
+    msg.args[2] = (CmdArg){ARG_INT, 0, {{0}}, NULL};
+    Script sc = {.cmds = &msg, .count = 1, .trigger = 2};
+    interp_start(g, &sc);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, true);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, false);
+    CHECK(!g->interp.active);
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "O");
+    keys(g, "RRR");
+    keys(g, "XX");
+    frames(g, 200);
+    interp_start(g, &sc);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, true);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, false);
+    CHECK(g->interp.active);
+    free(msg.args[0].s);
+    free(msg.args);
+    char *p0 = sg_save_path(g, 0);
+    remove(p0);
+    free(p0);
+    free(g->saveDir);
+    g->saveDir = NULL;
+    rmdir(tmp);
+    free_bare_menu(g);
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "shots") == 0) return shots(argv[2], argv[3], argv[4]);
     test_self_skill();
+    test_config();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette table checks skipped\n");

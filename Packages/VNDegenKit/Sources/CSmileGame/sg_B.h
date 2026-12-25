@@ -353,6 +353,8 @@ bool sgb_quit(SG *g);
 bool menu_result(SG *g);
 void inn_open(SG *g, int price, bool faceDown);
 const char *menu_page(SG *g);
+void menu_config_get(SG *g, int *bgm, int *se, int *speed);
+void menu_config_set(SG *g, int bgm, int se, int speed);
 void sgb_sound(SG *g, int which);
 
 #endif

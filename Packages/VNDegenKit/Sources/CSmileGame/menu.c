@@ -1298,9 +1298,13 @@ static void update_config(SG *g, Menu *m) {
     int c = m->cur[P_CONFIG];
     int d = sg_pressed(g, KEY_RIGHT) ? 1 : sg_pressed(g, KEY_LEFT) ? -1 : 0;
     if (d) {
-        if (c == CONFIG_BGM) m->bgm = clampi(m->bgm + d * 10, 0, 100);
-        else if (c == CONFIG_SE) m->se = clampi(m->se + d * 10, 0, 100);
-        else if (c == CONFIG_SPEED) m->speed = clampi(m->speed + d, 0, 3);
+        if (c == CONFIG_BGM) {
+            m->bgm = clampi(m->bgm + d * 10, 0, 100);
+            snd_set_master(g, m->bgm, m->se);
+        } else if (c == CONFIG_SE) {
+            m->se = clampi(m->se + d * 10, 0, 100);
+            snd_set_master(g, m->bgm, m->se);
+        } else if (c == CONFIG_SPEED) m->speed = clampi(m->speed + d, 0, 3);
         else if (c == CONFIG_CURSOR) m->remember = !m->remember;
         if (c < CONFIG_RESET) sgb_sound(g, SND_CURSOR);
     }
@@ -1310,11 +1314,28 @@ static void update_config(SG *g, Menu *m) {
         m->bgm = m->se = 100;
         m->speed = 1;
         m->remember = 1;
+        snd_set_master(g, m->bgm, m->se);
         sgb_sound(g, SND_DECIDE);
     } else if (c == CONFIG_QUIT) {
         sgb_sound(g, SND_CANCEL);
         go(m, P_MAIN);
     }
+}
+
+void menu_config_get(SG *g, int *bgm, int *se, int *speed) {
+    Menu *m = menu_get(g);
+    if (bgm) *bgm = m ? m->bgm : 100;
+    if (se) *se = m ? m->se : 100;
+    if (speed) *speed = m ? m->speed : 1;
+}
+
+void menu_config_set(SG *g, int bgm, int se, int speed) {
+    Menu *m = menu_get(g);
+    if (!m) return;
+    m->bgm = clampi(bgm, 0, 100);
+    m->se = clampi(se, 0, 100);
+    m->speed = clampi(speed, 0, 3);
+    snd_set_master(g, m->bgm, m->se);
 }
 
 static void shop_scroll(Menu *m, int page) {
