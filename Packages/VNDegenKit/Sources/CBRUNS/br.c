@@ -7,8 +7,6 @@ static const char *cfg_text(Node *res, const char *key, const char *dflt) {
     return s ? s : dflt;
 }
 
-static int cfg_num(Node *res, const char *key, int dflt) { return sx_int(sx_cdr_value(sx_find(res, key)), dflt); }
-
 static bool cfg_load(BR *e) {
     size_t n;
     u8 *d = br_read_game(e, "ams.cfg", &n);
@@ -20,19 +18,19 @@ static bool cfg_load(BR *e) {
     snprintf(c->scriptDir, sizeof c->scriptDir, "%s", cfg_text(res, ":script-basedir", "scene"));
     snprintf(c->scriptBase, sizeof c->scriptBase, "%s", cfg_text(res, ":script-basename", "brs"));
     snprintf(c->scriptExt, sizeof c->scriptExt, "%s", cfg_text(res, ":script-extension", "bso"));
-    c->scriptDigits = cfg_num(res, ":script-num-digits", 6);
+    c->scriptDigits = sx_kv_int(res, ":script-num-digits", 6);
     snprintf(c->imageDir, sizeof c->imageDir, "%s", cfg_text(res, ":storage-basedir", "image"));
     snprintf(c->partsDir, sizeof c->partsDir, "%s", cfg_text(res, ":parts-basedir", "parts"));
     snprintf(c->partsBase, sizeof c->partsBase, "%s", cfg_text(res, ":parts-basename", "pt"));
-    c->partsDigits = cfg_num(res, ":parts-num-digits", 6);
+    c->partsDigits = sx_kv_int(res, ":parts-num-digits", 6);
     snprintf(c->musicDir, sizeof c->musicDir, "%s", cfg_text(res, ":music-basedir", "music"));
     snprintf(c->musicBase, sizeof c->musicBase, "%s", cfg_text(res, ":music-basename", "bruns"));
-    c->musicDigits = cfg_num(res, ":music-num-digits", 2);
+    c->musicDigits = sx_kv_int(res, ":music-num-digits", 2);
     snprintf(c->effectDir, sizeof c->effectDir, "%s", cfg_text(res, ":effect-basedir", "effect"));
     snprintf(c->effectBase, sizeof c->effectBase, "%s", cfg_text(res, ":effect-basename", "efc"));
-    c->effectDigits = cfg_num(res, ":effect-num-digits", 4);
+    c->effectDigits = sx_kv_int(res, ":effect-num-digits", 4);
     snprintf(c->voiceDir, sizeof c->voiceDir, "%s", cfg_text(res, ":voice-basedir", "voice"));
-    c->voiceDigits = cfg_num(res, ":voice-num-digits", 8);
+    c->voiceDigits = sx_kv_int(res, ":voice-num-digits", 8);
     Node *consts = sx_find(c->root, ":flag-constants");
     c->initialScript = sx_int(sx_cdr_value(sx_assoc(consts, 1)), 9000);
     c->titleScript = 9000;

@@ -121,6 +121,7 @@
 #define sx_find br_sx_find
 #define sx_free br_sx_free
 #define sx_int br_sx_int
+#define sx_kv_int br_sx_kv_int
 #define sx_parse br_sx_parse
 #define sx_print br_sx_print
 #define sx_str br_sx_str

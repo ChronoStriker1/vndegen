@@ -11,14 +11,6 @@ struct Stream {
     int curFrame;
 };
 
-static Node *top_pair(Node *root, const char *key) {
-    for (int i = 0; i < root->n; i++) {
-        Node *k = root->k[i];
-        if (k->t == N_LIST && k->n && sx_sym(k->k[0], key)) return sx_cdr_value(k);
-    }
-    return NULL;
-}
-
 Stream *stream_open(BR *e, int num, u32 now) {
     char rel[128];
     snprintf(rel, sizeof rel, "stream/%08d/index.txt", num);
@@ -33,12 +25,12 @@ Stream *stream_open(BR *e, int num, u32 now) {
     Stream *s = br_alloc(sizeof *s);
     s->start = now;
     s->curFrame = -1;
-    const char *base = sx_str(top_pair(root, "image-basename"));
-    int digits = sx_int(top_pair(root, "image-num-digits"), 4);
-    const char *ext = sx_str(top_pair(root, "image-extension"));
-    Node *li = top_pair(root, "loop-index");
+    const char *base = sx_str(sx_cdr_value(sx_find(root, "image-basename")));
+    int digits = sx_kv_int(root, "image-num-digits", 4);
+    const char *ext = sx_str(sx_cdr_value(sx_find(root, "image-extension")));
+    Node *li = sx_cdr_value(sx_find(root, "loop-index"));
     s->loopIndex = li ? li->i : -1;
-    Node *list = top_pair(root, "piclist");
+    Node *list = sx_cdr_value(sx_find(root, "piclist"));
     int wait = 100;
     for (int i = 0; list && list->t == N_LIST && i < list->n; i++) {
         Node *f = list->k[i];

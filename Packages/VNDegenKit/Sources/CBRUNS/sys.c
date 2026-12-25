@@ -61,8 +61,8 @@ void sys_game_start(BR *e, int script, int sub) {
 
 void sys_info(BR *e, int slot, int wA, int wB, int sC) {
     Node *si = slot_info(e, slot);
-    *vm_word(e, wA) = si ? sx_int(sx_cdr_value(sx_find(si, "sceneno")), 0) : 0;
-    *vm_word(e, wB) = si ? sx_int(sx_cdr_value(sx_find(si, "savetime")), 0) : 0;
+    *vm_word(e, wA) = si ? sx_kv_int(si, "sceneno", 0) : 0;
+    *vm_word(e, wB) = si ? sx_kv_int(si, "savetime", 0) : 0;
     const char *c = si ? sx_str(sx_cdr_value(sx_find(si, "comment"))) : "";
     str_set(e, sC, c ? c : "");
     e->reflag = si != NULL;

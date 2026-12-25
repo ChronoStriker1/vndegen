@@ -24,9 +24,9 @@ static int items(BR *e, MenuItem *out, int max) {
         Node *p = sx_cdr_value(sx_find(en, k));
         if (!p) continue;
         snprintf(k, sizeof k, "cp-%d-offset-x", i);
-        out[n].x = sx_int(sx_cdr_value(sx_find(en, k)), 0);
+        out[n].x = sx_kv_int(en, k, 0);
         snprintf(k, sizeof k, "cp-%d-offset-y", i);
-        out[n].y = sx_int(sx_cdr_value(sx_find(en, k)), 0);
+        out[n].y = sx_kv_int(en, k, 0);
         snprintf(k, sizeof k, "cp-%d-event", i);
         out[n].event = sx_str(sx_cdr_value(sx_find(en, k)));
         out[n].parts = p->i;
@@ -35,9 +35,9 @@ static int items(BR *e, MenuItem *out, int max) {
     return n;
 }
 
-static int width(BR *e) { return sx_int(sx_cdr_value(sx_find(entry(e), "menu-width")), 160); }
+static int width(BR *e) { return sx_kv_int(entry(e), "menu-width", 160); }
 
-static int sensor(BR *e) { return sx_int(sx_cdr_value(sx_find(entry(e), "sensor-width")), 16); }
+static int sensor(BR *e) { return sx_kv_int(entry(e), "sensor-width", 16); }
 
 static Image *bg(BR *e) {
     Node *u = sx_cdr_value(sx_find(entry(e), "bg-imageUrl"));

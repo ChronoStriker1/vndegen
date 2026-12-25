@@ -347,6 +347,7 @@ Node *sx_assoc(Node *list, i32 key);
 Node *sx_cdr_value(Node *pair);
 bool sx_sym(const Node *n, const char *name);
 int sx_int(const Node *n, int dflt);
+int sx_kv_int(Node *list, const char *key, int dflt);
 const char *sx_str(const Node *n);
 
 Script *script_get(BR *e, int num);
