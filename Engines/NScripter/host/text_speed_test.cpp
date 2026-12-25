@@ -20,7 +20,7 @@ int main() {
     const int speeds[] = {73, 31, 7};
     for (int choice = 0; choice < 3; choice++) {
         {
-            vnns::Engine engine({root, root});
+            vnns::Engine engine({root});
             std::string error;
             assert(engine.start(&error));
             assert(engine.step(16));
@@ -36,7 +36,7 @@ int main() {
         if (choice == 0)
             fs::rename(dir / "Saves" / "vndegen-text-speed.dat", dir / "Saves" / "VNDEGEN-TEXT-SPEED.DAT");
         {
-            vnns::Engine engine({root, root});
+            vnns::Engine engine({root});
             std::string error;
             assert(engine.start(&error));
             assert(engine.step(16));
