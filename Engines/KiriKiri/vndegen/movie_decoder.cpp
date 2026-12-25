@@ -531,10 +531,10 @@ void MovieDecoder::DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &l
                                       nullptr, nullptr);
         if (!scaler)
             return;
-        if (source->colorspace != AVCOL_SPC_UNSPECIFIED || source->color_range == AVCOL_RANGE_JPEG) {
-            int colorspace = source->colorspace != AVCOL_SPC_UNSPECIFIED ? source->colorspace : SWS_CS_DEFAULT;
+        if (frame->colorspace != AVCOL_SPC_UNSPECIFIED || frame->color_range == AVCOL_RANGE_JPEG) {
+            int colorspace = frame->colorspace != AVCOL_SPC_UNSPECIFIED ? frame->colorspace : SWS_CS_DEFAULT;
             sws_setColorspaceDetails(scaler, sws_getCoefficients(colorspace),
-                                     source->color_range == AVCOL_RANGE_JPEG,
+                                     frame->color_range == AVCOL_RANGE_JPEG,
                                      sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
         }
         if (!buffers.empty()) {
