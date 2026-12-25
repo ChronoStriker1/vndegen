@@ -78,16 +78,12 @@ extension RenPyPlugin {
 
     nonisolated private static func fileSizes(in folder: URL) -> [String: Int] {
         var sizes: [String: Int] = [:]
-        let root = folder.resolvingSymlinksInPath()
-        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                                          options: .skipsHiddenFiles) else { return sizes }
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                                          options: [.skipsHiddenFiles, .producesRelativePathURLs]) else { return sizes }
         for case let url as URL in walker {
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                   values.isRegularFile == true else { continue }
-            let path = url.standardizedFileURL.path
-            guard path.hasPrefix(prefix) else { continue }
-            sizes[String(path.dropFirst(prefix.count))] = values.fileSize
+            sizes[url.relativePath] = values.fileSize
         }
         return sizes
     }
