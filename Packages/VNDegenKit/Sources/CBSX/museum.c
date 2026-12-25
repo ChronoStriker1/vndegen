@@ -933,6 +933,11 @@ static bool play_next(BX *b) {
     return false;
 }
 
+void bx_museum_stop_replay(BX *b) {
+    b->replaying = false;
+    if (b->museum) b->museum->queueLen = b->museum->queuePos = 0;
+}
+
 void bx_museum_replay_end(BX *b) {
     if (!b->replaying) return;
     b->replaying = false;
@@ -975,7 +980,6 @@ bool bx_museum_open(BX *b) {
     }
     for (int i = count; i < MM_COUNT; i++) u->modeOf[i] = -1;
     bx_mbtn_cfg(b, &u->back, sec, "return to title", 0, 0);
-    b->phaseBack = b->phase;
     b->phase = PH_MUSEUM;
     open_mode(b, u, MM_BGM);
     return true;

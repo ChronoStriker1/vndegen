@@ -167,6 +167,8 @@ void vnbsx_close(VNBSX *n) {
         free(b->logs[i].voice);
     }
     free(b->logs);
+    bx_image_free(b->thumb);
+    bx_text_free();
     if (b->screen) bx_gfx_close(b);
     bx_script_free(b->sc);
     bx_archives_close(&b->arc);

@@ -138,6 +138,7 @@ void an_extra_open(AN *a) {
     a->extraViewer = -1;
     a->extraTrack = -1;
     a->extraMovie = -1;
+    a->extraMusicChanged = false;
     snprintf(a->extraBgm, sizeof a->extraBgm, "%s", a->bgm);
 }
 
@@ -378,14 +379,16 @@ void an_replay_end(AN *a) {
 static void play_track(AN *a, int n) {
     const ExtraLayout *L = &EXTRA[a->game];
     a->extraTrack = n;
+    a->extraMusicChanged = true;
     an_snd_play(a, CH_BGM, L->trackFiles[n], a->extraRepeat, false);
 }
 
 static void leave(AN *a) {
     if (a->extraTab == EX_SPRITES) an_room_close(a);
     a->screen = SCR_NONE;
-    if (a->extraTrack >= 0 && a->extraBgm[0]) an_snd_play(a, CH_BGM, a->extraBgm, true, false);
+    if (a->extraMusicChanged && a->extraBgm[0]) an_snd_play(a, CH_BGM, a->extraBgm, true, false);
     a->extraTrack = -1;
+    a->extraMusicChanged = false;
     an_system_save(a);
 }
 
@@ -441,6 +444,7 @@ bool an_extra_input(AN *a) {
         if (in_rect(a, L->stopScreenX, L->buttonsY, L->stopW, L->stopH)) {
             an_snd_stop(a, CH_BGM);
             a->extraTrack = -1;
+            a->extraMusicChanged = true;
         }
         if (in_rect(a, L->repeatScreenX, L->buttonsY, L->stopW, L->stopH)) {
             a->extraRepeat = !a->extraRepeat;

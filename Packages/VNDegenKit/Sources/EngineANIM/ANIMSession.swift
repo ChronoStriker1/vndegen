@@ -46,8 +46,7 @@ final class ANIMSession: EngineSession {
         }
         frameView.onScroll = { [weak self] notches in
             guard let self else { return }
-            let whole = Int(notches.rounded())
-            if whole != 0 { deliver([.wheel(whole)]) }
+            deliver(router.scrollWheel(notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
             guard let self else { return }
@@ -72,6 +71,7 @@ final class ANIMSession: EngineSession {
                     config.saveDir = savePath
                     config.logPath = logPath
                     config.audioRate = Int32(rate)
+                    config.startTime = Int64(Date().timeIntervalSince1970)
                     return vnanim_open(&config, &problem, problem.count)
                 }
             }

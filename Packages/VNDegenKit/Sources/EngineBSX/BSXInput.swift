@@ -13,6 +13,7 @@ nonisolated struct BSXInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var wheelNotches = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -40,6 +41,14 @@ nonisolated struct BSXInputRouter {
             scrolled -= Double(notches) * Self.pointsPerNotch
             return [.wheel(-notches)]
         }
+    }
+
+    mutating func scrollWheel(_ notches: Double) -> [BSXInput] {
+        wheelNotches += notches
+        let whole = Int(wheelNotches)
+        guard whole != 0 else { return [] }
+        wheelNotches -= Double(whole)
+        return [.wheel(whole)]
     }
 
     mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [BSXInput] {
@@ -115,6 +124,8 @@ nonisolated struct BSXInputRouter {
         case 43: 0x09
         case 44: 0x20
         case 58...69: Int32(0x70 + u - 58)
+        case 75: 0x21
+        case 78: 0x22
         case 79: 0x27
         case 80: 0x25
         case 81: 0x28

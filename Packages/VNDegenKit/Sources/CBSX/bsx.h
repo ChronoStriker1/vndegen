@@ -501,6 +501,7 @@ void bx_blit_part(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int
 void bx_fill(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 rgba);
 
 void bx_text_init(BX *b);
+void bx_text_free(void);
 int bx_text_width(const char *utf8, int size, int width);
 int bx_text_draw(BX *b, u32 *dst, int dw, int dh, const char *utf8, int x, int y, int size, int width, u32 color, int edge, int shadow);
 
@@ -578,6 +579,7 @@ void bx_museum_close(BX *b);
 void bx_museum_update(BX *b);
 void bx_museum_draw(BX *b, u32 *dst);
 void bx_museum_replay_end(BX *b);
+void bx_museum_stop_replay(BX *b);
 Image *bx_scaled(BX *b, const u32 *full, int tw, int th);
 int bx_museum_cg_pages(BX *b);
 int bx_museum_cg_thumbs(BX *b, int page);

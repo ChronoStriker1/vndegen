@@ -93,6 +93,7 @@ VNANIM *vnanim_open(const VNANIMConfig *cfg, char *err, size_t errSize) {
 void vnanim_close(VNANIM *n) {
     AN *a = (AN *)n;
     if (!a) return;
+    an_system_save(a);
     an_movie_stop(a);
     an_emote_free(a);
     an_snd_free(a);
@@ -182,7 +183,11 @@ void vnanim_wheel(VNANIM *n, int notches) {
 
 void vnanim_audio(VNANIM *n, float *out, int frames) { an_snd_mix((AN *)n, out, frames); }
 
-void vnanim_set_paused(VNANIM *n, bool paused) { ((AN *)n)->paused = paused; }
+void vnanim_set_paused(VNANIM *n, bool paused) {
+    AN *a = (AN *)n;
+    if (paused && !a->paused) an_system_save(a);
+    a->paused = paused;
+}
 
 void vnanim_request_quit(VNANIM *n) { ((AN *)n)->quit = true; }
 

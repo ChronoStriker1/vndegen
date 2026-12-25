@@ -142,15 +142,18 @@ static Image *thumb(AN *a, int slot) {
 
 enum { CARD_LINES = 2, CARD_LINE_CHARS = 20 };
 
-static void card_comment(const char *in, char *out, size_t cap) {
+void an_card_comment(const char *in, char *out, size_t cap) {
     size_t n = 0;
     int lines = 0;
     out[0] = 0;
     while (*in && lines < CARD_LINES) {
         size_t len = 0, cut = 0;
-        while (in[len] && !(in[len] == '@' && in[len + 1] == 'n') && len < CARD_LINE_CHARS) {
+        int chars = 0;
+        while (in[len] && !(in[len] == '@' && in[len + 1] == 'n') && chars < CARD_LINE_CHARS) {
             if (in[len] == ' ') cut = len;
-            len++;
+            u32 cp;
+            len += (size_t)an_utf8_decode(in + len, &cp);
+            chars++;
         }
         bool more = in[len] && !(in[len] == '@' && in[len + 1] == 'n');
         if (more && in[len] != ' ' && cut) len = cut;
@@ -267,7 +270,7 @@ static void draw_slots(AN *a, bool saving) {
         if (L->commentBytes) wrap_comment(a, L, info.comment, lines, sizeof lines);
         else {
             char *utf = an_sjis_to_utf8(info.comment);
-            card_comment(utf, lines, sizeof lines);
+            an_card_comment(utf, lines, sizeof lines);
             free(utf);
         }
         an_text_draw(a, r.x + 78, r.y + 180, lines, CARD_TEXT_SIZE, L->comment, 0, 0, 18);
@@ -281,7 +284,7 @@ static void draw_slots(AN *a, bool saving) {
 }
 
 void an_slots_open(AN *a, bool saving) {
-    if (saving) an_capture_shot(a);
+    if (a->screen == SCR_NONE && a->phase == PH_GAME) an_capture_shot(a);
     a->screen = saving ? SCR_SAVE : SCR_LOAD;
     a->slotPage = a->lastSlot >= 0 && a->lastSlot < 160 ? a->lastSlot / 8 : 0;
 }
@@ -580,6 +583,8 @@ static void apply_volumes(AN *a) {
     an_snd_set_volume(a, CH_BGM, an_channel_volume(a, CH_BGM, NULL, 0));
     for (int c = CH_SE0; c < CH_BGV0; c++) an_snd_set_volume(a, c, an_channel_volume(a, c, NULL, 0));
     an_snd_set_volume(a, CH_VOICE, an_channel_volume(a, CH_VOICE, a->voiceName, 0));
+    an_snd_update_bgv(a);
+    an_snd_set_movie_volume(a, a->mute[0] ? 0 : (float)a->volume[0] / 100.0f);
     for (int i = 1; i < 8; i++)
         if (a->volumeTests & 1 << i) an_snd_set_volume(a, TEST_CHANNEL[i], test_volume(a, i));
 }

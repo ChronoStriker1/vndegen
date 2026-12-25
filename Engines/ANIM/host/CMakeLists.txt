@@ -53,3 +53,20 @@ if(SDL2_FOUND)
   target_link_options(animplay PRIVATE -rdynamic -Wl,-u,vnemote_get_api_v1)
   target_compile_definitions(animplay PRIVATE AN_FONTS_DIR="${SHARED}/fonts")
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(anim_test anim_test.c)
+  target_link_libraries(anim_test PRIVATE anim)
+  target_compile_options(anim_test PRIVATE -UNDEBUG)
+  target_compile_definitions(anim_test PRIVATE
+    AN_SHARED_TESTDATA="${SHARED}/testdata"
+    AN_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Tests/EngineNScripterTests/Fixtures/audio/tone.ogg")
+  add_test(NAME anim COMMAND anim_test)
+
+  add_executable(emote_serial_test emote_serial_test.c)
+  target_link_libraries(emote_serial_test PRIVATE anim)
+  target_link_options(emote_serial_test PRIVATE -rdynamic)
+  target_compile_options(emote_serial_test PRIVATE -UNDEBUG)
+  add_test(NAME emote_serial COMMAND emote_serial_test)
+endif()

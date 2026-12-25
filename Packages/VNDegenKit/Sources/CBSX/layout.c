@@ -35,6 +35,7 @@ static void value(const char **p, LNode *out, int depth) {
     skip(p);
     if (depth > 32) {
         out->kind = LN_NUM;
+        while (**p) (*p)++;
         return;
     }
     if (**p == '{' || **p == '[') {

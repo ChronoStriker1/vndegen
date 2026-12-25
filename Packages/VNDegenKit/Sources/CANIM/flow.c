@@ -180,7 +180,7 @@ void an_flow_open(AN *a, bool fromScript) {
     for (int i = 0; i < a->flowCount; i++)
         if (a->flow[i].id == a->L[90]) {
             int x = a->flow[i].x * a->flowZoom / 1000 - a->W / 2;
-            int max = 2048 * a->flowZoom / 1000 - a->W;
+            int max = 2048 * a->flowZoom / 1000 > a->W ? 2048 * a->flowZoom / 1000 - a->W : 0;
             a->flowScroll = clampi(x, 0, max);
         }
 }

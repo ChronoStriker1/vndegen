@@ -308,7 +308,7 @@ struct AN {
     int screen, logTop, wheel;
     int slotPage;
     int extraTab, extraPage, extraViewer, extraTrack, extraMovie, replay;
-    bool extraRepeat;
+    bool extraRepeat, extraMusicChanged;
     char bgm[16], extraBgm[16];
     int volume[5], voiceVolume[AN_VOICE_TABS], bgvVolume[AN_VOICE_TABS], talkVolume[AN_VOICE_TABS], volumeChar, dragSlider, infoRow;
     bool mute[5], voiceMute[AN_VOICE_TABS], bgvMute[AN_VOICE_TABS], talkMute[AN_VOICE_TABS];
@@ -330,6 +330,7 @@ struct AN {
     bool skipMode, autoMode;
 
     u8 *saves, *sys;
+    bool savesFailed;
     size_t sysSize;
     u8 saveKey[16], sysKey[16];
     int lastSlot;
@@ -397,6 +398,8 @@ int an_voice_tab(const AN *a, char letter);
 void an_snd_mix(AN *a, float *out, int frames);
 void an_snd_lock(AN *a, bool lock);
 void an_snd_set_volume(AN *a, int channel, float volume);
+void an_snd_update_bgv(AN *a);
+void an_snd_set_movie_volume(AN *a, float volume);
 void an_volume_tests_stop(AN *a);
 float an_channel_volume(AN *a, int channel, const char *name, int tag);
 
@@ -406,7 +409,7 @@ void an_movie_stop(AN *a);
 bool an_movie_looping(AN *a);
 bool an_movie_update(AN *a);
 void an_movie_draw(AN *a, u32 *dst);
-void an_movie_mix(AN *a, float *out, int frames);
+void an_movie_mix(AN *a, float *out, int frames, float vol);
 
 enum { CH_BGM = 0, CH_VOICE = 1, CH_SE0 = 2, CH_BGV0 = CH_SE0 + AN_SE, CH_COUNT = CH_BGV0 + 4 };
 
@@ -437,6 +440,7 @@ bool an_quick_load(AN *a);
 void an_confirm(AN *a, int message, int action, int arg);
 void an_do_action(AN *a, int action, int arg);
 void an_slots_open(AN *a, bool saving);
+void an_card_comment(const char *in, char *out, size_t cap);
 void an_volume_open(AN *a);
 void an_volume_defaults(AN *a);
 void an_settings_open(AN *a);

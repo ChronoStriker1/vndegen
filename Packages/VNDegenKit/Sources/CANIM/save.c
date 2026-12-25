@@ -1,4 +1,5 @@
 #include "anim.h"
+#include "an_casepath.h"
 
 #include <time.h>
 
@@ -88,17 +89,45 @@ static bool write_plain(const char *path, const u8 *plain, size_t size, const u8
     return ok;
 }
 
+static bool set_aside(AN *a, const char *path) {
+    char real[2048];
+    size_t n = 0;
+    u8 *raw = an_read_file(path, &n);
+    char *aside = an_fmt("%s.unreadable", path);
+    bool ok = raw && !an_file_exists(aside) && an_path_resolve(path, real, sizeof real) > 0 && rename(real, aside) == 0;
+    if (ok) an_casepath_changed(real);
+    an_log(a, "%s is damaged or can't be read: %s", path, ok ? "kept as .unreadable" : "left alone, so saving is off");
+    free(raw);
+    free(aside);
+    return ok;
+}
+
 static bool saves_load(AN *a) {
     if (a->saves) return true;
+    if (a->savesFailed) return false;
     char *p = save_path(a);
-    size_t n = 0;
-    a->saves = read_plain(p, &n, a->saveKey);
-    free(p);
-    if (!a->saves || n < (size_t)SLOT_SIZE * SLOT_COUNT) {
-        free(a->saves);
+    if (!an_file_exists(p)) {
+        free(p);
         a->saves = an_alloc((size_t)SLOT_SIZE * SLOT_COUNT);
         random_key(a->saveKey);
+        return true;
     }
+    size_t n = 0;
+    a->saves = read_plain(p, &n, a->saveKey);
+    if (!a->saves || n < (size_t)SLOT_SIZE * SLOT_COUNT) {
+        free(a->saves);
+        a->saves = NULL;
+        bool aside = set_aside(a, p);
+        free(p);
+        if (!aside) {
+            a->savesFailed = true;
+            return false;
+        }
+        a->saves = an_alloc((size_t)SLOT_SIZE * SLOT_COUNT);
+        random_key(a->saveKey);
+        return true;
+    }
+    free(p);
     return true;
 }
 
@@ -317,6 +346,7 @@ void an_auto_save(AN *a, u32 pc) {
     a->textPc = textPc;
     if (!write_saves(a)) return;
     write_thumbnail(a, slot);
+    a->saveSerial++;
     wr32(a->sys + SYS_LAST_AUTO, (u32)slot);
     an_system_save(a);
     an_log(a, "auto saved slot %d at %x", slot, pc);
@@ -406,6 +436,7 @@ bool an_quick_save(AN *a) {
     bool ok = write_plain(p, s, SLOT_SIZE, key);
     free(p);
     free(s);
+    if (ok) an_system_save(a);
     an_log(a, "quick save at %x: %s", a->textPc, ok ? "ok" : "failed");
     return ok;
 }

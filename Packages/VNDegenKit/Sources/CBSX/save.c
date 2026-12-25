@@ -496,8 +496,11 @@ bool bx_load_slot(BX *b, int slot) {
     b->dressEnabled = b->viewEnabled = bust;
     if ((i32)bgm > 0 && bgm < (u32)b->sc->strCount) {
         b->bgmIndex = (int)bgm;
-        snprintf(b->bgmName, sizeof b->bgmName, "%s", b->sc->strs[bgm]);
-        bx_snd_play(b, CH_BGM, RX_BGM, bx_bgm_track(b, b->bgmName), true, 500);
+        const char *name = b->sc->strs[bgm];
+        bool loop = *name != '*';
+        if (!loop) name++;
+        snprintf(b->bgmName, sizeof b->bgmName, "%s", name);
+        bx_snd_play(b, CH_BGM, RX_BGM, bx_bgm_track(b, b->bgmName), loop, 500);
     } else {
         b->bgmName[0] = 0;
         bx_snd_stop(b, CH_BGM, 300);
@@ -569,16 +572,20 @@ static void put_achievements(BX *b, Buf *buf) {
     const char *db = bx_cfg_get(&b->cfg, "main window", "achievement db");
     if (!db) return;
     char name[64];
-    size_t n;
+    size_t n = 0;
     snprintf(name, sizeof name, "%s.db", db);
     u8 *d = bx_res_read(&b->arc, RX_DEF, name, &n);
     if (!d) d = bx_res_read(&b->arc, RX_DEF, db, &n);
+    if (!d) {
+        put32(buf, 0);
+        return;
+    }
     char *text = bx_alloc(n + 1);
-    if (d) memcpy(text, d, n);
+    memcpy(text, d, n);
     free(d);
     Buf ids = {0};
     u32 count = 0;
-    for (const char *p = d ? strstr(text, "\"ID") : NULL; p; p = strstr(p + 1, "\"ID")) {
+    for (const char *p = strstr(text, "\"ID"); p; p = strstr(p + 1, "\"ID")) {
         const char *e = strchr(p + 1, '"');
         if (!e) break;
         u32 len = (u32)(e - p - 1);

@@ -37,3 +37,14 @@ if(SDL2_FOUND)
   target_link_libraries(bsxplay PRIVATE bsx SDL2::SDL2)
   target_compile_definitions(bsxplay PRIVATE BX_FONTS_DIR="${SHARED}/fonts")
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(bsx_test bsx_test.c)
+  target_link_libraries(bsx_test PRIVATE bsx)
+  target_compile_options(bsx_test PRIVATE -UNDEBUG)
+  target_compile_definitions(bsx_test PRIVATE
+    BX_FONTS_DIR="${SHARED}/fonts"
+    BX_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Tests/EngineNScripterTests/Fixtures/audio/tone.ogg")
+  add_test(NAME bsx COMMAND bsx_test)
+endif()

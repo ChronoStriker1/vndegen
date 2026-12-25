@@ -480,6 +480,7 @@ static void detail_update(BX *b, ConfigPhase *c) {
     if (b->rclick) {
         b->rclick = false;
         c->detail = -1;
+        c->drag = -1;
         return;
     }
     if (b->lPress)
@@ -496,7 +497,10 @@ static void detail_update(BX *b, ConfigPhase *c) {
         else if (on(&bar->plus, b->mx, b->my)) *detail_value(b, c, i) = clampi(*detail_value(b, c, i) + 10, 0, 100);
     }
     if (near(b->mx, b->my, c->dssPlay)) b->set.voiceMask ^= 1 << c->detail;
-    else if (on(&c->dssBack, b->mx, b->my)) c->detail = -1;
+    else if (on(&c->dssBack, b->mx, b->my)) {
+        c->detail = -1;
+        c->drag = -1;
+    }
 }
 
 void bx_config_update(BX *b) {
@@ -506,7 +510,7 @@ void bx_config_update(BX *b) {
         detail_update(b, c);
         return;
     }
-    if (c->drag >= 0) {
+    if (c->drag >= 0 && c->drag < BAR_COUNT) {
         if (b->lDown) set_bar(b, c, c->drag, b->mx);
         else c->drag = -1;
     }
@@ -558,7 +562,7 @@ void bx_config_update(BX *b) {
         bx_settings_apply(b);
     } else if (on(&c->back, b->mx, b->my)) close_config(b);
     else if (on(&c->title, b->mx, b->my)) {
-        bool inGame = b->phaseBack == PH_NONE;
+        bool inGame = b->phaseBack != PH_TITLE;
         close_config(b);
         if (inGame) bx_system(b, "@title");
     } else if (on(&c->quit, b->mx, b->my)) {

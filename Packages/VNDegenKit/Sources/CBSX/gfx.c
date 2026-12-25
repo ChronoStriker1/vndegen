@@ -19,6 +19,10 @@ void bx_gfx_close(BX *b) {
     free(b->to);
     bx_image_free(b->transMask);
     bx_image_cache_clear(b);
+    for (int i = 0; i < b->animCount; i++) {
+        free(b->anims[i].name);
+        free(b->anims[i].anim.frames);
+    }
 }
 
 static inline u32 mix(u32 d, u32 s, u32 a) {

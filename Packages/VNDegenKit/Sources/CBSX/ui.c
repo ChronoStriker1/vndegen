@@ -76,6 +76,7 @@ void bx_phase_end(BX *b) {
 }
 
 void bx_phase_reset(BX *b) {
+    bx_museum_stop_replay(b);
     bx_config_free(b);
     bx_status_free(b);
     bx_dress_free(b);
@@ -152,8 +153,9 @@ static void title_pick(BX *b, const char *key) {
         bx_log(b, "no label %s", label);
         return;
     }
+    bool start = !strcmp(key, "start");
     bx_phase_end(b);
-    if (!strcmp(key, "start")) {
+    if (start) {
         memset(b->dressRec, 0, sizeof b->dressRec);
         b->dressAll = 0;
     }
@@ -553,6 +555,7 @@ void bx_system(BX *b, const char *cmd) {
         if (v >= 0) b->globals[v] = (Val){0, !b->skipMode};
     }
     else if (!strcmp(cmd, "@title") || !strcmp(cmd, "@end")) {
+        bx_phase_reset(b);
         bx_snd_stop(b, CH_BGM, 500);
         bx_snd_loop_stop(b, CH_BGS, NULL, 0);
         bx_snd_loop_stop(b, CH_BGV, NULL, 0);

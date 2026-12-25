@@ -28,12 +28,16 @@ struct Mixer {
     Voice *v[CH_COUNT];
     Voice *fading[CH_COUNT];
     float vol[CH_COUNT], talk[CH_COUNT];
+    char bgvName[CH_COUNT - CH_BGV0][64];
+    int bgvTag[CH_COUNT - CH_BGV0];
+    float movieVol;
 };
 
 bool an_snd_init(AN *a) {
     struct Mixer *m = an_alloc(sizeof *m);
     pthread_mutex_init(&m->lock, NULL);
     for (int i = 0; i < CH_COUNT; i++) m->vol[i] = m->talk[i] = 0.8f * (i == CH_BGM ? 0.5f : 0.7f);
+    m->movieVol = a->mute[0] ? 0 : (float)a->volume[0] / 100.0f;
     a->mix = m;
     return true;
 }
@@ -123,7 +127,7 @@ void an_snd_mix(AN *a, float *out, int frames) {
         mix_voice(m->v[c], vol, out, frames);
         mix_voice(m->fading[c], vol, out, frames);
     }
-    an_movie_mix(a, out, frames);
+    an_movie_mix(a, out, frames, m->movieVol);
     pthread_mutex_unlock(&m->lock);
     for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
 }
@@ -186,6 +190,10 @@ void an_snd_play(AN *a, int channel, const char *name, bool loop, bool fromVoice
     v->gain = v->target = 1;
     pthread_mutex_lock(&m->lock);
     m->vol[channel] = vol;
+    if (channel >= CH_BGV0) {
+        snprintf(m->bgvName[channel - CH_BGV0], sizeof m->bgvName[0], "%s", name);
+        m->bgvTag[channel - CH_BGV0] = a->soundTag;
+    }
     Voice *gone = m->fading[channel];
     m->fading[channel] = NULL;
     Voice *old = m->v[channel];
@@ -200,11 +208,13 @@ void an_snd_stop(AN *a, int channel) {
     if (!m || channel < 0 || channel >= CH_COUNT) return;
     pthread_mutex_lock(&m->lock);
     Voice *v = m->v[channel];
-    if (v) {
-        v->target = 0;
-        v->stopAtZero = true;
-        v->delta = -v->gain / (0.3f * (float)a->rate);
+    if (!v) {
+        pthread_mutex_unlock(&m->lock);
+        return;
     }
+    v->target = 0;
+    v->stopAtZero = true;
+    v->delta = -v->gain / (0.3f * (float)a->rate);
     Voice *gone = m->fading[channel];
     m->fading[channel] = v;
     m->v[channel] = NULL;
@@ -244,6 +254,26 @@ void an_snd_set_volume(AN *a, int channel, float volume) {
     pthread_mutex_lock(&m->lock);
     m->vol[channel] = m->talk[channel] = volume;
     pthread_mutex_unlock(&m->lock);
+}
+
+void an_snd_set_movie_volume(AN *a, float volume) {
+    struct Mixer *m = a->mix;
+    if (!m) return;
+    pthread_mutex_lock(&m->lock);
+    m->movieVol = volume;
+    pthread_mutex_unlock(&m->lock);
+}
+
+void an_snd_update_bgv(AN *a) {
+    struct Mixer *m = a->mix;
+    if (!m) return;
+    for (int c = CH_BGV0; c < CH_COUNT; c++) {
+        int i = c - CH_BGV0;
+        float vol = an_channel_volume(a, c, m->bgvName[i], m->bgvTag[i]);
+        pthread_mutex_lock(&m->lock);
+        m->vol[c] = vol;
+        pthread_mutex_unlock(&m->lock);
+    }
 }
 
 static const VoiceTabs VOICE_TABS[GAME_COUNT] = {
