@@ -117,6 +117,7 @@ public final class SaveSyncService {
     @ObservationIgnored private var steamLibrary: String?
     @ObservationIgnored private var indexLoad: Task<Void, Never>?
     private var settings: Settings
+    @ObservationIgnored private var settingsUnreadable = false
     /// The last restore, undo, backup, or server read started. Each new one waits for it, so two never touch the same
     /// folders at once.
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
@@ -149,8 +150,11 @@ public final class SaveSyncService {
         self.library = library
         let directory = library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)
         self.directory = directory
-        let stored = try? Data(contentsOf: directory.appendingPathComponent("settings.json"))
-        settings = stored.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        let settingsURL = directory.appendingPathComponent("settings.json")
+        let stored = try? Data(contentsOf: settingsURL)
+        let decoded = stored.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
+        settingsUnreadable = stored != nil && decoded == nil
+        settings = decoded ?? Settings()
         self.configRetention = configRetention
         self.connector = connector ?? Self.serverConnector(directory: directory)
         manifestStore = manifest.map { ManifestStore(source: $0, directory: library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)) }
@@ -162,8 +166,12 @@ public final class SaveSyncService {
             discardMirror()
             settings.migrating = false
         }
-        if settings.server != nil { connection = .connected }
-        if stored.flatMap(Self.json) != (try? JSONEncoder().encode(settings)).flatMap(Self.json) { saveSettings() }
+        if settingsUnreadable {
+            connection = .failed("Your Ludusavi settings couldn't be read. The file was left in place so nothing is lost.")
+        } else if settings.server != nil {
+            connection = .connected
+        }
+        if !settingsUnreadable, stored.flatMap(Self.json) != (try? JSONEncoder().encode(settings)).flatMap(Self.json) { saveSettings() }
         Task.detached(priority: .utility) {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
             for name in names where name.hasPrefix(Self.discardedMirror) {
@@ -832,7 +840,15 @@ public final class SaveSyncService {
     private func saveSettings() {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try JSONEncoder().encode(settings).write(to: directory.appendingPathComponent("settings.json"), options: .atomic)
+            let url = directory.appendingPathComponent("settings.json")
+            if settingsUnreadable {
+                let kept = directory.appendingPathComponent("settings.unreadable.json")
+                if FileManager.default.fileExists(atPath: url.path), !FileManager.default.fileExists(atPath: kept.path) {
+                    try FileManager.default.moveItem(at: url, to: kept)
+                }
+                settingsUnreadable = false
+            }
+            try JSONEncoder().encode(settings).write(to: url, options: .atomic)
         } catch {
             log.error("saving settings failed: \(error.localizedDescription)")
         }
