@@ -272,6 +272,7 @@ static SG *bare_game(void) {
 }
 
 static void free_bare(SG *g) {
+    sgb_close(g);
     interp_free(&g->interp);
     r3_free(&g->r3);
     free(g->locals);
@@ -478,6 +479,8 @@ static void test_sacred(const char *dir) {
 
 static void test_shake(void) {
     SG *g = bare_game();
+    PackEntry dummy = {0};
+    g->data.pack.entries = &dummy;
     g->gameDir = ".";
     g->field.map.w = 1;
     g->field.map.h = 1;
@@ -539,6 +542,23 @@ static void test_event_sheet_op(void) {
     free_bare(g);
 }
 
+static void test_fx_bounds(void) {
+    SG *g = bare_game();
+    g->field.loaded = true;
+    g->field.player.x = 0.5f;
+    g->field.player.y = 0.0f;
+    g->field.player.z = 0.5f;
+    g->field.cam = (Cam){.target = {0.5f, 0.5f, 0.5f}, .pitch = 20, .yaw = 0, .distance = 5, .fov = 45};
+    cam_update(&g->field.cam, g->w, g->h);
+    Image im = {.w = 16, .h = 8, .px = sg_alloc(sizeof(u32) * 16 * 8)};
+    for (int i = 0; i < 16 * 8; i++) im.px[i] = 0xffffffffu;
+    g->fi.fx[0] = (SgiFx){.im = &im, .cols = 2, .rows = 2, .ms = 900, .total = 1000, .target = -1, .balloon = false};
+    sgi_fx_draw(g);
+    CHECK(g->fi.fx[0].im == &im);
+    free(im.px);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
@@ -546,6 +566,7 @@ int main(int argc, char **argv) {
     test_shake();
     test_picture_fade_move();
     test_event_sheet_op();
+    test_fx_bounds();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");
