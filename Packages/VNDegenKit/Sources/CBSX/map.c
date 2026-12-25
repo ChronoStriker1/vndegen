@@ -54,16 +54,8 @@ struct MapPhase {
 };
 
 static bool sprite(BX *b, const char *sec, const char *key, Sprite *s) {
-    const char *v = bx_cfg_get(&b->cfg, sec, key);
     memset(s, 0, sizeof *s);
-    if (!v) return false;
-    char name[64], f[64];
-    bx_cfg_field(v, 0, name, sizeof name);
-    s->img = bx_image_copy(b, name);
-    s->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
-    if (s->frames < 1) s->frames = 1;
-    s->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    s->y = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
+    s->img = bx_cfg_image(b, sec, key, &s->frames, &s->x, &s->y);
     return s->img != NULL;
 }
 
