@@ -173,6 +173,24 @@ static void test_backlog_reaches_newest_multiline(void) {
     rm_tree(save);
 }
 
+static void test_missing_script_ends_session(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "<nowhere>\r\n");
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    assert(!vnipac_frame(v, 20));
+    const char *prob = vnipac_problem(v);
+    assert(prob != NULL && strstr(prob, "nowhere") != NULL);
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -181,6 +199,7 @@ int main(void) {
     test_blit_part_offscreen_opaque();
     test_skip_read_only_mode();
     test_backlog_reaches_newest_multiline();
+    test_missing_script_ends_session();
     printf("ipac_test ok\n");
     return 0;
 }
