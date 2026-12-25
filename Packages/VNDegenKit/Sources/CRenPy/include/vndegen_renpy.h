@@ -2,7 +2,7 @@
 
 // VNDegen's host for Ren'Py on iPhone and iPad. The app links Ren'Py's static libraries and runs every game in one
 // Python interpreter on the main thread, because iOS has no helper processes and CPython can't be restarted in one
-// process. These functions do nothing on other platforms.
+// process.
 
 /// Starts Python the first time, with the standard library and Ren'Py from the runtime folder `home`, then runs the
 /// Python source `code` and returns once it returns, which for a game is when the game quits. Returns 0 when the code

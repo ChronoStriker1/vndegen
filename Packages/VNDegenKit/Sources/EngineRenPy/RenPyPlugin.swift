@@ -32,12 +32,11 @@ nonisolated public struct RenPyPlugin: EnginePlugin {
     }
 
     @MainActor public func makeSession(_ launch: GameLaunch) throws -> any EngineSession {
-        #if os(macOS)
         guard let layout = RenPyLayout(FolderProbe(scanning: launch.folder)) else { throw RenPyError.notRenPy }
+        #if os(macOS)
         let runtime = Self.runtimeOverride(dataDirectory: launch.dataDirectory) ?? layout.runtime
         return try RenPySession(launch, layout: layout, runtime: runtime)
         #else
-        guard let layout = RenPyLayout(FolderProbe(scanning: launch.folder)) else { throw RenPyError.notRenPy }
         return try RenPyEmbeddedSession(launch, layout: layout)
         #endif
     }
