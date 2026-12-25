@@ -360,7 +360,8 @@ bool load_slot(TH *t, int slot) {
     }
     t->wait = W_NONE;
     t->winVisible = false;
-    t->buttonCount = t->choiceCount = t->mapCount = 0;
+    t->buttonCount = t->mapCount = 0;
+    vm_clear_choices(t);
     t->sceneDirty = t->dirty = true;
     free(d);
     th_log(t, "load %03d: %s:%d depth %d", slot, name, pcCur, depth);

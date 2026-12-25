@@ -133,8 +133,16 @@ static void begin_wait(TH *t, int kind, u32 ms) {
     t->waitUntil = t->now + ms;
 }
 
-static void parse_choice(TH *t, const Rec *r) {
+void vm_clear_choices(TH *t) {
+    for (int i = 0; i < t->choiceCount; i++) {
+        free(t->choices[i].text);
+        t->choices[i].text = NULL;
+    }
     t->choiceCount = 0;
+}
+
+static void parse_choice(TH *t, const Rec *r) {
+    vm_clear_choices(t);
     int count = r->len > 2 ? r->body[2] : 0;
     const char *p = (const char *)r->body + 3;
     for (int i = 0; i < count && t->choiceCount < 8 && *p; i++) {

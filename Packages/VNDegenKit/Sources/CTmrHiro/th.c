@@ -117,6 +117,7 @@ void vnth_close(VNTH *v) {
     free(t->backlog);
     free(t->msgName);
     free(t->msgText);
+    vm_clear_choices(t);
     ini_free(&t->sys);
     ini_free(&t->fileMacro);
     ini_free(&t->charaMacro);
