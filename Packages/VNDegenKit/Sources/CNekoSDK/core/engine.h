@@ -622,6 +622,7 @@ private:
     void openScreen(const std::string &name);
     void closeScreen();
     void runAction(const std::string &action);
+    void resetRun();
     void startStory();
     void stopTitleMusic(int fadeMs);
     bool pressMessageButton();
