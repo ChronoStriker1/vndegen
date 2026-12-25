@@ -415,13 +415,12 @@ void drawChar(CharSpr &cs) {
     int edge = int(st.edgeWeight + 0.5f);
     Sprite &s = G().sprites.get(cs.sprite);
     int x = s.x, y = s.y, z = s.z;
-    bool show = s.used ? s.show : true;
     s.used = true;
     s.cg.reset();
     s.hasOwn = true;
     s.own.create(std::max(1, textWidth(cs.ch, st, 0) + edge * 2), st.size + edge * 2, true);
     drawText(s.own, edge, edge, cs.ch, st, 0);
-    s.x = x; s.y = y; s.z = z; s.show = show;
+    s.x = x; s.y = y; s.z = z;
     s.blendRate = cs.alpha;
 }
 constexpr int kCharSpriteBase = 2000;
