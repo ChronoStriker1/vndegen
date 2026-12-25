@@ -558,6 +558,17 @@ static void test_entry27(void) {
     free_ex(e);
 }
 
+static void test_entry28(void) {
+    EX *e = make_ex();
+    i32 v[2] = {1, 10};
+    char *s[3] = {"Name", "Hello", "1,2,100,0,1,0,0,0,0,payload"};
+    Op op = {.op = 28, .nv = 2, .ns = 3, .v = v, .s = s};
+    msg_start(e, &op);
+    check(e->msg.embCount == 1 && e->msg.emb[0].str != NULL, "entry28 embedded string allocated");
+    msg_clear(e);
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -572,6 +583,7 @@ int main(void) {
     test_entry25();
     test_entry26();
     test_entry27();
+    test_entry28();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

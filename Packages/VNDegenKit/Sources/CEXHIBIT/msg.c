@@ -181,6 +181,10 @@ void msg_clear(EX *e) {
     m->count = m->visible = 0;
     m->nameLen = 0;
     m->active = false;
+    for (int i = 0; i < m->embCount; i++) {
+        free(m->emb[i].str);
+        m->emb[i].str = NULL;
+    }
     m->embCount = m->embNext = 0;
 }
 
