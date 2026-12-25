@@ -1159,6 +1159,43 @@ static void test_pvm_nested_layer_capacity(void) {
     sa_pvm_free(&m);
 }
 
+static void test_save_delete_case_insensitive(void) {
+    char dir[] = "/tmp/satest-del-XXXXXX";
+    assert(mkdtemp(dir));
+    char *savDir = sa_fmt("%s/bunny3.sav", dir);
+    char *vnDir = sa_fmt("%s/VNDEGEN", dir);
+    assert(mkdir(savDir, 0755) == 0);
+    assert(mkdir(vnDir, 0755) == 0);
+
+    u8 *img = sa_alloc(1128076);
+    build_pc_save_image(img, 1);
+    size_t packedSize = 0;
+    u8 *packed = vnsystemaoi_pack(img, 1128076, &packedSize);
+    assert(packed != NULL);
+    char *pcPath = sa_fmt("%s/bunny301.dat", savDir);
+    char *sidePath = sa_fmt("%s/SLOT01.SAV", vnDir);
+    assert(sa_write_file(pcPath, packed, packedSize));
+    assert(sa_write_file(sidePath, "side", 4));
+    free(packed);
+    free(img);
+
+    SA *s = sa_test_new();
+    s->saveDir = sa_strdup(dir);
+    SaveSummary sum;
+    assert(sa_save_summary(s, 1, &sum));
+    sa_save_delete(s, 1);
+    assert(!sa_save_summary(s, 1, &sum));
+    assert(access(pcPath, F_OK) != 0);
+    assert(access(sidePath, F_OK) != 0);
+
+    free(savDir);
+    free(vnDir);
+    free(pcPath);
+    free(sidePath);
+    sa_test_free(s);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1180,6 +1217,7 @@ int main(int argc, char **argv) {
     test_extra_wheel_ignores_view_page();
     test_pcsave_stock_counts_bench_equipped();
     test_pvm_nested_layer_capacity();
+    test_save_delete_case_insensitive();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);

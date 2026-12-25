@@ -1,4 +1,5 @@
 #include "sa_private.h"
+#include "sa_casepath.h"
 #include <time.h>
 
 #define SAVE_MAGIC 0x41534e56u
@@ -213,10 +214,15 @@ static bool write_sidecar(SA *s, int slot, int count) {
     return ok;
 }
 
+static void remove_file(const char *path) {
+    char real[2048];
+    if (sa_path_resolve(path, real, sizeof real) == 1 && !remove(real)) sa_casepath_changed(real);
+}
+
 void sa_save_delete(SA *s, int slot) {
     char *path = sa_pcsave_path(s, slot), *side = slot_path(s, slot);
-    remove(path);
-    remove(side);
+    remove_file(path);
+    remove_file(side);
     sa_log(s, "save slot %d: deleted", slot);
     free(path);
     free(side);
