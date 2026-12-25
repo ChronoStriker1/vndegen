@@ -210,6 +210,50 @@ static void test_obj_query_delete_during_walk(void) {
     close_game(&g, true);
 }
 
+static void test_scrollbar_drag(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  CreateScrollbar(\"sb\", 10, 100, 200, 300, 200, 0, HORIZONTAL, \"\");\n"
+                  "  CreateScrollbar(\"vb\", 11, 700, 500, 700, 100, 0, VERTICAL, \"\");\n"
+                  "  while (1) {\n"
+                  "    $hval = ScrollbarValue(\"sb\");\n"
+                  "    $vval = ScrollbarValue(\"vb\");\n"
+                  "    Draw();\n"
+                  "  }\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 2, 16);
+    assert(fabs(v_tonum(var_get(n, "$hval")) - 0.0) < 1e-6);
+
+    vnn2_mouse_move(n, 100, 200);
+    vnn2_mouse_button(n, VNN2_MOUSE_LEFT, true);
+    step_frames(n, 1, 16);
+    vnn2_mouse_move(n, 200, 200);
+    step_frames(n, 2, 16);
+    assert(fabs(v_tonum(var_get(n, "$hval")) - 0.5) < 1e-6);
+
+    vnn2_mouse_move(n, 360, 200);
+    step_frames(n, 2, 16);
+    assert(fabs(v_tonum(var_get(n, "$hval")) - 1.0) < 1e-6);
+
+    vnn2_mouse_button(n, VNN2_MOUSE_LEFT, false);
+    step_frames(n, 2, 16);
+    vnn2_mouse_move(n, 120, 200);
+    step_frames(n, 2, 16);
+    assert(fabs(v_tonum(var_get(n, "$hval")) - 1.0) < 1e-6);
+
+    vnn2_mouse_move(n, 700, 500);
+    vnn2_mouse_button(n, VNN2_MOUSE_LEFT, true);
+    step_frames(n, 1, 16);
+    vnn2_mouse_move(n, 700, 300);
+    step_frames(n, 2, 16);
+    assert(fabs(v_tonum(var_get(n, "$vval")) - 0.5) < 1e-6);
+    vnn2_mouse_button(n, VNN2_MOUSE_LEFT, false);
+    step_frames(n, 1, 16);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -219,6 +263,7 @@ static const TestCase tests[] = {
     {"backlog_reopen", test_backlog_reopen},
     {"backlog_bar_deleted_while_open", test_backlog_bar_deleted_while_open},
     {"obj_query_delete_during_walk", test_obj_query_delete_during_walk},
+    {"scrollbar_drag", test_scrollbar_drag},
 };
 
 int main(int argc, char **argv) {

@@ -388,8 +388,43 @@ static void show_state_children(Obj *node) {
     }
 }
 
+static void update_scrollbar(N2 *n, Obj *o, bool *consumed) {
+    if (o->erased || o->unclickable || !obj_state_visible(o)) {
+        o->sbDragging = false;
+        return;
+    }
+    if (o->sbDragging && !n->mouseDown[VNN2_MOUSE_LEFT] && !n->mousePressed[VNN2_MOUSE_LEFT] &&
+        !n->mouseReleased[VNN2_MOUSE_LEFT]) {
+        o->sbDragging = false;
+    }
+    if (!o->sbDragging && n->mousePressed[VNN2_MOUSE_LEFT] && !*consumed) {
+        double hw = (o->w > 0 ? o->w : 16) / 2.0, hh = (o->h > 0 ? o->h : 16) / 2.0;
+        double x0 = fmin(o->sbX1, o->sbX2) - hw, x1 = fmax(o->sbX1, o->sbX2) + hw;
+        double y0 = fmin(o->sbY1, o->sbY2) - hh, y1 = fmax(o->sbY1, o->sbY2) + hh;
+        if (n->mouseX >= x0 && n->mouseX < x1 && n->mouseY >= y0 && n->mouseY < y1) {
+            o->sbDragging = true;
+            *consumed = true;
+        }
+    }
+    if (!o->sbDragging) return;
+    double span = o->sbVertical ? (o->sbY2 - o->sbY1) : (o->sbX2 - o->sbX1);
+    if (span != 0) {
+        double t = (o->sbVertical ? (n->mouseY - o->sbY1) : (n->mouseX - o->sbX1)) / span;
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        if (t != o->sbValue) {
+            o->sbValue = t;
+            n->dirty = true;
+        }
+    }
+}
+
 static void update_choice(N2 *n, Obj *o, bool *consumed) {
     for (int i = 0; i < o->childCount; i++) update_choice(n, o->children[i], consumed);
+    if (o->kind == OBJ_SCROLLBAR) {
+        update_scrollbar(n, o, consumed);
+        return;
+    }
     if (o->kind != OBJ_CHOICE || o->erased) return;
     bool over = !o->unclickable && hit(o, n->mouseX, n->mouseY);
     int state = o->mouseState;
