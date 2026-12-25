@@ -448,7 +448,7 @@ void cmdCselBtn(E &e, const std::string &) {
     e.readComma();
     int y = e.readInt();
     if (choice < 0 || size_t(choice) >= e.cselItems_.size()) return;
-    std::string spec = "#" + e.selectColorHex_[0] + "#" + e.selectColorHex_[1] + e.cselItems_[size_t(choice)].first;
+    std::string spec = "#" + e.selectColorHex_[1] + "#" + e.selectColorHex_[0] + e.cselItems_[size_t(choice)].first;
     // A free sprite slot from the top of the range holds the choice's image.
     int slot = kSpriteCount - 1 - choice;
     Sprite *s = e.spriteRef(slot);
@@ -464,7 +464,7 @@ void cmdCselBtn(E &e, const std::string &) {
     s->loaded = s->visible = s->img.image != nullptr;
     s->x = x;
     s->y = y;
-    s->cell = 1;  // not hovered: the second color
+    s->cell = 0;
     Button b;
     b.kind = Button::Sprite;
     b.sprite = slot;
