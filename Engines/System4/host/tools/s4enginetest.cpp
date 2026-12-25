@@ -396,6 +396,61 @@ void testAfaFactoryLoadArchiveBadFile(const std::string &dir) {
     check(g.extraAfa.empty(), "unreadable archive is not added to extraAfa");
 }
 
+void testCommonSystemDataSkipUnchangedAndRoundtrip(const std::string &dir) {
+    std::string sub = dir + "/csd";
+    fs::create_directories(sub);
+    fs::path file = fs::path(sub) / "common.asd";
+    fs::remove(file);
+
+    Game g(GameConfig{sub, sub});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    g.vm->rootDir = g.vm->saveDir = sub;
+
+    callHll("CommonSystemData.SetFullPathSaveFileName", {{HllArg::Str, 0, 0, 0, "common.asd"}});
+    callHll("CommonSystemData.SetDataInt", {{HllArg::Str, 0, 0, 0, "i"}, {HllArg::Int, 7}});
+    callHll("CommonSystemData.SetDataFloat", {{HllArg::Str, 0, 0, 0, "f"}, {HllArg::Float, 0, 0, 1.5f}});
+    callHll("CommonSystemData.SetDataString", {{HllArg::Str, 0, 0, 0, "s"}, {HllArg::Str, 0, 0, 0, "abc"}});
+    callHll("CommonSystemData.SetDataBool", {{HllArg::Str, 0, 0, 0, "b"}, {HllArg::Int, 1}});
+    check(fs::exists(file), "CommonSystemData writes save file");
+
+    HllState::resetAll();
+    callHll("CommonSystemData.SetFullPathSaveFileName", {{HllArg::Str, 0, 0, 0, "common.asd"}});
+    check(callHll("CommonSystemData.LoadAtStartup", {}) == 1, "CommonSystemData.LoadAtStartup loads saved file");
+
+    int32_t pg = g.vm->newPage(PageKind::Array, -1, 4);
+    int32_t strSlot = g.vm->newString("");
+    callHll("CommonSystemData.GetDataInt", {{HllArg::Str, 0, 0, 0, "i"}, {HllArg::Ref, pg, 0}});
+    callHll("CommonSystemData.GetDataFloat", {{HllArg::Str, 0, 0, 0, "f"}, {HllArg::Ref, pg, 1}});
+    callHll("CommonSystemData.GetDataString", {{HllArg::Str, 0, 0, 0, "s"}, {HllArg::RefStr, strSlot}});
+    callHll("CommonSystemData.GetDataBool", {{HllArg::Str, 0, 0, 0, "b"}, {HllArg::Ref, pg, 2}});
+    float loadedF = 0;
+    std::memcpy(&loadedF, &g.vm->page(pg)->v[1], 4);
+    check(g.vm->page(pg)->v[0] == 7 && loadedF == 1.5f && g.vm->str(strSlot) == "abc" && g.vm->page(pg)->v[2] == 1,
+          "CommonSystemData loads every field");
+
+    fs::remove(file);
+    callHll("CommonSystemData.SetDataInt", {{HllArg::Str, 0, 0, 0, "i"}, {HllArg::Int, 7}});
+    callHll("CommonSystemData.SetDataFloat", {{HllArg::Str, 0, 0, 0, "f"}, {HllArg::Float, 0, 0, 1.5f}});
+    callHll("CommonSystemData.SetDataString", {{HllArg::Str, 0, 0, 0, "s"}, {HllArg::Str, 0, 0, 0, "abc"}});
+    callHll("CommonSystemData.SetDataBool", {{HllArg::Str, 0, 0, 0, "b"}, {HllArg::Int, 1}});
+    check(!fs::exists(file), "CommonSystemData skips writing when values are unchanged");
+
+    callHll("CommonSystemData.SetDataInt", {{HllArg::Str, 0, 0, 0, "i"}, {HllArg::Int, 8}});
+    check(fs::exists(file), "CommonSystemData writes when a value changes");
+
+    HllState::resetAll();
+    callHll("CommonSystemData.SetFullPathSaveFileName", {{HllArg::Str, 0, 0, 0, "common.asd"}});
+    check(callHll("CommonSystemData.LoadAtStartup", {}) == 1, "roundtrip CommonSystemData.LoadAtStartup succeeds");
+    callHll("CommonSystemData.GetDataInt", {{HllArg::Str, 0, 0, 0, "i"}, {HllArg::Ref, pg, 0}});
+    callHll("CommonSystemData.GetDataFloat", {{HllArg::Str, 0, 0, 0, "f"}, {HllArg::Ref, pg, 1}});
+    callHll("CommonSystemData.GetDataString", {{HllArg::Str, 0, 0, 0, "s"}, {HllArg::RefStr, strSlot}});
+    callHll("CommonSystemData.GetDataBool", {{HllArg::Str, 0, 0, 0, "b"}, {HllArg::Ref, pg, 2}});
+    std::memcpy(&loadedF, &g.vm->page(pg)->v[1], 4);
+    check(g.vm->page(pg)->v[0] == 8 && loadedF == 1.5f && g.vm->str(strSlot) == "abc" && g.vm->page(pg)->v[2] == 1,
+          "roundtrip CommonSystemData matches every field");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -415,6 +470,7 @@ int main(int argc, char **argv) {
     testMultiSpriteSwitchCgAndText(argv[1]);
     testMultiSpriteTextStyleRedraw(argv[1]);
     testAfaFactoryLoadArchiveBadFile(argv[1]);
+    testCommonSystemDataSkipUnchangedAndRoundtrip(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
