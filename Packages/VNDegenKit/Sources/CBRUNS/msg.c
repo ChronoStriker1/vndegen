@@ -18,8 +18,6 @@ static MsgCfg *msg_cfg(BR *e, int id) {
     }
     c->x = kv(entry, "window-position-x", 40);
     c->y = kv(entry, "window-position-y", 400);
-    c->w = kv(entry, "window-width", 720);
-    c->h = kv(entry, "window-height", 200);
     c->bg = sx_cdr_value(sx_find(entry, "window-bg-imageUrl"));
     c->tx = kv(entry, "ta-offset-x", 10);
     c->ty = kv(entry, "ta-offset-y", 32);
@@ -175,7 +173,7 @@ void msg_append(BR *e, const char *s) {
         put_glyph(e, p);
         p += br_sjis_len(p);
     }
-    if (e->skipping || m->instant) m->shown = m->count;
+    if (e->skipping) m->shown = m->count;
     m->lastReveal = e->now;
 }
 
@@ -231,7 +229,7 @@ bool msg_typing(BR *e) { return e->msg.shown < e->msg.count; }
 void msg_tick(BR *e) {
     Msg *m = &e->msg;
     reveal(e);
-    bool advance = e->lPress || e->wheelDown;
+    bool advance = e->lPress;
     if (e->skipping) {
         m->shown = m->count;
         e->wait = W_NONE;
@@ -258,7 +256,7 @@ static void draw_glyph_layer(BR *e, Image *L, Glyph *g, MsgCfg *c) {
 
 void msg_draw(BR *e, u32 *dst) {
     Msg *m = &e->msg;
-    if (!m->visible || e->msgHidden) return;
+    if (!m->visible) return;
     MsgCfg *c = msg_cfg(e, m->win);
     Image *bg = image_url(e, c->bg);
     if (bg) {

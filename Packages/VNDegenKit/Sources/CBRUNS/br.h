@@ -77,8 +77,7 @@ enum {
     A_SHR,
     A_NOT,
     A_NEG,
-    A_THREE_OP,
-    A_COUNT
+    A_THREE_OP
 };
 
 typedef struct Node {
@@ -133,8 +132,7 @@ enum { P_IMAGE, P_BUTTON, P_TEXT, P_ANIM, P_TOUCHMAP };
 #define BR_ANIM_FRAMES 64
 
 typedef struct Parts {
-    int id, type;
-    Node *def;
+    int type;
     Node *pic[4];
     int fontSize;
     u32 color;
@@ -151,9 +149,8 @@ typedef struct Obj {
     int kind, id, parts, layer, x, y, z, alpha, flag;
     int event, order;
     int hoverEvent;
-    bool disabled, hidden, hover, pressed, hasColor;
-    u32 color;
-    int fontSize, w, h;
+    bool disabled, hidden, hover, pressed;
+    int w, h;
     char *text;
 } Obj;
 
@@ -168,7 +165,7 @@ enum { CH_MUSIC = 0, CH_SE = 4, CH_VOICE = 12 };
 
 typedef struct MsgCfg {
     bool loaded;
-    int x, y, w, h, tx, ty, tw, th, size, pitch, ruby, cpl;
+    int x, y, tx, ty, tw, th, size, pitch, ruby, cpl;
     Node *bg;
     u32 edge;
     bool edgeOn;
@@ -184,7 +181,7 @@ typedef struct Glyph {
 
 typedef struct Msg {
     int win;
-    bool visible, instant;
+    bool visible;
     Glyph g[BR_MSG_GLYPHS];
     int count, shown, drawn;
     int cx, line;
@@ -206,7 +203,6 @@ typedef struct Choice {
 typedef struct Menu {
     bool show, autohide, enable, pinned, open, rclick;
     int hover;
-    bool off[32];
 } Menu;
 
 enum {
@@ -247,7 +243,7 @@ typedef struct Cfg {
     char scriptDir[64], scriptBase[32], scriptExt[16];
     int scriptDigits;
     char imageDir[64], partsDir[64], partsBase[32], musicDir[64], musicBase[32], effectDir[64], effectBase[32], voiceDir[64];
-    int partsDigits, musicDigits, effectDigits, voiceDigits, voiceSceneDigits;
+    int partsDigits, musicDigits, effectDigits, voiceDigits;
     int initialScript, titleScript;
 } Cfg;
 
@@ -270,7 +266,6 @@ typedef struct BR {
     int nextScript;
     int wait;
     u32 waitUntil;
-    int waitArg;
     u32 now;
     u32 tickAcc;
     u32 serial;
@@ -294,7 +289,7 @@ typedef struct BR {
     Anim overlay;
     u32 overlayColor;
     int event;
-    int eventMode, eventTimeout, eventFlag;
+    int eventMode, eventTimeout;
     Layer **layers;
     int layerCount, layerCap;
     Pic **pics;
@@ -304,23 +299,20 @@ typedef struct BR {
     bool frozen;
     Msg msg;
     MsgCfg msgCfg[BR_MSGWIN];
-    bool skipping, skipMode, autoMode, wheelDown, msgHidden;
-    int textSpeed, autoMs;
+    bool skipping, skipMode, autoMode;
+    int autoMs;
     Mixer *mixer;
     int music[4];
-    bool muted;
-    int vol[3], volMaster;
+    int vol[3];
     float chanGain[BR_CHANNELS];
     int voiceNum[10];
     Node *sysRoot, *gameSnap, *loadedState;
-    bool sysDirty, sysBlocked, slotShotDirty;
+    bool sysDirty, sysBlocked;
     u32 sysSavedAt;
     Menu menu;
-    int savedWait;
     int keyEvent;
     Choice choice;
     struct History *hist;
-    int voiceCh, voiceId;
     u32 rng;
     u32 eventStart;
     bool dialogs;
@@ -414,7 +406,6 @@ void layers_draw(BR *e, u32 *dst);
 void msg_draw(BR *e, u32 *dst);
 const char *str_get(BR *e, int id);
 void str_set(BR *e, int id, const char *s);
-enum { BR_DIALOG_TEXT = 1, BR_DIALOG_LICENCE = 2 };
 bool layers_busy(BR *e);
 void msg_send(BR *e, Node *call);
 void msg_tick(BR *e);

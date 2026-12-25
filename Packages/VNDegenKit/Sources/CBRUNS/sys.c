@@ -7,7 +7,6 @@ void sys_call(BR *e, int script) {
     if (e->systemMode) return;
     sx_free(e->gameSnap);
     e->gameSnap = state_capture(e, false);
-    e->savedWait = e->wait;
     e->systemMode = true;
     e->wait = W_NONE;
     e->menu.open = false;

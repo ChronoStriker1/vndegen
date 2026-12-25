@@ -585,7 +585,6 @@ bool save_slot(BR *e, int slot, const char *comment) {
     kv(si, "comment", ns(comment && *comment ? comment : "\x81\x69\x83\x52\x83\x81\x83\x93\x83\x67\x81\x6a"));
     kvi(si, "savetime", (i32)time(NULL));
     kvi(si, "sceneno", 0);
-    e->slotShotDirty = true;
     return sys_save(e);
 }
 

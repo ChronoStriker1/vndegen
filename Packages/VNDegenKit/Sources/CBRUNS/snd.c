@@ -137,9 +137,8 @@ static Voice *voice_open(BR *e, const char *rel) {
 }
 
 static float channel_volume(BR *e, int ch) {
-    if (e->muted) return 0;
     int k = ch < CH_SE ? 0 : ch < CH_VOICE ? 1 : 2;
-    return (float)e->vol[k] / 100.0f * (float)e->volMaster / 100.0f * e->chanGain[ch];
+    return (float)e->vol[k] / 100.0f * e->chanGain[ch];
 }
 
 void snd_apply_volumes(BR *e) {

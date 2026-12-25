@@ -138,7 +138,7 @@ int history_height(BR *e) {
 
 int history_layout(BR *e, int scroll, int view, int textBase, int voiceBase, int count, int textX, int topY, int voiceX) {
     History *h = hist(e);
-    int y = 0, line = 0, first = -1, vb = 0;
+    int y = 0, line = 0, first = -1;
     for (int i = 0; i < count; i++) {
         Obj *o = obj_get(e, OBJ_BTN, textBase + i);
         if (o) {
@@ -176,7 +176,6 @@ int history_layout(BR *e, int scroll, int view, int textBase, int voiceBase, int
         }
         y += eh;
     }
-    (void)vb;
     return first < 0 ? 0 : first;
 }
 

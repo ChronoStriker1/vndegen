@@ -61,12 +61,11 @@ static void obj_range(BR *e, int kind, int a, int b) {
     for (int i = a; i <= b; i++) obj_delete(e, kind, i);
 }
 
-static void event_wait(BR *e, int mask, int timeout, int flag) {
+static void event_wait(BR *e, int mask, int timeout) {
     e->wait = W_EVENT;
     e->eventMode = mask;
     e->eventTimeout = timeout;
     e->eventStart = e->now;
-    e->eventFlag = flag;
     e->reflag = 0;
 }
 
@@ -234,7 +233,7 @@ bool uf_call(BR *e, int id, Node *call) {
         if (A(e, call, 5) == 2 && ms > 0) e->wait = W_FADE;
         return true;
     }
-    case 4000: event_wait(e, A(e, call, 0), A(e, call, 1), A(e, call, 2)); return true;
+    case 4000: event_wait(e, A(e, call, 0), A(e, call, 1)); return true;
     case 4001: e->reflag = e->dlgResult; return true;
     case 4110: {
         int f = A(e, call, 0);
@@ -283,7 +282,7 @@ bool uf_call(BR *e, int id, Node *call) {
         return true;
     }
     case 6000:
-        if (!getenv("BRUNS_NOQUIT")) e->quit = true;
+        e->quit = true;
         return true;
     case 6002: sys_game_start(e, A(e, call, 0), A(e, call, 1)); return true;
     case 6007: sys_title(e); return true;
@@ -321,7 +320,7 @@ bool uf_call(BR *e, int id, Node *call) {
             e->reflag = 0;
             return true;
         }
-        e->dlgKind = BR_DIALOG_TEXT;
+        e->dlgKind = VNBRUNS_DIALOG_TEXT;
         e->dlgDst = A(e, call, 0);
         e->dlgMax = A(e, call, 2);
         e->dlgTitle = br_sjis_to_utf8(S(e, call, 3));
@@ -336,7 +335,7 @@ bool uf_call(BR *e, int id, Node *call) {
         if (!e->dialogs) return true;
         char *path = br_game_path(e, S(e, call, 1));
         char found[2048];
-        e->dlgKind = BR_DIALOG_LICENCE;
+        e->dlgKind = VNBRUNS_DIALOG_LICENCE;
         e->dlgTitle = br_sjis_to_utf8(S(e, call, 0));
         e->dlgText = br_strdup(br_path_resolve(path, found, sizeof found) >= 0 ? found : path);
         free(path);

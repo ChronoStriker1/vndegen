@@ -30,8 +30,6 @@ Parts *parts_get(BR *e, int id) {
         return NULL;
     }
     Parts *p = br_alloc(sizeof *p);
-    p->id = id;
-    p->def = def;
     Node *type = pair_value(def, "type");
     p->type = sx_sym(type, "button") ? P_BUTTON : sx_sym(type, "text") ? P_TEXT : sx_sym(type, "animation") ? P_ANIM : sx_sym(type, "touchmap") ? P_TOUCHMAP : P_IMAGE;
     if (p->type == P_BUTTON) {
