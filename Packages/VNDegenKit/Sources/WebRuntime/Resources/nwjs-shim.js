@@ -118,9 +118,12 @@
             return a.slice(i).map(() => '..').concat(b.slice(i)).join('/');
         },
         parse: (p) => {
+            p = String(p);
+            const trimmed = stripTrailing(p);
             const base = path.basename(p);
             const ext = path.extname(p);
-            return { root: path.isAbsolute(p) ? '/' : '', dir: path.dirname(p), base: base, ext: ext, name: base.slice(0, base.length - ext.length) };
+            const dir = trimmed.includes('/') ? path.dirname(p) : '';
+            return { root: path.isAbsolute(p) ? '/' : '', dir: dir, base: base, ext: ext, name: base.slice(0, base.length - ext.length) };
         },
     };
     path.posix = path;
@@ -139,6 +142,15 @@
             if (typeof value === 'string') {
                 if (encoding === 'base64') return new Buffer(Uint8Array.from(atob(value), (c) => c.charCodeAt(0)));
                 if (encoding === 'latin1' || encoding === 'binary') return new Buffer(Uint8Array.from(value, (c) => c.charCodeAt(0) & 255));
+                if (encoding === 'hex') {
+                    const out = [];
+                    for (let i = 0; i + 1 < value.length; i += 2) {
+                        const pair = value.slice(i, i + 2);
+                        if (!/^[0-9a-fA-F]{2}$/.test(pair)) break;
+                        out.push(parseInt(pair, 16));
+                    }
+                    return new Buffer(out);
+                }
                 return new Buffer(new TextEncoder().encode(value));
             }
             return new Buffer(value);
@@ -152,11 +164,12 @@
             for (const b of list) { out.set(b, offset); offset += b.length; }
             return out;
         }
-        toString(encoding) {
-            if (encoding === 'base64') return btoa(binaryString(this));
-            if (encoding === 'latin1' || encoding === 'binary') return binaryString(this);
-            if (encoding === 'hex') return Array.from(this, (b) => b.toString(16).padStart(2, '0')).join('');
-            return new TextDecoder().decode(this);
+        toString(encoding, start, end) {
+            const view = start === undefined && end === undefined ? this : this.subarray(Math.max(0, start || 0), end === undefined ? this.length : Math.max(0, end));
+            if (encoding === 'base64') return btoa(binaryString(view));
+            if (encoding === 'latin1' || encoding === 'binary') return binaryString(view);
+            if (encoding === 'hex') return Array.from(view, (b) => b.toString(16).padStart(2, '0')).join('');
+            return new TextDecoder().decode(view);
         }
     }
 
@@ -212,6 +225,9 @@
             return enc ? buffer.toString(enc) : buffer;
         },
         writeFileSync(p, data, options) {
+            if (options && typeof options === 'object' && typeof options.flag === 'string' && options.flag.startsWith('a')) {
+                return fs.appendFileSync(p, data, options);
+            }
             const enc = encodingOf(options);
             if (typeof data === 'string' && (!enc || enc === 'utf8')) {
                 call('writeFile', { path: absolute(p), data: data, text: true });
@@ -235,7 +251,16 @@
         mkdirSync(p, options) { call('mkdir', { path: absolute(p), recursive: !!(options && options.recursive) }); },
         // Empty directories only. MV's community core makes and removes www/testDirectory to pick its save folder.
         rmdirSync(p) { call('rmdir', { path: absolute(p) }); },
-        readdirSync(p) { return call('readdir', { path: absolute(p) }); },
+        readdirSync(p, options) {
+            const dir = absolute(p);
+            const names = call('readdir', { path: dir });
+            if (!options || !options.withFileTypes) return names;
+            return names.map((name) => {
+                let info = { isFile: false, isDirectory: false };
+                try { info = call('stat', { path: path.join(dir, name) }); } catch (e) {}
+                return { name: name, isFile: () => info.isFile, isDirectory: () => info.isDirectory, isSymbolicLink: () => false };
+            });
+        },
         renameSync(from, to) { call('rename', { from: absolute(from), to: absolute(to) }); },
         unlinkSync(p) { call('unlink', { path: absolute(p) }); },
         rmSync(p) { fs.unlinkSync(p); },

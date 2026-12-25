@@ -192,6 +192,42 @@ try {
     failRead = false;
     assert.deepEqual(nodeFs.readFileSync(shimBin), beforeFail);
 
+    const shimPathMod = win.require('path');
+    for (const sample of ['save.rpgsave', 'a/b.txt', '/save.rpgsave', '/', '']) {
+        assert.deepEqual({ ...shimPathMod.parse(sample) }, nodePath.posix.parse(sample), sample);
+    }
+
+    for (const hex of ['6869', 'ffd8', '6869z0', 'abc']) {
+        assert.deepEqual(Array.from(ShimBuffer.from(hex, 'hex')), Array.from(Buffer.from(hex, 'hex')), hex);
+    }
+    const hexFile = nodePath.join(root, 'hex.bin');
+    shimFs.writeFileSync(hexFile, 'ffd8', 'hex');
+    assert.deepEqual(nodeFs.readFileSync(hexFile), Buffer.from('ffd8', 'hex'));
+
+    const sb = ShimBuffer.from('OggS\0\0\0\0', 'latin1');
+    const nb = Buffer.from('OggS\0\0\0\0', 'latin1');
+    for (const args of [['latin1', 0, 4], ['hex', 1, 3], ['utf8', -2, 2], ['utf8', 0, -1], ['base64', 0, 4]]) {
+        assert.equal(sb.toString(...args), nb.toString(...args), JSON.stringify(args));
+    }
+
+    const logShim = nodePath.join(root, 'log-shim.txt');
+    const logNode = nodePath.join(root, 'log-node.txt');
+    shimFs.writeFileSync(logShim, 'line1\n');
+    nodeFs.writeFileSync(logNode, 'line1\n');
+    shimFs.writeFileSync(logShim, 'line2\n', { flag: 'a' });
+    nodeFs.writeFileSync(logNode, 'line2\n', { flag: 'a' });
+    assert.equal(nodeFs.readFileSync(logShim, 'utf8'), nodeFs.readFileSync(logNode, 'utf8'));
+    failRead = true;
+    assert.throws(() => shimFs.writeFileSync(logShim, 'line3\n', { flag: 'a' }), (e) => e && e.code === 'EACCES');
+    failRead = false;
+    assert.equal(nodeFs.readFileSync(logShim, 'utf8'), 'line1\nline2\n');
+
+    const subDir = nodePath.join(root, 'sub');
+    nodeFs.mkdirSync(subDir);
+    const shimDirents = shimFs.readdirSync(root, { withFileTypes: true }).map((e) => [e.name, e.isFile(), e.isDirectory()]);
+    const nodeDirents = nodeFs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((e) => [e.name, e.isFile(), e.isDirectory()]);
+    assert.deepEqual(shimDirents, nodeDirents);
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });

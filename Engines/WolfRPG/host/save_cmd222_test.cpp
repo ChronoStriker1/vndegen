@@ -25,6 +25,12 @@ int main() {
         {122, {3000000, 0}, {"hello"}},
         {222, {3000000, 2, 15000005, 0}, {}},
         {221, {3000001, 2, 15000005, 0}, {}},
+        {222, {123, 2, 9000003, 0}, {}},
+        {222, {456, 2, 9000028, 0}, {}},
+        {222, {789, 2, 9000029, 0}, {}},
+        {221, {2000004, 2, 9000003, 0}, {}},
+        {221, {2000005, 2, 9000028, 0}, {}},
+        {221, {2000006, 2, 9000029, 0}, {}},
         {173, {}, {}},
     };
     wolftest::writeMinimalGame(root, cmds);
@@ -46,6 +52,9 @@ int main() {
     assert(game.debugVariable(2000001) == 99);
     assert(game.debugVariable(2000003) == 77);
     assert(game.expandText("\\s[1]", nullptr) == "hello");
+    assert(game.debugVariable(2000004) == 123);
+    assert(game.debugVariable(2000005) == 456);
+    assert(game.debugVariable(2000006) == 789);
 
     fs::remove_all(root);
     std::puts("save cmd222: ok");
