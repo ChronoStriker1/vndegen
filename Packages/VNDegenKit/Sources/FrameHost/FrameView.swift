@@ -32,10 +32,12 @@ public final class FrameView: FrameHostBaseView {
     private var samplers: [Filter: MTLSamplerState] = [:]
     /// The frame on screen. Frames go into three textures in turn, so a new frame never overwrites one the GPU may
     /// still be drawing; `lastUse` holds the last command buffer that drew each.
-    private var texture: MTLTexture? { textures.isEmpty ? nil : textures[current] }
+    var texture: MTLTexture? { textures.isEmpty ? nil : textures[current] }
     private var textures: [MTLTexture] = []
     private var lastUse: [MTLCommandBuffer?] = []
-    private var current = 0
+    private(set) var current = 0
+    private var shown: [UInt8] = []
+    private var shownOnScreen = false
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
     public init() {
@@ -92,7 +94,13 @@ public final class FrameView: FrameHostBaseView {
     /// Uploads a frame of RGBA8 pixels, rows packed, and draws it.
     public func present(_ pixels: UnsafeRawPointer, width: Int, height: Int) {
         guard let device, width > 0, height > 0 else { return }
-        if texture?.width != width || texture?.height != height {
+        let count = width * height * 4
+        let sameSize = texture?.width == width && texture?.height == height
+        if sameSize, shown.count == count, shown.withUnsafeBytes({ memcmp($0.baseAddress!, pixels, count) == 0 }) {
+            if !shownOnScreen { redraw() }
+            return
+        }
+        if !sameSize {
             let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
             desc.usage = .shaderRead
             textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: desc) }
@@ -105,6 +113,9 @@ public final class FrameView: FrameHostBaseView {
         guard current < textures.count else { return }
         if let buffer = lastUse[current], buffer.status != .completed, buffer.status != .error { buffer.waitUntilCompleted() }
         textures[current].replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 4)
+        if shown.count != count { shown = [UInt8](repeating: 0, count: count) }
+        shown.withUnsafeMutableBytes { _ = memcpy($0.baseAddress!, pixels, count) }
+        shownOnScreen = false
         redraw()
     }
 
@@ -151,6 +162,7 @@ public final class FrameView: FrameHostBaseView {
         buffer.present(drawable)
         buffer.commit()
         lastUse[current] = buffer
+        shownOnScreen = true
     }
 
     private var contentsScale: CGFloat {
