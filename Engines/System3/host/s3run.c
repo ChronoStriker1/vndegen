@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
                 for (int k = 0; k < 6; k++) vns3_frame(g, 16);
                 vns3_mouse_button(g, b, false);
             }
-            for (int t = 0; t < ms && ok; t += 16) { if (!vns3_frame(g, 16)) ok = !vns3_problem(g) && false; vns3_audio(g, audio, 705); }
+            for (int t = 0; t < ms && ok; t += 16) { if (!vns3_frame(g, 16)) { ok = !vns3_problem(g); quit = true; break; } vns3_audio(g, audio, 705); }
             printf("ok %s\n", cmd);
             fflush(stdout);
         }
