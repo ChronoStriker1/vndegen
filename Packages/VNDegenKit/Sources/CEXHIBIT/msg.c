@@ -526,12 +526,15 @@ bool msg_input(EX *e) {
     }
     if (m->dragging) {
         Ctrl *c = m->dragging;
-        if (!e->lDown) m->dragging = NULL;
-        else {
+        if (!e->lDown) {
+            m->dragging = NULL;
+            cfg_save(e);
+        } else {
             int span = c->img->w - knob_w(c->knob);
             int v = span > 0 ? (e->mouseX - c->x - knob_w(c->knob) / 2) * 255 / span : 0;
             c->value = v < 0 ? 0 : v > 255 ? 255 : v;
             e->windowAlpha = c->value;
+            e->cfg.windowT = 100 - (c->value * 100 + 127) / 255;
         }
         e->lPress = false;
         return true;

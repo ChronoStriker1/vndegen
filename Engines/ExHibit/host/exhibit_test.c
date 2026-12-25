@@ -248,12 +248,66 @@ static void test_entry8(void) {
     rmdir(dir);
 }
 
+static void test_entry9(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    EX *e = make_ex();
+    free(e->saveDir);
+    e->saveDir = ex_strdup(dir);
+    cfg_defaults(e);
+    cfg_apply(e);
+    e->msg.ctrlShown = true;
+    e->msg.a = 255;
+    e->msg.tempA = 255;
+    e->msg.ctrlCount = 1;
+    Ctrl *c = &e->msg.ctrls[0];
+    c->id = 1;
+    c->x = 100;
+    c->y = 100;
+    c->img = image_new(200, 20);
+    c->knob = image_new(20, 20);
+    c->slider = true;
+    c->states = 1;
+    c->value = e->windowAlpha;
+
+    e->mouseX = 150;
+    e->mouseY = 110;
+    e->lDown = true;
+    e->lPress = true;
+    msg_input(e);
+    e->mouseX = 300;
+    msg_input(e);
+    e->lDown = false;
+    msg_input(e);
+
+    check(e->windowAlpha == 255, "entry9 windowAlpha opaque after drag");
+    check(e->cfg.windowT == 0, "entry9 cfg.windowT updated to 0");
+    cfg_apply(e);
+    check(e->windowAlpha == 255, "entry9 windowAlpha survives cfg_apply");
+
+    EX *e2 = make_ex();
+    free(e2->saveDir);
+    e2->saveDir = ex_strdup(dir);
+    cfg_load(e2);
+    check(e2->cfg.windowT == 0 && e2->windowAlpha == 255, "entry9 persisted across cfg_load");
+
+    free_ex(e);
+    free_ex(e2);
+    char cfgPath[256], vdir[256];
+    snprintf(cfgPath, sizeof cfgPath, "%s/vndegen/config.txt", dir);
+    snprintf(vdir, sizeof vdir, "%s/vndegen", dir);
+    unlink(cfgPath);
+    rmdir(vdir);
+    rmdir(dir);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
     test_entry1_mid_skip();
     test_entry7();
     test_entry8();
+    test_entry9();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
