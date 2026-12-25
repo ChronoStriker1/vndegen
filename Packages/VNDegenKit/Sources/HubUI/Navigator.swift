@@ -1091,7 +1091,7 @@ final class Navigator {
         if case let .game(id) = leaving, let tile = rows().lazy.flatMap(\.items).first(where: { $0.gameID == id }) {
             setFocus(tile)
         } else {
-            setFocus(leaving == .settings ? .settingsButton : defaultFocus)
+            setFocus(leaving == .settings && route == nil ? .settingsButton : defaultFocus)
         }
     }
 

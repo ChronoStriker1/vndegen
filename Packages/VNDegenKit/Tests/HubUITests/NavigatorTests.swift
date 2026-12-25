@@ -565,3 +565,12 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
     #expect(answers["rtp2"] == false)
     #expect(nav.sheet == nil)
 }
+
+@MainActor
+@Test func leavingSettingsOpenedOverAGamePageFocusesTheGamePage() async throws {
+    let (nav, id) = try await makeNavigator()
+    nav.push(.settings)
+    nav.back()
+    #expect(nav.route == .game(id))
+    #expect(nav.focus == .pagePlay)
+}
