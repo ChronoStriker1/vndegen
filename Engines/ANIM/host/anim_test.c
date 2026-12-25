@@ -734,6 +734,40 @@ static void test_switch_load_to_save_keeps_scene_thumbnail(void) {
     rm_tree(dir);
 }
 
+static void test_double_snd_stop_preserves_fade(void) {
+    char tmpl[] = "/tmp/anim_fade_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+    char *bgmDir = an_fmt("%s/bgm", dir);
+    assert(an_mkdirs(bgmDir));
+    free(bgmDir);
+    size_t oggSize = 0;
+    u8 *ogg = an_read_file(AN_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    char *dst = an_fmt("%s/bgm/01.eog", dir);
+    assert(an_write_file(dst, ogg, oggSize));
+    free(dst);
+    free(ogg);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    a->volume[0] = 100;
+    a->volume[1] = 100;
+    an_snd_play(a, CH_BGM, "01", true, false);
+    an_snd_stop(a, CH_BGM);
+    an_snd_stop(a, CH_BGM);
+    assert(peak_audio(v, 1024) > 0.01f);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -746,6 +780,7 @@ int main(void) {
     test_autosave_bumps_save_serial();
     test_card_comment_counts_utf8_chars();
     test_switch_load_to_save_keeps_scene_thumbnail();
+    test_double_snd_stop_preserves_fade();
     printf("all anim tests passed\n");
     return 0;
 }

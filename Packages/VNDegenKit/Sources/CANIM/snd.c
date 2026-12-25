@@ -208,11 +208,13 @@ void an_snd_stop(AN *a, int channel) {
     if (!m || channel < 0 || channel >= CH_COUNT) return;
     pthread_mutex_lock(&m->lock);
     Voice *v = m->v[channel];
-    if (v) {
-        v->target = 0;
-        v->stopAtZero = true;
-        v->delta = -v->gain / (0.3f * (float)a->rate);
+    if (!v) {
+        pthread_mutex_unlock(&m->lock);
+        return;
     }
+    v->target = 0;
+    v->stopAtZero = true;
+    v->delta = -v->gain / (0.3f * (float)a->rate);
     Voice *gone = m->fading[channel];
     m->fading[channel] = v;
     m->v[channel] = NULL;
