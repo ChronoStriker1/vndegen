@@ -7,9 +7,7 @@
 // found a pick of either plays the right ending). Heroines are numbered as ElectedNum counts them, 0 Misuzu, 1 Ayano,
 // 2 Rina, which is also the vote's columns from the left.
 //
-// Laid out against the PC under Wine (lead, .audit/evidence/nekosdk/lead/vote96), with the hub's bars as set 2 placed them. The pick screen was shot as a menu;
-// the vote shows the heroines' standing pictures behind its coffins, so it was measured only by locating its pictures in
-// shots that were never looked at, and by crops of its bars. What wasn't measured is marked so.
+// Laid out against the PC under Wine; unmeasured values are marked.
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -47,10 +45,6 @@ const Panel kPanels[3] = {
 };
 constexpr int kPanelW = 390, kPanelH = 340, kPanelFrameMs = 150;  // the shimmer's pace isn't measured
 constexpr int kPickFadeMs = 500;                                   // nor is the fade in, during which presses are dropped
-struct Rect {
-    int x, y, w, h;
-    bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
-};
 constexpr Rect kTreeButton{12, 581, 190, 95};
 // The narrator's thoughts behind the panels (obj\n008_000 to _013): one comes up somewhere on the screen every 0.3 to
 // 1.8 seconds, fades in over half a second, grows about its middle by a tenth a second, and fades out over the last
@@ -143,22 +137,13 @@ std::string trimmed(std::string s) {
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
-// A path as the files write it, `obj\\o016_000.bmp`, with the doubled backslash as one.
-std::string path(std::string s) {
-    for (size_t d; (d = s.find("\\\\")) != std::string::npos;) s.erase(d, 1);
-    return s;
-}
-
 class YabaiVotePart : public GamePart {
 public:
     bool openScreen(PartHost &host, const std::string &name, const std::vector<int> &args) override {
         if (name != "vote") return false;
         truth_ = std::clamp(args.empty() ? 1 : args[0], 1, 5);
-        readBase(host);
-        phase_ = Phase::Pick;
-        opened_ = host.nowMs();
-        thoughts_.clear();
-        nextThought_ = opened_;
+        phase_ = Phase::Reopen;
+        reopen(host);
         host.setVariable(1, kModeVar, kModePick);
         host.redraw();
         return true;
@@ -269,7 +254,7 @@ private:
         bool shakeSideways = false;
         // The bubble showing: its sheet, side, text picture, when it came, and how.
         bool bubble = false, spiky = false, pop = false;
-        int side = 0, number = 0;
+        int side = 0;
         std::string text;
         int64_t bubbleAt = 0;
         int bubbleShakeAmp = 0, bubbleShakeUntil = -1, bubbleShakeX = 0, bubbleShakeY = 0;
@@ -305,8 +290,8 @@ private:
             std::string key, value;
             if (!(words >> key >> value)) continue;
             if (key == std::string("AllTime") + nn) allFrames_ = std::atoi(value.c_str());
-            else if (key == std::string("BehaviorFilename") + nn) behavior = path(value);
-            else if (key == std::string("VoteComment") + nn) comments = path(value);
+            else if (key == std::string("BehaviorFilename") + nn) behavior = value;
+            else if (key == std::string("VoteComment") + nn) comments = value;
             else if (key == std::string("ElectedNum") + nn || key == std::string("ElectedNum") + nn + "_2") elected_.push_back(std::atoi(value.c_str()));
         }
         commentList_ = comments;
@@ -388,7 +373,7 @@ private:
             return;
         }
         if (e.kind == "com_stop") {
-            if (num(0) == 1) comments_.end(host, 0);
+            if (num(0) == 1) comments_.end(host);
             return;
         }
         if (e.who < 0) return;
@@ -415,18 +400,17 @@ private:
         } else if (e.kind == "message") {
             // `message N SIDE SHAPE 0 0 HOW TEXT VOICE`.
             h.bubble = true;
-            h.number = num(0);
             h.side = 0;
             for (size_t i = 0; i < std::size(kSides); i++)
                 if (arg(1) == kSides[i].name) h.side = int(i);
             h.spiky = arg(2) == "S";
             h.pop = arg(5) == "POP";
-            h.text = path(arg(6));
+            h.text = arg(6);
             h.bubbleAt = host.nowMs();
-            if (!arg(7).empty()) host.playSound(kVoiceKind, e.who, path(arg(7)));
+            if (!arg(7).empty()) host.playSound(kVoiceKind, e.who, arg(7));
         } else if (e.kind == "se_shake") {
             // `se_shake PATH SINGLE MS`; one of vote 1's names no sound.
-            if (arg(0).rfind("se", 0) == 0) host.playSound(kEffectKind, kEffectChannel + e.who, path(arg(0)));
+            if (arg(0).rfind("se", 0) == 0) host.playSound(kEffectKind, kEffectChannel + e.who, arg(0));
         } else if (e.kind == "se_stop") {
             host.stopSound(kEffectKind, kEffectChannel + e.who);
         }
@@ -455,10 +439,10 @@ private:
     void drawPick(PartHost &host, Canvas &out) {
         int64_t ms = host.nowMs() - opened_;
         float in = std::min(1.0f, float(ms) / kPickFadeMs);
-        put(host, out, "obj\\n000_000.bmp", 0, 0, in);
+        partPut(host, out, "obj\\n000_000.bmp", 0, 0, in);
         // Its two blue edges over the dark ground.
-        put(host, out, "obj\\n000_001.bmp", 0, 0, in);
-        put(host, out, "obj\\n000_002.bmp", 0, 0, in);
+        partPut(host, out, "obj\\n000_001.bmp", 0, 0, in);
+        partPut(host, out, "obj\\n000_002.bmp", 0, 0, in);
         for (const Thought &t : thoughts_) {
             char name[32];
             std::snprintf(name, sizeof name, "obj\\n008_%03d.bmp", t.picture);
@@ -474,22 +458,22 @@ private:
         int hovered = in >= 1 ? panelAt(host, px_, py_) : -1;
         for (int h = 0; h < 3; h++) {
             const Panel &p = kPanels[h];
-            cell(host, out, p.sheet, 3, 5, frame, h == hovered ? 1 : 0, p.x, p.y, in);
+            partCell(host, out, p.sheet, 3, 5, frame, h == hovered ? 1 : 0, p.x, p.y, in);
         }
         for (const Panel &p : kPanels) {
-            cell(host, out, "obj\\n004_003.bmp", 3, 1, p.nameCell, 0, p.nameX, p.nameY, in);
-            cell(host, out, p.statement, 5, 1, truth_ - 1, 0, p.statementX, p.statementY, in);
+            partCell(host, out, "obj\\n004_003.bmp", 3, 1, p.nameCell, 0, p.nameX, p.nameY, in);
+            partCell(host, out, p.statement, 5, 1, truth_ - 1, 0, p.statementX, p.statementY, in);
         }
         // The bars the hub has too: the band and line along the top, the bar along the bottom with 真相 N on it.
-        put(host, out, "obj\\l000_003.bmp", 0, 0, in);
-        put(host, out, "obj\\l000_004.bmp", 244, 45, in);
-        put(host, out, "obj\\n002_000.bmp", 1036, 19, in);
-        put(host, out, "obj\\n003_000.bmp", 0, 592, in);
-        cell(host, out, "obj\\l005_001.bmp", 5, 1, truth_ - 1, 0, 669, 625, in);
-        cell(host, out, "obj\\n003_001.bmp", 5, 1, truth_ - 1, 0, 899, 607, in);
-        cell(host, out, "obj\\l004_000.bmp", 1, 5, 0, kTreeButton.contains(px_, py_) ? 1 : 0, kTreeButton.x, kTreeButton.y, in);
+        partPut(host, out, "obj\\l000_003.bmp", 0, 0, in);
+        partPut(host, out, "obj\\l000_004.bmp", 244, 45, in);
+        partPut(host, out, "obj\\n002_000.bmp", 1036, 19, in);
+        partPut(host, out, "obj\\n003_000.bmp", 0, 592, in);
+        partCell(host, out, "obj\\l005_001.bmp", 5, 1, truth_ - 1, 0, 669, 625, in);
+        partCell(host, out, "obj\\n003_001.bmp", 5, 1, truth_ - 1, 0, 899, 607, in);
+        partCell(host, out, "obj\\l004_000.bmp", 1, 5, 0, kTreeButton.contains(px_, py_) ? 1 : 0, kTreeButton.x, kTreeButton.y, in);
         // The red line under it, 過去の自白内容を確認することが出来ます。 (set 2's place).
-        put(host, out, "obj\\l004_001.bmp", 0, 667, in);
+        partPut(host, out, "obj\\l004_001.bmp", 0, 667, in);
         drawClock(host, out, true, in);
     }
 
@@ -498,17 +482,17 @@ private:
         int pcDay = host.variable(1, kPcDayVar);
         int day = std::clamp(pcDay ? pcDay : host.variable(1, kDayVar), 1, 9);
         int hour = (pcDay ? host.variable(1, kPcHourVar) : host.variable(1, kHourVar)) % 24;
-        cell(host, out, "obj\\o000_000.bmp", 10, 1, day, 0, 14, 24, alpha);
+        partCell(host, out, "obj\\o000_000.bmp", 10, 1, day, 0, 14, 24, alpha);
         if (!time) {
             // Only 日目, the colon's part left out.
             if (ImageRef label = host.image("obj\\o000_001.bmp")) drawPart(out, *label, 46, 35, 0, 0, 60, label->h, alpha);
             return;
         }
-        put(host, out, "obj\\o000_001.bmp", 46, 35, alpha);
-        cell(host, out, "obj\\o000_000.bmp", 10, 1, hour / 10, 0, 104, 24, alpha);
-        cell(host, out, "obj\\o000_000.bmp", 10, 1, hour % 10, 0, 136, 24, alpha);
-        cell(host, out, "obj\\o000_000.bmp", 10, 1, 0, 0, 185, 24, alpha);
-        cell(host, out, "obj\\o000_000.bmp", 10, 1, 0, 0, 217, 24, alpha);
+        partPut(host, out, "obj\\o000_001.bmp", 46, 35, alpha);
+        partCell(host, out, "obj\\o000_000.bmp", 10, 1, hour / 10, 0, 104, 24, alpha);
+        partCell(host, out, "obj\\o000_000.bmp", 10, 1, hour % 10, 0, 136, 24, alpha);
+        partCell(host, out, "obj\\o000_000.bmp", 10, 1, 0, 0, 185, 24, alpha);
+        partCell(host, out, "obj\\o000_000.bmp", 10, 1, 0, 0, 217, 24, alpha);
     }
 
     void drawVote(PartHost &host, Canvas &out) {
@@ -547,11 +531,11 @@ private:
         fill(out, 0, kInside.y + kInside.h, out.w, out.h - kInside.y - kInside.h, 0, 0, 0);
         fill(out, 0, kInside.y, kInside.x, kInside.h, 0, 0, 0);
         fill(out, kInside.x + kInside.w, kInside.y, out.w - kInside.x - kInside.w, kInside.h, 0, 0, 0);
-        put(host, out, "obj\\o002_000.bmp", 14, 66, 1);
+        partPut(host, out, "obj\\o002_000.bmp", 14, 66, 1);
         // The top bar: the day, the vote's title (o006_000, a cell for each truth), the countdown and スキップ.
         drawClock(host, out, false, 1);
-        cell(host, out, "obj\\o006_000.bmp", 5, 1, truth_ - 1, 0, 108, 0, 1);
-        put(host, out, "obj\\o007_000.bmp", 963, 5, 1);
+        partCell(host, out, "obj\\o006_000.bmp", 5, 1, truth_ - 1, 0, 108, 0, 1);
+        partPut(host, out, "obj\\o007_000.bmp", 963, 5, 1);
         int left = std::max(0, allFrames_ - std::max(0, frame));
         bool red = left < 600;
         int seconds = left / 60, hundredths = left % 60 * 100 / 60;
@@ -562,11 +546,11 @@ private:
         tinted(host, out, "obj\\o007_001.bmp", 1012, 32, red);
         tinted(host, out, "obj\\o007_003.bmp", 1071, 37, red);
         Rect skip = skipRect();
-        cell(host, out, "obj\\o001_000.bmp", 1, 5, 0, skip.contains(px_, py_) ? 1 : 0, skip.x, skip.y, 1);
+        partCell(host, out, "obj\\o001_000.bmp", 1, 5, 0, skip.contains(px_, py_) ? 1 : 0, skip.x, skip.y, 1);
         Rect hide = hideRect();
-        cell(host, out, "obj\\o200_000.bmp", 1, 5, 0, commentsHidden_ ? 2 : hide.contains(px_, py_) ? 1 : 0, hide.x, hide.y, 1);
-        if (ms >= kStartBannerFrom && ms < kStartBannerTo) put(host, out, "obj\\o009_001.bmp", 305, 280, 1);
-        if (frame >= allFrames_) put(host, out, "obj\\o009_002.bmp", 116, 229, 1);  // where 投票終了 sits isn't measured
+        partCell(host, out, "obj\\o200_000.bmp", 1, 5, 0, commentsHidden_ ? 2 : hide.contains(px_, py_) ? 1 : 0, hide.x, hide.y, 1);
+        if (ms >= kStartBannerFrom && ms < kStartBannerTo) partPut(host, out, "obj\\o009_001.bmp", 305, 280, 1);
+        if (frame >= allFrames_) partPut(host, out, "obj\\o009_002.bmp", 116, 229, 1);  // where 投票終了 sits isn't measured
     }
 
     void drawBubble(PartHost &host, Canvas &out, int w) {
@@ -600,13 +584,7 @@ private:
         if (it != cells_.end()) return it->second.made;
         int w = sheet->w / cols;
         if (w <= 0 || sheet->h <= 0) return nullptr;
-        auto image = std::make_shared<Image>();
-        image->w = w;
-        image->h = sheet->h;
-        image->opaque = false;
-        image->rgba.resize(size_t(w) * size_t(sheet->h) * 4);
-        for (int y = 0; y < sheet->h; y++)
-            std::copy_n(&sheet->rgba[(size_t(y) * sheet->w + size_t(col * w)) * 4], size_t(w) * 4, &image->rgba[size_t(y) * w * 4]);
+        auto image = std::make_shared<Image>(cropImage(*sheet, col * w, 0, w, sheet->h));
         cells_[key] = {sheet, image};
         return image;
     }
@@ -652,15 +630,6 @@ private:
         int right = std::min(x + w, kInside.x + kInside.w), bottom = std::min(y + h, kInside.y + kInside.h);
         if (right <= left || bottom <= top) return;
         drawPart(out, *image, left, top, sx + left - x, top - y, right - left, bottom - top, 1);
-    }
-    void put(PartHost &host, Canvas &out, const std::string &name, int x, int y, float alpha) {
-        if (ImageRef image = host.image(name)) drawPart(out, *image, x, y, 0, 0, image->w, image->h, alpha);
-    }
-    void cell(PartHost &host, Canvas &out, const std::string &name, int cols, int rows, int col, int row, int x, int y, float alpha) {
-        ImageRef image = host.image(name);
-        if (!image) return;
-        int w = image->w / cols, h = image->h / rows;
-        drawPart(out, *image, x, y, col * w, row * h, w, h, alpha);
     }
 
     // One of the narrator's thoughts on the pick screen: its picture's number, its middle, and when it came.

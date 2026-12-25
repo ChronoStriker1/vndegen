@@ -52,8 +52,7 @@ public:
     // The open table screen's page, from 0, as its `page` buttons set it.
     int page();
     void redraw();
-    // From command(): the scene waits for a click, or for a time, before its next command.
-    void waitClick();
+    // From command(): the scene waits for a time before its next command.
     void waitMs(int ms);
     // From an open screen: it closes, and the story goes on with this result.
     void finishScreen(int result);
@@ -61,7 +60,6 @@ public:
     // menu opens over the part's screen as from the story, and its Back returns there, the part waiting as it was.
     void openMenu(const std::string &action);
     // A sound on one of the engine's channels: kind 0 music, 1 effects, 2 voice.
-    // Kind 0 music, 1 effects, 2 voices, each in its own channels.
     void playSound(int kind, int channel, const std::string &path, int volume = 100, bool loop = false);
     // Whether that channel's sound is still playing.
     bool soundPlaying(int kind, int channel);
@@ -69,9 +67,8 @@ public:
     void stopSound(int kind, int channel);
     // A picture into a slot as command 15 loads one, shown by the next screen update and gone with 17 or 22, saved as any
     // picture: its top left at x, y, its light added to the scene when `additive`, and, with a scroll, tiled along that
-    // axis and moving that many pixels a second along it. False when the picture is missing.
-    // A picture into a scene slot, shown by the next screen update as any picture is. `kind` is the number the PC's save
-    // holds for such a record in the older layout (SavedSprite::kind), 0 for a plain picture.
+    // axis and moving that many pixels a second along it. False when the picture is missing. `kind` is the number the PC's
+    // save holds for such a record in the older layout (SavedSprite::kind), 0 for a plain picture.
     bool loadImage(int slot, const std::string &path, int x, int y, bool additive = false, float scrollX = 0, float scrollY = 0, int kind = 0);
     // A scene slot of the part's own with no picture, such as a particle emitter's: the next screen update shows it,
     // the scene's commands take it away and fade it as they do a picture, and while it's there the part's drawSlot
@@ -141,5 +138,21 @@ public:
 
 // A new part by the name parts.cpp's list gives it, or none.
 std::unique_ptr<GamePart> makePart(const std::string &name);
+
+struct Rect {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+};
+
+inline void partPut(PartHost &host, Canvas &out, const std::string &path, int x, int y, float alpha = 1) {
+    if (ImageRef image = host.image(path)) drawPart(out, *image, x, y, 0, 0, image->w, image->h, alpha);
+}
+
+inline void partCell(PartHost &host, Canvas &out, const std::string &path, int cols, int rows, int col, int row, int x, int y, float alpha = 1) {
+    ImageRef image = host.image(path);
+    if (!image) return;
+    int w = image->w / cols, h = image->h / rows;
+    drawPart(out, *image, x, y, col * w, row * h, w, h, alpha);
+}
 
 }  // namespace neko

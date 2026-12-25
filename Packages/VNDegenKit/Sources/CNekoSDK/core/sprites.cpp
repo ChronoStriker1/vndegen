@@ -12,8 +12,6 @@
 namespace neko {
 namespace {
 
-int number(const std::vector<std::string> &line, size_t index) { return index < line.size() ? std::atoi(line[index].c_str()) : 0; }
-
 // The number in a file name's underscore-separated fields: `face_001_000_000_000_007.bmp` has 7 in field 5.
 int nameField(const std::string &path, int index) {
     std::string name = path.substr(path.find_last_of('\\') + 1);
@@ -90,23 +88,10 @@ void Engine::playSpriteMusic() {
     holdMusic();
 }
 
-// Whether a list entry has its file: outfits and backgrounds that come with a bonus the copy lacks don't.
-bool Engine::spriteAvailable(const std::string &thumbnail) const { return files_.exists(thumbnail); }
-
 std::vector<int> Engine::spriteChoices(int picker) const {
     std::vector<int> out;
-    const SpriteHeroine &h = spriteHeroines_[size_t(sprite_.heroine)];
-    auto add = [&](size_t count, auto thumbnail) {
-        for (size_t i = 0; i < count; i++)
-            if (spriteAvailable(thumbnail(i))) out.push_back(int(i));
-    };
-    switch (picker) {
-    case 0: add(spriteBackgrounds_.size(), [&](size_t i) { return spriteBackgrounds_[i].first; }); break;
-    case 1: add(h.faces.size(), [&](size_t i) { return h.faces[i]; }); break;
-    case 2: add(h.outfits.size(), [&](size_t i) { return h.outfits[i].thumbnail; }); break;
-    case 3: add(h.poses.size(), [&](size_t i) { return h.poses[i]; }); break;
-    default: for (size_t i = 0; i < spriteHeroines_.size(); i++) out.push_back(int(i)); break;
-    }
+    for (const SpriteListEntry &e : spriteListEntries(picker))
+        if (e.shown) out.push_back(e.index);
     return out;
 }
 
@@ -148,11 +133,11 @@ std::string Engine::spriteThumbnail(int picker, int index) const {
 }
 
 // The heroine as drawn: her sprite in the chosen outfit, pose and face, and the background, sharp or blurred.
-std::string Engine::spriteFigure() const {
+std::string Engine::spriteFigure(int pose) const {
     const SpriteHeroine &h = spriteHeroines_[size_t(sprite_.heroine)];
     size_t index = size_t(sprite_.heroine);
     int outfit = h.outfits.empty() ? 0 : h.outfits[size_t(std::clamp(spriteOutfit_[index], 0, int(h.outfits.size()) - 1))].id;
-    int pose = h.poses.empty() ? 0 : nameField(h.poses[size_t(std::clamp(sprite_.pose[index], 0, int(h.poses.size()) - 1))], 3);
+    if (pose < 0) pose = h.poses.empty() ? 0 : nameField(h.poses[size_t(std::clamp(sprite_.pose[index], 0, int(h.poses.size()) - 1))], 3);
     int face = h.faces.empty() ? 0 : nameField(h.faces[size_t(std::clamp(sprite_.face[index], 0, int(h.faces.size()) - 1))], 5);
     char name[64];
     std::snprintf(name, sizeof name, "sc\\sc_%03d_%03d_%03d_000_%03d.bmp", h.number, outfit, pose, face);
@@ -177,18 +162,18 @@ bool Engine::spritePanelsShown() const { return sprite_.pinned || !sprite_.panel
 // `music` and `blur` with 0 for on and 1 for off, `zoom` 0 to 2 and `pin`. Empty for none.
 std::pair<std::string, int> Engine::spriteControlAt(int x, int y) const {
     if (!spritePanelsShown()) return {};
-    auto within = [&](const char *key, size_t sheetAt, int cols, int rows, int px, int py) {
+    auto within = [&](const char *key, int cols, int rows, int px, int py) {
         const auto *line = screen_->setting(key);
-        ImageRef sheet = line && line->size() > sheetAt ? images_->get((*line)[sheetAt]) : nullptr;
+        ImageRef sheet = line && !line->empty() ? images_->get((*line)[0]) : nullptr;
         return sheet && x >= px && y >= py && x < px + sheet->w / cols && y < py + sheet->h / rows;
     };
     if (const auto *a = screen_->setting("spritearrows"); a && a->size() >= 5)
         for (int p = 0; p < 5; p++)
             for (int side = 0; side < 2; side++)
-                if (within("spritearrows", 0, 2, 5, number(*a, 1 + side) + p * number(*a, 4), number(*a, 3))) return {"arrow", p * 2 + side};
+                if (within("spritearrows", 2, 5, field(*a, 1 + side) + p * field(*a, 4), field(*a, 3))) return {"arrow", p * 2 + side};
     if (const auto *t = screen_->setting("spritethumbs"); t && t->size() >= 3)
         for (int p = 0; p < 5; p++) {
-            int tx = number(*t, 0) + p * number(*t, 2), ty = number(*t, 1);
+            int tx = field(*t, 0) + p * field(*t, 2), ty = field(*t, 1);
             if (x >= tx && y >= ty && x < tx + 137 && y < ty + 100) return {"thumb", p};
         }
     for (auto [it, end] = screen_->settings.equal_range("spriteradio"); it != end; ++it) {
@@ -196,14 +181,14 @@ std::pair<std::string, int> Engine::spriteControlAt(int x, int y) const {
         if (f.size() < 5) continue;
         for (int side = 0; side < 2; side++) {
             ImageRef sheet = images_->get(f[1]);
-            int px = number(f, 2 + side), py = number(f, 4);
+            int px = field(f, 2 + side), py = field(f, 4);
             if (sheet && x >= px && y >= py && x < px + sheet->w / 2 && y < py + sheet->h / 5) return {f[0], side};
         }
     }
     if (const auto *z = screen_->setting("spritezoom"); z && z->size() >= 5)
         for (int i = 0; i < 3; i++)
-            if (within("spritezoom", 0, 3, 5, number(*z, 1 + i), number(*z, 4))) return {"zoom", i};
-    if (const auto *p = screen_->setting("spritepin"); p && p->size() >= 3 && within("spritepin", 0, 1, 5, number(*p, 1), number(*p, 2))) return {"pin", 0};
+            if (within("spritezoom", 3, 5, field(*z, 1 + i), field(*z, 4))) return {"zoom", i};
+    if (const auto *p = screen_->setting("spritepin"); p && p->size() >= 3 && within("spritepin", 1, 5, field(*p, 1), field(*p, 2))) return {"pin", 0};
     return {};
 }
 
@@ -248,9 +233,9 @@ void Engine::pressSprites(int x, int y) {
         const auto *g = listLine(*screen_, "spritelist", index);
         auto entries = spriteListEntries(index);
         auto at = std::find_if(entries.begin(), entries.end(), [&](const SpriteListEntry &e) { return e.index == spriteChoice(index); });
-        if (g && g->size() >= 3 && number(*g, 2) > 0 && at != entries.end()) {
-            int row = int(at - entries.begin()) / std::max(1, number(*g, 1));
-            if (row >= number(*g, 2)) sprite_.listScroll = row;
+        if (g && g->size() >= 3 && field(*g, 2) > 0 && at != entries.end()) {
+            int row = int(at - entries.begin()) / std::max(1, field(*g, 1));
+            if (row >= field(*g, 2)) sprite_.listScroll = row;
         }
     } else if (kind == "lock") spriteLocked_[h] = index == 0;
     else if (kind == "music") {
@@ -266,7 +251,7 @@ void Engine::stepSprites() {
     // `spriteresting MS`: the panels start to hide that long after they last appeared or a click changed something,
     // unless pinned.
     const auto *rest = screen_->setting("spriteresting");
-    int ms = rest && !rest->empty() ? number(*rest, 0) : 3000;
+    int ms = rest && !rest->empty() ? field(*rest, 0) : 3000;
     if (!sprite_.explaining && sprite_.list < 0 && !sprite_.pinned && !sprite_.panelsHidden && screenMs_ - sprite_.restingSince >= ms) {
         sprite_.panelsHidden = true;
         sprite_.slideSince = screenMs_;
@@ -280,9 +265,6 @@ float Engine::spriteSlide() const {
     float p = std::clamp(float(screenMs_ - sprite_.slideSince) / kSlideMs, 0.0f, 1.0f);
     return sprite_.panelsHidden ? p : 1 - p;
 }
-
-// The figure follows the pointer, so a move redraws; it doesn't bring the panels back, as on the PC.
-void Engine::spritePointerMoved() { dirty_ = true; }
 
 void Engine::composeSprites(Canvas &out) {
     out.clear();
@@ -306,7 +288,7 @@ void Engine::composeSprites(Canvas &out) {
         // `spritefigure CX`: the figure centred on CX at its zoom. Taller than the screen, she moves with the pointer, her
         // top showing with it at the top of the screen and her feet with it at the bottom, as the PC's shots measure.
         const auto *place = screen_->setting("spritefigure");
-        float cx = place ? float(number(*place, 0)) : float(out.w) / 2, zoom = float(sprite_.zoom) / 100, h = float(figure->h) * zoom;
+        float cx = place ? float(field(*place, 0)) : float(out.w) / 2, zoom = float(sprite_.zoom) / 100, h = float(figure->h) * zoom;
         float top = h > float(out.h) ? -(h - float(out.h)) * float(pointerSeen_ ? std::clamp(pointerY_, 0, out.h) : out.h / 2) / float(out.h) : 0;
         drawImage(out, *figure, cx, top + h / 2, zoom, zoom, 0, 1, nullptr, false);
     }
@@ -322,15 +304,15 @@ void Engine::composeSprites(Canvas &out) {
         const auto *line = screen_->setting(key);
         ImageRef image = line && line->size() >= 3 ? images_->get((*line)[0]) : nullptr;
         if (!image) return 0;
-        int at = number(*line, across ? 1 : 2), size = across ? image->w : image->h;
+        int at = field(*line, across ? 1 : 2), size = across ? image->w : image->h;
         return int(std::lround(slide * float(edge < 0 ? -(at + size) : edge - at)));
     };
     int panelDx = slid("spritepanel", -1, true), barDy = slid("spritebar", out.h, false), hintDx = slid("spritehint", out.w, true);
     auto [overKind, overIndex] = pointerSeen_ ? spriteControlAt(pointerX_, pointerY_) : std::pair<std::string, int>{};
     size_t h = size_t(sprite_.heroine);
     ox = panelDx;
-    if (const auto *p = screen_->setting("spritepanel"); p && p->size() >= 3) draw((*p)[0], number(*p, 1), number(*p, 2));
-    if (const auto *n = screen_->setting("spritename"); n && n->size() >= 3) cell((*n)[0], 1, int(spriteHeroines_.size()), 0, sprite_.heroine, number(*n, 1), number(*n, 2));
+    if (const auto *p = screen_->setting("spritepanel"); p && p->size() >= 3) draw((*p)[0], field(*p, 1), field(*p, 2));
+    if (const auto *n = screen_->setting("spritename"); n && n->size() >= 3) cell((*n)[0], 1, int(spriteHeroines_.size()), 0, sprite_.heroine, field(*n, 1), field(*n, 2));
     for (auto [it, end] = screen_->settings.equal_range("spriteradio"); it != end; ++it) {
         const auto &f = it->second;
         if (f.size() < 5) continue;
@@ -339,53 +321,53 @@ void Engine::composeSprites(Canvas &out) {
         for (int side = 0; side < 2; side++) {
             bool chosen = side == picked, over = overKind == f[0] && overIndex == side;
             // A chosen side stays red under the pointer, as on the PC.
-            cell(f[1], 2, 5, side, chosen ? kSelected : over ? kHover : kNormal, number(f, 2 + side), number(f, 4));
+            cell(f[1], 2, 5, side, chosen ? kSelected : over ? kHover : kNormal, field(f, 2 + side), field(f, 4));
         }
     }
     // The zoom as a units digit and two decimals, with the panel's own × and point.
     if (const auto *d = screen_->setting("spritezoomdigits"); d && d->size() >= 5) {
         int digits[3] = {sprite_.zoom / 100, sprite_.zoom / 10 % 10, sprite_.zoom % 10};
-        for (int i = 0; i < 3; i++) cell((*d)[0], 10, 1, digits[i], 0, number(*d, 1 + i), number(*d, 4));
+        for (int i = 0; i < 3; i++) cell((*d)[0], 10, 1, digits[i], 0, field(*d, 1 + i), field(*d, 4));
     }
     if (const auto *z = screen_->setting("spritezoom"); z && z->size() >= 5)
         for (int i = 0; i < 3; i++) {
             bool off = (i < 2 && sprite_.zoom <= kZoomMin) || (i == 2 && sprite_.zoom >= kZoomMax);
-            cell((*z)[0], 3, 5, i, off ? 4 : overKind == "zoom" && overIndex == i ? kHover : kNormal, number(*z, 1 + i), number(*z, 4));
+            cell((*z)[0], 3, 5, i, off ? 4 : overKind == "zoom" && overIndex == i ? kHover : kNormal, field(*z, 1 + i), field(*z, 4));
         }
     // A control's help: `spritehelp CONTROL FILE X Y [ROWS]`, the lock's by heroine.
     for (auto [it, end] = screen_->settings.equal_range("spritehelp"); it != end; ++it) {
         const auto &f = it->second;
         if (f.size() >= 4 && f[0] == overKind) {
-            int rows = f.size() >= 5 ? std::max(1, number(f, 4)) : 1;
-            cell(f[1], 1, rows, 0, rows > 1 ? sprite_.heroine : 0, number(f, 2), number(f, 3));
+            int rows = f.size() >= 5 ? std::max(1, field(f, 4)) : 1;
+            cell(f[1], 1, rows, 0, rows > 1 ? sprite_.heroine : 0, field(f, 2), field(f, 3));
         }
     }
     ox = hintDx;
-    if (const auto *t = screen_->setting("spritehint"); t && t->size() >= 3) draw((*t)[0], number(*t, 1), number(*t, 2));
+    if (const auto *t = screen_->setting("spritehint"); t && t->size() >= 3) draw((*t)[0], field(*t, 1), field(*t, 2));
     ox = 0;
     oy = barDy;
     if (const auto *p = screen_->setting("spritepin"); p && p->size() >= 3)
-        cell((*p)[0], 1, 5, 0, sprite_.pinned ? (overKind == "pin" ? kSelectedHover : kSelected) : overKind == "pin" ? kHover : kNormal, number(*p, 1), number(*p, 2));
-    if (const auto *b = screen_->setting("spritebar"); b && b->size() >= 3) draw((*b)[0], number(*b, 1), number(*b, 2));
+        cell((*p)[0], 1, 5, 0, sprite_.pinned ? (overKind == "pin" ? kSelectedHover : kSelected) : overKind == "pin" ? kHover : kNormal, field(*p, 1), field(*p, 2));
+    if (const auto *b = screen_->setting("spritebar"); b && b->size() >= 3) draw((*b)[0], field(*b, 1), field(*b, 2));
     if (const auto *a = screen_->setting("spritearrows"); a && a->size() >= 5)
         for (int p = 0; p < 5; p++)
             for (int side = 0; side < 2; side++)
-                cell((*a)[0], 2, 5, side, overKind == "arrow" && overIndex == p * 2 + side ? kHover : kNormal, number(*a, 1 + side) + p * number(*a, 4), number(*a, 3));
+                cell((*a)[0], 2, 5, side, overKind == "arrow" && overIndex == p * 2 + side ? kHover : kNormal, field(*a, 1 + side) + p * field(*a, 4), field(*a, 3));
     if (const auto *t = screen_->setting("spritethumbs"); t && t->size() >= 3)
-        for (int p = 0; p < 5; p++) draw(spriteThumbnail(p, spriteChoice(p)), number(*t, 0) + p * number(*t, 2), number(*t, 1));
+        for (int p = 0; p < 5; p++) draw(spriteThumbnail(p, spriteChoice(p)), field(*t, 0) + p * field(*t, 2), field(*t, 1));
     // Each picker's label: `spritelabel PICKER FILE X Y ROWS` draws the row of the choice, and `spritenumber PICKER
     // DIGITS Y X...` its place in the list, from 1, in as many digits as places given.
     for (auto [it, end] = screen_->settings.equal_range("spritelabel"); it != end; ++it) {
         const auto &f = it->second;
         if (f.size() < 5) continue;
-        int picker = number(f, 0), rows = std::max(1, number(f, 4));
-        cell(f[1], 1, rows, 0, rows > 1 ? spriteChoice(picker) : 0, number(f, 2), number(f, 3));
+        int picker = field(f, 0), rows = std::max(1, field(f, 4));
+        cell(f[1], 1, rows, 0, rows > 1 ? spriteChoice(picker) : 0, field(f, 2), field(f, 3));
     }
     for (auto [it, end] = screen_->settings.equal_range("spritenumber"); it != end; ++it) {
         const auto &f = it->second;
         if (f.size() < 4) continue;
-        int value = spriteChoice(number(f, 0)) + 1, places = int(f.size()) - 3;
-        for (int i = places - 1; i >= 0; i--, value /= 10) cell(f[1], 10, 1, value % 10, 0, number(f, 3 + size_t(i)), number(f, 2));
+        int value = spriteChoice(field(f, 0)) + 1, places = int(f.size()) - 3;
+        for (int i = places - 1; i >= 0; i--, value /= 10) cell(f[1], 10, 1, value % 10, 0, field(f, 3 + size_t(i)), field(f, 2));
     }
     for (const Button &b : screen_->buttons) {
         Button shown = b;
@@ -429,7 +411,7 @@ std::vector<Engine::SpriteListEntry> Engine::spriteListEntries(int picker) const
     else if (picker == 3) count = h.poses.size();
     for (size_t i = 0; i < count; i++) {
         std::string thumbnail = spriteThumbnail(picker, int(i));
-        if (picker == 4 || spriteAvailable(thumbnail)) out.push_back({int(i), true});
+        if (picker == 4 || files_.exists(thumbnail)) out.push_back({int(i), true});
         else if (auto slash = thumbnail.find('\\'); slash != std::string::npos && thumbnail.compare(0, 4, "sys_") == 0) {
             // Whether the patch folder is there, looked up once, since a lookup goes through every file.
             std::string folder = thumbnail.substr(0, slash);
@@ -450,39 +432,33 @@ std::string Engine::spriteListFigure(int picker, int index) const {
         auto at = name.find('_');
         return at == std::string::npos ? "" : "sc\\sc" + name.substr(at);
     }
-    const SpriteHeroine &h = spriteHeroines_[size_t(sprite_.heroine)];
-    size_t heroine = size_t(sprite_.heroine);
-    int outfit = h.outfits.empty() ? 0 : h.outfits[size_t(std::clamp(spriteOutfit_[heroine], 0, int(h.outfits.size()) - 1))].id;
-    int face = h.faces.empty() ? 0 : nameField(h.faces[size_t(std::clamp(sprite_.face[heroine], 0, int(h.faces.size()) - 1))], 5);
-    char name[64];
-    std::snprintf(name, sizeof name, "sc\\sc_%03d_%03d_%03d_000_%03d.bmp", h.number, outfit, nameField(thumbnail, 3), face);
-    return name;
+    return spriteFigure(nameField(thumbnail, 3));
 }
 
 // Where the entry at a place in the list sits, scrolled; y is past the screen for one scrolled away.
 std::pair<int, int> Engine::spriteListPlace(int position) const {
     const auto *g = listLine(*screen_, "spritelist", sprite_.list);
     if (!g || g->size() < 7) return {0, 0};
-    int cols = std::max(1, number(*g, 1)), rows = number(*g, 2), row = position / cols - sprite_.listScroll;
+    int cols = std::max(1, field(*g, 1)), rows = field(*g, 2), row = position / cols - sprite_.listScroll;
     if (row < 0 || (rows > 0 && row >= rows)) return {0, 1 << 20};
-    return {number(*g, 3) + position % cols * number(*g, 5), number(*g, 4) + row * number(*g, 6)};
+    return {field(*g, 3) + position % cols * field(*g, 5), field(*g, 4) + row * field(*g, 6)};
 }
 
 int Engine::spriteListRows() const {
     const auto *g = listLine(*screen_, "spritelist", sprite_.list);
-    int cols = g && g->size() >= 2 ? std::max(1, number(*g, 1)) : 1;
+    int cols = g && g->size() >= 2 ? std::max(1, field(*g, 1)) : 1;
     return (int(spriteListEntries(sprite_.list).size()) + cols - 1) / cols;
 }
 
-// The place in the list of the entry under a point, or -1; onCheck says whether the point is on its box.
-int Engine::spriteListAt(int x, int y, bool *onCheck) const {
+// The place in the list of the entry under a point, or -1.
+int Engine::spriteListAt(int x, int y) const {
     auto entries = spriteListEntries(sprite_.list);
     if (const auto *f = listLine(*screen_, "spritelistfigure", sprite_.list); f && f->size() >= 4) {
         // The PC's pointer chose by column, whatever the figure's shape: the nearest centre, below the figures' top.
-        if (y < number(*f, 1)) return -1;
+        if (y < field(*f, 1)) return -1;
         int best = -1;
         for (size_t i = 0; i < entries.size() && i + 3 < f->size(); i++)
-            if (best < 0 || std::abs(x - number(*f, i + 3)) < std::abs(x - number(*f, size_t(best) + 3))) best = int(i);
+            if (best < 0 || std::abs(x - field(*f, i + 3)) < std::abs(x - field(*f, size_t(best) + 3))) best = int(i);
         return best;
     }
     const auto *tile = listLine(*screen_, "spritelisttile", sprite_.list);
@@ -491,11 +467,8 @@ int Engine::spriteListAt(int x, int y, bool *onCheck) const {
         auto [tx, ty] = spriteListPlace(int(i));
         if (const auto *c = listLine(*screen_, "spritelistcheck", sprite_.list); c && c->size() >= 4)
             if (ImageRef box = images_->get((*c)[1])) {
-                int bx = tx + number(*c, 2), by = ty + number(*c, 3);
-                if (x >= bx && y >= by && x < bx + box->w && y < by + box->h / 5) {
-                    if (onCheck) *onCheck = true;
-                    return int(i);
-                }
+                int bx = tx + field(*c, 2), by = ty + field(*c, 3);
+                if (x >= bx && y >= by && x < bx + box->w && y < by + box->h / 5) return int(i);
             }
         ImageRef thumb = tile && tile->size() >= 2 ? images_->get(prefixed(spriteThumbnail(sprite_.list, entries[i].index), (*tile)[1])) : nullptr;
         if (thumb && x >= tx && y >= ty && x < tx + thumb->w && y < ty + thumb->h) return int(i);
@@ -517,18 +490,18 @@ void Engine::composeSpriteList(Canvas &out) {
     };
     auto digits = [&](const std::vector<std::string> &f, int value, int y, size_t firstX, int dx) {
         int places = int(f.size() - firstX);
-        for (int i = places - 1; i >= 0; i--, value /= 10) cell(f[1], 10, 1, value % 10, 0, dx + number(f, firstX + size_t(i)), y);
+        for (int i = places - 1; i >= 0; i--, value /= 10) cell(f[1], 10, 1, value % 10, 0, dx + field(f, firstX + size_t(i)), y);
     };
     // A heroine's names: a label line's optional last field picks whose they are.
-    auto forHeroine = [&](const std::vector<std::string> &f, size_t at) { return f.size() <= at || number(f, at) == sprite_.heroine; };
-    if (const auto *f = line("spritelistframe"); f && f->size() >= 4) draw((*f)[1], number(*f, 2), number(*f, 3));
+    auto forHeroine = [&](const std::vector<std::string> &f, size_t at) { return f.size() <= at || field(f, at) == sprite_.heroine; };
+    if (const auto *f = line("spritelistframe"); f && f->size() >= 4) draw((*f)[1], field(*f, 2), field(*f, 3));
     auto entries = spriteListEntries(picker);
     int chosen = spriteChoice(picker);
     int hovered = pointerSeen_ ? spriteListAt(pointerX_, pointerY_) : -1;
     const auto *lit = line("spritelistlit");
     auto litRow = [&](size_t i) { return entries[i].index == chosen ? kSelected : int(i) == hovered ? kHover : kNormal; };
     if (const auto *f = line("spritelistfigure"); f && f->size() >= 4) {
-        float scale = float(std::atof((*f)[2].c_str())), top = float(number(*f, 1));
+        float scale = float(std::atof((*f)[2].c_str())), top = float(field(*f, 1));
         const auto *tint = line("spritelisttint");
         // Only the copies drawn now are kept, so moving through outfits and faces doesn't pile them up.
         std::map<std::string, ImageRef> kept;
@@ -548,11 +521,11 @@ void Engine::composeSpriteList(Canvas &out) {
                 if (!copy) copy = tinted(*figure, colour);
                 figure = copy;
             }
-            float left = float(number(*f, i + 3) - figure->w / 2);
+            float left = float(field(*f, i + 3) - figure->w / 2);
             drawImage(out, *figure, left + float(figure->w) * scale / 2, top + float(figure->h) * scale / 2, scale, scale, 0, 1, nullptr, false);
         }
         spriteTinted_ = std::move(kept);
-        if (const auto *fade = line("spritelistfade"); fade && fade->size() >= 4) draw((*fade)[1], number(*fade, 2), number(*fade, 3));
+        if (const auto *fade = line("spritelistfade"); fade && fade->size() >= 4) draw((*fade)[1], field(*fade, 2), field(*fade, 3));
         if (const auto *p = line("spritelistplace"); p && p->size() >= 3)
             for (size_t i = 0; i < entries.size() && i + 2 < p->size(); i++) {
                 auto [x, y] = point((*p)[i + 2]);
@@ -571,52 +544,52 @@ void Engine::composeSpriteList(Canvas &out) {
                 if (lit && lit->size() >= 2) cell((*lit)[1], 1, 5, 0, litRow(i), x, y);
             }
             for (auto [it, end] = screen_->settings.equal_range("spritelistpicture"); it != end; ++it)
-                if (it->second.size() >= 4 && number(it->second, 0) == picker) draw(it->second[1], x + number(it->second, 2), y + number(it->second, 3));
+                if (it->second.size() >= 4 && field(it->second, 0) == picker) draw(it->second[1], x + field(it->second, 2), y + field(it->second, 3));
             for (auto [it, end] = screen_->settings.equal_range("spritelistlabel"); it != end; ++it) {
                 const auto &f = it->second;
-                if (f.size() >= 5 && number(f, 0) == picker && forHeroine(f, 5)) cell(f[1], 1, std::max(1, number(f, 4)), 0, entries[i].index, x + number(f, 2), y + number(f, 3));
+                if (f.size() >= 5 && field(f, 0) == picker && forHeroine(f, 5)) cell(f[1], 1, std::max(1, field(f, 4)), 0, entries[i].index, x + field(f, 2), y + field(f, 3));
             }
             for (auto [it, end] = screen_->settings.equal_range("spritelistnumber"); it != end; ++it) {
                 const auto &f = it->second;
-                if (f.size() >= 4 && number(f, 0) == picker) digits(f, int(i) + 1, y + number(f, 2), 3, x);
+                if (f.size() >= 4 && field(f, 0) == picker) digits(f, int(i) + 1, y + field(f, 2), 3, x);
             }
             if (const auto *c = line("spritelistcheck"); c && c->size() >= 4) {
                 bool on = entries[i].index == chosen, over = int(i) == hovered;
-                cell((*c)[1], 1, 5, 0, on ? (over ? kSelectedHover : kSelected) : over ? kHover : kNormal, x + number(*c, 2), y + number(*c, 3));
+                cell((*c)[1], 1, 5, 0, on ? (over ? kSelectedHover : kSelected) : over ? kHover : kNormal, x + field(*c, 2), y + field(*c, 3));
             }
         }
         // The chosen entry large, with its name and number.
         auto at = std::find_if(entries.begin(), entries.end(), [&](const SpriteListEntry &e) { return e.index == chosen; });
         if (at != entries.end()) {
-            if (const auto *p = line("spritelistpreview"); p && p->size() >= 4) draw(prefixed(spriteThumbnail(picker, chosen), (*p)[1]), number(*p, 2), number(*p, 3));
+            if (const auto *p = line("spritelistpreview"); p && p->size() >= 4) draw(prefixed(spriteThumbnail(picker, chosen), (*p)[1]), field(*p, 2), field(*p, 3));
             for (auto [it, end] = screen_->settings.equal_range("spritelistpreviewlabel"); it != end; ++it) {
                 const auto &f = it->second;
-                if (f.size() >= 5 && number(f, 0) == picker && forHeroine(f, 5)) cell(f[1], 1, std::max(1, number(f, 4)), 0, chosen, number(f, 2), number(f, 3));
+                if (f.size() >= 5 && field(f, 0) == picker && forHeroine(f, 5)) cell(f[1], 1, std::max(1, field(f, 4)), 0, chosen, field(f, 2), field(f, 3));
             }
-            if (const auto *n = line("spritelistpreviewnumber"); n && n->size() >= 4) digits(*n, int(at - entries.begin()) + 1, number(*n, 2), 3, 0);
+            if (const auto *n = line("spritelistpreviewnumber"); n && n->size() >= 4) digits(*n, int(at - entries.begin()) + 1, field(*n, 2), 3, 0);
         }
         if (const auto *s = line("spritelistscroll"); s && s->size() >= 7) {
             const auto *g = line("spritelist");
-            int shown = g && g->size() >= 3 ? number(*g, 2) : 0, rows = spriteListRows();
+            int shown = g && g->size() >= 3 ? field(*g, 2) : 0, rows = spriteListRows();
             if (shown > 0 && rows > shown) {
                 // The track covers every place the top row can take, a page of rows past the last.
-                int span = rows + shown - 1, track = number(*s, 5);
+                int span = rows + shown - 1, track = field(*s, 5);
                 if (ImageRef bar = images_->get((*s)[1]))
-                    drawImage(out, *bar, float(number(*s, 2)) + float(number(*s, 4)) / 2, float(number(*s, 3)) + float(track) * (float(sprite_.listScroll) + float(shown) / 2) / float(span),
-                              float(number(*s, 4)) / float(bar->w), float(track) * float(shown) / float(span) / float(bar->h), 0, float(number(*s, 6)) / 255, nullptr, false);
+                    drawImage(out, *bar, float(field(*s, 2)) + float(field(*s, 4)) / 2, float(field(*s, 3)) + float(track) * (float(sprite_.listScroll) + float(shown) / 2) / float(span),
+                              float(field(*s, 4)) / float(bar->w), float(track) * float(shown) / float(span) / float(bar->h), 0, float(field(*s, 6)) / 255, nullptr, false);
             }
         }
         if (const auto *a = line("spritelistarrows"); a && a->size() >= 7)
             for (int i = 0; i < 4; i++) {
                 ImageRef sheet = images_->get((*a)[1]);
-                int x = number(*a, 2), y = number(*a, 3 + size_t(i));
+                int x = field(*a, 2), y = field(*a, 3 + size_t(i));
                 bool over = sheet && pointerSeen_ && pointerX_ >= x && pointerY_ >= y && pointerX_ < x + sheet->w / 4 && pointerY_ < y + sheet->h / 5;
                 cell((*a)[1], 4, 5, i, over ? kHover : kNormal, x, y);
             }
     }
     if (const auto *c = screen_->setting("spritelistclose"); c && c->size() >= 3)
         if (ImageRef sheet = images_->get((*c)[0])) {
-            int w = sheet->w, h = sheet->h / 5, x = number(*c, 1), y = number(*c, 2);
+            int w = sheet->w, h = sheet->h / 5, x = field(*c, 1), y = field(*c, 2);
             bool over = pointerSeen_ && pointerX_ >= x && pointerY_ >= y && pointerX_ < x + w && pointerY_ < y + h;
             drawPart(out, *sheet, x, y, 0, (over ? kHover : kNormal) * h, w, h, 1);
         }
@@ -627,12 +600,12 @@ void Engine::pressSpriteList(int x, int y) {
         ImageRef image = images_->get(path);
         return image && x >= px && y >= py && x < px + image->w && y < py + image->h / rows;
     };
-    if (const auto *c = screen_->setting("spritelistclose"); c && c->size() >= 3 && inside((*c)[0], number(*c, 1), number(*c, 2), 5)) {
+    if (const auto *c = screen_->setting("spritelistclose"); c && c->size() >= 3 && inside((*c)[0], field(*c, 1), field(*c, 2), 5)) {
         sprite_.list = -1;
         spriteTinted_.clear();
         return;
     }
-    if (const auto *f = listLine(*screen_, "spritelistframe", sprite_.list); f && f->size() >= 4 && !inside((*f)[1], number(*f, 2), number(*f, 3), 1)) {
+    if (const auto *f = listLine(*screen_, "spritelistframe", sprite_.list); f && f->size() >= 4 && !inside((*f)[1], field(*f, 2), field(*f, 3), 1)) {
         sprite_.list = -1;
         spriteTinted_.clear();
         return;
@@ -640,9 +613,9 @@ void Engine::pressSpriteList(int x, int y) {
     if (const auto *a = listLine(*screen_, "spritelistarrows", sprite_.list); a && a->size() >= 7) {
         ImageRef sheet = images_->get((*a)[1]);
         const auto *g = listLine(*screen_, "spritelist", sprite_.list);
-        int shown = g && g->size() >= 3 ? number(*g, 2) : 0, last = std::max(0, spriteListRows() - 1);
+        int shown = g && g->size() >= 3 ? field(*g, 2) : 0, last = std::max(0, spriteListRows() - 1);
         for (int i = 0; sheet && shown > 0 && i < 4; i++) {
-            int ax = number(*a, 2), ay = number(*a, 3 + size_t(i));
+            int ax = field(*a, 2), ay = field(*a, 3 + size_t(i));
             if (x >= ax && y >= ay && x < ax + sheet->w / 4 && y < ay + sheet->h / 5) {
                 int to[4] = {0, sprite_.listScroll - 1, sprite_.listScroll + 1, last};
                 sprite_.listScroll = std::clamp(to[i], 0, last);

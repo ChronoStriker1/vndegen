@@ -35,7 +35,7 @@ void drawImage(Canvas &dst, const Image &image, float cx, float cy, float sx, fl
 void drawShifted(Canvas &dst, const Image &image, float left, float top, float alpha);
 // Draws part of an image with its top-left corner at (x, y), unscaled.
 void drawPart(Canvas &dst, const Image &image, int x, int y, int partX, int partY, int partW, int partH, float alpha);
-// Blends `from` over dst at `amount` 0..1 of from.
+// Blends `from` over dst at `amount256` of 256.
 void blendFrame(Canvas &dst, const Canvas &from, int amount256);
 // Mixes in a blurred copy, made by shrinking by `divisor` and growing back, at amount256 of 256.
 void softenFrame(Canvas &dst, int divisor, int amount256);

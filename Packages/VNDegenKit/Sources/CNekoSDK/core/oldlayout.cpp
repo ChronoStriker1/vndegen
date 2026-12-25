@@ -23,7 +23,6 @@
 //   layoutx X0 X1 ...                 each place's middle, from the screen's
 //   layoutbgslot N                    the background's slot
 //   layoutcgslot N                    the CG's, the background's unless given
-#include <tuple>
 #include <sstream>
 #include <cstdio>
 #include <cctype>
@@ -34,11 +33,6 @@
 #include "sjis.h"
 
 namespace neko {
-namespace {
-
-int number(const std::vector<std::string> &line, size_t i) { return i < line.size() ? std::atoi(line[i].c_str()) : 0; }
-
-}  // namespace
 
 void Engine::loadOldLayout() {
     auto it = screens_.find("defaults");
@@ -46,16 +40,16 @@ void Engine::loadOldLayout() {
     const Screen &d = it->second;
     if (const auto *slots = d.setting("layoutslots"); slots && !slots->empty()) {
         layoutSlots_.clear();
-        for (size_t i = 0; i < slots->size(); i++) layoutSlots_.push_back(number(*slots, i));
+        for (size_t i = 0; i < slots->size(); i++) layoutSlots_.push_back(field(*slots, i));
     }
     if (const auto *x = d.setting("layoutx"); x && !x->empty()) {
         layoutX_.clear();
-        for (size_t i = 0; i < x->size(); i++) layoutX_.push_back(number(*x, i));
+        for (size_t i = 0; i < x->size(); i++) layoutX_.push_back(field(*x, i));
     }
     if (const auto *by = d.setting("layoutslotby"); by && !by->empty()) layoutSlotByP1_ = (*by)[0] == "p1";
-    if (const auto *slot = d.setting("layoutbgslot"); slot && !slot->empty()) layoutBgSlot_ = number(*slot, 0);
+    if (const auto *slot = d.setting("layoutbgslot"); slot && !slot->empty()) layoutBgSlot_ = field(*slot, 0);
     layoutCgSlot_ = layoutBgSlot_;
-    if (const auto *slot = d.setting("layoutcgslot"); slot && !slot->empty()) layoutCgSlot_ = number(*slot, 0);
+    if (const auto *slot = d.setting("layoutcgslot"); slot && !slot->empty()) layoutCgSlot_ = field(*slot, 0);
     layoutPairs_ = d.setting("layoutpairs") != nullptr;
     loadBulb();
 }
@@ -124,10 +118,7 @@ std::string Engine::bulbDark(const std::string &shown, const Image &lit) {
     int add = name.rfind("sc\\", 0) == 0 ? 10 : name.rfind("bg\\", 0) == 0 ? 1 : 0;
     if (add && dot != std::string::npos && dot >= 3 && std::isdigit(uint8_t(name[dot - 1])) && std::isdigit(uint8_t(name[dot - 2])) && std::isdigit(uint8_t(name[dot - 3]))) {
         int number = std::atoi(name.substr(dot - 3, 3).c_str()) + add;
-        char digits[8];
-        std::snprintf(digits, sizeof digits, "%03d", number % 1000);
-        std::string other = name;
-        other.replace(dot - 3, 3, digits);
+        std::string other = flipPicture(name, number % 1000);
         auto light = [](const Image &image) {
             uint64_t sum = 0;
             for (size_t i = 0; i + 3 < image.rgba.size(); i += 4) sum += uint64_t(image.rgba[i] + image.rgba[i + 1] + image.rgba[i + 2]) * image.rgba[i + 3];

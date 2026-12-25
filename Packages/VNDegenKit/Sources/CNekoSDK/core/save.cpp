@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "sjis.h"
+
 namespace neko {
 
 namespace {
@@ -330,7 +332,7 @@ std::vector<uint8_t> withComment(const std::vector<uint8_t> &plain, std::string 
     size_t keep = 0;
     for (size_t i = 0; i < comment.size();) {
         unsigned char c = static_cast<unsigned char>(comment[i]);
-        size_t width = (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC) ? 2 : 1;
+        size_t width = sjis::isLeadByte(c) ? 2 : 1;
         if (i + width > 36 || i + width > comment.size()) break;
         i += width;
         keep = i;
@@ -431,10 +433,9 @@ bool parseSave(const std::vector<uint8_t> &plain, const SaveLayout &layout, Save
     out.flowNode = r.i32();
     if (r.at + kBeforeVariables <= plain.size()) {
         out.beforeVariables.assign(plain.begin() + std::ptrdiff_t(r.at), plain.begin() + std::ptrdiff_t(r.at + kBeforeVariables));
-        auto i32 = [&](size_t at) { return int32_t(uint32_t(plain[r.at + at]) | uint32_t(plain[r.at + at + 1]) << 8 | uint32_t(plain[r.at + at + 2]) << 16 | uint32_t(plain[r.at + at + 3]) << 24); };
-        out.lastChoice = i32(112);
-        out.choiceColumns = i32(kBeforeChoiceColumns);
-        for (size_t i = 0; i < kBeforeChoiceCellsMax; i++) out.choiceCells.push_back(i32(kBeforeChoiceCells + 4 * i));
+        out.lastChoice = r.i32At(r.at + 112);
+        out.choiceColumns = r.i32At(r.at + kBeforeChoiceColumns);
+        for (size_t i = 0; i < kBeforeChoiceCellsMax; i++) out.choiceCells.push_back(r.i32At(r.at + kBeforeChoiceCells + 4 * i));
     }
     r.skip(kBeforeVariables);
     out.variables.clear();
@@ -564,7 +565,7 @@ bool parseSave(const std::vector<uint8_t> &plain, const SaveLayout &layout, Save
         s.waveSpeed = r.i32At(f + kRecordWave + 1 + extra);
         s.waveRows = r.i32At(f + kRecordWave + 5 + extra);
         s.waveSize = r.i32At(f + kRecordWave + 9 + extra);
-        s.animated = f + kRecordAnimated + extra < plain.size() && plain[f + kRecordAnimated + extra] != 0;
+        s.animated = plain[f + kRecordAnimated + extra] != 0;
         s.repeat = plain[f + kRecordAnimated + 1 + extra] != 0;
         r.at = fixedEnd;
         s.animationFrames = r.i32();
@@ -591,7 +592,6 @@ bool parseSave(const std::vector<uint8_t> &plain, const SaveLayout &layout, Save
             s.flipParam15 = r.i32At(g + kTailFlipParam15);
         }
         r.at = g + kRecordTail;
-        // The film noise's has no picture and nothing more, under Wine in The Alchemist.
         if (s.slot != -999999 || &into != &out.sprites) {
             into.push_back(s);
         } else {
@@ -676,7 +676,7 @@ bool parseSave(const std::vector<uint8_t> &plain, const SaveLayout &layout, Save
     if (tail + 4 > plain.size()) return false;
     out.node = r.i32At(tail);
     if (older || !layout.gtTail) {
-        if (r.ok && tail <= plain.size()) out.tailBefore.assign(plain.begin() + std::ptrdiff_t(tail), plain.end());
+        if (r.ok) out.tailBefore.assign(plain.begin() + std::ptrdiff_t(tail), plain.end());
         return r.ok;
     }
     out.gtState = r.i32At(tail + kTailGtState);

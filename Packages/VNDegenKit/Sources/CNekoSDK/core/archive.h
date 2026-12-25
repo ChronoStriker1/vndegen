@@ -3,6 +3,7 @@
 // Lookups ignore case, because scripts and archives disagree on it, as Windows lets them.
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -55,5 +56,11 @@ std::string normalizedPath(std::string path);
 // The container archive entries and save files share: the first 4 bytes XORed with a rolling key from the stored size,
 // a zlib stream, and the unpacked size in the last 4 bytes. Empty when the data doesn't unpack.
 std::vector<uint8_t> unpackEntry(const uint8_t *data, size_t size);
+
+inline uint32_t rd32(const uint8_t *p) {
+    uint32_t v;
+    std::memcpy(&v, p, 4);
+    return v;
+}
 
 }  // namespace neko

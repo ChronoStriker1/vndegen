@@ -1,4 +1,5 @@
 #include "script.h"
+#include "archive.h"
 
 #include <cstring>
 
@@ -6,12 +7,6 @@ namespace neko {
 namespace {
 
 const char kMagic[] = "NEKOSDK_ADVSCRIPT2";  // with its NUL
-
-uint32_t rd32(const uint8_t *p) {
-    uint32_t v;
-    std::memcpy(&v, p, 4);
-    return v;
-}
 
 }  // namespace
 

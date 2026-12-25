@@ -11,13 +11,11 @@
 namespace neko {
 namespace {
 
-int number(const std::vector<std::string> &line, size_t index) { return index < line.size() ? std::atoi(line[index].c_str()) : 0; }
-
 // A `viewerbutton` line's sheet columns and which is its: `COLS COL` after the place, or one column.
 void cellOf(const std::vector<std::string> &f, int &cols, int &col) {
     bool given = f.size() >= 6 && std::isdigit(uint8_t(f[4][0]));
-    cols = given ? std::max(1, number(f, 4)) : 1;
-    col = given ? number(f, 5) : 0;
+    cols = given ? std::max(1, field(f, 4)) : 1;
+    col = given ? field(f, 5) : 0;
 }
 
 // A button's sheet rows, as the menus' are.
@@ -179,7 +177,7 @@ void Engine::closeViewer() {
         const auto &entries = galleryEntries();
         const GalleryEntry &e = entries[viewEntry_];
         before = int(std::count_if(entries.begin(), entries.begin() + std::ptrdiff_t(viewEntry_), [&](const GalleryEntry &o) { return o.page == e.page; }));
-        viewerTab(e.page);
+        galleryTab_ = e.page;
     }
     page_ = before / perPage;
     dirty_ = true;
@@ -229,7 +227,7 @@ const std::vector<std::string> *Engine::viewerButtonAt(int x, int y) const {
         int cols, col;
         cellOf(f, cols, col);
         int w = sheet->w / cols, h = sheet->h / 5;
-        if (x >= number(f, 2) && y >= number(f, 3) && x < number(f, 2) + w && y < number(f, 3) + h) return &f;
+        if (x >= field(f, 2) && y >= field(f, 3) && x < field(f, 2) + w && y < field(f, 3) + h) return &f;
     }
     return nullptr;
 }
@@ -256,10 +254,10 @@ const std::vector<std::string> *Engine::viewerButtonAt(int x, int y) const {
 void Engine::composeViewer(Canvas &out) {
     if (!viewerPanel() || viewPanelHidden_) return;
     const auto *panel = screen_->setting("viewer");
-    if (ImageRef art = panel->size() >= 3 ? images_->get((*panel)[0]) : nullptr) drawPart(out, *art, number(*panel, 1), number(*panel, 2), 0, 0, art->w, art->h, 1);
+    if (ImageRef art = panel->size() >= 3 ? images_->get((*panel)[0]) : nullptr) drawPart(out, *art, field(*panel, 1), field(*panel, 2), 0, 0, art->w, art->h, 1);
     // `viewerpic PICTURE X Y`: fixed art drawn with the panel, under the controls, such as Test Game 89's volume frame.
     for (auto [it, end] = screen_->settings.equal_range("viewerpic"); it != end; ++it)
-        if (ImageRef pic = it->second.size() >= 3 ? images_->get(it->second[0]) : nullptr) drawPart(out, *pic, number(it->second, 1), number(it->second, 2), 0, 0, pic->w, pic->h, 1);
+        if (ImageRef pic = it->second.size() >= 3 ? images_->get(it->second[0]) : nullptr) drawPart(out, *pic, field(it->second, 1), field(it->second, 2), 0, 0, pic->w, pic->h, 1);
     const auto *bgmLook = screen_->setting("viewerbgm");
     const auto *timing = screen_->setting("viewerauto");
     int helpRow = -1;
@@ -271,13 +269,13 @@ void Engine::composeViewer(Canvas &out) {
         if (!sheet) continue;
         int cols, col;
         cellOf(f, cols, col);
-        int x = number(f, 2), y = number(f, 3), w = sheet->w / cols, h = sheet->h / 5;
+        int x = field(f, 2), y = field(f, 3), w = sheet->w / cols, h = sheet->h / 5;
         bool over = pointerSeen_ && x <= pointerX_ && y <= pointerY_ && pointerX_ < x + w && pointerY_ < y + h;
         int row = viewerButtonRow(f, over);
         if (row < 0) continue;
         if (f[0] == "bgm" && row != kDisabled && bgmLook && bgmLook->size() >= 4) {
-            col = number(*bgmLook, viewMuted_ ? 2 : 0);
-            row = number(*bgmLook, viewMuted_ ? 3 : 1) + (over ? 1 : 0);
+            col = field(*bgmLook, viewMuted_ ? 2 : 0);
+            row = field(*bgmLook, viewMuted_ ? 3 : 1) + (over ? 1 : 0);
         }
         // As the message window's art button: ORIGINAL.ver while the arranged art shows, ARRANGE.ver while the original does.
         if (f[0] == "art") row = (setting("art") ? 2 : 0) + (over ? 1 : 0);
@@ -288,18 +286,18 @@ void Engine::composeViewer(Canvas &out) {
             for (auto [look, lookEnd] = screen_->settings.equal_range("viewerlook"); look != lookEnd; ++look)
                 if (look->second.size() >= 5 && look->second[0] == f[0]) {
                     bool on = setting(f[0].substr(4)) != 0;
-                    col = number(look->second, on ? 1 : 3);
-                    row = number(look->second, on ? 2 : 4) + (over ? 1 : 0);
+                    col = field(look->second, on ? 1 : 3);
+                    row = field(look->second, on ? 2 : 4) + (over ? 1 : 0);
                 }
         if (over && row != kDisabled)
             for (size_t i = 4; i + 1 < f.size(); i++) {
-                if (f[i] == "help") helpRow = number(f, i + 1);
+                if (f[i] == "help") helpRow = field(f, i + 1);
                 if (f[i] == "helppic" && i + 3 < f.size()) {
                     helpPicture = &f[i + 1];
                     helpPictureFields = f.size() - (i + 1);
                 }
             }
-        int fillMs = timing && timing->size() >= 2 ? number(*timing, 1) : 0;
+        int fillMs = timing && timing->size() >= 2 ? field(*timing, 1) : 0;
         if (f[0] != "auto" || !viewAuto_ || fillMs <= 0) {
             drawPart(out, *sheet, x, y, col * w, row * h, w, h, 1);
             continue;
@@ -331,26 +329,26 @@ void Engine::composeViewer(Canvas &out) {
     }
     if (const auto *slider = screen_->setting("viewerslider"); slider && slider->size() >= 3)
         if (ImageRef fill = images_->get((*slider)[0])) {
-            int x = number(*slider, 1), y = number(*slider, 2);
+            int x = field(*slider, 1), y = field(*slider, 2);
             drawPart(out, *fill, x, y, 0, 0, (fill->w * setting("music") + 50) / 100, fill->h, 1);
-            if (slider->size() >= 4 && pointerSeen_ && pointerX_ >= x && pointerY_ >= y && pointerX_ < x + fill->w && pointerY_ < y + fill->h) helpRow = number(*slider, 3);
+            if (slider->size() >= 4 && pointerSeen_ && pointerX_ >= x && pointerY_ >= y && pointerX_ < x + fill->w && pointerY_ < y + fill->h) helpRow = field(*slider, 3);
         }
     for (auto [it, end] = screen_->settings.equal_range("viewercell"); it != end; ++it) {
         const auto &f = it->second;
         ImageRef sheet = f.size() >= 5 ? images_->get(f[0]) : nullptr;
         if (!sheet) continue;
-        int w = sheet->w / std::max(1, number(f, 3));
-        drawPart(out, *sheet, number(f, 1), number(f, 2), number(f, 4) * w, 0, w, sheet->h, 1);
+        int w = sheet->w / std::max(1, field(f, 3));
+        drawPart(out, *sheet, field(f, 1), field(f, 2), field(f, 4) * w, 0, w, sheet->h, 1);
     }
     for (auto [it, end] = screen_->settings.equal_range("viewernumber"); it != end; ++it) {
         const auto &f = it->second;
         ImageRef sheet = f.size() >= 6 ? images_->get(f[1]) : nullptr;
         if (!sheet) continue;
-        int cells = f.size() >= 7 ? std::max(10, number(f, 6)) : 10, cw = sheet->w / cells, digits = std::max(1, number(f, 5));
+        int cells = f.size() >= 7 ? std::max(10, field(f, 6)) : 10, cw = sheet->w / cells, digits = std::max(1, field(f, 5));
         int value = f[0] == "index" ? int(viewImage_) + 1 : f[0] == "total" ? int(galleryEntries()[viewEntry_].images.size()) : f[0] == "zoom" ? viewZoom_ / 100 :
                     f[0] == "zoomfrac" ? viewZoom_ % 100 : setting("music");
         for (int i = digits - 1; i >= 0; i--, value /= 10)
-            drawPart(out, *sheet, number(f, 2) + i * number(f, 4), number(f, 3), value % 10 * cw, 0, cw, sheet->h, 1);
+            drawPart(out, *sheet, field(f, 2) + i * field(f, 4), field(f, 3), value % 10 * cw, 0, cw, sheet->h, 1);
     }
     if (helpPicture)
         if (ImageRef pic = images_->get(helpPicture[0])) {
@@ -364,8 +362,8 @@ void Engine::composeViewer(Canvas &out) {
         }
     if (const auto *help = screen_->setting("viewerhelp"); help && help->size() >= 4 && helpRow >= 0)
         if (ImageRef sheet = images_->get((*help)[0])) {
-            int h = sheet->h / std::max(1, number(*help, 3));
-            drawPart(out, *sheet, number(*help, 1), number(*help, 2), 0, helpRow * h, sheet->w, h, 1);
+            int h = sheet->h / std::max(1, field(*help, 3));
+            drawPart(out, *sheet, field(*help, 1), field(*help, 2), 0, helpRow * h, sheet->w, h, 1);
         }
 }
 
@@ -374,7 +372,7 @@ void Engine::dragViewerSlider(int x, int y) {
     const auto *slider = screen_->setting("viewerslider");
     ImageRef fill = slider && slider->size() >= 3 ? images_->get((*slider)[0]) : nullptr;
     if (!fill || viewPanelHidden_) return;
-    int left = number(*slider, 1), top = number(*slider, 2);
+    int left = field(*slider, 1), top = field(*slider, 2);
     bool inside = x >= left && y >= top && x < left + fill->w && y < top + fill->h;
     if (!inside && !viewerDragging_) return;
     viewerDragging_ = true;
@@ -393,10 +391,10 @@ std::vector<std::pair<int, int>> Engine::viewerSpots() const {
         if (row < 0 || row == kDisabled) continue;
         int cols, col;
         cellOf(f, cols, col);
-        spots.push_back({number(f, 2) + sheet->w / cols / 2, number(f, 3) + sheet->h / 10});
+        spots.push_back({field(f, 2) + sheet->w / cols / 2, field(f, 3) + sheet->h / 10});
     }
     if (const auto *slider = screen_->setting("viewerslider"); slider && slider->size() >= 3)
-        if (ImageRef fill = images_->get((*slider)[0])) spots.push_back({number(*slider, 1) + fill->w / 2, number(*slider, 2) + fill->h / 2});
+        if (ImageRef fill = images_->get((*slider)[0])) spots.push_back({field(*slider, 1) + fill->w / 2, field(*slider, 2) + fill->h / 2});
     return spots;
 }
 
@@ -419,10 +417,7 @@ void Engine::pressViewer(int x, int y) {
     const auto *f = viewerButtonAt(x, y);
     if (!f && clicks) {
         // Only a click on the picture counts: one on the panel between its buttons hasn't been tried on the PC.
-        const auto *panel = screen_->setting("viewer");
-        ImageRef art = panel->size() >= 3 ? images_->get((*panel)[0]) : nullptr;
-        int left = number(*panel, 1), top = number(*panel, 2);
-        if (!art || x < left || y < top || x >= left + art->w || y >= top + art->h) {
+        if (!onViewerPanel(x, y)) {
             viewerAdvance();
             if (viewerRests()) viewPanelHidden_ = true;
         }
@@ -478,14 +473,14 @@ bool Engine::onViewerPanel(int x, int y) const {
     const auto *panel = screen_->setting("viewer");
     ImageRef art = panel && panel->size() >= 3 ? images_->get((*panel)[0]) : nullptr;
     if (!art) return false;
-    int left = number(*panel, 1), top = number(*panel, 2);
+    int left = field(*panel, 1), top = field(*panel, 2);
     return x >= left && y >= top && x < left + art->w && y < top + art->h;
 }
 
 void Engine::viewerPointerMoved(int y) {
     if (!viewerRests()) return;
     viewPanelSeenAt_ = viewMs_;
-    if (viewPanelHidden_ && y >= number(*screen_->setting("viewerrests"), 1)) {
+    if (viewPanelHidden_ && y >= field(*screen_->setting("viewerrests"), 1)) {
         viewPanelHidden_ = false;
         viewPanelJustShown_ = true;
         dirty_ = true;
@@ -497,7 +492,7 @@ void Engine::stepViewer(int ms) {
     viewMs_ += ms;
     if (!viewingImage_ || !viewerPanel()) return;
     viewPanelJustShown_ = false;
-    if (viewerRests() && !viewPanelHidden_ && !viewerDragging_ && viewMs_ - viewPanelSeenAt_ >= number(*screen_->setting("viewerrests"), 0)) {
+    if (viewerRests() && !viewPanelHidden_ && !viewerDragging_ && viewMs_ - viewPanelSeenAt_ >= field(*screen_->setting("viewerrests"), 0)) {
         viewPanelHidden_ = true;
         dirty_ = true;
     }
@@ -518,7 +513,7 @@ void Engine::stepViewer(int ms) {
     if (viewAuto_) {
         dirty_ = true;
         const auto *timing = screen_->setting("viewerauto");
-        if (viewMs_ - viewAutoFrom_ >= (timing && !timing->empty() ? number(*timing, 0) : kAutoMs)) viewerAdvance();
+        if (viewMs_ - viewAutoFrom_ >= (timing && !timing->empty() ? field(*timing, 0) : kAutoMs)) viewerAdvance();
     }
 }
 
