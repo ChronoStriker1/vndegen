@@ -392,6 +392,8 @@ static void config_update(IP *t) {
     if (u->drag && !t->lDown) {
         u->drag = 0;
         config_apply(t);
+        t->click = false;
+        return;
     }
     if (!t->click && !(t->lDown && !u->drag)) return;
     u32 c = rgb_at(u->map, t->mx, t->my + (u->cfgPage ? 800 : 0));

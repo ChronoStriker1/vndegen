@@ -418,6 +418,64 @@ static void test_save_page_caches_slot_info(void) {
     rm_tree(save);
 }
 
+static void write_ies_rects(const char *path, int w, int h, int x1, int y1, int rw1, int rh1, u32 rgb1, int x2, int y2, int rw2, int rh2, u32 rgb2) {
+    size_t px = (size_t)w * (size_t)h;
+    size_t n = 0x420 + px * 3;
+    u8 *d = ip_alloc(n);
+    memcpy(d, "IES2", 4);
+    wr32(d + 8, (u32)w);
+    wr32(d + 12, (u32)h);
+    wr32(d + 16, 24);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            u32 rgb = 0;
+            if (x >= x1 && x < x1 + rw1 && y >= y1 && y < y1 + rh1) rgb = rgb1;
+            else if (x >= x2 && x < x2 + rw2 && y >= y2 && y < y2 + rh2) rgb = rgb2;
+            size_t off = 0x420 + ((size_t)y * (size_t)w + (size_t)x) * 3;
+            d[off] = (u8)(rgb & 0xff);
+            d[off + 1] = (u8)(rgb >> 8 & 0xff);
+            d[off + 2] = (u8)(rgb >> 16 & 0xff);
+        }
+    }
+    write_bytes(path, d, n);
+    free(d);
+}
+
+static void test_config_slider_release_does_not_click_underneath(void) {
+    char game[256], save[256], p[512];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
+    snprintf(p, sizeof p, "%s/DATA/PARTS", game);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/DATA/PARTS/config.IES", game);
+    write_ies(p, 800, 1400, 0x000000);
+    snprintf(p, sizeof p, "%s/DATA/PARTS/configA.IES", game);
+    write_ies_rects(p, 800, 1400, 100, 100, 120, 30, 0x009800, 260, 100, 40, 30, 0x009600);
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    assert(t->bgmOn);
+
+    ui_open(t, UI_CONFIG);
+    assert(t->uiMode == UI_CONFIG);
+    vnipac_mouse_move(v, 150, 110);
+    vnipac_mouse_button(v, VNIPAC_MOUSE_LEFT, true);
+    ui_update(t);
+    vnipac_mouse_move(v, 270, 110);
+    ui_update(t);
+    vnipac_mouse_button(v, VNIPAC_MOUSE_LEFT, false);
+    ui_update(t);
+    assert(t->bgmOn);
+
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -433,6 +491,7 @@ int main(void) {
     test_system_zero_opacity_and_damaged_backup();
     test_wav_too_many_channels_rejected();
     test_save_page_caches_slot_info();
+    test_config_slider_release_does_not_click_underneath();
     printf("ipac_test ok\n");
     return 0;
 }
