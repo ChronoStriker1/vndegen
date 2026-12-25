@@ -457,6 +457,44 @@ static void test_conquest_persist(void) {
     close_game(&g, true);
 }
 
+static void test_slot_cyclic_ret_overflow(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  call_chapter nss/sub.nss;\n"
+                  "}\n"
+                  "function f1(){}\nfunction f2(){}\nfunction f3(){}\n"
+                  "function f4(){}\nfunction f5(){}\nfunction f6(){}\n");
+    write_text(g.gameDir, "nss/sub.nss",
+               "\nchapter main\n{\n"
+               "  WaitKey();\n"
+               "}\n"
+               "function g1(){}\nfunction g2(){}\nfunction g3(){}\n"
+               "function g4(){}\nfunction g5(){}\nfunction g6(){}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 3, 16);
+    int procs = 0;
+    bool drop = false;
+    Buf script = slot_script_write(n, &procs, &drop);
+    assert(procs == 2 && script.len > 64);
+    u8 needle[4] = {0x01, 0x00, 0x00, 0x01};
+    size_t patched = 0;
+    for (size_t i = 16; i + 40 <= script.len; i++) {
+        if (memcmp(script.data + i, needle, 4) == 0 && script.data[i + 4] == 1 && script.data[i + 5] == 0 &&
+            script.data[i + 6] == 0 && script.data[i + 7] == 0) {
+            size_t retOff = i + 32 + 16 * 4 + 32;
+            assert(retOff + 4 <= script.len);
+            memcpy(script.data + retOff, needle, 4);
+            patched = 1;
+            break;
+        }
+    }
+    assert(patched == 1);
+    assert(slot_script_read(n, script.data, script.len, false) == false);
+    buf_free(&script);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -471,6 +509,7 @@ static const TestCase tests[] = {
     {"move_centered", test_move_centered},
     {"self_kill_process", test_self_kill_process},
     {"conquest_persist", test_conquest_persist},
+    {"slot_cyclic_ret_overflow", test_slot_cyclic_ret_overflow},
 };
 
 int main(int argc, char **argv) {

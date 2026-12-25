@@ -445,19 +445,22 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
     } Want;
     Want want[512];
     int nw = 0;
-    for (int oi = 0; ok && oi < no; oi++) {
+    for (int oi = 0; ok && oi < no && nw < 512; oi++) {
         SavedProc *P = &sp[order[oi]];
         int chainRec[512], nc = 0;
         u32 id = P->cur;
-        while (id && nc < 512) {
+        while (id && nc < 512 && ok) {
             int r = -1;
             for (int k = 0; k < P->p.recCount; k++)
                 if (P->recs[k].id == id) r = k;
             if (r < 0) break;
+            for (int q = 0; q < nc; q++)
+                if (chainRec[q] == r) ok = false;
+            if (!ok) break;
             chainRec[nc++] = r;
             id = P->recs[r].ret;
         }
-        for (int k = nc - 1; k >= 0 && ok; k--) {
+        for (int k = nc - 1; k >= 0 && ok && nw < 512; k--) {
             int r = chainRec[k];
             ScanRecord *sr = &P->p.recs[r];
             Chunk *c = chunk_at(P->p.files[sr->slot], sr);
@@ -474,7 +477,6 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
             w->running = running;
             w->src = target;
             w->ip = si < 0 ? 0 : running ? c->stmts[si].ip : c->stmts[si].ipEnd;
-            if (nw == 512) break;
         }
     }
     if (ok && rewindText) {
