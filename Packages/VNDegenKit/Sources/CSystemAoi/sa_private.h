@@ -165,11 +165,6 @@ typedef struct OptionScreen {
 #define EXTRA_SCENARIOS 64
 #define EXTRA_ART 128
 
-typedef struct SampleEntry {
-    char name[16];
-    u32 offset, size;
-} SampleEntry;
-
 #define REC_UNITS 512
 #define REC_FLOORS 150
 #define REC_ITEMS 290
@@ -212,9 +207,7 @@ typedef struct ExtraScreen {
     bool resume;
     Image *view, *thumb[30];
     int thumbFor[30];
-    SampleEntry *samples;
-    int sampleCount;
-    FILE *sampleFile;
+    Vfs sampleVfs;
 } ExtraScreen;
 
 #define EXP_GROUPS 12

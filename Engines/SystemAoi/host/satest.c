@@ -1079,7 +1079,7 @@ static void test_extra_crafted_sam_vfs(void) {
     s->gameDir = sa_strdup(dir);
     s->saveDir = sa_strdup(dir);
     sa_extra_init(s);
-    assert(s->extra.sampleCount == 0);
+    assert(s->extra.sampleVfs.count == 0);
     sa_test_free(s);
     rm_tree(dir);
 }

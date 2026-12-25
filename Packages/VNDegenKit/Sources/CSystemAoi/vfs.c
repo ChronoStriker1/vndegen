@@ -33,10 +33,11 @@ const VfsEntry *sa_vfs_find(const Vfs *v, const char *name) {
     return NULL;
 }
 
-static bool add_archive(Vfs *v, const char *dir, const char *file) {
+bool sa_vfs_add_archive(Vfs *v, const char *dir, const char *file) {
     if (v->arcs == SA_ARCS) return false;
     char *path = sa_fmt("%s/%s", dir, file);
-    FILE *f = fopen(path, "rb");
+    char real[2048];
+    FILE *f = sa_path_resolve(path, real, sizeof real) == 1 ? fopen(real, "rb") : NULL;
     free(path);
     if (!f) return false;
     u8 hdr[16];
@@ -118,7 +119,7 @@ bool sa_vfs_open(Vfs *v, const char *dir) {
     closedir(d);
     qsort(files, (size_t)n, sizeof(char *), cmp_str);
     for (int i = 0; i < n; i++) {
-        add_archive(v, real, files[i]);
+        sa_vfs_add_archive(v, real, files[i]);
         free(files[i]);
     }
     free(files);

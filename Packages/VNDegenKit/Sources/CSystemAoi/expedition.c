@@ -885,16 +885,7 @@ static void pick_group(SA *s, char *out, size_t size) {
         for (which = 0; which < 2 && roll >= weight[which]; which++) roll -= weight[which];
     }
     const char *list = sa_table_text(&s->exp.floors, s->exp.row, lists[which]);
-    int n = 1;
-    for (const char *p = list; *p; p++) n += *p == '|';
-    int k = (int)(sa_vm_random(&s->vm) % (u32)n);
-    const char *p = list;
-    while (k-- > 0) p = strchr(p, '|') + 1;
-    const char *end = strchr(p, '|');
-    size_t len = end ? (size_t)(end - p) : strlen(p);
-    if (len >= size) len = size - 1;
-    memcpy(out, p, len);
-    out[len] = 0;
+    sa_pick_from_list(list, sa_vm_random(&s->vm), out, size);
 }
 
 static void begin_battle(SA *s, const char *group, const int *cells) {

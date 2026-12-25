@@ -80,6 +80,7 @@ typedef struct Vfs {
 } Vfs;
 
 bool sa_vfs_open(Vfs *v, const char *dir);
+bool sa_vfs_add_archive(Vfs *v, const char *dir, const char *file);
 void sa_vfs_close(Vfs *v);
 const VfsEntry *sa_vfs_find(const Vfs *v, const char *name);
 u8 *sa_vfs_read(Vfs *v, const char *name, size_t *size);
@@ -753,6 +754,7 @@ void sa_battle_shade(u32 *px, int n);
 bool sa_battle_tick(Battle *b, u32 ms);
 int sa_battle_click(Battle *b, int x, int y);
 bool sa_battle_hover(Battle *b, int x, int y);
+void sa_pick_from_list(const char *list, u32 roll, char *out, size_t size);
 void sa_battle_cancel(Battle *b);
 void sa_battle_draw(Battle *b, u32 *fb);
 void sa_debug_battle(VNSystemAoi *sa, const char *group, const char *backdrop);
