@@ -1,5 +1,47 @@
 // Funbag Fantasy 3 if's menus, a raw string that tables.cpp includes and menuTable() hands out.
 const char kFunbagFantasy[] = R"(
+block nav
+button nav_save obj\c010_020.bmp 1047 85 10 5 0
+button nav_load obj\c010_020.bmp 1042 121 10 5 1
+button nav_cg obj\c010_020.bmp 1037 157 10 5 2
+button nav_scene obj\c010_020.bmp 1032 193 10 5 3
+button nav_music obj\c010_020.bmp 1027 229 10 5 4
+button nav_config obj\c010_020.bmp 1022 265 10 5 5
+button nav_title obj\c010_020.bmp 1017 301 10 5 7
+button nav_quit obj\c010_020.bmp 1012 337 10 5 8
+button back obj\c010_020.bmp 978 629 10 5 9
+endblock
+
+block cells
+cell 44 93
+cell 206 93
+cell 368 93
+cell 530 93
+cell 692 93
+cell 64 233
+cell 226 233
+cell 388 233
+cell 550 233
+cell 712 233
+cell 84 373
+cell 246 373
+cell 408 373
+cell 570 373
+cell 732 373
+endblock
+
+block config_header
+pic obj\c003_000.bmp 24 397
+pic obj\c003_001.bmp 24 568 alpha 60
+pic obj\c003_002.bmp 24 568
+button tab obj\c002_000.bmp 326 70 3 5 0 help obj\c002_001.bmp 0 663 1 3 0 0
+button tab2 obj\c002_000.bmp 444 70 3 5 1 help obj\c002_001.bmp 0 663 1 3 0 1
+button tab3 obj\c002_000.bmp 562 70 3 5 2 help obj\c002_001.bmp 0 663 1 3 0 2
+button cfg_defaults obj\c001_000.bmp 680 11 3 5 0 help obj\c001_001.bmp 0 663 1 3 0 0
+button cfg_undo obj\c001_000.bmp 785 38 3 5 1 help obj\c001_001.bmp 0 663 1 3 0 1
+button cfg_apply obj\c001_000.bmp 890 65 3 5 2 help obj\c001_001.bmp 0 663 1 3 0 2
+endblock
+
 screen title
 opening 520 920 1010 70 33 65 87
 askerlit
@@ -60,15 +102,7 @@ button page7 obj\d009_000.bmp 743 661 11 5 7
 button page8 obj\d009_000.bmp 782 661 11 5 8
 button page9 obj\d009_000.bmp 821 661 11 5 9
 button page10 obj\d009_000.bmp 860 661 11 5 10
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use nav
 
 screen save
 pic obj\d001_000.bmp 0 0
@@ -95,15 +129,7 @@ button page7 obj\d009_000.bmp 743 661 11 5 7
 button page8 obj\d009_000.bmp 782 661 11 5 8
 button page9 obj\d009_000.bmp 821 661 11 5 9
 button page10 obj\d009_000.bmp 860 661 11 5 10
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use nav
 
 screen cg
 pic obj\f001_000.bmp 0 0
@@ -114,21 +140,7 @@ cellsize 159 135
 cellthumb 9 30
 cellhide
 cellcount obj\d008_000.bmp - 120 119 132 138 0 12
-cell 44 93
-cell 206 93
-cell 368 93
-cell 530 93
-cell 692 93
-cell 64 233
-cell 226 233
-cell 388 233
-cell 550 233
-cell 712 233
-cell 84 373
-cell 246 373
-cell 408 373
-cell 570 373
-cell 732 373
+use cells
 cell 104 513
 cell 266 513
 cell 428 513
@@ -149,15 +161,7 @@ button gtab5 obj\f004_000.bmp 510 662 9 5 5
 button gtab6 obj\f004_000.bmp 608 662 9 5 6
 button gtab7 obj\f004_000.bmp 706 662 9 5 7
 button gtab8 obj\f004_000.bmp 804 662 9 5 8
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use nav
 viewer obj\n000_000.bmp 627 594
 viewerbutton replay obj\n001_003.bmp 645 658 hide
 viewerbutton prevcg obj\n001_004.bmp 717 658
@@ -180,21 +184,7 @@ cellframe obj\d021_000.bmp 7 18
 cellsize 159 135
 cellthumb 9 30
 cellhide
-cell 44 93
-cell 206 93
-cell 368 93
-cell 530 93
-cell 692 93
-cell 64 233
-cell 226 233
-cell 388 233
-cell 550 233
-cell 712 233
-cell 84 373
-cell 246 373
-cell 408 373
-cell 570 373
-cell 732 373
+use cells
 cell 104 513
 cell 266 513
 cell 428 513
@@ -215,15 +205,7 @@ button gtab5 obj\f004_000.bmp 510 662 9 5 5
 button gtab6 obj\f004_000.bmp 608 662 9 5 6
 button gtab7 obj\f004_000.bmp 706 662 9 5 7
 button gtab8 obj\f004_000.bmp 804 662 9 5 8
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use nav
 
 screen music
 pic obj\h001_000.bmp 0 0
@@ -232,21 +214,7 @@ cellempty obj\d003_000.bmp -2 -2
 celltitle 9 38
 cellframe obj\d021_000.bmp 7 18
 cellsize 159 135
-cell 44 93
-cell 206 93
-cell 368 93
-cell 530 93
-cell 692 93
-cell 64 233
-cell 226 233
-cell 388 233
-cell 550 233
-cell 712 233
-cell 84 373
-cell 246 373
-cell 408 373
-cell 570 373
-cell 732 373
+use cells
 button page0 obj\d009_000.bmp 810 520 11 5 0
 button page1 obj\d009_000.bmp 849 520 11 5 1
 slider music obj\h009_001.bmp 622 598
@@ -261,36 +229,12 @@ button music_next obj\h005_000.bmp 388 590 5 5 4
 button music_one obj\h006_000.bmp 482 590 3 5 0
 button music_all obj\h006_000.bmp 513 590 3 5 1
 button music_random obj\h006_000.bmp 544 590 3 5 2
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use nav
 
 screen config
 pic obj\c000_000.bmp 0 0
-pic obj\c003_000.bmp 24 397
-pic obj\c003_001.bmp 24 568 alpha 60
-pic obj\c003_002.bmp 24 568
-button tab obj\c002_000.bmp 326 70 3 5 0 help obj\c002_001.bmp 0 663 1 3 0 0
-button tab2 obj\c002_000.bmp 444 70 3 5 1 help obj\c002_001.bmp 0 663 1 3 0 1
-button tab3 obj\c002_000.bmp 562 70 3 5 2 help obj\c002_001.bmp 0 663 1 3 0 2
-button cfg_defaults obj\c001_000.bmp 680 11 3 5 0 help obj\c001_001.bmp 0 663 1 3 0 0
-button cfg_undo obj\c001_000.bmp 785 38 3 5 1 help obj\c001_001.bmp 0 663 1 3 0 1
-button cfg_apply obj\c001_000.bmp 890 65 3 5 2 help obj\c001_001.bmp 0 663 1 3 0 2
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use config_header
+use nav
 radio screen 0 obj\c005_000.bmp 132 127 2 5 0
 radio screen 1 obj\c005_000.bmp 239 127 2 5 1
 pic obj\c005_001.bmp 132 164 6 5 0 4
@@ -330,24 +274,8 @@ hover 484 369 625 418 obj\c004_000.bmp 0 663 8 7
 
 screen config2
 pic obj\c000_001.bmp 0 0
-pic obj\c003_000.bmp 24 397
-pic obj\c003_001.bmp 24 568 alpha 60
-pic obj\c003_002.bmp 24 568
-button tab obj\c002_000.bmp 326 70 3 5 0 help obj\c002_001.bmp 0 663 1 3 0 0
-button tab2 obj\c002_000.bmp 444 70 3 5 1 help obj\c002_001.bmp 0 663 1 3 0 1
-button tab3 obj\c002_000.bmp 562 70 3 5 2 help obj\c002_001.bmp 0 663 1 3 0 2
-button cfg_defaults obj\c001_000.bmp 680 11 3 5 0 help obj\c001_001.bmp 0 663 1 3 0 0
-button cfg_undo obj\c001_000.bmp 785 38 3 5 1 help obj\c001_001.bmp 0 663 1 3 0 1
-button cfg_apply obj\c001_000.bmp 890 65 3 5 2 help obj\c001_001.bmp 0 663 1 3 0 2
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use config_header
+use nav
 radio text 0 obj\c006_000.bmp 39 155 4 5 0
 radio auto 0 obj\c006_000.bmp 39 222 4 5 0
 radio text 1 obj\c006_000.bmp 115 155 4 5 1
@@ -386,24 +314,8 @@ hover 691 244 879 294 obj\c004_002.bmp 0 666 5 4
 
 screen config3
 pic obj\c000_002.bmp 0 0
-pic obj\c003_000.bmp 24 397
-pic obj\c003_001.bmp 24 568 alpha 60
-pic obj\c003_002.bmp 24 568
-button tab obj\c002_000.bmp 326 70 3 5 0 help obj\c002_001.bmp 0 663 1 3 0 0
-button tab2 obj\c002_000.bmp 444 70 3 5 1 help obj\c002_001.bmp 0 663 1 3 0 1
-button tab3 obj\c002_000.bmp 562 70 3 5 2 help obj\c002_001.bmp 0 663 1 3 0 2
-button cfg_defaults obj\c001_000.bmp 680 11 3 5 0 help obj\c001_001.bmp 0 663 1 3 0 0
-button cfg_undo obj\c001_000.bmp 785 38 3 5 1 help obj\c001_001.bmp 0 663 1 3 0 1
-button cfg_apply obj\c001_000.bmp 890 65 3 5 2 help obj\c001_001.bmp 0 663 1 3 0 2
-button nav_save obj\c010_020.bmp 1047 85 10 5 0
-button nav_load obj\c010_020.bmp 1042 121 10 5 1
-button nav_cg obj\c010_020.bmp 1037 157 10 5 2
-button nav_scene obj\c010_020.bmp 1032 193 10 5 3
-button nav_music obj\c010_020.bmp 1027 229 10 5 4
-button nav_config obj\c010_020.bmp 1022 265 10 5 5
-button nav_title obj\c010_020.bmp 1017 301 10 5 7
-button nav_quit obj\c010_020.bmp 1012 337 10 5 8
-button back obj\c010_020.bmp 978 629 10 5 9
+use config_header
+use nav
 slider master obj\c005_003.bmp 119 168
 number master obj\c005_005.bmp 338 135
 step master -1 obj\c005_004.bmp 97 170 2 5 0
