@@ -308,7 +308,7 @@ struct AN {
     int screen, logTop, wheel;
     int slotPage;
     int extraTab, extraPage, extraViewer, extraTrack, extraMovie, replay;
-    bool extraRepeat;
+    bool extraRepeat, extraMusicChanged;
     char bgm[16], extraBgm[16];
     int volume[5], voiceVolume[AN_VOICE_TABS], bgvVolume[AN_VOICE_TABS], talkVolume[AN_VOICE_TABS], volumeChar, dragSlider, infoRow;
     bool mute[5], voiceMute[AN_VOICE_TABS], bgvMute[AN_VOICE_TABS], talkMute[AN_VOICE_TABS];

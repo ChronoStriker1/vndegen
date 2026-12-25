@@ -592,6 +592,59 @@ static void test_truncated_define_room_outfits(void) {
     rm_tree(dir);
 }
 
+static void test_extra_music_restores_title_bgm_after_stop(void) {
+    char tmpl[] = "/tmp/anim_exbgm_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+    char *bgmDir = an_fmt("%s/bgm", dir);
+    assert(an_mkdirs(bgmDir));
+    free(bgmDir);
+    size_t oggSize = 0;
+    u8 *ogg = an_read_file(AN_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    const char *tracks[] = {"01", "02"};
+    for (int i = 0; i < 2; i++) {
+        char *dst = an_fmt("%s/bgm/%s.eog", dir, tracks[i]);
+        assert(an_write_file(dst, ogg, oggSize));
+        free(dst);
+    }
+    free(ogg);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    an_snd_play(a, CH_BGM, "01", true, false);
+    assert(an_snd_playing(a, CH_BGM));
+
+    an_extra_open(a);
+    a->extraTab = 4;
+    a->mx = 120;
+    a->my = 136 + 85 + 10;
+    a->clicked = true;
+    assert(an_extra_input(a));
+    assert(strcmp(a->bgm, "02") == 0);
+
+    a->mx = 760;
+    a->my = 75;
+    a->clicked = true;
+    assert(an_extra_input(a));
+    assert(!an_snd_playing(a, CH_BGM));
+
+    a->rclicked = true;
+    assert(an_extra_input(a));
+    assert(a->screen == SCR_NONE);
+    assert(strcmp(a->bgm, "01") == 0);
+    assert(an_snd_playing(a, CH_BGM));
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -599,6 +652,7 @@ int main(void) {
     test_truncated_or_unreadable_save_not_overwritten_and_roundtrip();
     test_bgv_volume_and_mute_updates_playing_loop();
     test_truncated_define_room_outfits();
+    test_extra_music_restores_title_bgm_after_stop();
     printf("all anim tests passed\n");
     return 0;
 }
