@@ -287,6 +287,35 @@ static void test_builtin_4111_single_eval(void) {
     rm_tree(save);
 }
 
+static void test_stale_key_does_not_satisfy_event_wait(void) {
+    char game[256], save[256], sc[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+    snprintf(sc, sizeof sc, "%s/scene/brs009000.bso", game);
+    write_enc(sc, "(a3:define-set (0 0) (a3:call-user-func 4000 1 -1 0) (a3:call-user-func 4000 16384 -1 0) (a3:call-user-func 4111 1 (a3:idref-reflag)) (a3:call-user-func 4000 1 -1 0))");
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    assert(vnbruns_frame(v, 16));
+    assert(e->wait == W_EVENT && e->eventMode == 1);
+    vnbruns_key(v, 0x0d, true);
+    vnbruns_key(v, 0x0d, false);
+    assert(vnbruns_frame(v, 16));
+    assert(e->wait == W_EVENT && e->eventMode == 0x4000);
+    assert(vnbruns_frame(v, 16));
+    assert(e->wait == W_EVENT && e->eventMode == 0x4000);
+    vnbruns_key(v, 0x41, true);
+    assert(vnbruns_frame(v, 16));
+    assert(e->flag[1] == 65536 + 0x41 * 4);
+    vnbruns_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
     test_menu_null_event();
@@ -295,6 +324,7 @@ int main(void) {
     test_fade_out_from_zero_gain();
     test_trace_does_not_mutate_args();
     test_builtin_4111_single_eval();
+    test_stale_key_does_not_satisfy_event_wait();
     printf("bruns_test ok\n");
     return 0;
 }
