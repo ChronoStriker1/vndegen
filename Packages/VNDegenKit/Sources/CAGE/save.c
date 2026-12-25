@@ -733,7 +733,7 @@ void save_close(AG *g) {
     free(g->pstr);
 }
 
-static void write_sth(AG *g, int slot, Image *im) {
+static bool write_sth(AG *g, int slot, Image *im) {
     int w = im->w, h = im->h, stride = (w * 3 + 3) & ~3;
     size_t n = 54 + (size_t)stride * (size_t)h;
     u8 *d = ag_alloc(n);
@@ -757,9 +757,10 @@ static void write_sth(AG *g, int slot, Image *im) {
         }
     }
     char *p = slot_path(g, slot, "STH");
-    ag_write_file(p, d, n);
+    bool ok = ag_write_file(p, d, n);
     free(p);
     free(d);
+    return ok;
 }
 
 static int op_save(AG *g) {
@@ -874,8 +875,7 @@ static int op_copy(AG *g) {
 static int op_thumb_write(AG *g) {
     Image *im = gfx_surface(g, arg_i(g, 3));
     if (!im) { arg_set_i(g, 1, 2); return OP_NEXT; }
-    write_sth(g, arg_i(g, 2), im);
-    arg_set_i(g, 1, 0);
+    arg_set_i(g, 1, write_sth(g, arg_i(g, 2), im) ? 0 : 1);
     return OP_NEXT;
 }
 
