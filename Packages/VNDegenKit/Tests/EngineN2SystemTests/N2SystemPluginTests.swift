@@ -51,3 +51,18 @@ import VNCore
         #expect(N2SystemPlugin.saveRelativePath("C:/Games/Hanachirasu/cg.npa", directory: directory, product: product) == nil)
     }
 }
+
+@Suite struct N2SystemInputTests {
+    @Test func accumulatesFractionalTrackpadScrollNotches() {
+        var router = N2SystemInputRouter()
+        #expect(router.wheel(0.4) == [])
+        #expect(router.wheel(0.4) == [])
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(0.7) == [])
+        #expect(router.wheel(0.2) == [.wheel(1)])
+        #expect(router.wheel(-0.4) == [])
+        #expect(router.wheel(-0.4) == [])
+        #expect(router.wheel(-0.4) == [.wheel(-1)])
+        #expect(router.wheel(2.0) == [.wheel(1)])
+    }
+}

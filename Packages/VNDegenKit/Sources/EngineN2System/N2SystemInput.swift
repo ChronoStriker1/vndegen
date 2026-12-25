@@ -13,6 +13,7 @@ nonisolated struct N2SystemInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var wheelCarry = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -40,6 +41,14 @@ nonisolated struct N2SystemInputRouter {
             scrolled -= Double(notches) * Self.pointsPerNotch
             return [.wheel(-notches)]
         }
+    }
+
+    mutating func wheel(_ notches: Double) -> [N2SystemInput] {
+        wheelCarry += notches
+        let whole = Int(wheelCarry.rounded(.towardZero))
+        guard whole != 0 else { return [] }
+        wheelCarry -= Double(whole)
+        return [.wheel(whole)]
     }
 
     mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [N2SystemInput] {
