@@ -2542,7 +2542,8 @@ void Engine::saveGlobals() {
     for (size_t i = 0; i < tracks_.size(); i++)
         if (seen(tracks_[i])) setFlag(configLayout("tracks", kTrackFlagsAt) + i * 4);
     auto packed = packEntry(configFile_);
-    if (!packed.empty()) writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "cfg.sav"), packed);
+    if (packed.empty() || !writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "cfg.sav"), packed))
+        complain("cfg.sav couldn't be written.");
 }
 
 // MARK: Saves
