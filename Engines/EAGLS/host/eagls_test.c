@@ -423,6 +423,31 @@ static void test_load_tab_switch_captures_thumb(void) {
     rm_tree(save);
 }
 
+static void test_settings_cancel_preserves_text_speed(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    e->textSpeedSlider = 99;
+    e->textSpeed = 40 - 99 * 40 / 100;
+    ui_open(e, UI_CONFIG);
+    e->textSpeedSlider = 10;
+    e->rclick = true;
+    ui_update(e);
+    assert(e->uiMode == UI_NONE);
+    assert(e->textSpeedSlider == 99);
+    assert(e->textSpeed == 40 - 99 * 40 / 100);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -438,6 +463,7 @@ int main(void) {
     test_closing_nop_offset_distinct();
     test_sound_mode_sheet_freed();
     test_load_tab_switch_captures_thumb();
+    test_settings_cancel_preserves_text_speed();
     printf("eagls_test ok\n");
     return 0;
 }

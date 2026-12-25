@@ -553,16 +553,16 @@ static Rect ctl_rect(int i, int kind) {
 static Rect radio_rect(int i, int k) { return (Rect){DLG_X + 24 + k * 130, DLG_Y + 44 + i * 46 + 22, 120, 16}; }
 
 static void settings_get(EG *e, int *v) {
-    int src[12] = {e->textSpeed, e->autoSpeed, e->volBgm, e->volVoice, e->volSe, e->volMovie,
+    int src[12] = {e->textSpeedSlider, e->autoSpeed, e->volBgm, e->volVoice, e->volSe, e->volMovie,
                    e->textWhite, e->mute, e->skipUnread, e->autoWaitVoice, e->effects, e->clickSkip};
     memcpy(v, src, sizeof src);
 }
 
 static void settings_set(EG *e, const int *v) {
-    int *dst[12] = {&e->textSpeed, &e->autoSpeed, &e->volBgm, &e->volVoice, &e->volSe, &e->volMovie,
+    int *dst[12] = {&e->textSpeedSlider, &e->autoSpeed, &e->volBgm, &e->volVoice, &e->volSe, &e->volMovie,
                     &e->textWhite, &e->mute, &e->skipUnread, &e->autoWaitVoice, &e->effects, &e->clickSkip};
     for (int i = 0; i < 12; i++) *dst[i] = v[i];
-    e->textSpeedSlider = (40 - e->textSpeed) * 100 / 40;
+    e->textSpeed = 40 - e->textSpeedSlider * 40 / 100;
 }
 
 static void frame(u32 *dst, int W, int H, Rect r, u32 light, u32 dark) {
