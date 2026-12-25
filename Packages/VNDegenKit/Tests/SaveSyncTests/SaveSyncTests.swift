@@ -12,12 +12,6 @@ let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appen
 let deckSave = "/home/deck/.local/share/Steam/steamapps/common/NoSocksRPG/save/"
 var fm: FileManager { .default }
 
-func temporaryDirectory() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("savesync-\(UUID().uuidString)", isDirectory: true)
-    try fm.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
 /// An RPG Maker MZ game folder with the given saves.
 func makeGame(in base: URL, saves: [String: String] = [:]) throws -> [SaveLocation] {
     let game = base.appendingPathComponent("Games/No Socks RPG", isDirectory: true)
@@ -203,7 +197,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 // MARK: - RPG Maker save rule
 
 @Test func rpgMakerRuleMapsDeckPaths() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let location = try #require(try makeGame(in: base).first)
     #expect(location.directory.lastPathComponent == "save")
     #expect(location.directory.deletingLastPathComponent().lastPathComponent == "No Socks RPG")
@@ -218,7 +212,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func rpgMakerMVSavesUnderTheWebRoot() throws {
-    let game = try temporaryDirectory().appendingPathComponent("MV Game")
+    let game = try TestFolders.make("savesync").appendingPathComponent("MV Game")
     try fm.createDirectory(at: game.appendingPathComponent("www/js"), withIntermediateDirectories: true)
     try Data().write(to: game.appendingPathComponent("www/js/rpg_core.js"))
     let location = try #require(RPGMakerPlugin(.mv).saveLocations(folder: game, dataDirectory: game).first)
@@ -228,7 +222,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 // MARK: - Restore and back up
 
 @Test func aFirstRenPyBackupRestoresOnAnotherInstall() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("ludusavi-backup"))
     try fm.createDirectory(at: store.root, withIntermediateDirectories: true)
     let game = GameID("Test Game")
@@ -249,7 +243,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func restoreNeverWritesThroughALinkOutOfTheSaveFolder() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("ludusavi-backup"))
     try fm.createDirectory(at: store.root, withIntermediateDirectories: true)
     let game = GameID("Test Game")
@@ -268,7 +262,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func backUpThenRestoreAndUndo() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("ludusavi-backup"))
     try fm.createDirectory(at: store.root, withIntermediateDirectories: true)
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "one", "global.rmmzsave": "g1"])
@@ -323,7 +317,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func restoreRefusesCorruptBackups() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("backups"))
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "one"])
     _ = try store.backUp(folder: nil, title: "G", game: GameID("G"), locations: locations, retention: nil, os: "mac", comment: nil)
@@ -340,7 +334,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func anUnreadableMappingIsNeverReplaced() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("backups"))
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "one"])
     let gameDir = store.root.appendingPathComponent("G")
@@ -359,7 +353,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 
 /// A failed backup removes its folder, so two backups that started from the same mapping must never share one.
 @Test func eachBackupGetsAFolderOfItsOwn() throws {
-    let gameDir = try temporaryDirectory().appendingPathComponent("G")
+    let gameDir = try TestFolders.make("savesync").appendingPathComponent("G")
     let mapping = LudusaviMapping(name: "G")
     let now = Date(timeIntervalSince1970: 0)
     let first = try LudusaviStore.makeBackupFolder(differential: false, now: now, mapping: mapping, gameDir: gameDir)
@@ -373,7 +367,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func undoRefusesSnapshotsItCannotTrust() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("backups"))
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "one"])
     _ = try store.backUp(folder: nil, title: "G", game: GameID("G"), locations: locations, retention: nil, os: "mac", comment: nil)
@@ -404,7 +398,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 }
 
 @Test func aSaveBackedUpFromTwoFoldersRestoresAndBacksUpFromTheSameOne() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("backups"))
     let locations = try makeGame(in: base)
     let mac = "/Users/player/Games/NoSocksRPG/save/"
@@ -437,7 +431,7 @@ func aMappingThatListsAFileTwiceIsUnreadableNotACrash(names: [String]) throws {
 @Suite(.enabled(if: fm.fileExists(atPath: realSample.path)))
 struct RealSampleTests {
     @Test func restoreLatestThenBackUpADifferential() throws {
-        let base = try temporaryDirectory()
+        let base = try TestFolders.make("savesync")
         let root = base.appendingPathComponent("ludusavi-backup")
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         try fm.copyItem(at: realSample, to: root.appendingPathComponent("No Socks RPG"))
@@ -485,7 +479,7 @@ struct RealSampleTests {
 private let realSample = fm.homeDirectoryForCurrentUser.appendingPathComponent("vndegen-testgames/ludusavi-sample/No Socks RPG")
 
 @Test func ludusavisOwnRetentionStartsANewFullAfterTwoDifferentials() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let store = LudusaviStore(root: base.appendingPathComponent("backups"))
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "v0"])
     let limits = Retention(full: 3, differential: 2)
@@ -508,7 +502,7 @@ private let newerReg = "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURREN
 
 /// A store holding a Windows PC's backup of the game, with registry data in `backup-1`.
 private func storeWithRegistry(children: [DifferentialBackup] = []) throws -> (store: LudusaviStore, gameDir: URL, locations: [SaveLocation]) {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let root = base.appendingPathComponent("backups")
     let gameDir = root.appendingPathComponent("G", isDirectory: true)
     let locations = try makeGame(in: base, saves: ["file1.rmmzsave": "mine"])
@@ -622,8 +616,8 @@ private extension LudusaviStore {
 
 /// A library with No Socks RPG and the save service's folder, as a fresh install has them.
 @MainActor
-private func freshLibrary() async throws -> (library: LibraryStore, directory: URL) {
-    let base = try temporaryDirectory()
+func freshLibrary() async throws -> (library: LibraryStore, directory: URL) {
+    let base = try TestFolders.make("savesync")
     _ = try makeGame(in: base, saves: ["file1.rmmzsave": "one"])
     let library = LibraryStore(paths: LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")),
                                engines: [RPGMakerPlugin(.mz)])
@@ -904,15 +898,16 @@ func aBackupWithTwoSpellingsOfOneSaveRestoresOne() throws {
     #expect(try contents(of: locations[0]) == ["file1.rmmzsave": "lower"])
 }
 
-/// Two spellings of one save restore as one file even when the device has neither yet.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"] != nil))
-func twoSpellingsOfANewSaveRestoreAsOneFile() throws {
+/// Two spellings of one save restore as one file even when the device has neither yet, including Unicode case.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"] != nil),
+      arguments: [("File1.rmmzsave", "file1.rmmzsave"), ("fileΣ.rmmzsave", "fileσ.rmmzsave")])
+func twoSpellingsOfANewSaveRestoreAsOneFile(upper: String, lower: String) throws {
     let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"]!)
         .appendingPathComponent("savesync-\(UUID().uuidString)", isDirectory: true)
     defer { try? fm.removeItem(at: base) }
     let store = LudusaviStore(root: base.appendingPathComponent("ludusavi-backup"))
     try fm.createDirectory(at: store.root, withIntermediateDirectories: true)
-    let locations = try makeGame(in: base, saves: ["File1.rmmzsave": "upper", "file1.rmmzsave": "lower"])
+    let locations = try makeGame(in: base, saves: [upper: "upper", lower: "lower"])
     _ = try store.backUp(folder: nil, title: "Test Game 03", game: GameID("Test Game 03"), locations: locations, retention: nil,
                          os: "linux", comment: nil)
     try fm.removeItem(at: locations[0].directory)
@@ -920,26 +915,8 @@ func twoSpellingsOfANewSaveRestoreAsOneFile() throws {
     let snapshot = base.appendingPathComponent("Snapshots/Test Game 03")
     try fm.createDirectory(at: snapshot.deletingLastPathComponent(), withIntermediateDirectories: true)
     _ = try store.restore(folder: "Test Game 03", backup: nil, locations: locations, snapshot: snapshot)
-    // The backup lists File1 first, as uppercase sorts first, so its spelling and contents win.
-    #expect(try contents(of: locations[0]) == ["File1.rmmzsave": "upper"])
-}
-
-/// Names that differ only in case outside ASCII, as `Σ` and `σ`, are one save too.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"] != nil))
-func spellingsThatDifferInUnicodeCaseRestoreAsOneFile() throws {
-    let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"]!)
-        .appendingPathComponent("savesync-\(UUID().uuidString)", isDirectory: true)
-    defer { try? fm.removeItem(at: base) }
-    let store = LudusaviStore(root: base.appendingPathComponent("ludusavi-backup"))
-    try fm.createDirectory(at: store.root, withIntermediateDirectories: true)
-    let locations = try makeGame(in: base, saves: ["fileΣ.rmmzsave": "upper", "fileσ.rmmzsave": "lower"])
-    _ = try store.backUp(folder: nil, title: "Test Game 04", game: GameID("Test Game 04"), locations: locations, retention: nil,
-                         os: "linux", comment: nil)
-    try fm.removeItem(at: locations[0].directory)
-    let snapshot = base.appendingPathComponent("Snapshots/Test Game 04")
-    try fm.createDirectory(at: snapshot.deletingLastPathComponent(), withIntermediateDirectories: true)
-    _ = try store.restore(folder: "Test Game 04", backup: nil, locations: locations, snapshot: snapshot)
-    #expect(try contents(of: locations[0]).count == 1)
+    // The backup lists the uppercase spelling first, as uppercase sorts first, so its spelling and contents win.
+    #expect(try contents(of: locations[0]) == [upper: "upper"])
 }
 
 @Test func parsesCRLFMappingYAML() throws {

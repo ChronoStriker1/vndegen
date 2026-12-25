@@ -1,23 +1,22 @@
 import Foundation
 import Rclone
+import TestSupport
 import Testing
 @testable import SaveSync
 
-/// The SMB share the SMB tests use, from `VNDEGEN_SMB_TEST` as `host:port`. Nil leaves those tests off.
-let smbTest: (host: String, port: Int)? = {
-    guard let value = ProcessInfo.processInfo.environment["VNDEGEN_SMB_TEST"], let colon = value.lastIndex(of: ":"),
+private func hostAndPort(_ variable: String) -> (host: String, port: Int)? {
+    guard let value = ProcessInfo.processInfo.environment[variable], let colon = value.lastIndex(of: ":"),
           let port = Int(value[value.index(after: colon)...]) else { return nil }
     return (String(value[..<colon]), port)
-}()
+}
+
+/// The SMB share the SMB tests use, from `VNDEGEN_SMB_TEST` as `host:port`. Nil leaves those tests off.
+let smbTest = hostAndPort("VNDEGEN_SMB_TEST")
 
 /// The password of the user `player` on the test share.
 let smbPassword = ProcessInfo.processInfo.environment["VNDEGEN_SMB_TEST_PASSWORD"]
 
-let ftpTest: (host: String, port: Int)? = {
-    guard let value = ProcessInfo.processInfo.environment["VNDEGEN_FTP_TEST"], let colon = value.lastIndex(of: ":"),
-          let port = Int(value[value.index(after: colon)...]) else { return nil }
-    return (String(value[..<colon]), port)
-}()
+let ftpTest = hostAndPort("VNDEGEN_FTP_TEST")
 
 let webdavTest = ProcessInfo.processInfo.environment["VNDEGEN_WEBDAV_TEST"]
 
@@ -52,33 +51,31 @@ struct TestServer: Sendable {
     static func make(_ kind: StoreKind) async throws -> TestServer {
         switch kind {
         case .local:
-            let folder = try temporaryDirectory().appendingPathComponent("server/Ludusavi", isDirectory: true)
+            let folder = try TestFolders.make("savesync").appendingPathComponent("server/Ludusavi", isDirectory: true)
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             return TestServer(kind: kind, root: folder.path, folder: folder, path: "games/Ludusavi")
-        case .smb:
-            let share = try #require(smbTest)
+        case .smb, .ftp, .webdav:
             let id = UUID().uuidString
             let name = "deck-" + id.prefix(8).lowercased()
-            try await rc("config/create", ["name": name, "type": "smb",
-                                           "parameters": ["host": share.host, "port": String(share.port), "user": SMBRemote.guest],
-                                           "opt": ["obscure": true, "nonInteractive": true]])
-            let path = "games/vndegen-tests/\(id)"
-            let server = TestServer(kind: kind, root: "\(name):\(path)", folder: nil, path: path)
-            try await rc("operations/mkdir", ["fs": server.root, "remote": ""])
-            return server
-        case .ftp, .webdav:
-            let id = UUID().uuidString
-            let name = "deck-" + id.prefix(8).lowercased()
-            let password = try #require(serverTestPassword)
             let parameters: [String: String]
-            if kind == .ftp {
+            let path: String
+            switch kind {
+            case .smb:
+                let share = try #require(smbTest)
+                parameters = ["host": share.host, "port": String(share.port), "user": SMBRemote.guest]
+                path = "games/vndegen-tests/\(id)"
+            case .ftp:
                 let ftp = try #require(ftpTest)
-                parameters = ["host": ftp.host, "port": String(ftp.port), "user": "player", "pass": password, "force_list_hidden": "true"]
-            } else {
-                parameters = ["url": try #require(webdavTest), "user": "player", "pass": password, "vendor": "other"]
+                parameters = ["host": ftp.host, "port": String(ftp.port), "user": "player", "pass": try #require(serverTestPassword),
+                              "force_list_hidden": "true"]
+                path = "vndegen-tests/\(id)"
+            case .webdav:
+                parameters = ["url": try #require(webdavTest), "user": "player", "pass": try #require(serverTestPassword), "vendor": "other"]
+                path = "vndegen-tests/\(id)"
+            case .local:
+                fatalError()
             }
             try await rc("config/create", ["name": name, "type": kind.rawValue, "parameters": parameters, "opt": ["obscure": true, "nonInteractive": true]])
-            let path = "vndegen-tests/\(id)"
             let server = TestServer(kind: kind, root: "\(name):\(path)", folder: nil, path: path)
             try await rc("operations/mkdir", ["fs": server.root, "remote": ""])
             return server
@@ -124,7 +121,7 @@ struct TestServer: Sendable {
 
     /// The file at `path` in the store, or nil when there is none.
     func read(_ path: String) async throws -> Data? {
-        let scratch = try temporaryDirectory()
+        let scratch = try TestFolders.make("savesync")
         do {
             try await rc("operations/copyfile", ["srcFs": root, "srcRemote": path, "dstFs": scratch.path, "dstRemote": "file"])
         } catch let error as RcloneError where error.status == 404 {
@@ -134,7 +131,7 @@ struct TestServer: Sendable {
     }
 
     func write(_ data: Data, to path: String) async throws {
-        let scratch = try temporaryDirectory()
+        let scratch = try TestFolders.make("savesync")
         try data.write(to: scratch.appendingPathComponent("file"))
         try await rc("operations/copyfile", ["srcFs": scratch.path, "srcRemote": "file", "dstFs": root, "dstRemote": path, "_config": ["IgnoreTimes": true]])
     }
@@ -148,7 +145,7 @@ struct TestServer: Sendable {
 
     /// A copy of the store with only the game folder `game`, as Ludusavi's download makes one. Returns its root.
     func download(_ game: String) async throws -> URL {
-        let copy = try temporaryDirectory()
+        let copy = try TestFolders.make("savesync")
         try fm.createDirectory(at: copy.appendingPathComponent(game), withIntermediateDirectories: true)
         if try await names(in: "").contains(game) {
             try await rc("sync/sync", ["srcFs": "\(root)/\(game)", "dstFs": copy.appendingPathComponent(game).path])
@@ -178,7 +175,6 @@ final class Hooks: @unchecked Sendable {
     private struct Pending {
         var moment: Moment
         var method: String
-        var remaining: Int
         var action: @Sendable () async throws -> Void
     }
 
@@ -188,14 +184,14 @@ final class Hooks: @unchecked Sendable {
     private var next: RemoteAccess?
     private var connected = 0
 
-    /// Runs `action` once, right before the `nth` call of `method` from now on. A throw fails that call unsent.
-    func before(_ method: String, _ nth: Int = 1, _ action: @escaping @Sendable () async throws -> Void) {
-        lock.withLock { pending.append(Pending(moment: .before, method: method, remaining: nth, action: action)) }
+    /// Runs `action` once, right before the next call of `method`. A throw fails that call unsent.
+    func before(_ method: String, _ action: @escaping @Sendable () async throws -> Void) {
+        lock.withLock { pending.append(Pending(moment: .before, method: method, action: action)) }
     }
 
-    /// Runs `action` once, right after the `nth` call of `method` from now on returned.
-    func after(_ method: String, _ nth: Int = 1, _ action: @escaping @Sendable () async throws -> Void) {
-        lock.withLock { pending.append(Pending(moment: .after, method: method, remaining: nth, action: action)) }
+    /// Runs `action` once, right after the next call of `method` returns.
+    func after(_ method: String, _ action: @escaping @Sendable () async throws -> Void) {
+        lock.withLock { pending.append(Pending(moment: .after, method: method, action: action)) }
     }
 
     /// Runs before each connection opens, with how many opened before it.
@@ -235,8 +231,7 @@ final class Hooks: @unchecked Sendable {
         let due: [Pending] = lock.withLock {
             var due: [Pending] = []
             for index in pending.indices.reversed() where pending[index].moment == moment && pending[index].method == method {
-                pending[index].remaining -= 1
-                if pending[index].remaining == 0 { due.insert(pending.remove(at: index), at: 0) }
+                due.insert(pending.remove(at: index), at: 0)
             }
             return due
         }
@@ -253,6 +248,34 @@ final class Locked<Value>: @unchecked Sendable {
     func callAsFunction<R>(_ body: (inout Value) -> R) -> R { lock.withLock { body(&value) } }
 }
 
+private func loopbackAddress(port: Int) -> sockaddr_in {
+    var address = sockaddr_in()
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    address.sin_port = UInt16(port).bigEndian
+    #if canImport(Darwin)
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    #endif
+    return address
+}
+
+private func loopbackListener() throws -> (socket: Int32, port: Int) {
+    struct Failed: Error {}
+    let listener = socket(AF_INET, SOCK_STREAM, 0)
+    var address = loopbackAddress(port: 0)
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let bound = withUnsafeMutablePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+            bind(listener, address, length) == 0 && listen(listener, 16) == 0 && getsockname(listener, address, &length) == 0
+        }
+    }
+    guard listener >= 0, bound else {
+        if listener >= 0 { close(listener) }
+        throw Failed()
+    }
+    return (listener, Int(UInt16(bigEndian: address.sin_port)))
+}
+
 /// A TCP server that takes connections and never answers, as a share that stopped responding does. The system accepts
 /// connections into the backlog on its own, so nothing here reads or writes.
 final class SilentServer: @unchecked Sendable {
@@ -260,23 +283,9 @@ final class SilentServer: @unchecked Sendable {
     private let listener: Int32
 
     init() throws {
-        struct Failed: Error {}
-        let listener = socket(AF_INET, SOCK_STREAM, 0)
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        #if canImport(Darwin)
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-                bind(listener, address, length) == 0 && listen(listener, 16) == 0 && getsockname(listener, address, &length) == 0
-            }
-        }
-        guard listener >= 0, bound else { throw Failed() }
-        self.listener = listener
-        port = Int(UInt16(bigEndian: address.sin_port))
+        let bound = try loopbackListener()
+        listener = bound.socket
+        port = bound.port
     }
 
     deinit { close(listener) }
@@ -291,19 +300,10 @@ final class CuttingProxy: @unchecked Sendable {
     private var remaining = 0
 
     init(to target: Int) throws {
-        struct Failed: Error {}
-        let listener = socket(AF_INET, SOCK_STREAM, 0)
-        var address = Self.loopback(port: 0)
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-                bind(listener, address, length) == 0 && listen(listener, 16) == 0 && getsockname(listener, address, &length) == 0
-            }
-        }
-        guard listener >= 0, bound else { throw Failed() }
-        self.listener = listener
+        let bound = try loopbackListener()
+        listener = bound.socket
+        port = bound.port
         self.target = target
-        port = Int(UInt16(bigEndian: address.sin_port))
         Thread.detachNewThread { [self] in acceptConnections() }
     }
 
@@ -318,23 +318,12 @@ final class CuttingProxy: @unchecked Sendable {
 
     var armed: Bool { lock.withLock { marker != nil } }
 
-    private static func loopback(port: Int) -> sockaddr_in {
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = UInt16(port).bigEndian
-        #if canImport(Darwin)
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        return address
-    }
-
     private func acceptConnections() {
         while true {
             let client = accept(listener, nil, nil)
             guard client >= 0 else { return }
             let server = socket(AF_INET, SOCK_STREAM, 0)
-            var address = Self.loopback(port: target)
+            var address = loopbackAddress(port: target)
             let connected = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(server, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
             }

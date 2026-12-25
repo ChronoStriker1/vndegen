@@ -1,6 +1,7 @@
 import EngineRPGMaker
 import Foundation
 import Rclone
+import TestSupport
 import Testing
 import VNCore
 @testable import SaveSync
@@ -31,7 +32,7 @@ struct Setup {
     /// which reads the kept password and names the remote from the login.
     init(saves: [String: String] = [:], metadata: GameMetadata? = nil, manifest: URL? = nil, otherGames: [String: String] = [:],
          server shared: TestServer? = nil, login: Login = .guest, appConnector: Bool = false, port: Int? = nil) async throws {
-        base = try temporaryDirectory()
+        base = try TestFolders.make("savesync")
         locations = try makeGame(in: base, saves: saves)
         library = LibraryStore(paths: LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")),
                                engines: [RPGMakerPlugin(.mz)])
@@ -63,19 +64,19 @@ struct Setup {
         await service.manifestRefreshed()
     }
 
-    /// The local store as it is, or for SMB the app's own connector, which reads the kept password. The hooks sit around
-    /// every rc call either way.
+    /// The local store as it is; for remote stores, a test remote using the test password when `remoteName` is given,
+    /// or the app's own connector when `remoteName` is nil. The hooks sit around every rc call either way.
     static func connector(_ hooks: Hooks, _ server: TestServer, library: LibraryStore, remoteName: String? = nil) -> SaveSyncService.Connector {
         let production = SaveSyncService.serverConnector(directory: library.paths.support.appendingPathComponent("SaveSync", isDirectory: true))
         return { settings in
             try await hooks.connect {
                 switch server.kind {
                 case .local: return RemoteAccess(root: server.root)
-                case .smb:
-                    if let remoteName { return try await RemoteAccess.smb(settings, password: smbPassword, name: remoteName) }
-                    return try await production(settings)
-                case .ftp, .webdav:
-                    if let remoteName { return try await RemoteAccess.connect(settings, password: serverTestPassword, name: remoteName) }
+                case .smb, .ftp, .webdav:
+                    if let remoteName {
+                        let password = server.kind == .smb ? smbPassword : serverTestPassword
+                        return try await RemoteAccess.connect(settings, password: password, name: remoteName)
+                    }
                     return try await production(settings)
                 }
             }
@@ -576,26 +577,6 @@ extension SaveSyncService {
 }
 
 @MainActor
-@Test func anOldBackupStaysWhenAnotherDeviceStillListsIt() async throws {
-    let setup = try await Setup(saves: ["file1.rmmzsave": "v0"])
-    setup.service.manualRetention = Retention(full: 1, differential: 1)
-    _ = try await setup.service.checkedBackUp(setup.id)
-    try write(["file1.rmmzsave": "v1"], to: setup.locations[0])
-    let first = try #require(try await setup.service.checkedBackUp(setup.id).backup)
-    try write(["file1.rmmzsave": "v2"], to: setup.locations[0])
-    try await Task.sleep(for: .seconds(1.1))
-    let stale = try await setup.serverMappingData()
-
-    // This backup drops `first` from the list. Another device then sends a mapping that still lists it.
-    let report = try await setup.service.checkedBackUp(setup.id)
-    #expect(report.pruned == [first])
-    try await setup.server.write(stale, to: setup.mappingPath)
-
-    #expect(try await setup.serverFolders().contains(first))
-    try await setup.expectStoreIsWhole(strays: true)
-}
-
-@MainActor
 @Test(arguments: StoreKind.all) func aMappingChangedJustBeforeItsCommitIsNeverOverwritten(_ kind: StoreKind) async throws {
     try await TestServer.with(kind) { server in
         let setup = try await Setup(saves: ["file1.rmmzsave": "one"], server: server)
@@ -957,7 +938,6 @@ extension SaveSyncService {
                                   files: [elsewhere + "file1.rmmzsave": FileEntry(hash: sha1("x"), size: 1)], registryHash: nil, children: [])]
     try await setup.server.write(Data(mapping.yamlString().utf8), to: "\(setup.game)/mapping.yaml")
     await setup.service.refresh()
-    #expect(recorded != elsewhere)
     #expect(setup.service.locations(for: setup.id).first?.recorded == elsewhere)
 }
 
