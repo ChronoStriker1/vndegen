@@ -104,26 +104,7 @@ nonisolated extension VirtualButton {
 
 nonisolated extension KeyboardKey {
     /// The SDL scancode, which is the USB HID usage, for the key's `code`. Nil for a key the engine has no use for.
-    var sdlScancode: Int32? {
-        if code.hasPrefix("Key"), code.count == 4, let letter = code.unicodeScalars.last, ("A"..."Z").contains(letter) {
-            return 4 + Int32(letter.value - UnicodeScalar("A").value)
-        }
-        if code.hasPrefix("Digit"), code.count == 6, let digit = Int32(code.suffix(1)) {
-            return digit == 0 ? 39 : 29 + digit
-        }
-        if code.hasPrefix("F"), let number = Int32(code.dropFirst()), (1...12).contains(number) {
-            return 57 + number
-        }
-        return Self.namedScancodes[code]
-    }
-
-    private static let namedScancodes: [String: Int32] = [
-        "Enter": SDLScancode.return, "Escape": SDLScancode.escape, "Backspace": SDLScancode.backspace,
-        "Tab": SDLScancode.tab, "Space": SDLScancode.space, "Home": SDLScancode.home, "PageUp": SDLScancode.pageUp,
-        "End": SDLScancode.end, "PageDown": SDLScancode.pageDown, "ArrowRight": SDLScancode.right,
-        "ArrowLeft": SDLScancode.left, "ArrowDown": SDLScancode.down, "ArrowUp": SDLScancode.up,
-        "ControlLeft": SDLScancode.leftControl, "ShiftLeft": SDLScancode.leftShift, "AltLeft": SDLScancode.leftAlt,
-    ]
+    var sdlScancode: Int32? { hidUsage.map(Int32.init) }
 }
 
 /// Turns VNDegen's controller events and the keyboard and mouse the session view reads itself into engine input.
