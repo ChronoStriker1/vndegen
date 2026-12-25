@@ -93,7 +93,6 @@ extension LudusaviStore {
         return values
     }
 
-    /// Writes `values` as the game's file, holding its key alone.
     /// Writes `values` as the game's file, holding its key alone. A value whose name breaks a line is left out, as the
     /// file goes to Wine's regedit, which couldn't read it as one value.
     static func writeLocalRegistry(_ values: [RegistryName: RegistryValue], to save: RegistrySave) throws {

@@ -290,11 +290,8 @@ extension KeyboardKey {
     init?(typing character: Character) {
         guard let ascii = character.asciiValue else { return nil }
         switch character {
-        case "a"..."z", "A"..."Z":
-            let upper = Character(character.uppercased())
-            self.init(key: String(character).lowercased(), code: "Key\(upper)", keyCode: Int(upper.asciiValue!))
-        case "0"..."9": self.init(key: String(character), code: "Digit\(character)", keyCode: Int(ascii))
-        case " ": self.init(key: " ", code: "Space", keyCode: 32)
+        case "a"..."z": self.init(windowsKeyCode: Int(ascii - 32))
+        case "A"..."Z", "0"..."9", " ": self.init(windowsKeyCode: Int(ascii))
         default: return nil
         }
     }

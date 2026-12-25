@@ -181,9 +181,7 @@ public struct Game: Identifiable, Codable, Hashable, Sendable {
         detected = container.lenient(EngineMatch.self, forKey: .detected)
         engineOverride = container.lenient(EngineID.self, forKey: .engineOverride)
         metadata = container.lenient(GameMetadata.self, forKey: .metadata)
-        artwork = container.lenient([ArtworkSlot: String].self, forKey: .artwork)
-            ?? Self.known(container.lenient([String: Lossy<String>].self, forKey: .artwork), as: ArtworkSlot.self)
-            ?? [:]
+        artwork = Self.known(container.lenient([String: Lossy<String>].self, forKey: .artwork), as: ArtworkSlot.self) ?? [:]
         interruptedArtwork = container.lenient([ArtworkSlot: String].self, forKey: .interruptedArtwork)
         isLocked = container.lenient(Bool.self, forKey: .isLocked) ?? false
         addedAt = container.lenient(Date.self, forKey: .addedAt) ?? .now
@@ -192,8 +190,7 @@ public struct Game: Identifiable, Codable, Hashable, Sendable {
         orientation = container.lenient(PlayOrientation.self, forKey: .orientation)
         controlMethod = container.lenient(ControlMethod.self, forKey: .controlMethod)
         menuButtonCorner = container.lenient(MenuButtonCorner.self, forKey: .menuButtonCorner)
-        buttonMapping = container.lenient([ControlInput: ControlAction].self, forKey: .buttonMapping)
-            ?? Self.known(container.lenient([String: Lossy<ControlAction>].self, forKey: .buttonMapping), as: ControlInput.self)
+        buttonMapping = Self.known(container.lenient([String: Lossy<ControlAction>].self, forKey: .buttonMapping), as: ControlInput.self)
         cheats = container.lenient(CheatSettings.self, forKey: .cheats)
         libraryFolder = container.lenient(LibraryFolderID.self, forKey: .libraryFolder)
         folderName = container.lenient(String.self, forKey: .folderName)
