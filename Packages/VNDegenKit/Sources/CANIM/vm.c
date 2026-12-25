@@ -404,7 +404,10 @@ static void exec(AN *a, const Op *op) {
         snprintf(l->name, sizeof l->name, "%s", name);
         l->alpha = l->fromAlpha = l->toAlpha = 255;
         l->scale = 1000;
-        if (l->kind == LK_EMOTE) an_layer_apply_preset(a, l, "AllReset", 0);
+        if (l->kind == LK_EMOTE) {
+            l->fresh = true;
+            an_layer_apply_preset(a, l, "AllReset", 0);
+        }
         break;
     }
     case 0xbe: {

@@ -650,7 +650,7 @@ void an_emote_prepare(AN *a) {
         if (l->kind != LK_EMOTE) continue;
         EmoteSlot *s = slot_for(a, i, l);
         if (!s) continue;
-        if (s->varSerial != l->varSerial) {
+        if (l->fresh || s->varSerial != l->varSerial) {
             s->varSerial = l->varSerial;
             push_vars(e, s->model, l, l->fresh ? 0 : l->motionTime);
             if (l->fresh) {
