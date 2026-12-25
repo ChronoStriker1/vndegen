@@ -161,6 +161,29 @@ struct Setup {
     #expect(LudusaviTitle.letters("No Socks RPG") == LudusaviTitle.letters("NoSocksRPG"))
 }
 
+@Test func normalizesIrregularTitlesLikeLudusavi() {
+    let cases: [(String, String)] = [
+        ("Game (\u{FF12}\u{FF10}\u{FF11}\u{FF19})", "game"), ("Game (\u{0661}\u{0662})", "game"), ("Game (12)\u{301}", "game (12)\u{301}"),
+        ("x (1) (2)", "x (1)"), ("(1)", "(1)"), ("Foo Edition", "foo edition"), ("edition", "edition"), (" edition", "edition"),
+        ("Foo \u{2122} x edition", "foo"), ("\u{DC}n\u{EF}c\u{F6}d\u{E9} \u{2014} Edition", "\u{FC}n\u{EF}c\u{F6}d\u{E9}"),
+        ("It\u{2019}s \u{201C}quoted\u{201D}", "its quoted"), ("\u{2122}\u{AE}\u{A9}:-", ""), ("", ""), ("   ", ""),
+        ("-\u{301}", "-\u{301}"), ("A \u{301} B", "a \u{301} b"), ("\u{FF26}\u{FF35}\u{FF2C}\u{FF2C}\u{FF1A}\u{FF37}", "\u{FF46}\u{FF55}\u{FF4C}\u{FF4C}\u{FF1A}\u{FF57}"),
+        ("\u{130}stanbul", "i\u{307}stanbul"), ("a\u{A0}\u{A0}b", "a\u{A0}\u{A0}b"), ("x\tedition", "x\tedition"),
+        ("a: b edition\nc", "a b edition\nc"),
+    ]
+    for (title, normalized) in cases {
+        #expect(LudusaviTitle.normalize(title) == normalized, "\(title.debugDescription)")
+    }
+}
+
+@Test func theFirstSortedManifestTitleWinsACollision() {
+    let index = ManifestIndex(games: ["b game": ManifestGame(), "a game": ManifestGame(), "B Game": ManifestGame(), "A-Game": ManifestGame()])
+    #expect(index.title(matching: "a game") == "A-Game")
+    #expect(index.title(matching: "AGAME") == "A-Game")
+    #expect(index.title(matching: "B GAME") == "B Game")
+    #expect(index.title(matching: "bgame") == "B Game")
+}
+
 @Test func scansTheManifestFormat() throws {
     let index = ManifestIndex(scanning: try String(contentsOf: fixtures.appendingPathComponent("manifest-excerpt.yaml"), encoding: .utf8))
     #expect(index.games.count == 4)

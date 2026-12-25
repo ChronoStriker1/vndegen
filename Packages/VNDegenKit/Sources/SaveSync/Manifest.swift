@@ -32,8 +32,9 @@ public struct ManifestIndex: Codable, Sendable {
         // Sorted so the same manifest always gives the same answer when two titles collide.
         for title in games.keys.sorted() {
             for (offset, id) in games[title]!.steamIDs.enumerated() where offset == 0 || bySteamID[id] == nil { bySteamID[id] = title }
-            byNormalizedTitle[LudusaviTitle.normalize(title)] = byNormalizedTitle[LudusaviTitle.normalize(title)] ?? title
-            byLetters[LudusaviTitle.letters(title)] = byLetters[LudusaviTitle.letters(title)] ?? title
+            let normalized = LudusaviTitle.normalize(title), letters = LudusaviTitle.letters(title)
+            if byNormalizedTitle[normalized] == nil { byNormalizedTitle[normalized] = title }
+            if byLetters[letters] == nil { byLetters[letters] = title }
         }
     }
 
@@ -114,13 +115,16 @@ public enum LudusaviTitle {
     /// `normalize_title`: lowercase, without a year suffix, an edition suffix, symbols, or repeated spaces.
     public static func normalize(_ title: String) -> String {
         var text = title.lowercased()
-        text = text.replacing(#/ \(\d+\)$/#, with: "")
-        text = text.replacing(/[™®©:-] .+ edition$/, with: "")
-        text = text.replacing(#/ (game of the year) edition$/#, with: "")
-        text = text.replacing(#/ [^ ]+ edition$/#, with: "")
-        text = text.replacing(/[™®©:-]/, with: " ")
-        text = text.replacing(/['"‘’“”]/, with: "")
-        text = text.replacing(#/ {2,}/#, with: " ")
+        let has = { (set: String) in text.unicodeScalars.contains { set.unicodeScalars.contains($0) } }
+        if has(")") { text = text.replacing(#/ \(\d+\)$/#, with: "") }
+        if text.contains("edition") {
+            text = text.replacing(/[™®©:-] .+ edition$/, with: "")
+            text = text.replacing(#/ (game of the year) edition$/#, with: "")
+            text = text.replacing(#/ [^ ]+ edition$/#, with: "")
+        }
+        if has("™®©:-") { text = text.replacing(/[™®©:-]/, with: " ") }
+        if has("'\"‘’“”") { text = text.replacing(/['"‘’“”]/, with: "") }
+        if text.contains("  ") { text = text.replacing(#/ {2,}/#, with: " ") }
         return text.trimmingCharacters(in: .whitespaces)
     }
 
