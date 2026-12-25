@@ -3410,50 +3410,37 @@ void Engine::composeSlots(Canvas &out) {
                     x += w - 2;
                 }
             };
-            if (info.exists) {
-                x = drawNumber(dateDigits, info.date[0], 4, x, y, dateColumns);
+            if (info.exists || (dash && dateDigits)) {
+                auto part = [&](int index, int count) {
+                    if (info.exists) {
+                        x = drawNumber(dateDigits, info.date[index], count, x, y, dateColumns);
+                    } else {
+                        int w = dateDigits->w / 10;
+                        for (int i = 0; i < count; i++) drawPart(out, *dash, x + i * w, y, 0, 0, dash->w, dash->h, 1);
+                        x += count * w;
+                    }
+                };
+                part(0, 4);
                 mark(slash, 10);
-                x = drawNumber(dateDigits, info.date[1], 2, x, y, dateColumns);
+                part(1, 2);
                 // `dateslash2 DX`: the second slash that much further on, as Test Game 87's sits 2 pixels right (set 1).
                 x += offset("dateslash2", 0);
                 mark(slash, 10);
-                x = drawNumber(dateDigits, info.date[2], 2, x, y, dateColumns);
+                part(2, 2);
                 x += offset("dategap", 0);
                 // Test Game 85 has the time on a line of its own.
                 if (screen_->setting("timeat")) {
                     x = cx + offset("timeat", 0);
                     y = cy + offset("timeat", 1);
                 }
-                x = drawNumber(dateDigits, info.date[3], 2, x, y, dateColumns);
+                part(3, 2);
                 mark(colon, 11);
-                x = drawNumber(dateDigits, info.date[4], 2, x, y, dateColumns);
+                part(4, 2);
                 // Test Game 84's dates stop at the minute, and with `slotnoseconds` Test Game 87's too (set 1).
-                if (dateColumns == 10 && !screen_->setting("slotnoseconds")) {
+                if (!info.exists || (dateColumns == 10 && !screen_->setting("slotnoseconds"))) {
                     mark(colon, 11);
-                    x = drawNumber(dateDigits, info.date[5], 2, x, y);
+                    part(5, 2);
                 }
-            } else if (dash && dateDigits) {
-                int w = dateDigits->w / 10;
-                auto dashes = [&](int count) {
-                    for (int i = 0; i < count; i++) drawPart(out, *dash, x + i * w, y, 0, 0, dash->w, dash->h, 1);
-                    x += count * w;
-                };
-                dashes(4);
-                mark(slash, 10);
-                dashes(2);
-                x += offset("dateslash2", 0);
-                mark(slash, 10);
-                dashes(2);
-                x += offset("dategap", 0);
-                if (screen_->setting("timeat")) {
-                    x = cx + offset("timeat", 0);
-                    y = cy + offset("timeat", 1);
-                }
-                dashes(2);
-                mark(colon, 11);
-                dashes(2);
-                mark(colon, 11);
-                dashes(2);
             }
     }
 }
