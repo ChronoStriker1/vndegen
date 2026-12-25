@@ -642,6 +642,22 @@ void testMankitsuQuickSlotsPast90() {
     }
 }
 
+void testYabaiTreeShortLevelTokenDoesNotThrow() {
+    std::string tree = "//Level1 notes\nLevel01Rank01Num\t3\nLevel01Rank01Ans\t0\n";
+    TempGame game("yabaitree", {
+        {"cfg/init.ini", bytesOf("UserDataDirectory\tvndegen\\treetest\n")},
+        {"cfg/ayano_tree.ini", bytesOf(tree)},
+        {"cfg/misuzu_tree.ini", bytesOf(tree)},
+        {"cfg/rina_tree.ini", bytesOf(tree)},
+    });
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    assert(e != nullptr);
+    for (int i = 0; i < 5; i++) vnneko_step(e, 16);
+    assert(std::string(vnneko_debug_status(e)).find("part screen") != std::string::npos);
+    vnneko_stop(e);
+}
+
 }  // namespace
 
 int main() {
@@ -656,6 +672,7 @@ int main() {
     testAnimotherConfigButtonsAlignedAcrossTabs();
     testFunbagFantasy1QuickSlotsPast100();
     testMankitsuQuickSlotsPast90();
+    testYabaiTreeShortLevelTokenDoesNotThrow();
     std::printf("nekosdk_test passed\n");
     return 0;
 }

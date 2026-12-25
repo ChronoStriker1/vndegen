@@ -245,6 +245,7 @@ private:
                 std::istringstream words(line.substr(at));
                 std::string key, value;
                 words >> key >> value;
+                if (key.size() < 7) continue;
                 int level = std::atoi(key.substr(5, 2).c_str());
                 if (level < 1 || level > 5) continue;
                 auto &stages = tree_[size_t(h)][size_t(level - 1)];
