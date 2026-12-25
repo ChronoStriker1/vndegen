@@ -150,15 +150,13 @@ public:
             chars[0] = UniChar(cp);
         }
         CGGlyph glyphs[2] = {0, 0};
-        CTFontRef font = fontFor(px), use = nullptr, fallback = nullptr;
+        CTFontRef font = fontFor(px), h = hiraginoFor(px), use = nullptr, fallback = nullptr;
         if (font && CTFontGetGlyphsForCharacters(font, chars, glyphs, n) && glyphs[0]) use = font;
-        if (!use) {
-            CTFontRef h = hiraginoFor(px);
-            if (h && CTFontGetGlyphsForCharacters(h, chars, glyphs, n) && glyphs[0]) use = h;
-        }
-        if (!use && font) {
+        if (!use && h && CTFontGetGlyphsForCharacters(h, chars, glyphs, n) && glyphs[0]) use = h;
+        CTFontRef base = font ? font : h;
+        if (!use && base) {
             CFStringRef s = CFStringCreateWithCharacters(nullptr, chars, n);
-            fallback = CTFontCreateForString(font, s, CFRangeMake(0, n));
+            fallback = CTFontCreateForString(base, s, CFRangeMake(0, n));
             CFRelease(s);
             if (fallback && CTFontGetGlyphsForCharacters(fallback, chars, glyphs, n) && glyphs[0]) use = fallback;
         }
