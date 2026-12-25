@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import VNCore
 import FrameHost
 #if canImport(UIKit)
@@ -8,9 +9,14 @@ import UIKit
 import AppKit
 #endif
 
-nonisolated func licenceText(_ url: URL) -> String {
+nonisolated func licenceText(_ url: URL) -> String? {
     let options: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: NSAttributedString.DocumentType.rtf]
-    return (try? NSAttributedString(url: url, options: options, documentAttributes: nil))?.string ?? ""
+    do {
+        return try NSAttributedString(url: url, options: options, documentAttributes: nil).string
+    } catch {
+        brunsLog.error("Could not read licence \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        return nil
+    }
 }
 
 #if canImport(UIKit)
@@ -49,7 +55,7 @@ struct LicenceView: View {
 
 @MainActor
 func askToAcceptLicence(title: String, file: URL, over view: PlatformView, done: @escaping (Bool) -> Void) {
-    let text = licenceText(file)
+    let text = licenceText(file) ?? "The licence file could not be read."
     #if canImport(UIKit)
     guard let presenter = PageSheet.topController(of: view) else { return done(true) }
     let controller = UIHostingController(rootView: LicenceView(title: title, text: text) { [weak presenter] accepted in
