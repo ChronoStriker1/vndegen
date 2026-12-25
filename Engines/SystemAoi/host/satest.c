@@ -1196,6 +1196,34 @@ static void test_save_delete_case_insensitive(void) {
     rm_tree(dir);
 }
 
+static void test_malformed_wav_no_hang(void) {
+    char dir[] = "/tmp/satest-badwav-XXXXXX";
+    assert(mkdtemp(dir));
+    u8 wav[20] = {'R', 'I', 'F', 'F', 12, 0, 0, 0, 'W', 'A', 'V', 'E', 'J', 'U', 'N', 'K', 0xf8, 0xff, 0xff, 0xff};
+    TestFile files[1] = {{"bad.wav", wav, sizeof wav}};
+    char *vfsPath = sa_fmt("%s/se.vfs", dir);
+    write_vfs(vfsPath, files, 1);
+    free(vfsPath);
+
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        alarm(2);
+        Vfs v;
+        if (!sa_vfs_open(&v, dir)) _exit(2);
+        Mixer *m = sa_mixer_new(44100, &v);
+        sa_play(m, CH_SE, 0, "bad.wav", false);
+        bool playing = sa_playing(m, CH_SE, 0);
+        sa_mixer_free(m);
+        sa_vfs_close(&v);
+        _exit(playing ? 3 : 0);
+    }
+    int status = 0;
+    assert(waitpid(pid, &status, 0) == pid);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1218,6 +1246,7 @@ int main(int argc, char **argv) {
     test_pcsave_stock_counts_bench_equipped();
     test_pvm_nested_layer_capacity();
     test_save_delete_case_insensitive();
+    test_malformed_wav_no_hang();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
