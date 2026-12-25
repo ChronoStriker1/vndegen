@@ -353,11 +353,159 @@ static void test_chain_battle(void) {
     rm_tree(dir);
 }
 
+static void build_pc_save_image(u8 *img, int totalMembers) {
+    memset(img, 0, 1128076);
+    for (int cell = 0; cell < 33; cell++) wr32(img + 998000 + (size_t)cell * 4, (u32)-1);
+    for (int i = 0; i < 30; i++) wr32(img + 1008208 + (size_t)i * 4, (u32)-1);
+    wr32(img + 1119076 + 60 * 4, 42);
+    wr32(img + 1119076 + 200 * 4, 500);
+    wr32(img + 1119076 + 201 * 4, 1200);
+    wr32(img + 1119076 + 202 * 4, 3400);
+    wr32(img + 1119076 + 203 * 4, 890);
+    img[1119076 + 1000 * 4 + 41] = 1;
+    wr32(img + 1010852 + 0 * 20 + 0, 100);
+    wr32(img + 1010852 + 0 * 20 + 4, 1);
+    wr32(img + 1010852 + 0 * 20 + 8, 3);
+    wr32(img + 1010852 + 0 * 20 + 12, 17);
+    wr32(img + 1004728 + 0, 100);
+    wr32(img + 1004728 + 4, 2);
+    wr32(img + 1004728 + 8, 3);
+    wr32(img + 1008328 + 0, 1);
+    wr32(img + 1008328 + 4, 2);
+    wr32(img + 1008328 + 8, 3);
+    wr32(img + 44 + 0, 1 << 16 | 1 << 8);
+    wr32(img + 44 + 4, 5);
+    wr32(img + 44 + 8, 6);
+    wr32(img + 44 + 12, 20);
+    wr32(img + 44 + 16, 100);
+    wr32(img + 44 + 20, 0);
+    wr32(img + 6172 + 16, 1 << 16 | 2 << 8);
+    wr32(img + 6172 + 20 + 3 * 4, 1u << 4);
+    wr32(img + 6172 + 20 + 128 + 3 * 4, 1u << 4);
+    wr32(img + 6172 + 532 + 0, 5);
+    wr32(img + 6172 + 532 + 4, 0x81);
+    for (int k = 0; k < totalMembers; k++) {
+        size_t m = 86008 + (size_t)k * 1296;
+        wr32(img + m + 0, (u32)(k + 1));
+        wr32(img + m + 12, (u32)(2 + k));
+        wr32(img + m + 16, (u32)(100 + k * 7));
+        wr32(img + m + 28, (u32)(90 + k));
+        wr32(img + m + 32, (u32)(30 + k));
+        wr32(img + m + 80, (u32)(5 + (k % 11)));
+        for (int t = 0; t < 10; t++) wr32(img + m + 84 + (size_t)t * 4, (u32)(k + t));
+        wr32(img + m + 1212, k < 3 ? 100u : 0u);
+    }
+    static const int fieldCells[6] = {9, 10, 11, 14, 15, 16};
+    for (int i = 0; i < 6 && i < totalMembers; i++) wr32(img + 998000 + (size_t)fieldCells[i] * 4, (u32)i);
+    for (int i = 0; i < 5 && 6 + i < totalMembers; i++) wr32(img + 998000 + (size_t)(23 + i) * 4, (u32)(6 + i));
+    if (totalMembers > 25) {
+        wr32(img + 1008208 + 1 * 4, 20);
+        wr32(img + 1008208 + 11 * 4, 25);
+    }
+}
+
+static void init_many_units(SA *s, int totalMembers) {
+    table_init(&s->party.units, totalMembers, 64);
+    for (int k = 0; k < totalMembers; k++) {
+        char key[16], name[16];
+        snprintf(key, sizeof key, "u%d", k + 1);
+        snprintf(name, sizeof name, "Unit%d", k + 1);
+        add_unit_row(&s->party.units, k, k + 1, key, name, 150, 40, 10, 1);
+    }
+}
+
+static void assert_parties_equal(const Party *a, const Party *b) {
+    assert(a->rosterCount == b->rosterCount);
+    for (int i = 0; i < a->rosterCount; i++) assert(a->roster[i] == b->roster[i]);
+    for (int sl = 0; sl < PARTY_SLOTS; sl++) {
+        assert(a->unit[sl] == b->unit[sl]);
+        assert(a->hp[sl] == b->hp[sl]);
+        assert(a->mp[sl] == b->mp[sl]);
+        assert(a->level[sl] == b->level[sl]);
+        assert(a->exp[sl] == b->exp[sl]);
+        assert(a->equip[sl] == b->equip[sl]);
+        assert(a->sp[sl] == b->sp[sl]);
+        assert(!memcmp(a->trained[sl], b->trained[sl], sizeof a->trained[sl]));
+    }
+    assert(a->benchCount == b->benchCount);
+    for (int i = 0; i < a->benchCount; i++) {
+        assert(a->bench[i].unit == b->bench[i].unit);
+        assert(a->bench[i].hp == b->bench[i].hp);
+        assert(a->bench[i].mp == b->bench[i].mp);
+        assert(a->bench[i].level == b->bench[i].level);
+        assert(a->bench[i].exp == b->bench[i].exp);
+        assert(a->bench[i].equip == b->bench[i].equip);
+        assert(a->bench[i].sp == b->bench[i].sp);
+        assert(a->bench[i].tile == b->bench[i].tile);
+        assert(!memcmp(a->bench[i].trained, b->bench[i].trained, sizeof a->bench[i].trained));
+    }
+    assert(!memcmp(a->post, b->post, sizeof a->post));
+    assert(a->items == b->items);
+    for (int i = 0; i < a->items; i++) {
+        assert(a->itemId[i] == b->itemId[i]);
+        assert(a->itemCount[i] == b->itemCount[i]);
+    }
+}
+
+static void test_pcsave_many_members_roundtrip(void) {
+    char dir[] = "/tmp/satest-pcsave-XXXXXX";
+    assert(mkdtemp(dir));
+    const int counts[2] = {30, 64};
+    for (int ci = 0; ci < 2; ci++) {
+        int total = counts[ci];
+        u8 *img = sa_alloc(1128076);
+        build_pc_save_image(img, total);
+        size_t packedSize = 0;
+        u8 *packed = vnsystemaoi_pack(img, 1128076, &packedSize);
+        assert(packed != NULL);
+        char *origPath = sa_fmt("%s/orig_%d.dat", dir, total);
+        char *savedPath = sa_fmt("%s/saved_%d.dat", dir, total);
+        assert(sa_write_file(origPath, packed, packedSize));
+        free(packed);
+        free(img);
+
+        SA *s1 = sa_test_new();
+        SA *s2 = sa_test_new();
+        init_many_units(s1, total);
+        init_many_units(s2, total);
+
+        assert(sa_pcsave_read(s1, origPath));
+        assert(s1->party.rosterCount == total);
+        assert(sa_party_members(&s1->party) == 6);
+        assert(s1->party.benchCount == total - 6);
+        assert(s1->party.post[1] == 21);
+        assert(s1->party.post[10] == 26);
+
+        assert(sa_pcsave_write(s1, savedPath));
+        assert(sa_pcsave_read(s2, savedPath));
+        assert_parties_equal(&s1->party, &s2->party);
+        assert(s2->vm.c[C_TURN] == 42);
+        assert(s2->vm.c[C_RESIDENTS] == 500);
+        assert(s2->vm.c[C_FOOD] == 1200);
+        assert(s2->vm.c[C_MONEY] == 3400);
+        assert(s2->vm.c[C_RESOURCES] == 890);
+        assert(s2->vm.f[41] == 1);
+        assert(s2->town.cell[0].type == 100 && s2->town.cell[0].level == 3 && s2->town.cell[0].exp == 17 && s2->town.cell[0].built == 1);
+        assert(s2->exp.explored[1][2][3 * DUN_SIDE + 4]);
+        assert(s2->exp.passages[1][2][3 * DUN_SIDE + 4] == PASS_EAST);
+        assert(s2->exp.floorInfo[1][2][0] == 5 && s2->exp.floorInfo[1][2][1] == 0x81);
+        assert(s2->dungeon.editCount == 1 && s2->dungeon.edit[0].x == 5 && s2->dungeon.edit[0].y == 6 && s2->dungeon.edit[0].value == 100);
+        assert(s2->missions.logCount == 1 && s2->missions.log[0][0] == 1 && s2->missions.log[0][2] == 3);
+
+        sa_test_free(s1);
+        sa_test_free(s2);
+        free(origPath);
+        free(savedPath);
+    }
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
     test_unbench_sole_fielded_unit();
     test_chain_battle();
+    test_pcsave_many_members_roundtrip();
     printf("satest: all passed\n");
     return 0;
 }

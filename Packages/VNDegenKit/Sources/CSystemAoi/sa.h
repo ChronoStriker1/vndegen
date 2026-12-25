@@ -575,7 +575,7 @@ typedef struct Bench {
 #define PARTY_RESERVE 5
 #define PARTY_POSTS 30
 
-#define PARTY_BENCH 16
+#define PARTY_BENCH PARTY_ROSTER
 
 typedef struct Party {
     Table units, abilities;
