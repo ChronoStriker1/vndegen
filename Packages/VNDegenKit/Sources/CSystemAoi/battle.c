@@ -410,7 +410,10 @@ bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, I
     b->rng = seed ? seed : 0x9e3779b9u;
     b->fadeMs = BATTLE_FADE_MS;
     int g = row_by_text(&b->groups, 2, group);
-    if (g < 0) return false;
+    if (g < 0) {
+        sa_image_free(backdrop);
+        return false;
+    }
     for (int s = 0; s < PARTY_SLOTS; s++) {
         if (!b->party->unit[s]) continue;
         Fighter *f = &b->f[b->count++];

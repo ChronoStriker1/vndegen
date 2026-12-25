@@ -164,6 +164,7 @@ static void sa_test_free(SA *s) {
     sa_dungeon_free(&s->dungeon);
     sa_vm_free(&s->vm);
     sa_vfs_close(&s->vfs);
+    sa_image_free(s->bg.img);
     free(s->exp.explored);
     free(s->exp.passages);
     free(s->exp.floorInfo);
@@ -596,6 +597,13 @@ static void test_speed_special_round_one_order(void) {
     sa_test_free(s);
 }
 
+static void test_missing_battle_group_frees_backdrop(void) {
+    SA *s = sa_test_new();
+    Image *backdrop = sa_image_new(8, 8);
+    assert(!sa_battle_begin(&s->battle, &s->vfs, "NoSuchGroup", NULL, backdrop, 0, 1));
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -604,6 +612,7 @@ int main(int argc, char **argv) {
     test_pcsave_many_members_roundtrip();
     test_resume_preserves_counters();
     test_speed_special_round_one_order();
+    test_missing_battle_group_frees_backdrop();
     printf("satest: all passed\n");
     return 0;
 }
