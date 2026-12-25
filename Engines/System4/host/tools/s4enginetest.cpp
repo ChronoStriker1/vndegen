@@ -384,6 +384,18 @@ void testMultiSpriteTextStyleRedraw(const std::string &dir) {
     check(h3 == 40, "SetEdgeWeight redraws MultiSprite text on UpdateView, got " + std::to_string(h3));
 }
 
+void testAfaFactoryLoadArchiveBadFile(const std::string &dir) {
+    std::string sub = dir + "/afa_bad";
+    fs::create_directories(sub);
+    save::writeFile(sub + "/bad.afa", "not an archive", 14);
+    Game g(GameConfig{sub, sub});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    int32_t ok = callHll("AFAFactory.LoadArchive", {{HllArg::Int, 2}, {HllArg::Str, 0, 0, 0, "bad"}});
+    check(ok == 0, "AFAFactory.LoadArchive returns false for an unreadable archive, got " + std::to_string(ok));
+    check(g.extraAfa.empty(), "unreadable archive is not added to extraAfa");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -402,6 +414,7 @@ int main(int argc, char **argv) {
     testPartsSaveLoadExtremeSteps(argv[1]);
     testMultiSpriteSwitchCgAndText(argv[1]);
     testMultiSpriteTextStyleRedraw(argv[1]);
+    testAfaFactoryLoadArchiveBadFile(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

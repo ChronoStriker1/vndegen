@@ -463,9 +463,10 @@ S4_HLL(AFAFactory, LoadArchive) {
     std::string path = findCaseless(g.cfg.root, name);
     if (path.empty() && name.find('.') == std::string::npos) path = findCaseless(g.cfg.root, name + ".afa");
     auto a = path.empty() ? nullptr : AfaArchive::open(path);
-    if (!a) g.log("AFAFactory: can't open " + name);
+    bool ok = a != nullptr;
+    if (!ok) g.log("AFAFactory: can't open " + name);
     else g.extraAfa.push_back(std::move(a));
-    c.retBool(!path.empty());
+    c.retBool(ok);
 }
 S4_HLL(AFAFactory, IsExistArchive) {
     std::string name = sjis::toUtf8(c.s(0));
