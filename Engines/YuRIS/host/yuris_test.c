@@ -927,6 +927,108 @@ static void test_utf8_key_folds_slash_and_case_after_multibyte(void) {
     rmdir(dir);
 }
 
+static void test_gosub_missing_script_does_not_push_or_loop(void) {
+    char dir[] = "/tmp/yuris_gosub_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    char ysbin[512];
+    snprintf(ysbin, sizeof ysbin, "%s/ysbin", dir);
+    assert(mkdir(ysbin, 0700) == 0);
+    char path[600];
+
+    u8 ysc[128];
+    size_t o = 0;
+    memcpy(ysc + o, "YSCM", 4); o += 4;
+    w32(ysc + o, 480); o += 4;
+    w32(ysc + o, 2); o += 4;
+    w32(ysc + o, 0); o += 4;
+    memcpy(ysc + o, "GOSUB", 6); o += 6;
+    ysc[o++] = 1;
+    memcpy(ysc + o, "#", 2); o += 2;
+    ysc[o++] = 0; ysc[o++] = 0;
+    memcpy(ysc + o, "END", 4); o += 4;
+    ysc[o++] = 0;
+    snprintf(path, sizeof path, "%s/ysc.ybn", ysbin);
+    write_file_bytes(path, ysc, o);
+
+    u8 ystl[128];
+    memset(ystl, 0, sizeof ystl);
+    memcpy(ystl, "YSTL", 4);
+    w32(ystl + 4, 480);
+    w32(ystl + 8, 2);
+    o = 12;
+    const char *s0 = "system_start.yst", *s1 = "missing.yst";
+    w32(ystl + o, 0); w32(ystl + o + 4, (u32)strlen(s0));
+    memcpy(ystl + o + 8, s0, strlen(s0)); o += 8 + strlen(s0) + 20;
+    w32(ystl + o, 1); w32(ystl + o + 4, (u32)strlen(s1));
+    memcpy(ystl + o + 8, s1, strlen(s1)); o += 8 + strlen(s1) + 20;
+    snprintf(path, sizeof path, "%s/yst_list.ybn", ysbin);
+    write_file_bytes(path, ystl, o);
+
+    u8 ysl[12 + 1024 + 32];
+    memset(ysl, 0, sizeof ysl);
+    memcpy(ysl, "YSLB", 4);
+    w32(ysl + 4, 480);
+    w32(ysl + 8, 1);
+    size_t lo = 12 + 1024;
+    const char *lbl = "BROKEN";
+    ysl[lo] = (u8)strlen(lbl);
+    memcpy(ysl + lo + 1, lbl, strlen(lbl));
+    w32(ysl + lo + 1 + strlen(lbl) + 4, 0);
+    w16(ysl + lo + 1 + strlen(lbl) + 8, 1);
+    snprintf(path, sizeof path, "%s/ysl.ybn", ysbin);
+    write_file_bytes(path, ysl, lo + 1 + strlen(lbl) + 12);
+
+    u8 ysv[10];
+    memset(ysv, 0, sizeof ysv);
+    memcpy(ysv, "YSVR", 4);
+    w32(ysv + 4, 480);
+    w16(ysv + 8, 0);
+    snprintf(path, sizeof path, "%s/ysv.ybn", ysbin);
+    write_file_bytes(path, ysv, sizeof ysv);
+
+    u8 ins[2][4] = { { 0, 1, 0, 0 }, { 1, 0, 0, 0 } };
+    u8 tok[11] = { 'M', 8, 0, '"', 'B', 'R', 'O', 'K', 'E', 'N', '"' };
+    u8 yst[256];
+    memset(yst, 0, sizeof yst);
+    memcpy(yst, "YSTB", 4);
+    w32(yst + 4, 480);
+    w32(yst + 8, 2);
+    w32(yst + 12, 8);
+    w32(yst + 16, 12);
+    w32(yst + 20, 11);
+    w32(yst + 24, 8);
+    memcpy(yst + 32, ins, 8);
+    u8 *ap = yst + 32 + 8;
+    w16(ap + 0, 0); w16(ap + 2, 1); w32(ap + 4, 11); w32(ap + 8, 0);
+    memcpy(ap + 12, tok, 11);
+    snprintf(path, sizeof path, "%s/yst00000.ybn", ysbin);
+    write_file_bytes(path, yst, 32 + 8 + 12 + 11 + 8);
+
+    VNYConfig cfg = { 0 };
+    cfg.gameDir = dir;
+    cfg.saveDir = dir;
+    cfg.audioRate = 44100;
+    cfg.startTime = 1767225600;
+    char err[256] = "";
+    VNY *g = vny_open(&cfg, err, sizeof err);
+    assert(g != NULL);
+    YR *y = (YR *)g;
+    assert(y->taskCount == 1);
+    YTask *t = y->tasks[0];
+    assert(!yr_gosub(y, t, "BROKEN", NULL, 1));
+    assert(t->depth == 1);
+    assert(!vny_frame(g, 16));
+    vny_close(g);
+
+    snprintf(path, sizeof path, "%s/ysc.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/yst_list.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/ysl.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/ysv.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/yst00000.ybn", ysbin); unlink(path);
+    rmdir(ysbin);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -941,6 +1043,7 @@ int main(void) {
     test_real_bold_font_is_not_synthetically_emboldened();
     test_text_width_includes_synthetic_bold_advance();
     test_utf8_key_folds_slash_and_case_after_multibyte();
+    test_gosub_missing_script_does_not_push_or_loop();
     puts("yuris_test: ok");
     return 0;
 }

@@ -75,7 +75,8 @@ static bool jump_label(YR *y, YTask *t, const char *name) {
 bool yr_gosub(YR *y, YTask *t, const char *label, YScript *from, u32 retIp) {
     (void)from;
     u16 script = t->script;
-    if (!yr_label(y, label)) { yr_log(y, "GOSUB: label not found: %s\n", label); return false; }
+    const YLabel *l = label ? yr_label(y, label) : NULL;
+    if (!l || !yr_script(y, l->script)) { yr_log(y, "GOSUB: label not found: %s\n", label ? label : "(none)"); return false; }
     YFrame *f = push_frame(t);
     f->retScript = script;
     f->retIp = retIp;
@@ -208,7 +209,8 @@ static int do_gosub(YCall *c) {
     }
     u32 ret = t->ip + 1;
     u16 script = t->script;
-    if (!label || !yr_label(y, label)) {
+    const YLabel *l = label ? yr_label(y, label) : NULL;
+    if (!l || !yr_script(y, l->script)) {
         yr_log(y, "GOSUB: label not found: %s (script %u ip %u)\n", label ? label : "(none)", script, t->ip);
         free(label);
         values_free(&p);
