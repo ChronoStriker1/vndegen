@@ -71,7 +71,6 @@ final class StubNetwork: Sendable {
             return (200, "application/json", Data(#"{"response":{}}"#.utf8))
         case "api.steamcmd.net":
             let appID = url.lastPathComponent
-            if appID == failingAppID { return (500, nil, Data()) }
             if ["698780", "4929970"].contains(appID) { return json("steamcmd-info-\(appID)") }
             return (200, "application/json", Data(#"{"data":{"\#(appID)":{}},"status":"success"}"#.utf8))
         case "www.steamgriddb.com":

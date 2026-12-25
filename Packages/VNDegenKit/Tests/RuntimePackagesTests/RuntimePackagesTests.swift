@@ -238,22 +238,12 @@ struct RealRTPInstallerTests {
     func extractsTheSameFilesAsInnoextract(_ rtp: RealRTP) throws {
         let work = TestFolders.root.appending(path: "rtp-extract-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
-        let started = ContinuousClock.now
-        let setup: URL
-        if case .innoSetup(let path?) = rtp.package.installer {
-            setup = try ZipInstaller.extract(rtp.download, setupPath: path, to: work.appending(path: "installer"))
-        } else {
-            setup = rtp.download
-        }
-        let installer = try InnoSetupInstaller(setup: setup)
+        let installer = try InnoSetupInstaller(setup: try rtp.setup(in: work))
         let output = work.appending(path: "files")
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         try installer.extractAppFiles(to: output) { _, _ in }
-        let elapsed = ContinuousClock.now - started
         let ours = try tree(output)
         let theirs = try tree(RealRTP.reference!.appending(path: rtp.package.id))
-        print("\(rtp.package.id): Inno Setup \(installer.headers.version), \(ours.count) entries, extracted in \(elapsed), "
-              + "license \(installer.licenseText.map { "\($0.count) characters" } ?? "none")")
         #expect(Set(ours.keys).symmetricDifference(theirs.keys).sorted() == [])
         #expect(ours.filter { theirs[$0.key] != $0.value }.keys.sorted() == [])
     }
@@ -263,13 +253,7 @@ struct RealRTPInstallerTests {
     func undoesTheCallFilter(_ rtp: RealRTP) throws {
         let work = TestFolders.root.appending(path: "rtp-filter-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
-        let setup: URL
-        if case .innoSetup(let path?) = rtp.package.installer {
-            setup = try ZipInstaller.extract(rtp.download, setupPath: path, to: work.appending(path: "installer"))
-        } else {
-            setup = rtp.download
-        }
-        let installer = try InnoSetupInstaller(setup: setup)
+        let installer = try InnoSetupInstaller(setup: try rtp.setup(in: work))
         var filtered: [Int: [String]] = [:]
         for (index, entry) in installer.headers.dataEntries.enumerated() {
             if case .noFilter = entry.filter { continue }
@@ -284,12 +268,10 @@ struct RealRTPInstallerTests {
     func installsEndToEnd(_ rtp: RealRTP) async throws {
         let store = try TemporaryStore()
         let session = StubURLProtocol.serve(.init(body: .file(rtp.download)), at: rtp.package.download)
-        let started = ContinuousClock.now
         let downloads = Mutex(0)
         let folder = try await store.store.install(rtp.package, session: session, progress: { progress in
             if case .downloading = progress { downloads.withLock { $0 += 1 } }
         }, acceptLicense: { _ in true })
-        print("\(rtp.package.id): installed in \(ContinuousClock.now - started), \(downloads.withLock { $0 }) download reports")
         #expect(store.store.installedFolder(for: rtp.package) == folder)
         #expect(downloads.withLock { $0 } <= 102)
         let theirs = try tree(RealRTP.reference!.appending(path: rtp.package.id))
@@ -304,9 +286,7 @@ struct RealRTPInstallerTests {
 func installsTheXPRTPFromItsOfficialURL() async throws {
     let store = try TemporaryStore()
     let rtp = RealRTP.all[2]
-    let started = ContinuousClock.now
     let folder = try await store.store.install(rtp.package, progress: { _ in }, acceptLicense: { _ in true })
-    print("\(rtp.package.id): downloaded and installed in \(ContinuousClock.now - started)")
     #expect(store.store.installedFolder(for: rtp.package) == folder)
     #expect(FileManager.default.fileExists(atPath: folder.appending(path: "Graphics/Titles/001-Title01.jpg").path))
 }
@@ -317,6 +297,13 @@ struct RealRTP: Sendable, CustomTestStringConvertible {
 
     var download: URL { Self.downloads!.appending(path: fileName) }
     var testDescription: String { package.id }
+
+    func setup(in work: URL) throws -> URL {
+        if case .innoSetup(let path?) = package.installer {
+            return try ZipInstaller.extract(download, setupPath: path, to: work.appending(path: "installer"))
+        }
+        return download
+    }
 
     static let downloads = ProcessInfo.processInfo.environment["VNDEGEN_RTP_DOWNLOADS"].map { URL(filePath: $0) }
     static let reference = ProcessInfo.processInfo.environment["VNDEGEN_RTP_REFERENCE"].map { URL(filePath: $0) }
@@ -493,10 +480,11 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 /// Builds zips with stored (uncompressed) members. A nil body makes a folder.
 enum StoredZip {
     static func make(_ members: [(path: String, body: [UInt8]?)]) -> Data {
+        let le32 = SyntheticGOGInstaller.le32
         var data: [UInt8] = [], central: [UInt8] = []
         for (path, body) in members {
             let bytes = body ?? [], name = Array(path.utf8), offset = UInt32(data.count)
-            let crc = UInt32(crc32(0, bytes, uInt(bytes.count)))
+            let crc = SyntheticGOGInstaller.crc(bytes)
             let fields = le16(20) + le16(0) + le16(0) + le32(0) + le32(crc) + le32(UInt32(bytes.count)) + le32(UInt32(bytes.count))
                 + le16(UInt16(name.count)) + le16(0)
             data += le32(0x0403_4b50) + fields + name + bytes
@@ -509,12 +497,15 @@ enum StoredZip {
     }
 
     private static func le16(_ value: UInt16) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
-    private static func le32(_ value: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
 }
 
 /// Builds small Inno Setup 5.1.10 installers with stored (uncompressed) file data, laid out as the reader expects.
 enum SyntheticInnoSetup {
     static func make(license: String, files: [(destination: String, contents: [UInt8])], directories: [String] = []) -> Data {
+        let zeros = SyntheticGOGInstaller.zeros
+        let le32 = SyntheticGOGInstaller.le32
+        let le64 = SyntheticGOGInstaller.le64
+        let strings = SyntheticGOGInstaller.strings
         var header: [UInt8] = []
         header += strings(11)  // app name through default group name
         header += string("setup") + string(license) + strings(2)  // base filename, license, info before and after
@@ -545,31 +536,16 @@ enum SyntheticInnoSetup {
 
         let headerOffset = 0x40 + 40
         let version = Array("Inno Setup Setup Data (5.1.10)".utf8)
-        let blocks = block(header) + block(entries)
+        let blocks = SyntheticGOGInstaller.block(header) + SyntheticGOGInstaller.block(entries)
         let dataOffset = headerOffset + 64 + blocks.count
         var table = Array("rDlPtS07".utf8) + [0x87] + Array("eVx".utf8) + zeros(16)
         table += le32(UInt32(headerOffset)) + le32(UInt32(dataOffset))
-        table += le32(crc(table))
+        table += le32(SyntheticGOGInstaller.crc(table))
         var file = zeros(0x30) + le32(0x6f6e_6e49) + le32(0x40) + le32(~UInt32(0x40)) + zeros(4)
         file += table + version + zeros(64 - version.count) + blocks
         file += Array("zlb".utf8) + [0x1a] + data
         return Data(file)
     }
 
-    private static func block(_ payload: [UInt8]) -> [UInt8] {
-        var stored: [UInt8] = []
-        for start in stride(from: 0, to: payload.count, by: 4096) {
-            let piece = Array(payload[start..<min(start + 4096, payload.count)])
-            stored += le32(crc(piece)) + piece
-        }
-        let info = le32(UInt32(stored.count)) + [0]
-        return le32(crc(info)) + info + stored
-    }
-
-    private static func crc(_ bytes: [UInt8]) -> UInt32 { UInt32(crc32(0, bytes, uInt(bytes.count))) }
-    private static func zeros(_ count: Int) -> [UInt8] { [UInt8](repeating: 0, count: count) }
-    private static func le32(_ value: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-    private static func le64(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-    private static func string(_ text: String) -> [UInt8] { le32(UInt32(text.utf8.count)) + Array(text.utf8) }
-    private static func strings(_ count: Int) -> [UInt8] { zeros(4 * count) }
+    private static func string(_ text: String) -> [UInt8] { SyntheticGOGInstaller.le32(UInt32(text.utf8.count)) + Array(text.utf8) }
 }

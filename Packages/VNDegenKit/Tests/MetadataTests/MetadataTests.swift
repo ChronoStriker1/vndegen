@@ -12,7 +12,7 @@ private let allKeys: [Credential: String] = [
 ]
 
 @MainActor
-private func makeLibrary(_ games: [String]) async throws -> LibraryStore {
+func makeLibrary(_ games: [String]) async throws -> LibraryStore {
     let base = TestFolders.root.appending(path: UUID().uuidString)
     let paths = LibraryPaths(gamesRoot: base.appending(path: "Games"), support: base.appending(path: "Support"))
     for name in games {

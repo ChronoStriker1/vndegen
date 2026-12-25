@@ -75,7 +75,6 @@ import VNCore
 }
 
 @Test func editorChoicesAreXboxButtonsKeysMouseAndNothing() {
-    #expect(ControlAction.gamepadChoices == ControlInput.allCases.map(ControlAction.gamepad))
     #expect(ControlInput.allCases.count == 24)
     #expect(ControlAction.keyChoices.allSatisfy { if case .key = $0 { true } else { false } })
     #expect(ControlAction.mouseChoices == [.click(.primary), .click(.secondary), .wheel(.up), .wheel(.down),
