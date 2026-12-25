@@ -49,15 +49,9 @@ bool decodeBmp(const std::vector<uint8_t> &d, Image &out) {
                 dst[2] = colour ? colour[0] : 0;
                 dst[3] = 255;
             }
-        } else if (bits == 24) {
-            for (int x = 0; x < w; x++, src += 3, dst += 4) {
-                dst[0] = src[2];
-                dst[1] = src[1];
-                dst[2] = src[0];
-                dst[3] = 255;
-            }
         } else {
-            for (int x = 0; x < w; x++, src += 4, dst += 4) {
+            int step = bits / 8;
+            for (int x = 0; x < w; x++, src += step, dst += 4) {
                 dst[0] = src[2];
                 dst[1] = src[1];
                 dst[2] = src[0];
