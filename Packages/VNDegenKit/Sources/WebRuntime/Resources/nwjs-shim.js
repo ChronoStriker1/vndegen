@@ -963,13 +963,9 @@
     }
     // The length of the last character the player sees in text, which may be several UTF-16 units, such as an emoji.
     function lastCharacterLength(text) {
-        if (!text) return 0;
-        if (typeof Intl.Segmenter === 'function') {
-            let last = '';
-            for (const { segment } of new Intl.Segmenter().segment(text)) last = segment;
-            return last.length;
-        }
-        return Array.from(text).pop().length;
+        let last = '';
+        for (const { segment } of new Intl.Segmenter().segment(text)) last = segment;
+        return last.length;
     }
     function typeText(kind, value) {
         const field = textField();
@@ -1034,9 +1030,7 @@
             target().dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: 0, clientX: pointerX(), clientY: pointerY(), bubbles: true, cancelable: true }));
         },
         // Typing from VNDegen's on-screen keyboard: 'insert' with the text, 'newline', or 'delete'.
-        text(kind, value) {
-            typeText(kind, value);
-        },
+        text: typeText,
         setPaused(paused) {
             audioPaused = paused;
             settlePad();

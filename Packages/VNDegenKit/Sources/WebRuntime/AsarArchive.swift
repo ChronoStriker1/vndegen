@@ -89,16 +89,7 @@ nonisolated public struct AsarArchive: Sendable {
 
     /// Drops `.` and resolves `..` lexically. Nil when the path climbs above the archive root.
     private static func normalize(_ path: String) -> [String]? {
-        var parts: [String] = []
-        for part in path.split(separator: "/") where part != "." {
-            if part == ".." {
-                guard !parts.isEmpty else { return nil }
-                parts.removeLast()
-            } else {
-                parts.append(String(part))
-            }
-        }
-        return parts
+        GameFolder.normalize(path.split(separator: "/"))?.map(String.init)
     }
 
     private static func entry(_ name: String, in directory: [String: Node]) -> (String, Node)? {
