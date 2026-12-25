@@ -33,6 +33,7 @@ static SG *new_game(const char *dir) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-o", .audioRate = 44100};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) {
         fprintf(stderr, "open %s: %s\n", dir, err);
         return NULL;

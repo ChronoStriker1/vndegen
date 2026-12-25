@@ -37,6 +37,7 @@ static SG *open_game(const char *dir, char *tmp) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = tmp, .audioRate = 44100, .logPath = getenv("SGI_LOG")};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
     return g;
 }

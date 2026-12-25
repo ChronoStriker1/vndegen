@@ -22,6 +22,7 @@ static SG *open_game(const char *dir, const char *saves, const char *font) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = saves, .audioRate = 44100, .fallbackFont = font};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
     return g;
 }
