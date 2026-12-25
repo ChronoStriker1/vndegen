@@ -1,120 +1,17 @@
 #include "pj.h"
 #include "pj_casepath.h"
 
-#include <ctype.h>
-#include <errno.h>
-#include <stdarg.h>
-#include <sys/stat.h>
-
-void *pj_alloc(size_t n) {
-    void *p = calloc(1, n ? n : 1);
-    if (!p) abort();
-    return p;
-}
-
-void *pj_realloc(void *p, size_t n) {
-    void *q = realloc(p, n ? n : 1);
-    if (!q) abort();
-    return q;
-}
-
-char *pj_strdup(const char *s) {
-    size_t n = strlen(s);
-    char *d = pj_alloc(n + 1);
-    memcpy(d, s, n);
-    return d;
-}
-
-char *pj_fmt(const char *fmt, ...) {
-    va_list ap, aq;
-    va_start(ap, fmt);
-    va_copy(aq, ap);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *s = pj_alloc((size_t)n + 1);
-    vsnprintf(s, (size_t)n + 1, fmt, aq);
-    va_end(aq);
-    return s;
-}
-
-int pj_path_resolve(const char *path, char *out, size_t size) { return pj_casepath_resolve(path, out, size); }
-
-u8 *pj_read_file(const char *path, size_t *size) {
-    char real[2048];
-    if (pj_path_resolve(path, real, sizeof real) < 0) return NULL;
-    FILE *f = fopen(real, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (n < 0) {
-        fclose(f);
-        return NULL;
-    }
-    u8 *d = pj_alloc((size_t)n + 1);
-    if (fread(d, 1, (size_t)n, f) != (size_t)n) {
-        fclose(f);
-        free(d);
-        return NULL;
-    }
-    fclose(f);
-    if (size) *size = (size_t)n;
-    return d;
-}
-
-bool pj_write_file(const char *path, const void *data, size_t size) {
-    char real[2048];
-    if (pj_path_resolve(path, real, sizeof real) < 0) return false;
-    char *tmp = pj_fmt("%s.tmp", real);
-    FILE *f = fopen(tmp, "wb");
-    bool ok = f && fwrite(data, 1, size, f) == size;
-    if (f && fclose(f)) ok = false;
-    if (ok && rename(tmp, real)) ok = false;
-    if (!ok) remove(tmp);
-    else pj_casepath_changed(real);
-    free(tmp);
-    return ok;
-}
-
-bool pj_mkdirs(const char *dir) {
-    char real[2048];
-    if (pj_path_resolve(dir, real, sizeof real) < 0) return false;
-    for (char *p = real + 1; *p; p++) {
-        if (*p != '/') continue;
-        *p = 0;
-        if (mkdir(real, 0755) && errno != EEXIST) return false;
-        *p = '/';
-    }
-    return !mkdir(real, 0755) || errno == EEXIST;
-}
-
-int pj_utf8_decode(const char *s, u32 *cp) {
-    const u8 *p = (const u8 *)s;
-    if (p[0] < 0x80) {
-        *cp = p[0];
-        return 1;
-    }
-    if ((p[0] & 0xe0) == 0xc0 && (p[1] & 0xc0) == 0x80) {
-        *cp = (u32)(p[0] & 0x1f) << 6 | (p[1] & 0x3f);
-        return 2;
-    }
-    if ((p[0] & 0xf0) == 0xe0 && (p[1] & 0xc0) == 0x80 && (p[2] & 0xc0) == 0x80) {
-        *cp = (u32)(p[0] & 0x0f) << 12 | (u32)(p[1] & 0x3f) << 6 | (p[2] & 0x3f);
-        return 3;
-    }
-    if ((p[0] & 0xf8) == 0xf0 && (p[1] & 0xc0) == 0x80 && (p[2] & 0xc0) == 0x80 && (p[3] & 0xc0) == 0x80) {
-        *cp = (u32)(p[0] & 0x07) << 18 | (u32)(p[1] & 0x3f) << 12 | (u32)(p[2] & 0x3f) << 6 | (p[3] & 0x3f);
-        return 4;
-    }
-    *cp = 0xfffd;
-    return 1;
-}
-
-bool pj_ieq(const char *a, const char *b) {
-    for (; *a && *b; a++, b++)
-        if (tolower((u8)*a) != tolower((u8)*b)) return false;
-    return *a == *b;
-}
+#define VNUTIL_PREFIX pj_
+#define VNUTIL_CASEPATH
+#define VNUTIL_WANT_REALLOC
+#define VNUTIL_WANT_FMT
+#define VNUTIL_WANT_PATH_RESOLVE
+#define VNUTIL_WANT_READ_FILE
+#define VNUTIL_WANT_MKDIRS
+#define VNUTIL_WANT_WRITE_FILE
+#define VNUTIL_WANT_IEQ
+#define VNUTIL_WANT_UTF8_DECODE_STRICT
+#include "../../../../Engines/Shared/vnutil.c"
 
 static char *trim(char *s) {
     while (*s == ' ' || *s == '\t') s++;
