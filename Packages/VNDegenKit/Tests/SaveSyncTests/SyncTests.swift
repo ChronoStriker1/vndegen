@@ -1020,13 +1020,13 @@ extension SaveSyncService {
 
 @Test func aChangedLoginNamesANewRemote() async throws {
     let server = SaveServer(remote: .smb(SMBRemote(host: "nas.example", username: "player")), path: "/games/Ludusavi/")
-    let first = try await RemoteAccess.smb(server, password: "one")
+    let first = try await RemoteAccess.connect(server, password: "one")
     #expect(first.root.hasPrefix("vndegen-") && first.root.hasSuffix(":games/Ludusavi"))
-    #expect(try await RemoteAccess.smb(server, password: "one").root == first.root)
-    #expect(try await RemoteAccess.smb(server, password: "two").root != first.root)
+    #expect(try await RemoteAccess.connect(server, password: "one").root == first.root)
+    #expect(try await RemoteAccess.connect(server, password: "two").root != first.root)
     var guest = server
     guest.remote = .smb(SMBRemote(host: "nas.example"))
-    #expect(try await RemoteAccess.smb(guest, password: "ignored").root == RemoteAccess.smb(guest, password: nil).root)
+    #expect(try await RemoteAccess.connect(guest, password: "ignored").root == RemoteAccess.connect(guest, password: nil).root)
 }
 
 @MainActor

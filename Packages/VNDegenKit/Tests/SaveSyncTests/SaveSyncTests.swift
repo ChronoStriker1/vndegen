@@ -773,7 +773,6 @@ func freshLibrary() async throws -> (library: LibraryStore, directory: URL) {
     #expect(try await RemoteAccess.connect(ftp, password: "two").root != first.root)
     let smb = SaveServer(remote: .smb(SMBRemote(host: "nas.example", port: 21, username: "player")), path: ftp.path)
     #expect(try await RemoteAccess.connect(smb, password: "one").root.split(separator: ":").first != first.root.split(separator: ":").first)
-    #expect(try await RemoteAccess.connect(smb, password: "one").root == RemoteAccess.smb(smb, password: "one").root)
 
     let webdav = SaveServer(remote: .webdav(WebDAVRemote(url: "https://cloud.example/dav", username: "player")), path: "/ludusavi-backup/")
     let dav = try await RemoteAccess.connect(webdav, password: "one")

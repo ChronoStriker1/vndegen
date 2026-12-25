@@ -124,8 +124,10 @@ public struct RemoteAccess: Sendable {
 
     public static func connect(_ server: SaveServer, password: String?, name: String? = nil) async throws -> RemoteAccess {
         switch server.remote {
-        case .smb:
-            return try await smb(server, password: password, name: name)
+        case let .smb(smb):
+            let parameters = ["host": smb.host, "port": String(smb.port), "user": smb.username]
+            return try await create(server, type: "smb", identity: [smb.host, String(smb.port), smb.username],
+                                    password: smb.isGuest ? nil : password, name: name, parameters: parameters, trimLeadingSlashes: true)
         case let .ftp(ftp):
             let parameters = ["host": ftp.host, "port": String(ftp.port), "user": ftp.username, "force_list_hidden": "true"]
             return try await create(server, type: "ftp", identity: ["ftp", ftp.host, String(ftp.port), ftp.username], password: password,
@@ -138,30 +140,21 @@ public struct RemoteAccess: Sendable {
         }
     }
 
-    /// Adds `server` to rclone's in-memory config as an smb remote, as Ludusavi's `rclone config create` does, and
-    /// returns its store folder. The remote's name comes from the host, port, username, and password, so a change to any
-    /// of them never reuses a remote rclone already has. `name` replaces it, so a test can act as a second device.
-    public static func smb(_ server: SaveServer, password: String?, name: String? = nil) async throws -> RemoteAccess {
-        guard case let .smb(smb) = server.remote else { throw SaveSyncError.notSetUp }
-        let password = smb.isGuest ? nil : password
-        let identity = [smb.host, String(smb.port), smb.username, password ?? ""].joined(separator: "\n")
-        let name = name ?? "vndegen-" + SHA256.hash(data: Data(identity.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
-        var parameters = ["host": smb.host, "port": String(smb.port), "user": smb.username]
-        if let password, !password.isEmpty { parameters["pass"] = password }
-        try await Rclone.call("config/create", RemoteConfig(name: name, type: "smb", parameters: parameters))
-        let path = server.path.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespaces))
-        return RemoteAccess(root: "\(name):\(path)")
-    }
-
     private static func create(_ server: SaveServer, type: String, identity: [String], password: String?, name: String?,
-                               parameters: [String: String]) async throws -> RemoteAccess {
+                               parameters: [String: String], trimLeadingSlashes: Bool = false) async throws -> RemoteAccess {
         let name = name ?? "vndegen-" + SHA256.hash(data: Data((identity + [password ?? ""]).joined(separator: "\n").utf8)).prefix(4)
             .map { String(format: "%02x", $0) }.joined()
         var parameters = parameters
         if let password, !password.isEmpty { parameters["pass"] = password }
         try await Rclone.call("config/create", RemoteConfig(name: name, type: type, parameters: parameters))
-        var path = server.path.replacingOccurrences(of: "\\", with: "/").trimmingCharacters(in: .whitespaces)
-        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        let path: String
+        if trimLeadingSlashes {
+            path = server.path.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespaces))
+        } else {
+            var normalized = server.path.replacingOccurrences(of: "\\", with: "/").trimmingCharacters(in: .whitespaces)
+            while normalized.count > 1, normalized.hasSuffix("/") { normalized.removeLast() }
+            path = normalized
+        }
         return RemoteAccess(root: "\(name):\(path)")
     }
 
