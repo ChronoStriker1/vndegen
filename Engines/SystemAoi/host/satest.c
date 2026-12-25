@@ -783,6 +783,48 @@ static void test_shop_hover_over_100_items(void) {
     sa_test_free(s);
 }
 
+static void test_pcsave_clears_previous_maps(void) {
+    char dir[] = "/tmp/satest-maps-XXXXXX";
+    assert(mkdtemp(dir));
+    u8 *img = sa_alloc(1128076);
+    build_pc_save_image(img, 2);
+    size_t packedSize = 0;
+    u8 *packed = vnsystemaoi_pack(img, 1128076, &packedSize);
+    assert(packed != NULL);
+    char *origPath = sa_fmt("%s/orig.dat", dir);
+    char *savedPath = sa_fmt("%s/saved.dat", dir);
+    assert(sa_write_file(origPath, packed, packedSize));
+    free(packed);
+    free(img);
+
+    SA *s1 = sa_test_new();
+    SA *s2 = sa_test_new();
+    init_many_units(s1, 2);
+    init_many_units(s2, 2);
+    s1->exp.explored[3][2][1 * DUN_SIDE + 1] = true;
+    s1->exp.passages[3][2][1 * DUN_SIDE + 1] = PASS_SOUTH;
+    s1->exp.floorInfo[3][2][0] = 7;
+
+    assert(sa_pcsave_read(s1, origPath));
+    assert(s1->exp.explored[1][2][3 * DUN_SIDE + 4]);
+    assert(!s1->exp.explored[3][2][1 * DUN_SIDE + 1]);
+    assert(s1->exp.passages[3][2][1 * DUN_SIDE + 1] == 0);
+    assert(s1->exp.floorInfo[3][2][0] == 0);
+
+    assert(sa_pcsave_write(s1, savedPath));
+    assert(sa_pcsave_read(s2, savedPath));
+    assert(s2->exp.explored[1][2][3 * DUN_SIDE + 4]);
+    assert(!s2->exp.explored[3][2][1 * DUN_SIDE + 1]);
+    assert(s2->exp.passages[3][2][1 * DUN_SIDE + 1] == 0);
+    assert(s2->exp.floorInfo[3][2][0] == 0);
+
+    sa_test_free(s1);
+    sa_test_free(s2);
+    free(origPath);
+    free(savedPath);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -796,6 +838,7 @@ int main(int argc, char **argv) {
     test_key_ignored_when_backlog_open();
     test_shop_blocks_selling_bench_equipped();
     test_shop_hover_over_100_items();
+    test_pcsave_clears_previous_maps();
     printf("satest: all passed\n");
     return 0;
 }

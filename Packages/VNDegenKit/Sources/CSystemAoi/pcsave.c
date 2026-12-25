@@ -181,6 +181,9 @@ static void write_edits(SA *s, u8 *img) {
 
 static void read_maps(SA *s, const u8 *img) {
     if (!s->exp.explored) return;
+    memset(s->exp.explored, 0, sizeof(*s->exp.explored) * EXP_DUNGEONS);
+    if (s->exp.passages) memset(s->exp.passages, 0, sizeof(*s->exp.passages) * EXP_DUNGEONS);
+    if (s->exp.floorInfo) memset(s->exp.floorInfo, 0, sizeof(*s->exp.floorInfo) * EXP_DUNGEONS);
     for (int r = 0; r < MAP_DUNGEONS * MAP_FLOORS; r++) {
         u32 head = rd32(img + map_record(r) + MAP_HEAD);
         int d = (int)(head >> 16 & 0xff), f = (int)(head >> 8 & 0xff);
