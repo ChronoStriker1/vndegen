@@ -107,8 +107,33 @@ static void test_unreadable_save_preserved(void) {
     rm_tree(save);
 }
 
+static void test_menu_null_event(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+    char p[512];
+    snprintf(p, sizeof p, "%s/ams.cfg", game);
+    write_enc(p, "(:resource (:script-basedir . \"scene\") (:script-basename . \"brs\") (:script-extension . \"bso\") (:script-num-digits . 6)) (:flag-constants (1 . 9000)) (:window (:window-title . \"Test\")) (:menu (entryMap (0 (menu-width . 160) (cp-0-parts . 1) (cp-0-offset-x . 0) (cp-0-offset-y . 0))))");
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    e->systemMode = false;
+    e->wait = W_TEXT;
+    e->menu.show = true;
+    e->menu.autohide = false;
+    menu_draw(e, e->screen);
+    vnbruns_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
+    test_menu_null_event();
     printf("bruns_test ok\n");
     return 0;
 }
