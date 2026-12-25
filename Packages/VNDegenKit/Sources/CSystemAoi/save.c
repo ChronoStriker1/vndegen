@@ -1,4 +1,5 @@
 #include "sa_private.h"
+#include "sa_casepath.h"
 #include <time.h>
 
 #define SAVE_MAGIC 0x41534e56u
@@ -36,12 +37,20 @@ typedef struct Reader {
 } Reader;
 
 static void get(Reader *r, void *out, size_t n) {
-    if (r->p + n > r->n) {
+    if (n > r->n - r->p) {
         r->bad = true;
         memset(out, 0, n);
         return;
     }
     memcpy(out, r->d + r->p, n);
+    r->p += n;
+}
+
+static void skip(Reader *r, size_t n) {
+    if (n > r->n - r->p) {
+        r->bad = true;
+        return;
+    }
     r->p += n;
 }
 
@@ -198,19 +207,22 @@ static bool write_sidecar(SA *s, int slot, int count) {
     sa_mkdirs(dir);
     free(dir);
     char *path = slot_path(s, slot);
-    FILE *f = fopen(path, "wb");
-    bool ok = f && fwrite(w.d, 1, w.n, f) == w.n;
-    if (f) fclose(f);
+    bool ok = sa_write_file(path, w.d, w.n);
     sa_log(s, "save slot %d: %s (%zu bytes)", slot, ok ? "written" : "failed", w.n);
     free(path);
     free(w.d);
     return ok;
 }
 
+static void remove_file(const char *path) {
+    char real[2048];
+    if (sa_path_resolve(path, real, sizeof real) == 1 && !remove(real)) sa_casepath_changed(real);
+}
+
 void sa_save_delete(SA *s, int slot) {
     char *path = sa_pcsave_path(s, slot), *side = slot_path(s, slot);
-    remove(path);
-    remove(side);
+    remove_file(path);
+    remove_file(side);
     sa_log(s, "save slot %d: deleted", slot);
     free(path);
     free(side);
@@ -240,14 +252,46 @@ static bool read_sidecar(SA *s, int slot);
 bool sa_save_read(SA *s, int slot) {
     SaveSummary pc;
     if (!sa_save_summary(s, slot, &pc)) return false;
-    bool ok;
-    if (sidecar_time(s, slot) == pc.time) ok = read_sidecar(s, slot);
-    else {
-        char *path = sa_pcsave_path(s, slot);
-        ok = sa_pcsave_read(s, path);
-        free(path);
-    }
+    if (sidecar_time(s, slot) == pc.time && read_sidecar(s, slot)) return true;
+    char *path = sa_pcsave_path(s, slot);
+    bool ok = sa_pcsave_read(s, path);
+    free(path);
     return ok;
+}
+
+static bool sidecar_valid(const SA *s, const u8 *d, size_t n) {
+    Reader r = {d, n, 0, false};
+    if (get32(&r) != SAVE_MAGIC || get32(&r) != SAVE_VERSION) return false;
+    SaveSummary sum;
+    read_summary(&r, &sum);
+    skip(&r, SA_C_VARS * 4 + SA_F_VARS + SA_G_VARS);
+    skip(&r, TOWN_CELLS * 16 + 8);
+    skip(&r, PARTY_SLOTS * (7 + 10 + 3) * 4 + PARTY_PRESETS * (1 + PARTY_SLOTS * 3) * 4);
+    int items = (int)get32(&r);
+    if (r.bad || items < 0 || items > PARTY_ITEMS) return false;
+    skip(&r, (size_t)items * 8);
+    int roster = (int)get32(&r);
+    if (r.bad || roster < 0 || roster > PARTY_ROSTER) return false;
+    skip(&r, (size_t)roster * 4);
+    int bench = (int)get32(&r);
+    if (r.bad || bench < 0 || bench > PARTY_BENCH) return false;
+    skip(&r, (size_t)bench * 18 * 4);
+    skip(&r, sizeof(*s->exp.explored) * EXP_DUNGEONS + sizeof(*s->exp.passages) * EXP_DUNGEONS + (size_t)EXP_DUNGEONS * EXP_FLOORS * 4 * 4);
+    skip(&r, 12 + PARTY_POSTS * 4);
+    int missions = (int)get32(&r);
+    if (r.bad || missions < 0 || missions > MISSION_LOG) return false;
+    skip(&r, MISSION_LOG * 3 * 4 + 32);
+    int groups = (int)get32(&r);
+    if (r.bad || groups < 0 || groups > EXP_GROUPS) return false;
+    skip(&r, (size_t)groups * (11 + BATTLE_CELLS + EXP_TARGETS * 2) * 4);
+    skip(&r, (sizeof s->maze.event / sizeof(int) + EXP_SPECIALS * 2) * 4);
+    int boxes = (int)get32(&r);
+    if (r.bad || boxes < 0 || boxes > SA_BOXES) return false;
+    skip(&r, (size_t)boxes * sizeof s->vm.boxes[0].file);
+    int edits = (int)get32(&r);
+    if (r.bad || edits < 0 || edits > DUN_EDITS) return false;
+    skip(&r, (size_t)edits * 6 * 4);
+    return !r.bad;
 }
 
 static bool read_sidecar(SA *s, int slot) {
@@ -256,6 +300,11 @@ static bool read_sidecar(SA *s, int slot) {
     u8 *d = sa_read_file(path, &n);
     free(path);
     if (!d) return false;
+    if (!sidecar_valid(s, d, n)) {
+        free(d);
+        sa_log(s, "load slot %d: short", slot);
+        return false;
+    }
     Reader r = {d, n, 0, false};
     if (get32(&r) != SAVE_MAGIC || get32(&r) != SAVE_VERSION) {
         free(d);

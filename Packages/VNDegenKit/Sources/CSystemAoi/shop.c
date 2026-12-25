@@ -60,10 +60,10 @@ enum {
     SMALL = 12,
     HOVER_OK = 1,
     HOVER_BACK = 2,
-    HOVER_ROW = 100,
-    HOVER_BUY = 200,
-    HOVER_SELL = 300,
-    HOVER_CANCEL = 400,
+    HOVER_ROW = 1000,
+    HOVER_BUY = 2000,
+    HOVER_SELL = 3000,
+    HOVER_CANCEL = 4000,
     I_ID = 0,
     I_NAME = 1,
     I_ICON = 3,
@@ -156,6 +156,8 @@ static int sellable(const SA *s, int r) {
     int id = sa_table_int(items(s), r, I_ID), equipped = 0;
     for (int i = 0; i < PARTY_SLOTS; i++)
         if (s->party.unit[i] && s->party.equip[i] == id) equipped++;
+    for (int i = 0; i < s->party.benchCount; i++)
+        if (s->party.bench[i].unit && s->party.bench[i].equip == id) equipped++;
     return sa_party_item_count(&s->party, id) - equipped;
 }
 

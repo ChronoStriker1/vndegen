@@ -78,3 +78,26 @@ private func folder(_ name: String) throws -> URL {
         #expect(router.translate(.key(control, pressed: false)) { $0 } == [.skip(false)])
     }
 }
+
+@Suite struct SystemAoiSaveLocationTests {
+    @Test func exposesBunny3SaveFolder() throws {
+        let root = try folder("systemaoi-saves")
+        let inner = root.appending(path: "Bunny3")
+        let sav = inner.appending(path: "bunny3.sav")
+        try FileManager.default.createDirectory(at: sav, withIntermediateDirectories: true)
+        try vfs(["init.box", "pro.box"]).write(to: inner.appending(path: "box.vfs"))
+        let locations = SystemAoiPlugin().saveLocations(folder: root, dataDirectory: root)
+        #expect(locations.count == 1)
+        #expect(locations[0].directory.lastPathComponent.lowercased() == "bunny3.sav")
+        #expect(locations[0].relativePath("C:/Games/Bunny3/Bunny3.sav/Bunny300.dat") == "Bunny300.dat")
+        #expect(locations[0].relativePath("C:\\Games\\Bunny3\\bunny3.sav\\Bunny3A0.dat") == "Bunny3A0.dat")
+        #expect(locations[0].relativePath("/Games/Bunny3/Bunny3.sav/Bunny3.opt") == "Bunny3.opt")
+        #expect(locations[0].relativePath("C:/Games/Bunny3/Bunny3.sav/../box.vfs") == nil)
+        #expect(locations[0].relativePath("C:/Games/Bunny3/box.vfs") == nil)
+    }
+
+    @Test func returnsEmptyForOtherGames() throws {
+        let root = try folder("systemaoi-nosaves")
+        #expect(SystemAoiPlugin().saveLocations(folder: root, dataDirectory: root).isEmpty)
+    }
+}

@@ -84,7 +84,7 @@ int sa_pvm_find(const Pvm *m, const char *name) {
 bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size) {
     memset(m, 0, sizeof *m);
     Lex l = {(const char *)data, (const char *)data + size};
-    int stack[64], sp = 0, cap = 0, vcap = 0, tcap = 0;
+    int stack[64], sp = 0, cap = 0;
     char word[32];
     while (l.p < l.end) {
         skip_ws(&l);
@@ -117,7 +117,6 @@ bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size) {
             snprintf(ly->name, sizeof ly->name, "%s", parts[0]);
             ly->parent = sp ? stack[sp - 1] : -1;
             ly->diffuse = 0xffffffff;
-            vcap = tcap = 0;
             if (l.p < l.end && *l.p == '{') {
                 l.p++;
                 if (sp < 64) stack[sp++] = m->count;
@@ -147,16 +146,16 @@ bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size) {
             for (int i = 0; i < 3; i++) cur->range[i] = atoi(parts[i]);
             cur->hasRange = true;
         } else if (!strcmp(word, "Face") && n >= 3) {
-            if (cur->tcount == tcap) {
-                tcap = tcap ? tcap * 2 : 64;
-                cur->tri = sa_realloc(cur->tri, sizeof(u16) * 3 * (size_t)tcap);
+            if (cur->tcount == cur->tcap) {
+                cur->tcap = cur->tcap ? cur->tcap * 2 : 64;
+                cur->tri = sa_realloc(cur->tri, sizeof(u16) * 3 * (size_t)cur->tcap);
             }
             for (int i = 0; i < 3; i++) cur->tri[cur->tcount * 3 + i] = (u16)atoi(parts[i]);
             cur->tcount++;
         } else if (!strcmp(word, "Vertex") && n >= 3) {
-            if (cur->vcount == vcap) {
-                vcap = vcap ? vcap * 2 : 64;
-                cur->v = sa_realloc(cur->v, sizeof(PvmVertex) * (size_t)vcap);
+            if (cur->vcount == cur->vcap) {
+                cur->vcap = cur->vcap ? cur->vcap * 2 : 64;
+                cur->v = sa_realloc(cur->v, sizeof(PvmVertex) * (size_t)cur->vcap);
             }
             PvmVertex *v = &cur->v[cur->vcount++];
             memset(v, 0, sizeof *v);

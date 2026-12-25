@@ -192,7 +192,7 @@ static bool parse_wav(Voice *v) {
     bool fmt = false;
     while (p + 8 <= n) {
         u32 len = rd32(d + p + 4);
-        if (!memcmp(d + p, "fmt ", 4) && len >= 16 && p + 8 + len <= n) {
+        if (!memcmp(d + p, "fmt ", 4) && len >= 16 && len <= n - p - 8) {
             if (rd16(d + p + 8) != 1) return false;
             v->pcmChannels = rd16(d + p + 10);
             v->rate = (int)rd32(d + p + 12);
@@ -205,7 +205,8 @@ static bool parse_wav(Voice *v) {
             v->pcmFrames = len / (u32)(v->pcmChannels * v->pcmBits / 8);
             return true;
         }
-        p += 8 + len + (len & 1);
+        if (len > n - p - 8) break;
+        p += 8 + (size_t)len + (len & 1);
     }
     return false;
 }

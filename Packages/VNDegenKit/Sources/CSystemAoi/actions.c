@@ -56,7 +56,9 @@ void sa_actions_enter(SA *s) {
     for (int k = 0; k < d->crystalCount; k++) {
         int shift, *w = crystal_word(s, k, &shift);
         if (!w || ((u32)*w >> shift & 0xff) != CRYSTAL_OPENED) continue;
-        i32 *obj = &d->cell[d->crystal[k][1] * DUN_SIDE + d->crystal[k][0]][CELL_OBJECT];
+        int cx = d->crystal[k][0], cy = d->crystal[k][1];
+        if (cx < 0 || cx >= DUN_SIDE || cy < 0 || cy >= DUN_SIDE) continue;
+        i32 *obj = &d->cell[cy * DUN_SIDE + cx][CELL_OBJECT];
         if (*obj == OBJECT_CRYSTAL) *obj = OBJECT_OPENED;
     }
 }

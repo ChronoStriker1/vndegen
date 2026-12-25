@@ -775,9 +775,9 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
     sa_actions_enter(s);
     if (fresh) {
         e->steps = 0;
-        s->vm.c[C_SINCE_BATTLE] = 1;
-        s->vm.c[C_EXP_ACTIONS] = 1;
         if (!e->resuming) {
+            s->vm.c[C_SINCE_BATTLE] = 1;
+            s->vm.c[C_EXP_ACTIONS] = 1;
             int left = s->vm.c[C_RANK_MAX] - sa_party_rank(&s->party);
             s->vm.c[C_SGP] = left > 0 ? left : 0;
             memset(e->special, 0, sizeof e->special);
@@ -828,7 +828,10 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
 static void enter(SA *s, int dungeon, int floor, bool autosave) {
     Expedition *e = &s->exp;
     bool fresh = !e->active;
-    if (!load_floor(s, dungeon, floor, autosave)) return;
+    if (!load_floor(s, dungeon, floor, autosave)) {
+        e->resuming = false;
+        return;
+    }
     static const int first[] = {HOOK_SETUP, HOOK_DUNGEON, HOOK_FLOOR}, next[] = {HOOK_FLOOR}, resumed[] = {HOOK_DUNGEON};
     if (e->resuming || fresh) s->vm.c[C_EXP_GROUP] = 0;
     if (e->resuming) run_hooks(s, resumed, 1, AFTER_WALK);
@@ -947,6 +950,7 @@ static void begin_battle(SA *s, const char *group, const int *cells) {
             if (buffs[k][1] == STAT_DEFENCE) f->stat[STAT_RESIST] += amount;
         }
         s->exp.special[buffs[k][0] - 1]--;
+        if (buffs[k][0] == SPECIAL_SPEED) sa_battle_roll_order(&s->battle);
     }
     for (int i = 0; i < s->battle.count; i++) {
         Fighter *f = &s->battle.f[i];
@@ -1051,7 +1055,7 @@ void sa_exp_chain_battle(SA *s, const char *name) {
         return;
     }
     snprintf(e->chain, sizeof e->chain, "%s", name);
-    if (e->after == AFTER_WALK) e->after = AFTER_CHAIN;
+    if (e->after == AFTER_WALK || e->after == AFTER_BATTLE_END) e->after = AFTER_CHAIN;
     sa_log(s, "chain battle: %s", name);
 }
 

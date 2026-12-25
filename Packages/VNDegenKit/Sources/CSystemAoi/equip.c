@@ -35,6 +35,10 @@ enum {
     ROWS = 23,
     HOVER_BACK = 1,
     HOVER_UNEQUIP = 2,
+    HOVER_UNIT_UP = 3,
+    HOVER_UNIT_DOWN = 4,
+    HOVER_ITEM_UP = 5,
+    HOVER_ITEM_DOWN = 6,
     HOVER_UNIT = 100,
     HOVER_ITEM = 200,
     I_ID = 0,
@@ -63,6 +67,7 @@ static const char *const artNames[ART_COUNT] = {"ite_c00.agf", "ite_c01.agf", "i
                                                 "ite_d05.agf", "ite_d06.agf", "ite_d07.agf", "ite_l01.agf", "ite_l02.agf", "ite_l03.agf"};
 
 static const int tabX[10] = {24, 86, 148, 210, 272, 334, 396, 648, 710, 772};
+static const int barX[2] = {586, 900};
 
 #define NO_EDGE 0xffffffffu
 
@@ -106,7 +111,7 @@ static int equipped_count(SA *s, int id) {
 
 static int equipable(const SA *s, int *rows) {
     int n = 0;
-    for (int i = 0; i < s->party.items && n < ROWS; i++) {
+    for (int i = 0; i < s->party.items && n < PARTY_ITEMS; i++) {
         int r = item_row(&s->equip, s->party.itemId[i]);
         if (r >= 0 && strcmp(sa_table_text(&s->equip.items, r, I_KIND), "宝石"))
             rows[n++] = i;
@@ -114,9 +119,17 @@ static int equipable(const SA *s, int *rows) {
     return n;
 }
 
+static void clamp_scroll(SA *s, int nu, int ni) {
+    Equip *e = &s->equip;
+    int maxU = nu > ROWS ? nu - ROWS : 0, maxI = ni > ROWS ? ni - ROWS : 0;
+    e->unitScroll = clampi(e->unitScroll, 0, maxU);
+    e->itemScroll = clampi(e->itemScroll, 0, maxI);
+}
+
 void sa_equip_open(SA *s) {
     Equip *e = &s->equip;
     e->unit = e->item = e->hover = -1;
+    e->unitScroll = e->itemScroll = 0;
     s->mode = MODE_EQUIP;
     s->dirty = true;
 }
@@ -126,13 +139,17 @@ static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x
 static int hit(SA *s, int x, int y) {
     if (in(x, y, BACK_X, BTN_Y, BTN_W, BTN_H)) return HOVER_BACK;
     if (in(x, y, UNEQUIP_X, BTN_Y, BTN_W, BTN_H)) return HOVER_UNEQUIP;
+    if (in(x, y, barX[0], BAR_TOP_Y, 20, 20)) return HOVER_UNIT_UP;
+    if (in(x, y, barX[0], BAR_END_Y, 20, 20)) return HOVER_UNIT_DOWN;
+    if (in(x, y, barX[1], BAR_TOP_Y, 20, 20)) return HOVER_ITEM_UP;
+    if (in(x, y, barX[1], BAR_END_Y, 20, 20)) return HOVER_ITEM_DOWN;
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int nu = units(s, ms);
-    for (int i = 0; i < nu; i++)
-        if (in(x, y, UNIT_X, ROW_Y + i * ROW_H, UNIT_W, ROW_H)) return HOVER_UNIT + i;
-    int rows[ROWS], ni = equipable(s, rows);
-    for (int i = 0; i < ni; i++)
-        if (in(x, y, ITEM_X, ROW_Y + i * ROW_H, ITEM_W, ROW_H)) return HOVER_ITEM + i;
+    int rows[PARTY_ITEMS], nu = units(s, ms), ni = equipable(s, rows);
+    clamp_scroll(s, nu, ni);
+    for (int i = 0; i < ROWS && s->equip.unitScroll + i < nu; i++)
+        if (in(x, y, UNIT_X, ROW_Y + i * ROW_H, UNIT_W, ROW_H)) return HOVER_UNIT + s->equip.unitScroll + i;
+    for (int i = 0; i < ROWS && s->equip.itemScroll + i < ni; i++)
+        if (in(x, y, ITEM_X, ROW_Y + i * ROW_H, ITEM_W, ROW_H)) return HOVER_ITEM + s->equip.itemScroll + i;
     return -1;
 }
 
@@ -168,7 +185,6 @@ static void draw(SA *s) {
     sa_blit(fb, e->art[ART_UNITS], UNIT_X, PANEL_Y);
     sa_blit(fb, e->art[ART_ITEMS], ITEM_X, PANEL_Y);
     for (int i = 0; i < 10; i++) sa_blit_rect(fb, e->art[ART_TAB0 + i], 0, 0, 60, 20, tabX[i], TAB_Y);
-    static const int barX[2] = {586, 900};
     for (int i = 0; i < 2; i++) {
         sa_blit(fb, e->art[ART_BAR], barX[i], BAR_Y);
         sa_blit_rect(fb, e->art[ART_BAR_TOP], 0, 0, 20, 20, barX[i], BAR_TOP_Y);
@@ -177,11 +193,13 @@ static void draw(SA *s) {
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int nu = units(s, ms);
-    for (int i = 0; i < nu; i++) {
-        const Member *m = &ms[i];
+    int rows[PARTY_ITEMS], nu = units(s, ms), ni = equipable(s, rows);
+    clamp_scroll(s, nu, ni);
+    for (int i = 0; i < ROWS && e->unitScroll + i < nu; i++) {
+        int u = e->unitScroll + i;
+        const Member *m = &ms[u];
         int y = ROW_Y + i * ROW_H;
-        int frame = e->unit == i ? 2 : e->hover == HOVER_UNIT + i ? 3 : 0;
+        int frame = e->unit == u ? 2 : e->hover == HOVER_UNIT + u ? 3 : 0;
         sa_blit_rect(fb, e->art[ART_UNIT_ROWS], 0, frame * ROW_H, UNIT_W, ROW_H, UNIT_X, y);
         int post = sa_party_post_of(p, m->unit);
         int bi = sa_party_member_badge(p, m);
@@ -196,11 +214,10 @@ static void draw(SA *s) {
         int ir = *m->equip ? item_row(e, *m->equip) : -1;
         if (ir >= 0) text(fb, sa_table_text(&e->items, ir, I_NAME), EQUIP_X, y + TEXT_DY, TEXT_SIZE, 0x000000);
     }
-    int rows[ROWS], ni = equipable(s, rows);
-    for (int i = 0; i < ni; i++) {
-        int idx = rows[i], y = ROW_Y + i * ROW_H, id = p->itemId[idx], total = p->itemCount[idx];
+    for (int i = 0; i < ROWS && e->itemScroll + i < ni; i++) {
+        int k = e->itemScroll + i, idx = rows[k], y = ROW_Y + i * ROW_H, id = p->itemId[idx], total = p->itemCount[idx];
         int free = total - equipped_count(s, id);
-        int frame = free <= 0 ? 4 : e->item == i ? 2 : e->hover == HOVER_ITEM + i ? 3 : 0;
+        int frame = free <= 0 ? 4 : e->item == k ? 2 : e->hover == HOVER_ITEM + k ? 3 : 0;
         sa_blit_rect(fb, e->art[ART_ITEM_ROWS], 0, frame * ROW_H, ITEM_W, ROW_H, ITEM_X, y);
         int r = item_row(e, id);
         Image *ic = icon_for(s, r);
@@ -223,12 +240,21 @@ static void apply(SA *s) {
     Party *p = &s->party;
     if (e->unit < 0 || e->item < 0) return;
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int rows[ROWS], nu = units(s, ms);
-    equipable(s, rows);
-    if (e->unit >= nu) return;
+    int rows[PARTY_ITEMS], nu = units(s, ms), ni = equipable(s, rows);
+    if (e->unit >= nu || e->item >= ni) return;
     int idx = rows[e->item], id = p->itemId[idx];
     if (p->itemCount[idx] - equipped_count(s, id) > 0 || *ms[e->unit].equip == id) *ms[e->unit].equip = id;
     e->unit = e->item = -1;
+}
+
+void sa_equip_wheel(SA *s, int notches) {
+    if (s->mode != MODE_EQUIP) return;
+    Member ms[PARTY_SLOTS + PARTY_BENCH];
+    int rows[PARTY_ITEMS], nu = units(s, ms), ni = equipable(s, rows);
+    if (s->mouseX >= UNIT_X && s->mouseX < ITEM_X && nu > ROWS) s->equip.unitScroll -= notches;
+    else s->equip.itemScroll -= notches;
+    clamp_scroll(s, nu, ni);
+    s->dirty = true;
 }
 
 bool sa_equip_frame(SA *s) {
@@ -253,6 +279,14 @@ bool sa_equip_frame(SA *s) {
             int nu = units(s, ms);
             if (e->unit >= 0 && e->unit < nu) *ms[e->unit].equip = 0;
             e->unit = e->item = -1;
+        } else if (h == HOVER_UNIT_UP || h == HOVER_UNIT_DOWN || h == HOVER_ITEM_UP || h == HOVER_ITEM_DOWN) {
+            Member ms[PARTY_SLOTS + PARTY_BENCH];
+            int rows[PARTY_ITEMS], nu = units(s, ms), ni = equipable(s, rows);
+            if (h == HOVER_UNIT_UP) e->unitScroll--;
+            else if (h == HOVER_UNIT_DOWN) e->unitScroll++;
+            else if (h == HOVER_ITEM_UP) e->itemScroll--;
+            else e->itemScroll++;
+            clamp_scroll(s, nu, ni);
         } else if (h >= HOVER_ITEM) {
             e->item = h - HOVER_ITEM;
             apply(s);

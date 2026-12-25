@@ -217,9 +217,9 @@ typedef struct PvmLayer {
     int range[3];
     bool hasTranslate, hasRange;
     PvmVertex *v;
-    int vcount;
+    int vcount, vcap;
     u16 *tri;
-    int tcount;
+    int tcount, tcap;
 } PvmLayer;
 
 typedef struct Pvm {
@@ -575,7 +575,7 @@ typedef struct Bench {
 #define PARTY_RESERVE 5
 #define PARTY_POSTS 30
 
-#define PARTY_BENCH 16
+#define PARTY_BENCH PARTY_ROSTER
 
 typedef struct Party {
     Table units, abilities;
@@ -647,7 +647,7 @@ int sa_party_post_effect(const Party *p, int unit, int post);
 int sa_party_post_index(const Party *p, const char *name);
 void sa_party_set_post(Party *p, int post, int unit);
 void sa_party_unit_stats(const Party *p, int row, int level, int *out);
-void sa_party_unbench(Party *p, Vfs *vfs, int index, int slot);
+bool sa_party_unbench(Party *p, Vfs *vfs, int index, int slot);
 int sa_party_members(const Party *p);
 int sa_party_max_hp(const Party *p, int slot);
 int sa_party_max_mp(const Party *p, int slot);
@@ -729,6 +729,7 @@ void sa_battle_set_ranks(Battle *b, int keep);
 void sa_battle_free(Battle *b);
 bool sa_battle_start(Battle *b, Vfs *vfs, const char *group, const char *backdrop, u32 seed);
 bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, Image *backdrop, int boardSet, u32 seed);
+void sa_battle_roll_order(Battle *b);
 bool sa_battle_roll(Battle *b, const char *group, u32 seed, int *cells);
 int sa_battle_board_size(const Battle *b, int party);
 void sa_battle_unit_stats(const Battle *b, int row, int level, int *out);

@@ -173,7 +173,6 @@ typedef struct Note {
     int who, damage;
 } Note;
 
-static void roll_order(Battle *b);
 static void opening(Battle *b);
 static void finish_check(Battle *b);
 
@@ -410,7 +409,10 @@ bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, I
     b->rng = seed ? seed : 0x9e3779b9u;
     b->fadeMs = BATTLE_FADE_MS;
     int g = row_by_text(&b->groups, 2, group);
-    if (g < 0) return false;
+    if (g < 0) {
+        sa_image_free(backdrop);
+        return false;
+    }
     for (int s = 0; s < PARTY_SLOTS; s++) {
         if (!b->party->unit[s]) continue;
         Fighter *f = &b->f[b->count++];
@@ -477,7 +479,7 @@ bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, I
     memcpy(b->startUnit, b->party->unit, sizeof b->startUnit);
     opening(b);
     finish_check(b);
-    roll_order(b);
+    sa_battle_roll_order(b);
     return true;
 }
 
@@ -896,7 +898,7 @@ static void act(Battle *b, int who) {
     if (s >= 0) use_skill(b, who, s, o->aim);
 }
 
-static void roll_order(Battle *b) {
+void sa_battle_roll_order(Battle *b) {
     b->orderCount = 0;
     for (int i = 0; i < b->count; i++)
         if (alive(&b->f[i])) b->order[b->orderCount++] = i;
@@ -910,6 +912,7 @@ static void roll_order(Battle *b) {
             }
         }
 }
+
 
 static const u32 lineMs[3] = {906, 520, 340}, firstMs[3] = {500, 370, 300};
 
@@ -1032,7 +1035,7 @@ bool sa_battle_tick(Battle *b, u32 ms) {
         while (b->next < b->orderCount && !alive(&b->f[b->order[b->next]])) b->next++;
         if (b->next >= b->orderCount) {
             b->acting = false;
-            roll_order(b);
+            sa_battle_roll_order(b);
             break;
         }
         b->queueing = true;

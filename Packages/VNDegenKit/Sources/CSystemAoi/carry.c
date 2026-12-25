@@ -77,7 +77,7 @@ void sa_carry_register(SA *s) {
     memcpy(d + HEAD, b, BLOCK_BYTES);
     char *dir = sa_fmt("%s/vndegen", s->saveDir), *path = own_path(s);
     sa_mkdirs(dir);
-    sa_write_file(path, d, HEAD + BLOCK_BYTES);
+    bool ok = sa_write_file(path, d, HEAD + BLOCK_BYTES);
     free(dir);
     free(path);
     free(d);
@@ -90,7 +90,8 @@ void sa_carry_register(SA *s) {
         free(opt);
     }
     free(b);
-    sa_log(s, "carry-over registered: food %d, money %d, resources %d", s->vm.c[C_FOOD], s->vm.c[C_MONEY], s->vm.c[C_RESOURCES]);
+    if (ok) sa_log(s, "carry-over registered: food %d, money %d, resources %d", s->vm.c[C_FOOD], s->vm.c[C_MONEY], s->vm.c[C_RESOURCES]);
+    else sa_log(s, "carry-over registration failed");
 }
 
 static int free_count(Party *p, int id) {

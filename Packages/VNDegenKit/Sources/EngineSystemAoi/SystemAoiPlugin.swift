@@ -22,6 +22,18 @@ nonisolated public struct SystemAoiPlugin: EnginePlugin {
         return SystemAoiSession(launch, root: layout.url(in: launch.folder))
     }
 
+    public func saveLocations(folder: URL, dataDirectory: URL) -> [SaveLocation] {
+        guard let layout = SystemAoiLayout(FolderProbe(scanning: folder)) else { return [] }
+        let directory = FileCase.resolve("Bunny3.sav", in: layout.url(in: folder))
+        return [SaveLocation(directory: directory) { path in Self.saveRelativePath(path) }]
+    }
+
+    nonisolated static func saveRelativePath(_ path: String) -> String? {
+        let parts = path.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map(String.init)
+        guard let at = parts.lastIndex(where: { $0.lowercased() == "bunny3.sav" }), at + 1 < parts.count else { return nil }
+        return SaveLocation.insideFolder(parts[(at + 1)...].joined(separator: "/"))
+    }
+
     public var defaultControls: ControlLayout { .visualNovel }
 
     public var defaultControlChanges: [ControlInput: ControlAction] {

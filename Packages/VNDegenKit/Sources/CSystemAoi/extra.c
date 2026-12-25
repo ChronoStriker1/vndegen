@@ -160,6 +160,10 @@ static void load_samples(SA *s) {
         return;
     }
     int count = rd16(h + 4), size = rd16(h + 6);
+    if (size < 0x12) {
+        fclose(f);
+        return;
+    }
     u8 *index = sa_alloc((size_t)count * size + 8);
     if (fread(index, 1, (size_t)count * size + 8, f) != (size_t)count * size + 8) {
         free(index);
@@ -1514,7 +1518,8 @@ static void click(SA *s, int h) {
 }
 
 void sa_extra_wheel(SA *s, int notches) {
-    if (s->mode != MODE_EXTRA) return;
+    int p = s->extra.page;
+    if (s->mode != MODE_EXTRA || (p != PAGE_CG && p != PAGE_SCENES && p != PAGE_SCENARIOS && !book_page(p))) return;
     scroll_by(s, notches > 0 ? -1 : 1);
 }
 
