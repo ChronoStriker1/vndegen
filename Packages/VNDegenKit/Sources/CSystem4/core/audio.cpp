@@ -253,11 +253,14 @@ void Audio::render(float *out, int frames) {
 
 void Audio::renderMix(float *out, int frames) {
     std::lock_guard<std::mutex> lock(mu_);
+    auto mv = groupVolume_.find(0);
+    float master = mv == groupVolume_.end() ? 1.0f : mv->second / 100.0f;
     for (auto &[h, pp] : players_) {
         Player &p = *pp;
         if (!p.playing || p.paused) continue;
         auto gv = groupVolume_.find(p.group);
         float group = gv == groupVolume_.end() ? 1.0f : gv->second / 100.0f;
+        if (p.group != 0) group *= master;
         for (int i = 0; i < frames; i++) {
             if (p.fadeLen > 0) {
                 p.fadePos++;
@@ -280,6 +283,7 @@ void Audio::renderMix(float *out, int frames) {
         int got = stream_(streamBuf_.data(), frames);
         auto gv = groupVolume_.find(streamGroup_);
         float v = streamVolume_ * (gv == groupVolume_.end() ? 1.0f : gv->second / 100.0f);
+        if (streamGroup_ != 0) v *= master;
         for (int i = 0; i < got * 2; i++) out[i] += streamBuf_[i] * v;
     }
     for (int i = 0; i < frames * 2; i++) out[i] = std::clamp(out[i], -1.0f, 1.0f);

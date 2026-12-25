@@ -98,6 +98,35 @@ void testMixerDefault(const std::string &dir) {
           "unmuting an untouched group keeps playback at 100%");
 }
 
+void testMasterVolume(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    int h = g.audio.open(makeConstantWav(4096, 16384));
+    g.audio.setGroup(h, 1);
+    g.audio.play(h);
+    std::vector<float> out(64 * 2, 0.0f);
+    g.audio.render(out.data(), 64);
+    check(std::fabs(out[10] - 0.5f) < 0.01f, "unset master keeps group 1 playback at full loudness");
+
+    callHll("SystemService.SetMixerVolume", {{HllArg::Int, 0}, {HllArg::Int, 50}});
+    g.audio.render(out.data(), 64);
+    check(std::fabs(out[10] - 0.25f) < 0.01f, "master 50% halves group 1 playback, got " + std::to_string(out[10]));
+
+    g.audio.stop(h);
+    g.audio.setStream([](float *dst, int frames) {
+        for (int i = 0; i < frames * 2; i++) dst[i] = 0.4f;
+        return frames;
+    }, 1, 100);
+    g.audio.render(out.data(), 64);
+    check(std::fabs(out[10] - 0.2f) < 0.01f, "master 50% halves group 1 stream, got " + std::to_string(out[10]));
+
+    callHll("SystemService.SetMixerMute", {{HllArg::Int, 0}, {HllArg::Int, 1}});
+    g.audio.render(out.data(), 64);
+    check(std::fabs(out[10]) < 0.001f, "master mute silences stream, got " + std::to_string(out[10]));
+    g.audio.clearStream();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -107,6 +136,7 @@ int main(int argc, char **argv) {
     }
     fs::create_directories(argv[1]);
     testMixerDefault(argv[1]);
+    testMasterVolume(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
