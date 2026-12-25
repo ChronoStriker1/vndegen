@@ -597,3 +597,21 @@ import VNCore
         4648 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
         """
 }
+
+@Suite struct IkuraInputRouterTests {
+    @Test func fractionalScrollNotchesAccumulate() {
+        var router = IkuraInputRouter()
+        #expect(router.scroll(notches: 0.3).isEmpty)
+        #expect(router.scroll(notches: 0.3).isEmpty)
+        #expect(router.scroll(notches: 0.3).isEmpty)
+        #expect(router.scroll(notches: 0.3) == [.wheel(1)])
+        #expect(router.scroll(notches: -0.4).isEmpty)
+        #expect(router.scroll(notches: -0.4).isEmpty)
+        #expect(router.scroll(notches: -0.4) == [.wheel(-1)])
+        #expect(router.scroll(notches: 0.4).isEmpty)
+        _ = router.releaseAll()
+        #expect(router.scroll(notches: 0.4).isEmpty)
+        #expect(router.scroll(notches: 0.4).isEmpty)
+        #expect(router.scroll(notches: 0.4) == [.wheel(1)])
+    }
+}

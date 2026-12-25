@@ -97,6 +97,7 @@ void msg_show(IP *t) {
     win_load(t);
     t->msgOff = t->pendOff;
     t->msgLine = t->pendLine;
+    t->msgRead = t->sc && ip_read_has(t, t->sc->name, t->msgLine);
     snprintf(t->msgVoice, sizeof t->msgVoice, "%s", t->voice);
     log_add(t);
     msg_clear(t);

@@ -217,7 +217,7 @@ typedef struct SaveFile {
     int slots;
     u8 *snap;
     size_t snapSize;
-    bool haveSnap, globalLoaded;
+    bool haveSnap, globalLoaded, blocked;
     u8 *read;
     int readUnits;
     bool readDirty;

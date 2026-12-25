@@ -8,6 +8,10 @@
 #define TABLE 0x14
 #define GLOBAL_AT 0xdc
 #define GLOBAL_END 0x114
+#define RAIDY2_SETTINGS_AT 0xdc
+#define RAIDY2_GLOBAL_AT 0x1dc
+#define RAIDY2_GLOBAL_END 0x25d
+#define RAIDY2_READ_UNITS 200
 #define TEXT_AT 0x0c
 #define TEXT_END 0x10c
 #define THUMB_AT 0x114
@@ -93,10 +97,41 @@ static void getname(Rd *r, char out[16]) {
     r->at += NAME_LEN;
 }
 
+static void move_damaged_save(IK *t) {
+    if (!t->save.path || t->save.blocked) return;
+    char *bak = ik_fmt("%s.damaged", t->save.path);
+    for (int i = 1; ik_file_exists(bak); i++) {
+        free(bak);
+        bak = ik_fmt("%s.damaged.%d", t->save.path, i);
+    }
+    if (rename(t->save.path, bak) == 0) {
+        ik_casepath_changed(t->save.path);
+        ik_log(t, "unreadable save %s moved to %s", t->save.path, bak);
+    } else {
+        t->save.blocked = true;
+        ik_log(t, "unreadable save %s could not be moved aside; refusing to overwrite", t->save.path);
+    }
+    free(bak);
+}
+
 static u8 *read_save(IK *t, size_t *size) {
     u8 *d = t->save.path ? ik_read_file(t->save.path, size) : NULL;
     if (d && *size >= HEAD_SIZE) return d;
     free(d);
+    if (t->save.path && ik_file_exists(t->save.path)) move_damaged_save(t);
+    if (t->automap.bits) {
+        size_t sz = RAIDY2_GLOBAL_END + 8 + (size_t)RAIDY2_READ_UNITS * READ_UNIT;
+        *size = sz;
+        d = ik_alloc(sz);
+        wr32(d, (u32)t->save.slots);
+        wr32(d + 4, RAIDY2_SETTINGS_AT);
+        wr32(d + 8, RAIDY2_GLOBAL_AT);
+        wr32(d + 12, RAIDY2_GLOBAL_END);
+        for (int i = 0; i < SETTINGS_USED; i++) wr32(d + RAIDY2_SETTINGS_AT + 4 * i, (u32)defaultSettings[i]);
+        wr32(d + RAIDY2_GLOBAL_END, RAIDY2_READ_UNITS);
+        wr32(d + RAIDY2_GLOBAL_END + 4, RAIDY2_READ_UNITS * READ_UNIT);
+        return d;
+    }
     *size = HEAD_SIZE;
     d = ik_alloc(HEAD_SIZE);
     memset(d, 0, HEAD_SIZE);
@@ -107,7 +142,7 @@ static u8 *read_save(IK *t, size_t *size) {
 }
 
 static void write_save(IK *t, const u8 *d, size_t n) {
-    if (!t->save.path) return;
+    if (!t->save.path || t->save.blocked) return;
     char *dir = ik_strdup(t->save.path);
     char *slash = strrchr(dir, '/');
     if (slash) {
@@ -115,18 +150,80 @@ static void write_save(IK *t, const u8 *d, size_t n) {
         ik_mkdirs(dir);
     }
     free(dir);
-    if (!ik_write_file(t->save.path, d, n)) ik_log(t, "can't write %s", t->save.path);
+    if (ik_write_file(t->save.path, d, n)) ik_casepath_changed(t->save.path);
+    else ik_log(t, "can't write %s", t->save.path);
+}
+
+static bool global_span(const u8 *d, size_t n, u32 *at, u32 *len);
+static bool read_span(const u8 *d, size_t n, u32 *at, int *units);
+
+static bool compact_slot(u8 **d, size_t *n, int targetSlot, const u8 *blk, size_t len) {
+    const u8 *src = *d;
+    size_t sn = *n;
+    u32 slots = rd32(src);
+    if (!slots || slots > 1000 || TABLE + 4 * (size_t)slots > sn || targetSlot < 0 || (u32)targetSlot >= slots) return false;
+    size_t base = HEAD_SIZE;
+    if (TABLE + 4 * (size_t)slots > base) base = TABLE + 4 * (size_t)slots;
+    u32 gat, glen;
+    if (global_span(src, sn, &gat, &glen) && (size_t)gat + glen > base) base = (size_t)gat + glen;
+    u32 rat;
+    int runits;
+    if (read_span(src, sn, &rat, &runits) && (size_t)rat + (size_t)runits * READ_UNIT > base)
+        base = (size_t)rat + (size_t)runits * READ_UNIT;
+    if (base > sn) return false;
+    u32 sat = rd32(src + 4);
+    bool moveSettings = sat >= base;
+    if (moveSettings && (sat > sn || sn - sat < SETTINGS * 4)) return false;
+    size_t total = base + (moveSettings ? SETTINGS * 4 : 0) + len;
+    for (u32 i = 0; i < slots; i++) {
+        if ((int)i == targetSlot) continue;
+        u32 at = rd32(src + TABLE + 4 * i);
+        if (!at) continue;
+        if (at < base || at > sn || sn - at < 4) return false;
+        u32 slen = rd32(src + at);
+        if (slen < STATE_AT || slen > sn - at) return false;
+        total += slen;
+    }
+    u8 *out = ik_alloc(total);
+    memcpy(out, src, base);
+    size_t pos = base;
+    if (moveSettings) {
+        wr32(out + 4, (u32)pos);
+        memcpy(out + pos, src + sat, SETTINGS * 4);
+        pos += SETTINGS * 4;
+    }
+    for (u32 i = 0; i < slots; i++) {
+        if ((int)i == targetSlot) {
+            wr32(out + TABLE + 4 * i, (u32)pos);
+            memcpy(out + pos, blk, len);
+            pos += len;
+        } else {
+            u32 at = rd32(src + TABLE + 4 * i);
+            if (!at) continue;
+            u32 slen = rd32(src + at);
+            wr32(out + TABLE + 4 * i, (u32)pos);
+            memcpy(out + pos, src + at, slen);
+            pos += slen;
+        }
+    }
+    free(*d);
+    *d = out;
+    *n = pos;
+    return true;
 }
 
 static void store_block(u8 **d, size_t *n, u32 headField, const u8 *blk, size_t len) {
     u32 at = rd32(*d + headField);
-    u32 old = at && at + 4 <= *n ? (headField >= TABLE ? rd32(*d + at) : (u32)len) : 0;
-    if (!at || old != len || at + len > *n) {
-        at = (u32)*n;
-        *d = ik_realloc(*d, *n + len);
-        *n += len;
-        wr32(*d + headField, at);
+    u32 old = at && at <= *n && *n - at >= 4 ? (headField >= TABLE ? rd32(*d + at) : (u32)len) : 0;
+    if (at && old == len && len <= *n - at) {
+        memcpy(*d + at, blk, len);
+        return;
     }
+    if (headField >= TABLE && at && compact_slot(d, n, (int)((headField - TABLE) / 4), blk, len)) return;
+    at = (u32)*n;
+    *d = ik_realloc(*d, *n + len);
+    *n += len;
+    wr32(*d + headField, at);
     memcpy(*d + at, blk, len);
 }
 
@@ -142,7 +239,7 @@ static void load_settings(IK *t) {
     size_t n;
     u8 *d = read_save(t, &n);
     u32 at = rd32(d + 4);
-    if (at && at + SETTINGS_USED * 4 <= n)
+    if (at && at <= n && n - at >= SETTINGS_USED * 4)
         for (int i = 0; i < SETTINGS_USED; i++) t->settings[i] = (i32)rd32(d + at + 4 * i);
     free(d);
     settings_apply(t);
@@ -562,13 +659,17 @@ static bool load_slot(IK *t, int slot) {
     if (slot < 0 || slot >= t->save.slots) return false;
     size_t n;
     u8 *d = read_save(t, &n);
+    if ((size_t)TABLE + 4 * (size_t)slot + 4 > n) {
+        free(d);
+        return false;
+    }
     u32 at = rd32(d + TABLE + 4 * (u32)slot);
-    if (!at || at + STATE_AT > n) {
+    if (!at || at > n || n - at < STATE_AT) {
         free(d);
         return false;
     }
     u32 size = rd32(d + at);
-    if (at + size > n || size < STATE_AT) {
+    if (size < STATE_AT || size > n - at) {
         free(d);
         return false;
     }
@@ -599,7 +700,7 @@ static bool load_slot(IK *t, int slot) {
         get32(&r);
         get32(&r);
         u32 size = get32(&r);
-        if (r.at + size > r.n) r.bad = true;
+        if (size > r.n - r.at) r.bad = true;
         else {
             memcpy(t->automap.bits, r.p + r.at, size < t->automap.size ? size : t->automap.size);
             r.at += size;
@@ -712,8 +813,13 @@ static void slot_info(IK *t, int first, int count, int img, int dateBase, int ms
     Image *thumbs = img >= 0 && img < t->imageCount ? t->images[img] : NULL;
     for (int i = 0; i < count; i++) {
         int slot = first + i;
-        u32 at = slot >= 0 && slot < t->save.slots ? rd32(d + TABLE + 4 * (u32)slot) : 0;
-        bool ok = at && at + STATE_AT <= n;
+        bool inRange = slot >= 0 && slot < t->save.slots && (size_t)TABLE + 4 * (size_t)slot + 4 <= n;
+        u32 at = inRange ? rd32(d + TABLE + 4 * (u32)slot) : 0;
+        bool ok = inRange && at && at <= n && n - at >= STATE_AT;
+        if (ok) {
+            u32 size = rd32(d + at);
+            if (size < STATE_AT || size > n - at) ok = false;
+        }
         flag_put(t, flagBase + i, ok);
         if (!ok) {
             vm_set_text(t, dateBase + i, "", 0);
@@ -744,7 +850,7 @@ bool save_exec(IK *t, u16 op, const u8 *a, int n) {
     case 0x0a00: {
         char name[16];
         int k = 0;
-        while (k < n && k < 15 && a[k]) {
+        while (k < n && k < NAME_LEN && a[k]) {
             name[k] = (char)a[k];
             k++;
         }
@@ -752,6 +858,7 @@ bool save_exec(IK *t, u16 op, const u8 *a, int n) {
         t->save.slots = 50;
         if (n >= NAME_LEN + 4) t->save.slots = (int)rd32(a + n - 4);
         free(t->save.path);
+        t->save.blocked = false;
         t->save.path = ik_fmt("%s/%s", t->saveDir, name);
         char real[2048];
         if (ik_casepath_resolve(t->save.path, real, sizeof real) >= 0) {

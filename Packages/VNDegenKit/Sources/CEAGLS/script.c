@@ -424,6 +424,7 @@ Script *script_parse(const char *name, const u8 *data, size_t size) {
         if (ps.p == before) ps.p++;
     }
     close_chain(&ps);
+    ps.stmt = ps.p;
     emit(&ps, I_NOP);
     return s;
 }

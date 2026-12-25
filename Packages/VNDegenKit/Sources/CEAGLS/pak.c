@@ -46,6 +46,12 @@ bool pak_open(Pak *p, const char *dir, const char *base) {
     if (entry > 40) entry = 40;
     bool longOff = entry == 40;
     size_t nameLen = longOff ? 0x18 : 0x14;
+    if (entry < nameLen + (longOff ? 12 : 8) || len < entry) {
+        free(raw);
+        fclose(p->f);
+        p->f = NULL;
+        return false;
+    }
     u64 first = rd32(raw + nameLen);
     for (size_t o = 0; o + entry <= len && raw[o]; o += entry) {
         char name[0x19] = {0};

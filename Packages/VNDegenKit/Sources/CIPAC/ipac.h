@@ -190,6 +190,12 @@ typedef struct LogEntry {
     char voice[32];
 } LogEntry;
 
+typedef struct ReadScript {
+    char *name;
+    u8 *bits;
+    int bytes;
+} ReadScript;
+
 typedef struct UI UI;
 
 typedef struct VListItem {
@@ -254,7 +260,10 @@ struct IP {
     char viewerBase[96];
     int viewerIndex;
     u8 *sys;
-    bool sysDirty;
+    bool sysDirty, sysBlocked;
+    ReadScript *readScripts;
+    int readScriptCount;
+    bool readDirty, readBlocked;
 
     char ruleName[96];
     int speed;
@@ -275,6 +284,7 @@ struct IP {
     u32 msgStart;
     char voice[32];
     int msgOff, msgLine;
+    bool msgRead;
     char msgVoice[32];
     int pendOff, pendLine;
     char pendingName[96];
@@ -385,5 +395,8 @@ bool anim_pos(IP *t, const Obj *o, int *x, int *y);
 void viewer_open(IP *t, int page, int slot);
 void viewer_next(IP *t);
 void load_system(IP *t);
+bool ip_read_has(IP *t, const char *script, int line);
+void ip_read_mark(IP *t, const char *script, int line);
+void ip_read_free(IP *t);
 
 #endif

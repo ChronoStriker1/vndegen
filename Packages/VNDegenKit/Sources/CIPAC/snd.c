@@ -145,6 +145,15 @@ static Voice *voice_open(IP *t, u8 *data, size_t size, const char *what) {
         free(v);
         return NULL;
     }
+    if (v->wav.channels < 1 || v->wav.channels > 8) {
+        char *u = ip_sjis_to_utf8(what);
+        ip_log(t, "unsupported channel count %u in %s", v->wav.channels, u);
+        free(u);
+        drwav_uninit(&v->wav);
+        free(data);
+        free(v);
+        return NULL;
+    }
     v->channels = (int)v->wav.channels;
     v->step = (double)v->wav.sampleRate / (double)t->audioRate;
     v->gain = v->target = 1;

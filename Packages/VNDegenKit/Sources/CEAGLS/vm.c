@@ -355,6 +355,7 @@ static void run_thread(EG *e, Thread *t) {
         case I_TEXT:
             t->msgOff = t->pc >= 2 && t->sc->ins[t->pc - 2].op == I_NAME ? t->sc->ins[t->pc - 2].off : in->off;
             if (!e->nameFresh) msg_name(e, NULL, NULL);
+            e->textRead = eg_read_has(e, t->sc ? t->sc->name : "", in->n);
             msg_show(e, in->n, in->s);
             e->nameFresh = false;
             t->wait = W_TEXT;
