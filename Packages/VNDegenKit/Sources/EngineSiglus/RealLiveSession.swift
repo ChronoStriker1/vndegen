@@ -20,7 +20,7 @@ final class RealLiveSession: EngineSession {
     private var frame = CGSize(width: 640, height: 480)
     private var router = SiglusInputRouter()
     private var displayLink: CADisplayLink?
-    private var lastFrame: CFTimeInterval?
+    private var clock = MillisecondClock()
     private var paused = false
     private var stopped = false
 
@@ -77,11 +77,14 @@ final class RealLiveSession: EngineSession {
     }
 
     fileprivate func step() {
-        guard let game, let link = displayLink, !paused else { return }
-        let now = link.timestamp
-        let elapsed = lastFrame.map { min(max((now - $0) * 1000, 0), 100) } ?? 16
-        lastFrame = now
-        guard Int(core.api.reallive_step!(game, UInt32(elapsed.rounded()))) == VNSIGLUS_RUNNING else {
+        guard let link = displayLink else { return }
+        step(at: link.timestamp)
+    }
+
+    func step(at timestamp: TimeInterval) {
+        guard let game, !paused else { return }
+        let elapsed = min(max(clock.tick(at: timestamp), 0), 100)
+        guard Int(core.api.reallive_step!(game, UInt32(elapsed))) == VNSIGLUS_RUNNING else {
             return finish(byGame: true)
         }
         var width: UInt32 = 0, height: UInt32 = 0
@@ -147,7 +150,7 @@ final class RealLiveSession: EngineSession {
     func setPaused(_ paused: Bool) {
         self.paused = paused
         if paused { router.releaseAll().forEach(deliver) }
-        lastFrame = nil
+        clock.reset()
         if let game { core.api.reallive_set_paused!(game, paused ? 1 : 0) }
         if !paused { frameView.takeFocus() }
     }

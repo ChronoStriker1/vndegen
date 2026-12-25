@@ -222,3 +222,44 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
     #expect(session.startFailureReason == "damaged SEEN.TXT")
     #expect(!SiglusEngineLock.inUse)
 }
+
+private nonisolated(unsafe) var realLiveElapsedTotal: UInt32 = 0
+
+@MainActor @Test func realLiveAccumulatesSubMillisecondFrameTime() throws {
+    let root = try folder(["Gameexe.ini": Data()])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = root.appending(path: "data", directoryHint: .isDirectory)
+    var api = VNSiglusApiV1()
+    api.struct_size = UInt32(MemoryLayout<VNSiglusApiV1>.size)
+    api.string_free = { free($0) }
+    api.set_log_file = { _ in }
+    api.set_default_font = { _ in 1 }
+    api.add_font = { _, _, _ in }
+    api.reallive_open = { _, _, _ in OpaquePointer(bitPattern: 1) }
+    api.reallive_step = { _, elapsed in
+        realLiveElapsedTotal += elapsed
+        return Int32(VNSIGLUS_RUNNING)
+    }
+    api.reallive_frame = { _, _, _ in nil }
+    api.reallive_set_paused = { _, _ in }
+    api.reallive_close = { _ in }
+    let launch = GameLaunch(game: Game(id: GameID("rl-clock")), folder: root, dataDirectory: data) {}
+    let session = RealLiveSession(launch, root: root, core: SiglusCore(api: api))
+    session.start()
+    defer { session.terminate() }
+
+    realLiveElapsedTotal = 0
+    session.step(at: 0)
+    #expect(realLiveElapsedTotal == 16)
+    realLiveElapsedTotal = 0
+    for i in 1...120 { session.step(at: Double(i) / 120.0) }
+    #expect(realLiveElapsedTotal == 1000)
+
+    session.setPaused(true)
+    session.setPaused(false)
+    realLiveElapsedTotal = 0
+    session.step(at: 10)
+    realLiveElapsedTotal = 0
+    for i in 1...60 { session.step(at: 10 + Double(i) / 60.0) }
+    #expect(realLiveElapsedTotal == 1000)
+}
