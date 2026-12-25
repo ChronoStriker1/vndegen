@@ -103,7 +103,7 @@ static bool parse_wav(Voice *v) {
     int fmt = 0;
     while (o + 8 <= n) {
         u32 len = yr_le32(d + o + 4);
-        if (!memcmp(d + o, "fmt ", 4) && len >= 16) {
+        if (!memcmp(d + o, "fmt ", 4) && len >= 16 && n - o >= 24) {
             fmt = yr_le16(d + o + 8);
             v->channels = yr_le16(d + o + 10);
             v->rate = (int)yr_le32(d + o + 12);
@@ -117,7 +117,10 @@ static bool parse_wav(Voice *v) {
             v->total = v->wavFrames;
             return true;
         }
-        o += 8 + len + (len & 1);
+        if ((size_t)len > n - o - 8) break;
+        size_t step = 8 + (size_t)len + (size_t)(len & 1);
+        if (step > n - o) break;
+        o += step;
     }
     return false;
 }

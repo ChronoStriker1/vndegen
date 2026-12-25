@@ -676,12 +676,43 @@ static void test_yrrun_releases_click_at_1016ms(void) {
     rmdir(dir);
 }
 
+static void test_corrupt_wav_chunk_does_not_hang(void) {
+    char dir[] = "/tmp/yuris_wav_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    u8 wav1[20] = { 'R', 'I', 'F', 'F', 12, 0, 0, 0, 'W', 'A', 'V', 'E', 'L', 'I', 'S', 'T', 0xf7, 0xff, 0xff, 0xff };
+    u8 wav2[20] = { 'R', 'I', 'F', 'F', 12, 0, 0, 0, 'W', 'A', 'V', 'E', 'L', 'I', 'S', 'T', 0xf8, 0xff, 0xff, 0xff };
+    char p1[512], p2[512];
+    snprintf(p1, sizeof p1, "%s/bad1.wav", dir);
+    snprintf(p2, sizeof p2, "%s/bad2.wav", dir);
+    write_file_bytes(p1, wav1, sizeof wav1);
+    write_file_bytes(p2, wav2, sizeof wav2);
+
+    YR *y = make_save_yr(480, dir);
+    yr_fs_open(y);
+    yr_snd_open(y);
+    ArgSpec a1[] = { arg_str("ID", "b1"), arg_str("FILE", "bad1.wav"), arg_int("PLAY", 1) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, a1, 3);
+    ArgSpec a2[] = { arg_str("ID", "b2"), arg_str("FILE", "bad2.wav"), arg_int("PLAY", 1) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, a2, 3);
+    ArgSpec q[] = { arg_str("ID", "b1"), arg_int("PLAY", 1), arg_var("LET", 1000) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUNDINFO, q, 3);
+    assert(y->vars[1000].ints[0] == 0);
+
+    yr_snd_close(y);
+    yr_fs_close(y);
+    free_save_yr(y);
+    unlink(p1);
+    unlink(p2);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
     test_loose_japanese_files_override_and_read();
     test_movie_audio_does_not_skip_samples();
     test_yrrun_releases_click_at_1016ms();
+    test_corrupt_wav_chunk_does_not_hang();
     puts("yuris_test: ok");
     return 0;
 }
