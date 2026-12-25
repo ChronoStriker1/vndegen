@@ -44,6 +44,9 @@ void Engine::playBgm(const std::string &spec, bool loop) {
     }
     bgmName_ = spec;
     bgmLoop_ = loop;
+    loopBgmPending_ = false;
+    loopBgmHead_.clear();
+    loopBgmTail_.clear();
     if (!name.empty() && name[0] == '*') {
         name = cdTrackFile(atoi(name.c_str() + 1));
         if (name.empty()) {
@@ -82,6 +85,10 @@ void cmdBgmStop(E &e, const std::string &name) {
     e.audio_.stop(AudioMixer::kBgm, fade);
     e.audio_.stop(AudioMixer::kLoopBgmTail, fade);
     e.bgmName_.clear();
+    e.bgmLoop_ = false;
+    e.loopBgmPending_ = false;
+    e.loopBgmHead_.clear();
+    e.loopBgmTail_.clear();
     if (name == "stop") {
         e.audio_.stop(AudioMixer::kWave);
         e.waveName_.clear();

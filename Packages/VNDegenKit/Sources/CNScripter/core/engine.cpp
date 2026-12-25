@@ -124,6 +124,10 @@ void Engine::resetGame(bool fromDefine) {
     trapMode_ = 0;
     for (int c = 0; c < AudioMixer::kChannels; c++) audio_.stop(c);
     bgmName_.clear();
+    bgmLoop_ = false;
+    loopBgmPending_ = false;
+    loopBgmHead_.clear();
+    loopBgmTail_.clear();
     if (fromDefine) {
         defineMode_ = true;
         if (!jumpToLabel("define")) jumpToLine(0);

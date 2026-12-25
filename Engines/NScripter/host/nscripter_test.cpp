@@ -68,7 +68,97 @@ static void testCselBtnColors() {
     vnns_set_glyph_function(nullptr, nullptr);
 }
 
+static void writeWav(const fs::path &path, int frames, int rate = 44100, int16_t sample = 1000) {
+    uint32_t dataSize = uint32_t(frames) * 4;
+    uint32_t riffSize = 36 + dataSize;
+    std::vector<uint8_t> b(44 + dataSize, 0);
+    auto u16 = [&](size_t at, uint16_t v) {
+        b[at] = uint8_t(v);
+        b[at + 1] = uint8_t(v >> 8);
+    };
+    auto u32 = [&](size_t at, uint32_t v) {
+        for (int i = 0; i < 4; i++) b[at + size_t(i)] = uint8_t(v >> (8 * i));
+    };
+    std::memcpy(&b[0], "RIFF", 4);
+    u32(4, riffSize);
+    std::memcpy(&b[8], "WAVEfmt ", 8);
+    u32(16, 16);
+    u16(20, 1);
+    u16(22, 2);
+    u32(24, uint32_t(rate));
+    u32(28, uint32_t(rate) * 4);
+    u16(32, 4);
+    u16(34, 16);
+    std::memcpy(&b[36], "data", 4);
+    u32(40, dataSize);
+    for (int i = 0; i < frames * 2; i++) u16(44 + size_t(i) * 2, uint16_t(sample));
+    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char *>(b.data()), std::streamsize(b.size()));
+}
+
+static void testLoopBgmPendingCleared() {
+    {
+        TempDir dir("vnns-loopbgm-stop");
+        writeWav(dir.path / "head.wav", 44100);
+        writeWav(dir.path / "tail.wav", 44100);
+        writeWav(dir.path / "other.wav", 44100);
+        std::ofstream(dir.path / "0.txt")
+            << "*define\ngame\n*start\n"
+               "loopbgm \"head.wav\",\"tail.wav\"\n"
+               "bgmstop\n"
+               "click\n"
+               "loopbgm \"head.wav\",\"tail.wav\"\n"
+               "stop\n"
+               "click\n"
+               "loopbgm \"head.wav\",\"tail.wav\"\n"
+               "bgmonce \"other.wav\"\n"
+               "click\nend\n";
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        assert(!engine.loopBgmPending_);
+        assert(engine.loopBgmTail_.empty());
+        assert(engine.step(16));
+        assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
+        engine.mouseButton(1, true);
+        engine.mouseButton(1, false);
+        assert(engine.step(16));
+        assert(!engine.loopBgmPending_);
+        assert(engine.step(16));
+        assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
+        engine.mouseButton(1, true);
+        engine.mouseButton(1, false);
+        assert(engine.step(16));
+        assert(!engine.loopBgmPending_);
+        assert(engine.loopBgmHead_.empty());
+        assert(engine.loopBgmTail_.empty());
+        engine.audio_.stop(vnns::AudioMixer::kBgm);
+        assert(engine.step(16));
+        assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
+    }
+    {
+        TempDir dir("vnns-loopbgm-reset");
+        writeWav(dir.path / "head.wav", 44100);
+        writeWav(dir.path / "tail.wav", 44100);
+        std::ofstream(dir.path / "0.txt")
+            << "*define\nglobalon\ngame\n*start\n"
+               "if %200 == 1 goto *after\n"
+               "mov %200,1\n"
+               "loopbgm \"head.wav\",\"tail.wav\"\n"
+               "reset\n"
+               "*after\nclick\nend\n";
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        assert(!engine.loopBgmPending_);
+        assert(engine.step(16));
+        assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
+    }
+}
+
 int main() {
     testCselBtnColors();
+    testLoopBgmPendingCleared();
     return 0;
 }
