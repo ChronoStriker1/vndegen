@@ -549,6 +549,8 @@ void sga_window(SG *g, Image *im, const Res *r, int x, int y, int w, int h) {
         return;
     }
     int l = r->border[0], t = r->border[1], rr = r->border[2], b = r->border[3];
+    if (w < l + rr) l = rr = w / 2;
+    if (h < t + b) t = b = h / 2;
     int iw = im->w, ih = im->h;
     blit(g->fb, g->w, g->h, im, 0, 0, l, t, x, y, l, t, 255);
     blit(g->fb, g->w, g->h, im, l, 0, iw - l - rr, t, x + l, y, w - l - rr, t, 255);

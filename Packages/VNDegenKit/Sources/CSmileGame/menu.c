@@ -67,13 +67,12 @@ struct Menu {
     Guid faceIds[8];
     u8 faceTried[8];
     int faceNext;
-    Image *equipIcons, *guide, *arrow, *arrowSelected, *pageIcons;
+    Image *equipIcons, *guide, *arrow, *pageIcons;
     bool sysLoaded;
 };
 
 static Menu *menu_get(SG *g) {
     SgB *b = sgb(g);
-    if (!b) return NULL;
     if (!b->menu) {
         b->menu = sg_alloc(sizeof(Menu));
         b->menu->bgm = 100;
@@ -91,7 +90,6 @@ void menu_free(SgB *b) {
     img_free(m->equipIcons);
     img_free(m->guide);
     img_free(m->arrow);
-    img_free(m->arrowSelected);
     img_free(m->pageIcons);
     free(m);
     b->menu = NULL;
@@ -112,45 +110,26 @@ static void load_system(SG *g, Menu *m) {
     m->equipIcons = pack_image(g, "samples/common/res/system/equip_icons.png");
     m->guide = pack_image(g, "samples/common/res/system/button_guide.png");
     m->arrow = pack_image(g, "samples/common/res/system/arrow.png");
-    m->arrowSelected = pack_image(g, "samples/common/res/system/arrow_selected.png");
     m->pageIcons = pack_image(g, "samples/common/res/system/page_icons.png");
 }
 
-static const Res *window_res(SG *g, const char *name) {
-    for (int i = 0; i < g->res.count; i++)
-        if (g->res.items[i].kind == RES_WINDOW && strcmp(g->res.items[i].name, name) == 0) return &g->res.items[i];
-    return NULL;
+static void panel(SG *g, int x, int y, int w, int h) {
+    const Res *r;
+    Image *im = sga_default_window(g, &r);
+    sga_window(g, im, r, x, y, w, h);
 }
 
-static void nine(SG *g, const Image *im, const i32 *border, int x, int y, int w, int h, int alpha) {
-    int l = border[0], t = border[1], rr = border[2], b = border[3];
-    if (w < l + rr) l = rr = w / 2;
-    if (h < t + b) t = b = h / 2;
-    int iw = im->w, ih = im->h;
-    blit(g->fb, g->w, g->h, im, 0, 0, l, t, x, y, l, t, alpha);
-    blit(g->fb, g->w, g->h, im, l, 0, iw - l - rr, t, x + l, y, w - l - rr, t, alpha);
-    blit(g->fb, g->w, g->h, im, iw - rr, 0, rr, t, x + w - rr, y, rr, t, alpha);
-    blit(g->fb, g->w, g->h, im, 0, t, l, ih - t - b, x, y + t, l, h - t - b, alpha);
-    blit(g->fb, g->w, g->h, im, l, t, iw - l - rr, ih - t - b, x + l, y + t, w - l - rr, h - t - b, alpha);
-    blit(g->fb, g->w, g->h, im, iw - rr, t, rr, ih - t - b, x + w - rr, y + t, rr, h - t - b, alpha);
-    blit(g->fb, g->w, g->h, im, 0, ih - b, l, b, x, y + h - b, l, b, alpha);
-    blit(g->fb, g->w, g->h, im, l, ih - b, iw - l - rr, b, x + l, y + h - b, w - l - rr, b, alpha);
-    blit(g->fb, g->w, g->h, im, iw - rr, ih - b, rr, b, x + w - rr, y + h - b, rr, b, alpha);
+static void button(SG *g, int x, int y, int w, int h) {
+    const Res *r;
+    Image *im = sga_selectable_window(g, &r);
+    sga_window(g, im, r, x, y, w, h);
 }
 
-static void window(SG *g, const char *name, int x, int y, int w, int h) {
-    const Res *r = window_res(g, name);
-    Image *im = r ? sg_image(g, r->id) : NULL;
-    if (!im) {
-        fill_rect(g->fb, g->w, g->h, x, y, w, h, 0xa0000000u);
-        return;
-    }
-    nine(g, im, r->border, x, y, w, h, 255);
+static void highlight(SG *g, int x, int y, int w, int h) {
+    const Res *r;
+    Image *im = sga_selected_window(g, &r);
+    sga_window(g, im, r, x, y, w, h);
 }
-
-static void panel(SG *g, int x, int y, int w, int h) { window(g, "default", x, y, w, h); }
-static void button(SG *g, int x, int y, int w, int h) { window(g, "default_selectable", x, y, w, h); }
-static void highlight(SG *g, int x, int y, int w, int h) { window(g, "default_selected", x, y, w, h); }
 static void strip(SG *g, int x, int y, int w, int h) { fill_rect(g->fb, g->w, g->h, x, y, w, h, 0x26ffffffu); }
 
 static void text(SG *g, int x, int y, int px, const char *s, u32 color) {
@@ -210,8 +189,7 @@ static char *map_name(SG *g, Guid id) {
     if (!rec) return sg_strdup("");
     Rd r = rd_make(rec->body, rec->size);
     rd_guid(&r);
-    char *name = rd_str(&r);
-    return name ? name : sg_strdup("");
+    return rd_str(&r);
 }
 
 static Image *face_image(SG *g, Menu *m, Guid face) {
@@ -384,25 +362,22 @@ static void draw_entry(SG *g, Guid iconSheet, int ix, int iy, const char *name, 
     if (right) text_right(g, x + 288, y + 12, 17, right, c);
 }
 
-static int list_rows(int count) { return (count + 1) / 2; }
-
 static void scroll_to(Menu *m, int page, int cur) {
     int row = cur / 2;
     if (row < m->top[page]) m->top[page] = row;
     if (row >= m->top[page] + LIST_ROWS) m->top[page] = row - LIST_ROWS + 1;
 }
 
-static void draw_item_page(SG *g, Menu *m, int page, const List *l, bool prices, bool sell) {
+static void draw_item_page(SG *g, Menu *m, const List *l) {
     panel(g, 328, 16, 624, 422);
-    int cur = m->cur[page];
-    for (int i = m->top[page] * 2; i < l->count && i < (m->top[page] + LIST_ROWS) * 2; i++) {
+    int cur = m->cur[P_ITEMS];
+    for (int i = m->top[P_ITEMS] * 2; i < l->count && i < (m->top[P_ITEMS] + LIST_ROWS) * 2; i++) {
         const ItemDef *it = item_def(T(g), l->ids[i]);
         if (!it) continue;
-        int row = i / 2 - m->top[page];
+        int row = i / 2 - m->top[P_ITEMS];
         char right[32];
-        if (prices) snprintf(right, sizeof right, "%dG", sell ? it->price / 2 : m->shopPrices[i]);
-        else snprintf(right, sizeof right, "%d", l->counts[i]);
-        bool dim = page == P_ITEMS && !item_field_usable(it) && !(it->kind >= ITEM_WEAPON && it->kind <= ITEM_ACCESSORY);
+        snprintf(right, sizeof right, "%d", l->counts[i]);
+        bool dim = !item_field_usable(it) && !(it->kind >= ITEM_WEAPON && it->kind <= ITEM_ACCESSORY);
         draw_entry(g, it->icon, it->iconX, it->iconY, it->name, right, 340 + (i % 2) * 305, 28 + row * 48, i == cur, dim);
     }
     if (l->count == 0) draw_entry(g, (Guid){{0}}, 0, 0, MT(g, MT_NO_ITEMS), NULL, 340, 28, cur == 0, false);
@@ -573,9 +548,7 @@ static void draw_equip(SG *g, Menu *m, bool picking) {
         }
     }
     if (!picking) {
-        button(g, 362, 380, 556, 48);
-        if (cur == SLOT_COUNT) highlight(g, 362, 380, 556, 48);
-        text_center(g, 640, 392, 20, T(g)->text.shop[SHOP_QUIT], kWhite);
+        quit_button(g, 362, 380, 556, cur == SLOT_COUNT);
         char buf[256];
         item_line(g, cur < SLOT_COUNT ? item_def(T(g), mb->equip[cur]) : NULL, buf, sizeof buf);
         bottom_text(g, buf);
@@ -645,7 +618,7 @@ static void draw_status(SG *g, Menu *m) {
     text(g, 615, 290, 16, MT(g, MT_EXP), kWhite);
     textf_right(g, 857, 287, 21, kWhite, "%d", mb->exp);
     text(g, 615, 314, 16, MT(g, MT_NEXT), kWhite);
-    textf_right(g, 857, 311, 21, kWhite, "%d", exp_for_level(mb->level + 1) - mb->exp);
+    textf_right(g, 857, 311, 21, kWhite, "%d", battle_exp_for_level(mb->level + 1) - mb->exp);
     fill_rect(g->fb, g->w, g->h, 355, 338, 565, 74, 0x60000000u);
     if (h->desc) text(g, 370, 343, 20, h->desc, kWhite);
     button(g, 490, 445, 300, 46);
@@ -711,7 +684,7 @@ static void draw_config(SG *g, Menu *m) {
         if (i == cur) highlight(g, 27, y, 318, 48);
         text(g, 31, y + 9, 21, labels[i], kWhite);
         if (i < 4) fill_rect(g->fb, g->w, g->h, 27, y + 56, 914, 1, 0x40ffffffu);
-        if (i == cur && i < 4 && m->arrowSelected) {
+        if (i == cur && i < 4) {
             blit(g->fb, g->w, g->h, m->arrow, 0, 0, 64, 64, 346, y - 8, 64, 64, 255);
         }
         if (i < 2) {
@@ -898,7 +871,7 @@ static void draw(SG *g, Menu *m) {
             member_grid(g, m, m->cur[P_ITEM_TARGET]);
             bottom_text(g, MT(g, MT_WHO_USES));
         } else {
-            draw_item_page(g, m, P_ITEMS, &l, false, false);
+            draw_item_page(g, m, &l);
             int cur = m->cur[P_ITEMS];
             char buf[256] = "";
             const ItemDef *it = cur < l.count ? item_def(T(g), l.ids[cur]) : NULL;
@@ -971,7 +944,7 @@ static void go(Menu *m, int page) {
     m->note[0] = 0;
 }
 
-static bool move_grid(SG *g, Menu *m, int page, int count, bool withQuit) {
+static void move_grid(SG *g, Menu *m, int page, int count, bool withQuit) {
     int last = withQuit ? count : count - 1;
     int c = m->cur[page], old = c;
     if (sg_pressed(g, KEY_DOWN)) c = c >= count ? c : (c + 2 <= count - 1 ? c + 2 : (withQuit ? count : c));
@@ -982,7 +955,6 @@ static bool move_grid(SG *g, Menu *m, int page, int count, bool withQuit) {
     m->cur[page] = c;
     if (c < count) scroll_to(m, page, c);
     if (c != old) sgb_sound(g, SND_CURSOR);
-    return c != old;
 }
 
 static bool move_column(SG *g, Menu *m, int page, int count) {
@@ -1001,7 +973,7 @@ static void heal(SG *g, Member *mb, int hp, int mp, int hpPct, int mpPct) {
     mb->mp = clampi(mb->mp + mp + maxMp * mpPct / 100, 0, maxMp);
 }
 
-static void use_item(SG *g, Menu *m, const ItemDef *it, Member *mb) {
+static void use_item(SG *g, const ItemDef *it, Member *mb) {
     if (mb->hp <= 0 && !it->revive) return;
     if (it->revive && mb->hp <= 0) mb->hp = 1;
     heal(g, mb, it->hp, it->mp, it->hpPercent, it->mpPercent);
@@ -1011,7 +983,7 @@ static void use_item(SG *g, Menu *m, const ItemDef *it, Member *mb) {
     sg_log(g, "menu: used %s on %s", it->name, hero_def(T(g), mb->hero) ? hero_def(T(g), mb->hero)->name : "?");
 }
 
-static void use_skill(SG *g, Menu *m, const SkillDef *s, Member *user, int target) {
+static void use_skill(SG *g, const SkillDef *s, Member *user, int target) {
     Party *p = P(g);
     if (user->mp < s->mpCost) return;
     user->mp -= s->mpCost;
@@ -1092,7 +1064,7 @@ static void update_item_target(SG *g, Menu *m) {
     int c = m->cur[P_ITEMS];
     const ItemDef *it = c < l.count ? item_def(T(g), l.ids[c]) : NULL;
     if (!it || m->cur[P_ITEM_TARGET] >= p->count) return;
-    use_item(g, m, it, &p->members[m->cur[P_ITEM_TARGET]]);
+    use_item(g, it, &p->members[m->cur[P_ITEM_TARGET]]);
     if (party_item_count(p, it->id) <= 0) {
         go(m, P_ITEMS);
         item_list(g, &l, 0);
@@ -1143,8 +1115,8 @@ static void update_skills(SG *g, Menu *m) {
         return;
     }
     sgb_sound(g, SND_DECIDE);
-    if (s->target == TARGET_ALLIES) use_skill(g, m, s, mb, -1);
-    else if (s->target == TARGET_SELF) use_skill(g, m, s, mb, m->member);
+    if (s->target == TARGET_ALLIES) use_skill(g, s, mb, -1);
+    else if (s->target == TARGET_SELF) use_skill(g, s, mb, m->member);
     else {
         m->cur[P_SKILL_TARGET] = 0;
         go(m, P_SKILL_TARGET);
@@ -1161,16 +1133,13 @@ static void update_skill_target(SG *g, Menu *m) {
     skill_list(g, mb, &l);
     int c = m->cur[P_SKILLS];
     const SkillDef *s = c < l.count ? skill_def(T(g), l.ids[c]) : NULL;
-    if (s) use_skill(g, m, s, mb, m->cur[P_SKILL_TARGET]);
+    if (s) use_skill(g, s, mb, m->cur[P_SKILL_TARGET]);
     if (!s || mb->mp < s->mpCost) go(m, P_SKILLS);
 }
 
 static void update_equip(SG *g, Menu *m) {
-    int c = m->cur[P_EQUIP], old = c;
-    if (sg_pressed(g, KEY_DOWN)) c = (c + 1) % (SLOT_COUNT + 1);
-    if (sg_pressed(g, KEY_UP)) c = (c + SLOT_COUNT) % (SLOT_COUNT + 1);
-    m->cur[P_EQUIP] = c;
-    if (c != old) sgb_sound(g, SND_CURSOR);
+    move_column(g, m, P_EQUIP, SLOT_COUNT + 1);
+    int c = m->cur[P_EQUIP];
     if (back(g, m, P_EQUIP_WHO)) return;
     if (!sg_pressed(g, KEY_OK)) return;
     if (c == SLOT_COUNT) {
@@ -1237,7 +1206,7 @@ static int save_cursor(SG *g, Menu *m) {
     return c;
 }
 
-static void update_load(SG *g, Menu *m) {
+static void update_save(SG *g, Menu *m) {
     int c = save_cursor(g, m);
     if (back(g, m, P_MAIN)) return;
     if (!sg_pressed(g, KEY_OK)) return;
@@ -1248,33 +1217,21 @@ static void update_load(SG *g, Menu *m) {
     }
     char date[64];
     int slot = m->savePage * SLOTS_PER_PAGE + c;
-    if (!slot_info(m, slot, date, sizeof date)) {
-        sgb_sound(g, SND_CANCEL);
-        return;
-    }
-    sgb_sound(g, SND_DECIDE);
-    if (!sg_save_read(g, slot)) snprintf(m->note, sizeof m->note, "%s", MT(g, MT_NONE));
-}
-
-static void update_save(SG *g, Menu *m) {
+    bool used = slot_info(m, slot, date, sizeof date) != NULL;
     if (m->mode == MENU_TITLE) {
-        update_load(g, m);
+        if (!used) {
+            sgb_sound(g, SND_CANCEL);
+            return;
+        }
+        sgb_sound(g, SND_DECIDE);
+        if (!sg_save_read(g, slot)) snprintf(m->note, sizeof m->note, "%s", MT(g, MT_NONE));
         return;
     }
-    int c = save_cursor(g, m);
-    if (back(g, m, P_MAIN)) return;
-    if (!sg_pressed(g, KEY_OK)) return;
-    if (c == SLOTS_PER_PAGE) {
-        sgb_sound(g, SND_CANCEL);
-        go(m, P_MAIN);
-        return;
-    }
-    char date[64];
     sgb_sound(g, SND_DECIDE);
-    if (slot_info(m, m->savePage * SLOTS_PER_PAGE + c, date, sizeof date)) {
+    if (used) {
         m->cur[P_SAVE_CONFIRM] = 0;
         go(m, P_SAVE_CONFIRM);
-    } else if (save_slot(g, m, m->savePage * SLOTS_PER_PAGE + c)) {
+    } else if (save_slot(g, m, slot)) {
         snprintf(m->note, sizeof m->note, "%s", MT(g, MT_SAVED));
     }
 }
@@ -1332,14 +1289,13 @@ static void update_config(SG *g, Menu *m) {
 
 void menu_config_get(SG *g, int *bgm, int *se, int *speed) {
     Menu *m = menu_get(g);
-    if (bgm) *bgm = m ? m->bgm : 100;
-    if (se) *se = m ? m->se : 100;
-    if (speed) *speed = m ? m->speed : 1;
+    if (bgm) *bgm = m->bgm;
+    if (se) *se = m->se;
+    if (speed) *speed = m->speed;
 }
 
 void menu_config_set(SG *g, int bgm, int se, int speed) {
     Menu *m = menu_get(g);
-    if (!m) return;
     m->bgm = clampi(bgm, 0, 100);
     m->se = clampi(se, 0, 100);
     m->speed = clampi(speed, 0, 3);
@@ -1528,14 +1484,10 @@ static void begin(SG *g, Menu *m, int mode, int page) {
     sg_log(g, "menu: open %s", menu_page(g));
 }
 
-void menu_open(SG *g) {
-    Menu *m = menu_get(g);
-    if (m) begin(g, m, MENU_MAIN, P_MAIN);
-}
+void menu_open(SG *g) { begin(g, menu_get(g), MENU_MAIN, P_MAIN); }
 
 void title_menu_open(SG *g, bool load) {
     Menu *m = menu_get(g);
-    if (!m) return;
     begin(g, m, MENU_TITLE, load ? P_SAVE : P_CONFIG);
     if (load) {
         sg_save_slots(g, m->slots, SAVE_SLOTS);
@@ -1546,7 +1498,6 @@ void title_menu_open(SG *g, bool load) {
 
 void shop_open(SG *g, const Guid *items, const i32 *prices, int count) {
     Menu *m = menu_get(g);
-    if (!m) return;
     m->shopCount = 0;
     for (int i = 0; i < count && m->shopCount < 32; i++) {
         const ItemDef *it = item_def(T(g), items[i]);
@@ -1561,7 +1512,6 @@ void shop_open(SG *g, const Guid *items, const i32 *prices, int count) {
 
 void inn_open(SG *g, int price, bool faceDown) {
     Menu *m = menu_get(g);
-    if (!m) return;
     m->innPrice = price;
     m->innFaceDown = faceDown;
     m->innPhase = INN_CHOOSE;
@@ -1583,14 +1533,14 @@ void menu_close(SG *g) {
 
 bool menu_active(SG *g) {
     SgB *b = sgb(g);
-    return b && b->menu && b->menu->mode != MENU_CLOSED;
+    return b->menu && b->menu->mode != MENU_CLOSED;
 }
 
 bool menu_result(SG *g) { return g->b.menu && g->b.menu->result; }
 
 bool sgb_quit(SG *g) {
     SgB *b = sgb(g);
-    return b && b->menu && b->menu->quit;
+    return b->menu && b->menu->quit;
 }
 
 const char *menu_page(SG *g) {
@@ -1598,7 +1548,7 @@ const char *menu_page(SG *g) {
                                          "equip",       "equip-pick", "status-who", "status", "save",   "save-confirm", "quit",
                                          "config",      "shop",   "shop-buy",    "shop-sell", "inn"};
     SgB *b = sgb(g);
-    if (!b || !b->menu || b->menu->mode == MENU_CLOSED) return NULL;
+    if (!b->menu || b->menu->mode == MENU_CLOSED) return NULL;
     return names[b->menu->page];
 }
 
@@ -1643,10 +1593,8 @@ static void scaled_overlay(SG *g, u32 *under, float scale, int alpha) {
 
 bool menu_frame(SG *g, u32 ms) {
     SgB *b = sgb(g);
-    if (!b) return false;
     b->party.playMs += ms;
     Menu *m = menu_get(g);
-    if (!m) return false;
     if (m->mode == MENU_CLOSED) {
         if (!g->interp.active && !g->pendingTransfer && !g->interp.a.menuOff68 && !g->interp.a.menuOff77 && sg_pressed(g, KEY_CANCEL)) {
             sgb_sound(g, SND_DECIDE);

@@ -37,7 +37,6 @@
 #define event_free smilegame_event_free
 #define event_parse smilegame_event_parse
 #define event_sheet smilegame_event_sheet
-#define exp_for_level smilegame_exp_for_level
 #define field_draw smilegame_field_draw
 #define field_free smilegame_field_free
 #define field_load smilegame_field_load
@@ -89,7 +88,6 @@
 #define member_max_mp smilegame_member_max_mp
 #define member_set_level smilegame_member_set_level
 #define member_speed smilegame_member_speed
-#define member_stat smilegame_member_stat
 #define menu_active smilegame_menu_active
 #define menu_frame smilegame_menu_frame
 #define menu_free smilegame_menu_free

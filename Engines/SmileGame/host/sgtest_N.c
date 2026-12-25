@@ -95,9 +95,9 @@ static void test_mao_joins(const char *dir) {
         CHECK(m->level == 12);
         CHECK(member_max_hp(t, m) == 151);
         CHECK(member_max_mp(t, m) == 162 && m->mp == 162);
-        CHECK(member_stat(t, m, STAT_POWER) == 88);
-        CHECK(member_stat(t, m, STAT_VITALITY) == 92);
-        CHECK(member_stat(t, m, STAT_SPEED) == 135);
+        CHECK(m->stat[STAT_POWER] == 88);
+        CHECK(m->stat[STAT_VITALITY] == 92);
+        CHECK(m->stat[STAT_SPEED] == 135);
         static const char *learned[5] = {"ヒール", "レイズ", "ファイアーボール", "アイスランス", "アタックブースト"};
         CHECK(m->learnedCount == 5);
         for (int i = 0; i < 5 && i < m->learnedCount; i++) {
