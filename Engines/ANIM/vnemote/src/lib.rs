@@ -1,10 +1,10 @@
 use std::collections::HashMap;
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CStr};
 use std::ptr;
 use std::slice;
 
 use eluna::sdk::{EmoteLoadOptions, EmoteRuntime};
-use eluna::{EmoteDrawFrameInfo, EmoteDrawPass, EmoteStaticSprite, PsbDecryptionKey, PsbNormalizeOptions, TimelinePlayMode};
+use eluna::{EmoteDrawFrameInfo, EmoteDrawPass, EmoteStaticSprite, PsbDecryptionKey, PsbNormalizeOptions};
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -55,7 +55,6 @@ pub struct Model {
     vertices: Vec<Vertex>,
     draws: Vec<Draw>,
     stencils: Vec<StencilSource>,
-    names: Vec<CString>,
     pixels_per_unit: f32,
     grid: Vec<Vertex>,
 }
@@ -66,17 +65,11 @@ pub struct ApiV1 {
     open: unsafe extern "C" fn(*const u8, usize, u32, *mut c_char, usize) -> *mut Model,
     close: unsafe extern "C" fn(*mut Model),
     set_variable: unsafe extern "C" fn(*mut Model, *const c_char, f32, f32, f32),
-    play_timeline: unsafe extern "C" fn(*mut Model, *const c_char, u32, c_int) -> c_int,
-    stop_timeline: unsafe extern "C" fn(*mut Model, *const c_char),
-    timeline_playing: unsafe extern "C" fn(*mut Model, *const c_char) -> c_int,
     progress: unsafe extern "C" fn(*mut Model, f32),
     build: unsafe extern "C" fn(*mut Model) -> c_int,
     draws: unsafe extern "C" fn(*mut Model, *mut c_int) -> *const Draw,
     vertices: unsafe extern "C" fn(*mut Model, *mut c_int) -> *const Vertex,
     texture: unsafe extern "C" fn(*mut Model, u32, *mut c_int, *mut c_int) -> *const u8,
-    bounds: unsafe extern "C" fn(*mut Model, *mut f32) -> c_int,
-    variable_count: unsafe extern "C" fn(*mut Model) -> c_int,
-    variable_name: unsafe extern "C" fn(*mut Model, c_int) -> *const c_char,
     stencils: unsafe extern "C" fn(*mut Model, *mut c_int) -> *const StencilSource,
     set_detail: unsafe extern "C" fn(*mut Model, f32),
     reset: unsafe extern "C" fn(*mut Model),
@@ -87,17 +80,11 @@ static API: ApiV1 = ApiV1 {
     open,
     close,
     set_variable,
-    play_timeline,
-    stop_timeline,
-    timeline_playing,
     progress,
     build,
     draws,
     vertices,
     texture,
-    bounds,
-    variable_count,
-    variable_name,
     stencils,
     set_detail,
     reset,
@@ -141,23 +128,15 @@ unsafe extern "C" fn open(data: *const u8, size: usize, key: u32, error: *mut c_
         autoplay_timeline: false,
     };
     match EmoteRuntime::from_bytes(bytes, options) {
-        Ok(runtime) => {
-            let names = runtime
-                .variable_names()
-                .iter()
-                .filter_map(|name| CString::new(*name).ok())
-                .collect();
-            Box::into_raw(Box::new(Model {
-                runtime,
-                textures: HashMap::new(),
-                vertices: Vec::new(),
-                draws: Vec::new(),
-                stencils: Vec::new(),
-                names,
-                pixels_per_unit: 0.0,
-                grid: Vec::new(),
-            }))
-        }
+        Ok(runtime) => Box::into_raw(Box::new(Model {
+            runtime,
+            textures: HashMap::new(),
+            vertices: Vec::new(),
+            draws: Vec::new(),
+            stencils: Vec::new(),
+            pixels_per_unit: 0.0,
+            grid: Vec::new(),
+        })),
         Err(err) => {
             write_error(error, error_size, &err.to_string());
             ptr::null_mut()
@@ -179,27 +158,6 @@ unsafe extern "C" fn set_variable(model: *mut Model, name: *const c_char, value:
         model.runtime.set_variable_timed(name, value, ticks, easing);
     } else {
         model.runtime.set_variable(name, value);
-    }
-}
-
-unsafe extern "C" fn play_timeline(model: *mut Model, name: *const c_char, flags: u32, looping: c_int) -> c_int {
-    let (Some(model), Some(name)) = (model.as_mut(), text(name)) else {
-        return 0;
-    };
-    let mode = TimelinePlayMode::from_flags(flags).with_looping(looping != 0);
-    model.runtime.play_timeline(name, mode).is_ok() as c_int
-}
-
-unsafe extern "C" fn stop_timeline(model: *mut Model, name: *const c_char) {
-    if let (Some(model), Some(name)) = (model.as_mut(), text(name)) {
-        let _ = model.runtime.stop_timeline(name);
-    }
-}
-
-unsafe extern "C" fn timeline_playing(model: *mut Model, name: *const c_char) -> c_int {
-    match (model.as_ref(), text(name)) {
-        (Some(model), Some(name)) => model.runtime.is_timeline_playing(name) as c_int,
-        _ => 0,
     }
 }
 
@@ -561,32 +519,5 @@ unsafe extern "C" fn texture(model: *mut Model, index: u32, width: *mut c_int, h
             t.rgba.as_ptr()
         }
         _ => ptr::null(),
-    }
-}
-
-unsafe extern "C" fn bounds(model: *mut Model, out: *mut f32) -> c_int {
-    let (Some(model), false) = (model.as_ref(), out.is_null()) else {
-        return 0;
-    };
-    match model.runtime.bounds() {
-        Some(b) => {
-            *out = b.min_x;
-            *out.add(1) = b.min_y;
-            *out.add(2) = b.max_x;
-            *out.add(3) = b.max_y;
-            1
-        }
-        None => 0,
-    }
-}
-
-unsafe extern "C" fn variable_count(model: *mut Model) -> c_int {
-    model.as_ref().map_or(0, |m| m.names.len() as c_int)
-}
-
-unsafe extern "C" fn variable_name(model: *mut Model, index: c_int) -> *const c_char {
-    match model.as_ref().and_then(|m| m.names.get(index as usize)) {
-        Some(name) => name.as_ptr(),
-        None => ptr::null(),
     }
 }
