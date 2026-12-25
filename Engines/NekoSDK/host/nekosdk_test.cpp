@@ -491,6 +491,50 @@ void testSoundVolumeAndPanSavedAndRoundTripped() {
     vnneko_stop(e);
 }
 
+void testFunbagFantasy1BackVoiceSwitchMutesBackVoice() {
+    std::string init = "UserDataDirectory\twaffle\\funbagfantasy\n"
+                       "FirstFlow\tflow\\t.txt\n";
+    std::string msgBtn = "#inner Config\nobj\\h001_002.bmp\n0\n10,10\n1,5\n0,0\n0,1\n0,2\n0,3\n0,4\nnone\n0,0\n1,1\n##\n";
+    TempGame game("fbf1bv", {
+        {"cfg/init.ini", bytesOf(init)},
+        {"cfg/msg_button.ini", bytesOf(msgBtn)},
+        {"cfg/voice_type.ini", bytesOf("#type 50\nbgv\n##\n")},
+        {"obj.pak", makePak({{"h001_002.bmp", makeBmp(80, 100, 255, 255, 255)}})},
+        {"voice.pak", makePak({{"bgv_01.wav", makeWav(2)}})},
+        {"flow/t.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {1, 3, 0, {}, {{1, "scr\\s.txt"}}},
+            {2, 0, 0, {}, {}},
+        })},
+        {"scr/s.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {41, 3, 0, {{0, 0}, {1, 100}, {2, 0}, {3, 0}, {4, 0}}, {{1, "voice\\bgv_01.wav"}}},
+            {2, 0, 0, {{0, 100000}}, {}},
+        })},
+    });
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    assert(e != nullptr);
+    assert(vnneko_debug_jump(e, "flow\\t.txt", 0));
+    for (int i = 0; i < 5; i++) vnneko_step(e, 16);
+    float buf[512] = {};
+    vnneko_audio_render(e, buf, 256);
+    assert(buf[200] > 0.1f);
+
+    assert(vnneko_debug_press(e, "Config"));
+    vnneko_step(e, 16);
+    clickAt(e, 925.0f / 1280.0f, 525.0f / 720.0f);
+    std::memset(buf, 0, sizeof(buf));
+    vnneko_audio_render(e, buf, 256);
+    assert(buf[200] == 0.0f);
+
+    clickAt(e, 810.0f / 1280.0f, 525.0f / 720.0f);
+    std::memset(buf, 0, sizeof(buf));
+    vnneko_audio_render(e, buf, 256);
+    assert(buf[200] > 0.1f);
+    vnneko_stop(e);
+}
+
 }  // namespace
 
 int main() {
@@ -498,6 +542,7 @@ int main() {
     testSustainedShakeBlurAndLockResetOnStoryChange();
     testReplayDuringGoodTimingDoesNotPlayExtensionScripts();
     testSoundVolumeAndPanSavedAndRoundTripped();
+    testFunbagFantasy1BackVoiceSwitchMutesBackVoice();
     std::printf("nekosdk_test passed\n");
     return 0;
 }
