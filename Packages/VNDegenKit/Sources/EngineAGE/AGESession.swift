@@ -111,7 +111,7 @@ final class AGESession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [AGEInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {

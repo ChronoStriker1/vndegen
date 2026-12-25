@@ -22,7 +22,7 @@ final class ANIMSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = ANIMInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
     private var showingPage = false
@@ -46,7 +46,7 @@ final class ANIMSession: EngineSession {
         }
         frameView.onScroll = { [weak self] notches in
             guard let self else { return }
-            deliver(router.scrollWheel(notches))
+            deliver(router.wheel(notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
             guard let self else { return }
@@ -109,7 +109,7 @@ final class ANIMSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [ANIMInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -182,4 +182,10 @@ final class ANIMSession: EngineSession {
     func waitUntilStopped() async {
         await driver.waitUntilStopped()
     }
+}
+
+typealias ANIMInputRouter = WindowsInputRouter
+
+nonisolated extension WindowsInputRouter {
+    mutating func scrollWheel(_ notches: Double) -> [WindowsInput] { wheel(notches) }
 }

@@ -106,7 +106,7 @@ final class IkuraSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [IkuraInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {

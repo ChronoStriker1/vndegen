@@ -22,7 +22,7 @@ final class BrunsSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = BrunsInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
     private var dialogOpen = false
@@ -130,7 +130,7 @@ final class BrunsSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [BrunsInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
