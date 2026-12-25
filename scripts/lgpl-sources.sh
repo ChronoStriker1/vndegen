@@ -3,6 +3,7 @@ set -euo pipefail
 version=${1:?version, such as 0.42.0}
 out=${2:?output folder}
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/lib/artifact-cache.sh"
 cache=${VNDEGEN_LGPL_CACHE:-$HOME/.cache/vndegen/lgpl-sources}
 renios_url=https://www.renpy.org/dl/8.5.3/renpy-8.5.3-renios.zip
 renios_sum=c4fae153e8276ed0faed5e84ea3e0b7c4bf337f0e3208e9130c6a41748a83b2b
@@ -17,8 +18,6 @@ sources=(
   "chardet-3.0.4.tar.gz|84ab92ed1c4d4f16916e05906b6b75a6c0fb5db821cc65e70cbd64a3e2a5eaae|https://files.pythonhosted.org/packages/fc/bb/a5768c230f9ddb03acc9ef3f0d4a3cf93462473795d18e9535498c8f929d/chardet-3.0.4.tar.gz|chardet 3.0.4, in Ren'Py 7.8.7's Python library"
   "ffmpeg-n8.1.2.tar.gz|9fd092511605bbebafe095ea6d38d9e40f34d12f7386e1258372df8be0576eb7|https://github.com/ffmpeg/ffmpeg/archive/n8.1.2.tar.gz|FFmpeg 8.1.2, in the KiriKiri engine's FFmpeg.framework, as vcpkg fetches it"
 )
-
-if command -v sha256sum >/dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
 
 archive() {
   python3 -I - "$@" <<'PY'
@@ -39,18 +38,11 @@ trap 'rm -rf "$work"' EXIT
 folder="VNDegen-$version-LGPL-sources"
 mkdir -p "$cache" "$work/$folder" "$out"
 
-exec 9>"$cache/.lock"
-if command -v flock >/dev/null; then flock 9; else lockf 9; fi
 for entry in "${sources[@]}"; do
   IFS='|' read -r file sum url _ <<<"$entry"
-  if ! echo "$sum  $cache/$file" | "${sha256[@]}" -c --status >/dev/null 2>&1; then
-    curl -fsSL "$url" -o "$cache/$file.part"
-    echo "$sum  $cache/$file.part" | "${sha256[@]}" -c --status || { echo "$file checksum mismatch" >&2; exit 1; }
-    mv "$cache/$file.part" "$cache/$file"
-  fi
+  artifact_fetch "$cache/$file" "$sum" "$url" "$cache/.lock"
   cp "$cache/$file" "$work/$folder/"
 done
-exec 9>&-
 
 git -C "$work" init -q renpy
 git -C "$work/renpy" fetch -q --depth 1 --filter=blob:none https://github.com/renpy/renpy "refs/tags/$renpy_tag"

@@ -53,16 +53,9 @@ elif [ "$(cat "$product/.vndegen-runtime" 2>/dev/null)" = "$stamp" ] && [ -f "$o
   exit 0
 fi
 
-mkdir -p "$work" "$cache"
+mkdir -p "$work"
 tarball=$cache/ruby-$version.tar.gz
-exec 8>"$tarball.lock"
-if command -v lockf >/dev/null; then lockf 8; else flock 8; fi
-if ! echo "$sha256  $tarball" | shasum -a 256 -c >/dev/null 2>&1; then
-  curl -fsSL "$url" -o "$tarball.part"
-  echo "$sha256  $tarball.part" | shasum -a 256 -c >/dev/null
-  mv "$tarball.part" "$tarball"
-fi
-exec 8>&-
+artifact_fetch "$tarball" "$sha256" "$url"
 
 # A fresh, patched source tree for each slice, since configure writes into the tree.
 unpack() {

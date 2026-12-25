@@ -61,15 +61,7 @@ font="$cache/kirikiri-downloads/DroidSansFallback.ttf"
 font_url=$(sed -n 's|^ *\(https://.*/DroidSansFallback\.ttf\)$|\1|p' "$src/CMakeLists.txt")
 font_sum=$(sed -n 's/^ *EXPECTED_HASH SHA256=\([0-9a-f]*\))$/\1/p' "$src/CMakeLists.txt")
 [ -n "$font_url" ] && [ -n "$font_sum" ] || { echo "error: no DroidSansFallback.ttf download in $src/CMakeLists.txt" >&2; exit 1; }
-mkdir -p "$cache/kirikiri-downloads"
-exec 8>"$font.lock"
-lockf 8
-if ! echo "$font_sum  $font" | shasum -a 256 -c --status 2>/dev/null; then
-  curl -fsSL "$font_url" -o "$font.part"
-  echo "$font_sum  $font.part" | shasum -a 256 -c --status || { echo "error: DroidSansFallback.ttf checksum mismatch" >&2; exit 1; }
-  mv "$font.part" "$font"
-fi
-exec 8>&-
+artifact_fetch "$font" "$font_sum" "$font_url"
 
 work="$dest/.build"
 configure_and_build() { # <name> <triplet> <targets> [cmake args...]
