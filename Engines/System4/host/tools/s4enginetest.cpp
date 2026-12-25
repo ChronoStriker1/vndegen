@@ -507,6 +507,24 @@ void testMovieClosedOnQuit(const std::string &dir) {
           "next game log contains no stale movie close figures, got: " + textB);
 }
 
+void testStoatTransUpdateWithoutBegin(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    g.screenW = 16;
+    g.screenH = 16;
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    callHll("StoatSpriteEngine.SP_Create",
+            {{HllArg::Int, 1}, {HllArg::Int, 8}, {HllArg::Int, 8},
+             {HllArg::Int, 200}, {HllArg::Int, 50}, {HllArg::Int, 10}, {HllArg::Int, 255}});
+    check(callHll("StoatSpriteEngine.TRANS_Update", {{HllArg::Float, 0, 0, 0.5f}}) == 1,
+          "StoatSpriteEngine.TRANS_Update succeeds without TRANS_Begin");
+    std::vector<uint8_t> f;
+    int w, h;
+    g.takeFrame(f, w, h);
+    check(f.size() == 16 * 16 * 4 && f[0] == 200 && f[1] == 50 && f[2] == 10,
+          "TRANS_Update without TRANS_Begin shows the current frame");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -528,6 +546,7 @@ int main(int argc, char **argv) {
     testAfaFactoryLoadArchiveBadFile(argv[1]);
     testCommonSystemDataSkipUnchangedAndRoundtrip(argv[1]);
     testMovieClosedOnQuit(argv[1]);
+    testStoatTransUpdateWithoutBegin(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
