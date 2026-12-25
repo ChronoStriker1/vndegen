@@ -429,6 +429,28 @@ static void test_entry5(void) {
     rm_rf(dir);
 }
 
+static void test_entry6(void) {
+    char dir[128], p[300];
+    make_temp_dir(dir, sizeof dir);
+    Buf ini = {0};
+    bzero_(&ini, 0x138);
+    memcpy(ini.d, "S4IC433 ", 8);
+    wr32(ini.d + 0x130, 0xffffffffu);
+    wr32(ini.d + 0x134, 9);
+    u8 payload[9] = {0xff, 1, 2, 3, 4, 5, 6, 7, 8};
+    bput(&ini, payload, sizeof payload);
+    snprintf(p, sizeof p, "%s/SYS4INI.BIN", dir);
+    ag_write_file(p, ini.d, ini.n);
+    free(ini.d);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n == NULL, "entry6 rejects 0xffffffff unpacked catalog size");
+    if (n) vnage_close(n);
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -436,6 +458,7 @@ int main(void) {
     test_entry3();
     test_entry4();
     test_entry5();
+    test_entry6();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -97,8 +97,8 @@ static bool load_catalog(Store *s, const char *path, bool append, char *err, siz
     size_t off = append ? 0x114 : 0x134;
     if (size < off + 4) { free(d); snprintf(err, errSize, "%s is too short", path); return false; }
     u32 unpacked = rd32(d + off - 4), packed = rd32(d + off);
-    if (off + 4 + packed > size) { free(d); snprintf(err, errSize, "%s is cut short", path); return false; }
-    u8 *idx = ag_alloc(unpacked + 1);
+    if (packed > size - (off + 4) || unpacked > (64u << 20)) { free(d); snprintf(err, errSize, "%s is cut short", path); return false; }
+    u8 *idx = ag_alloc((size_t)unpacked + 1);
     size_t got = ag_lzss(d + off + 4, packed, idx, unpacked);
     int sel = append ? (int)rd32(d + 0x108) : 0;
     if (sel < 0 || sel > 255) sel = 0;
