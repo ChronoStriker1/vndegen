@@ -164,11 +164,12 @@
             for (const b of list) { out.set(b, offset); offset += b.length; }
             return out;
         }
-        toString(encoding) {
-            if (encoding === 'base64') return btoa(binaryString(this));
-            if (encoding === 'latin1' || encoding === 'binary') return binaryString(this);
-            if (encoding === 'hex') return Array.from(this, (b) => b.toString(16).padStart(2, '0')).join('');
-            return new TextDecoder().decode(this);
+        toString(encoding, start, end) {
+            const view = start === undefined && end === undefined ? this : this.subarray(Math.max(0, start || 0), end === undefined ? this.length : Math.max(0, end));
+            if (encoding === 'base64') return btoa(binaryString(view));
+            if (encoding === 'latin1' || encoding === 'binary') return binaryString(view);
+            if (encoding === 'hex') return Array.from(view, (b) => b.toString(16).padStart(2, '0')).join('');
+            return new TextDecoder().decode(view);
         }
     }
 

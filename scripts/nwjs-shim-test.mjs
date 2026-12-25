@@ -201,6 +201,12 @@ try {
     shimFs.writeFileSync(hexFile, 'ffd8', 'hex');
     assert.deepEqual(nodeFs.readFileSync(hexFile), Buffer.from('ffd8', 'hex'));
 
+    const sb = ShimBuffer.from('OggS\0\0\0\0', 'latin1');
+    const nb = Buffer.from('OggS\0\0\0\0', 'latin1');
+    for (const args of [['latin1', 0, 4], ['hex', 1, 3], ['utf8', -2, 2], ['utf8', 0, -1], ['base64', 0, 4]]) {
+        assert.equal(sb.toString(...args), nb.toString(...args), JSON.stringify(args));
+    }
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });
