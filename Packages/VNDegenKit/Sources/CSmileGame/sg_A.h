@@ -98,6 +98,7 @@ typedef struct SgaPicture {
     float x, y, xFrom, yFrom, xTo, yTo, zoom, zoomFrom, zoomTo;
     u32 color, colorFrom, colorTo;
     u32 ms, total;
+    u32 fadeMs, fadeTotal;
     bool eraseAfter;
 } SgaPicture;
 

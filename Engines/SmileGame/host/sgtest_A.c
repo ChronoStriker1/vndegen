@@ -508,11 +508,28 @@ static void test_shake(void) {
     free_bare(g);
 }
 
+static void test_picture_fade_move(void) {
+    SG *g = bare_game();
+    Cmd cmds[] = {
+        mk(CMD_SHOW_PICTURE, 0, 9, (i32[]){1, 0, 100, -1, 1, 0, 0, -1, 1}),
+        mk(CMD_MOVE_PICTURE, 0, 8, (i32[]){1, 150, 200, 1, -1, 1, 40, 20}),
+        mk(CMD_SHOW_PICTURE, 0, 9, (i32[]){2, 0, 100, -1, 1, 0, 0, -1, 1}),
+        mk(CMD_MOVE_PICTURE, 0, 8, (i32[]){2, 120, 0, 1, -1, 1, 10, 30}),
+    };
+    run_script(g, cmds, 4);
+    run(g, 600);
+    const SgaPicture *p1 = &g->interp.a.pics[1], *p2 = &g->interp.a.pics[2];
+    CHECK(p1->used && fabsf(p1->alpha - 1.0f) < 0.01f && fabsf(p1->x - 40.0f) < 0.01f && fabsf(p1->zoom - 1.5f) < 0.01f);
+    CHECK(p2->used && fabsf(p2->alpha - 1.0f) < 0.01f && fabsf(p2->x - 10.0f) < 0.01f && fabsf(p2->zoom - 1.2f) < 0.01f);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
     test_choice_cases();
     test_shake();
+    test_picture_fade_move();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");
