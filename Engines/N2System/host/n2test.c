@@ -417,14 +417,14 @@ static void test_conquest_persist(void) {
     Value one = v_num(1);
     var_set(n, "$read_now", &one);
     step_frames(n, 4, 16);
-    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
-    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(conquest_read(n, "nss/ch1.nss") == true);
+    assert(conquest_read(n, "nss/ch2.nss") == false);
     assert(save_slot(n, 1));
     close_game(&g, false);
 
     n = open_game(&g, 44100);
-    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
-    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(conquest_read(n, "nss/ch1.nss") == true);
+    assert(conquest_read(n, "nss/ch2.nss") == false);
     assert(load_slot(n, 1));
     assert(v_tonum(var_get(n, "$flag_num")) == 42);
     assert(strcmp(var_get(n, "$flag_str")->s->s, "hello") == 0);
@@ -445,8 +445,8 @@ static void test_conquest_persist(void) {
     close_game(&g, false);
 
     n = open_game(&g, 44100);
-    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
-    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(conquest_read(n, "nss/ch1.nss") == true);
+    assert(conquest_read(n, "nss/ch2.nss") == false);
     assert(load_slot(n, 2));
     assert(v_tonum(var_get(n, "$flag_num")) == 42);
     assert(strcmp(var_get(n, "$flag_str")->s->s, "hello") == 0);
@@ -469,12 +469,12 @@ static void test_conquest_persist(void) {
     Script *ch2 = n2_load_script(n, "nss/ch2.nss");
     assert(ch2 != NULL && ch2->blockCount == 1);
     conquest_mark(n, ch2, &ch2->blocks[0]);
-    assert(conquest_read(n, "nss/ch2.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch2.nss") == true);
     close_game(&g, false);
 
     n = open_game(&g, 44100);
-    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
-    assert(conquest_read(n, "nss/ch2.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch1.nss") == true);
+    assert(conquest_read(n, "nss/ch2.nss") == true);
     close_game(&g, true);
 }
 

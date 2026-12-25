@@ -20,7 +20,6 @@ typedef struct Tok {
     int pos, end;   // byte offsets
     char *text;     // UTF-8: identifier with its sigil, string contents, or punctuation
     double num;
-    bool quoted;
     bool lineStart;
 } Tok;
 
@@ -29,7 +28,6 @@ typedef struct Loop {
     int *breaks;
     int breakCount;
     struct Loop *outer;
-    bool isSelect;
 } Loop;
 
 typedef struct P {
@@ -43,10 +41,9 @@ typedef struct P {
     char *err;
     size_t errSize;
     bool failed;
-    int line;
     int prevEnd;
     int lastClose;
-    int stmtKind, stmtLoopStart;
+    int stmtKind;
 } P;
 
 static bool is_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
@@ -88,7 +85,7 @@ static void skip_trivia(P *p) {
     }
 }
 
-static bool ident_char(const u8 *s, int i, int len) {
+static bool ident_char(const u8 *s, int i) {
     u8 c = s[i];
     if (c >= 0x80) return true;
     return isalnum(c) || c == '_';
@@ -122,7 +119,6 @@ static void next(P *p) {
         int a = ++p->pos;
         while (p->pos < p->len && s[p->pos] != '"' && s[p->pos] != '\n') p->pos += is_lead(s[p->pos]) ? 2 : 1;
         t->kind = T_STRING;
-        t->quoted = true;
         t->text = utf8_of(p, a, p->pos);
         if (p->pos < p->len && s[p->pos] == '"') p->pos++;
     } else if (c == '<' && p->pos + 4 < p->len && strncasecmp((const char *)s + p->pos, "<PRE", 4) == 0 &&
@@ -140,9 +136,9 @@ static void next(P *p) {
             t->kind = T_NUMBER;
         } else {
             while (p->pos < p->len && (isdigit(s[p->pos]) || s[p->pos] == '.')) p->pos++;
-            if (p->pos < p->len && ident_char(s, p->pos, p->len)) {
+            if (p->pos < p->len && ident_char(s, p->pos)) {
                 // An identifier that starts with digits.
-                while (p->pos < p->len && ident_char(s, p->pos, p->len)) p->pos += is_lead(s[p->pos]) ? 2 : 1;
+                while (p->pos < p->len && ident_char(s, p->pos)) p->pos += is_lead(s[p->pos]) ? 2 : 1;
                 t->kind = T_IDENT;
                 t->text = utf8_of(p, a, p->pos);
             } else {
@@ -160,7 +156,7 @@ static void next(P *p) {
             t->kind = T_IDENT;
             t->text = n2_strdup("#include");
         } else {
-            while (p->pos < p->len && ident_char(s, p->pos, p->len)) p->pos += is_lead(s[p->pos]) ? 2 : 1;
+            while (p->pos < p->len && ident_char(s, p->pos)) p->pos += is_lead(s[p->pos]) ? 2 : 1;
             if (p->pos > p->len) p->pos = p->len;
             t->kind = T_IDENT;
             t->text = utf8_of(p, a, p->pos);
@@ -187,7 +183,7 @@ static void next(P *p) {
 }
 
 static bool is(P *p, const char *punct) {
-    return (p->tok.kind == T_PUNCT || (p->tok.kind == T_IDENT && !p->tok.quoted)) && p->tok.text &&
+    return (p->tok.kind == T_PUNCT || p->tok.kind == T_IDENT) && p->tok.text &&
            strcmp(p->tok.text, punct) == 0;
 }
 
@@ -450,11 +446,10 @@ static void block(P *p) {
     expect(p, "}");
 }
 
-static void push_loop(P *p, Loop *l, int start, bool isSelect) {
+static void push_loop(P *p, Loop *l, int start) {
     memset(l, 0, sizeof *l);
     l->start = start;
     l->outer = p->loop;
-    l->isSelect = isSelect;
     p->loop = l;
 }
 
@@ -482,7 +477,7 @@ static void pre_block(P *p);
 
 static void assignment_or_expr(P *p) {
     Tok *t = &p->tok;
-    if (t->kind == T_IDENT && !t->quoted) {
+    if (t->kind == T_IDENT) {
         // Look ahead for an assignment without consuming the expression.
         int save = p->pos;
         Tok saved = *t;
@@ -555,10 +550,6 @@ static void statement_body(P *p);
 static void statement(P *p) {
     if (p->failed) return;
     Chunk *c = p->chunk;
-    if (!c) {
-        statement_body(p);
-        return;
-    }
     if (c->stmtCount == c->stmtCap) {
         c->stmtCap = c->stmtCap ? c->stmtCap * 2 : 32;
         c->stmts = n2_grow(c->stmts, sizeof(Stmt) * (size_t)c->stmtCap);
@@ -567,7 +558,6 @@ static void statement(P *p) {
     c->stmts[at] = (Stmt){.src = p->tok.pos, .ip = c->codeLen};
     p->stmtKind = STMT_PLAIN;
     statement_body(p);
-    if (p->chunk != c) return;
     Stmt *st = &c->stmts[at];
     st->srcEnd = p->prevEnd;
     st->ipEnd = c->codeLen;
@@ -576,7 +566,6 @@ static void statement(P *p) {
 }
 
 static void statement_body(P *p) {
-    if (p->failed) return;
     Tok *t = &p->tok;
     if (is(p, "{") || is(p, "[")) {
         block(p);
@@ -627,16 +616,14 @@ static void statement_body(P *p) {
         expect(p, ")");
         int jz = emit(p, OP_JZ, 0);
         Loop l;
-        push_loop(p, &l, start, false);
+        push_loop(p, &l, start);
         statement(p);
         emit(p, OP_JMP, start);
         patch(p, jz, p->chunk->codeLen);
         pop_loop(p, &l, p->chunk->codeLen);
-        if (at >= 0) {
-            p->chunk->stmts[at].kind = STMT_WHILE;
-            p->chunk->stmts[at].loopStart = kwEnd;
-            p->chunk->stmts[at].loopClose = p->lastClose;
-        }
+        p->chunk->stmts[at].kind = STMT_WHILE;
+        p->chunk->stmts[at].loopStart = kwEnd;
+        p->chunk->stmts[at].loopClose = p->lastClose;
         return;
     }
     if (is_kw(p, "select")) {
@@ -645,15 +632,13 @@ static void statement_body(P *p) {
         next(p);
         int start = emit(p, OP_SELECT_BEGIN, 0);
         Loop l;
-        push_loop(p, &l, start, true);
+        push_loop(p, &l, start);
         block(p);
         emit(p, OP_SELECT_END, start);
         pop_loop(p, &l, p->chunk->codeLen);
-        if (at >= 0) {
-            p->chunk->stmts[at].kind = STMT_SELECT;
-            p->chunk->stmts[at].loopStart = kwEnd;
-            p->chunk->stmts[at].loopClose = p->lastClose;
-        }
+        p->chunk->stmts[at].kind = STMT_SELECT;
+        p->chunk->stmts[at].loopStart = kwEnd;
+        p->chunk->stmts[at].loopClose = p->lastClose;
         return;
     }
     if (is_kw(p, "case")) {
@@ -735,7 +720,6 @@ static void pre_block(P *p) {
     while (p->pos < p->len && s[p->pos] != '>' && s[p->pos] != '\n') p->pos++;
     char *box = utf8_of(p, a, p->pos);
     if (p->pos < p->len && s[p->pos] == '>') p->pos++;
-    // The end tag.
     // The end tag. "<PRE>...</PRE>" inside the block marks verbatim text and nests.
     int end = p->pos, depth = 0;
     while (end + 6 <= p->len) {
@@ -906,7 +890,6 @@ void script_free(Script *s) {
     for (int i = 0; i < s->includeCount; i++) free(s->includes[i]);
     free(s->includes);
     free(s->path);
-    free(s->source);
     free(s->raw);
     free(s);
 }

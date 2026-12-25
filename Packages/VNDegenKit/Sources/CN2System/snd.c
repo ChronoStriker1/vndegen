@@ -3,7 +3,6 @@
 // each channel's gain toward the volume the game thread set.
 #include "n2.h"
 
-#include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,14 +21,10 @@
 #define AHEAD 12000      // frames decoded ahead each update
 #define MAX_CHANNELS 48
 
-static double kind_volume(N2 *n, int kind);
-
 typedef struct Channel {
     float ring[RING * 2];
     int head, tail;  // ring positions in frames; written by the game thread, read by the audio thread
     float gain, target;
-    bool active;
-    bool ended;      // the decoder reached the end and the ring drained
     u64 played;      // frames consumed, for positions
 } Channel;
 
@@ -54,7 +49,6 @@ struct Sound {
     u32 fadeStart, fadeDur;
     double srcPos;           // resampling position in source samples
     float lastL, lastR, curL, curR;
-    u64 framesQueued;
 };
 
 struct Mixer *mixer_new(int rate) {
@@ -74,7 +68,6 @@ void mixer_free(struct Mixer *m) {
 
 static Channel *channel_new(struct Mixer *m) {
     Channel *c = n2_alloc(sizeof *c);
-    c->active = true;
     pthread_mutex_lock(&m->lock);
     for (int i = 0; i < MAX_CHANNELS; i++) {
         if (!m->ch[i]) {
@@ -143,7 +136,6 @@ void sound_play(N2 *n, Sound *s) {
     if (!s->ch) return;
     pthread_mutex_lock(&n->mixer->lock);
     s->ch->head = s->ch->tail = 0;
-    s->ch->ended = false;
     s->ch->played = 0;
     s->ch->gain = -1;  // jump straight to the first target
     pthread_mutex_unlock(&n->mixer->lock);
@@ -151,7 +143,6 @@ void sound_play(N2 *n, Sound *s) {
     s->srcPos = 0;
     s->outRate = n->mixer->rate;
     s->curL = s->curR = s->lastL = s->lastR = 0;
-    s->framesQueued = 0;
     s->decoderDone = false;
     s->playing = true;
 }
@@ -205,8 +196,6 @@ u32 sound_position_ms(Sound *s) {
     return (u32)posMs;
 }
 
-double sound_kind_volume(N2 *n, int kind) { return kind_volume(n, kind); }
-
 struct Channel *mixer_stream_open(N2 *n) { return channel_new(n->mixer); }
 
 int mixer_stream_queued(N2 *n, struct Channel *c) {
@@ -236,7 +225,7 @@ u64 mixer_stream_played(N2 *n, struct Channel *c) {
 
 void mixer_stream_close(N2 *n, struct Channel *c) { channel_free(n->mixer, c); }
 
-static double kind_volume(N2 *n, int kind) {
+double sound_kind_volume(N2 *n, int kind) {
     static const char *vars[] = {"#SYSTEM_sound_volume_bgm", "#SYSTEM_sound_volume_se", "#SYSTEM_sound_volume_voice"};
     static const char *enables[] = {"#SYSTEM_sound_bgm", "#SYSTEM_sound_se", "#SYSTEM_sound_voice"};
     Value *en = var_get(n, enables[kind]);
@@ -253,9 +242,7 @@ static void fill(N2 *n, Sound *s) {
     double step = (double)s->srcRate / rate;
     float tmp[AHEAD * 2];
     int produced = 0;
-    pthread_mutex_lock(&n->mixer->lock);
-    int used = (c->head - c->tail + RING) % RING;
-    pthread_mutex_unlock(&n->mixer->lock);
+    int used = mixer_stream_queued(n, c);
     int want = AHEAD - used;
     if (want <= 0) return;
     float src[2];
@@ -315,7 +302,7 @@ static void update_sound(N2 *n, Sound *s) {
     }
     fill(n, s);
     pthread_mutex_lock(&n->mixer->lock);
-    s->ch->target = (float)(s->vol / 1000.0 * kind_volume(n, s->kind));
+    s->ch->target = (float)(s->vol / 1000.0 * sound_kind_volume(n, s->kind));
     bool drained = s->decoderDone && s->ch->head == s->ch->tail;
     pthread_mutex_unlock(&n->mixer->lock);
     if (drained) sound_stop(n, s);
@@ -407,12 +394,7 @@ void sound_get_state(N2 *n, Sound *s, SoundState *st) {
     st->loopEnd = s->loopEnd * (u32)bpf;
     if (s->playing && s->dec) {
         int pos = stb_vorbis_get_sample_offset(s->dec);
-        int queued = 0;
-        if (s->ch) {
-            pthread_mutex_lock(&n->mixer->lock);
-            queued = (s->ch->head - s->ch->tail + RING) % RING;
-            pthread_mutex_unlock(&n->mixer->lock);
-        }
+        int queued = s->ch ? mixer_stream_queued(n, s->ch) : 0;
         pos -= (int)(queued * (double)s->srcRate / n->mixer->rate);
         if (pos < 0) pos = 0;
         st->position = (u32)pos * (u32)bpf;

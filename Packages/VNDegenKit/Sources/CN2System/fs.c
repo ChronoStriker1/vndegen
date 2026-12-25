@@ -66,10 +66,9 @@ char *fs_loose_path(N2Fs *fs, const char *path) {
 }
 
 static u8 *read_loose(N2Fs *fs, const char *rel, size_t *size) {
-    char *path = n2_fmt("%s/%s", fs->gameDir, rel);
-    char real[4096];
+    char *real = fs_loose_path(fs, rel);
     u8 *data = NULL;
-    if (casepath_resolve(path, real, sizeof real) == 1) {
+    if (real) {
         FILE *f = fopen(real, "rb");
         struct stat st;
         if (f && fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode)) {
@@ -82,8 +81,8 @@ static u8 *read_loose(N2Fs *fs, const char *rel, size_t *size) {
             }
         }
         if (f) fclose(f);
+        free(real);
     }
-    free(path);
     return data;
 }
 
@@ -126,13 +125,14 @@ u8 *fs_read(N2Fs *fs, const char *path, size_t *size) {
 }
 
 bool fs_exists(N2Fs *fs, const char *path) {
+    char *loose = fs_loose_path(fs, path);
+    if (loose) {
+        free(loose);
+        return true;
+    }
     char *rel = norm(path);
-    char *full = n2_fmt("%s/%s", fs->gameDir, rel);
-    char real[4096];
-    bool found = casepath_resolve(full, real, sizeof real) == 1;
     Npa *arc;
-    if (!found) found = find_archived(fs, rel, &arc) != NULL;
-    free(full);
+    bool found = find_archived(fs, rel, &arc) != NULL;
     free(rel);
     return found;
 }

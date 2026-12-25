@@ -6,9 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 // ---- arguments ----
 
@@ -244,9 +242,9 @@ static bool bi_CreateText(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     remember_call(o, "CreateText", a, argc);
     o->x = acoord(a, argc, 2, 0, &o->centerX);
     o->y = acoord(a, argc, 3, 0, &o->centerY);
-    bool autoW = aconst(a, argc, 4, "auto"), autoH = aconst(a, argc, 5, "auto");
-    int w = autoW ? 0 : (int)anum(a, argc, 4), h = autoH ? 0 : (int)anum(a, argc, 5);
-    o->text = text_new(n, o, astr(a, argc, 6), w, h, autoW);
+    bool autoW = aconst(a, argc, 4, "auto");
+    int w = autoW ? 0 : (int)anum(a, argc, 4);
+    o->text = text_new(n, o, astr(a, argc, 6), w, autoW);
     resolve_center(o);
     return false;
 }
@@ -290,7 +288,7 @@ static bool bi_CreateProcess(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     Obj *o = obj_create(n, astr(a, argc, 0), OBJ_PROCESS, (int)anum(a, argc, 1));
     remember_call(o, "CreateProcess", a, argc);
     o->procTarget = n2_strdup(astr(a, argc, 4));
-    o->thread = thread_new(n, o->name);
+    o->thread = thread_new(n);
     o->thread->owner = o;
     o->thread->wait = WAIT_DONE;  // until Request(Start) or a button state starts it
     return false;
@@ -388,7 +386,7 @@ static void request_visit(N2 *n, Obj *o, void *ctx) {
         if (o->kind == OBJ_PROCESS && o->thread && o->procTarget) {
             Chunk *fn = n2_find_function(n, o->procTarget);
             if (fn) {
-                thread_kill(n, o->thread);
+                thread_kill(o->thread);
                 o->thread->paused = false;
                 thread_call(n, o->thread, fn, NULL, 0);
             } else {
@@ -396,7 +394,7 @@ static void request_visit(N2 *n, Obj *o, void *ctx) {
             }
         }
     } else if (n2_streq_ci(act, "Stop")) {
-        if (o->thread) thread_kill(n, o->thread);
+        if (o->thread) thread_kill(o->thread);
         if (o->sound) sound_stop(n, o->sound);
     } else if (n2_streq_ci(act, "Pause")) {
         if (o->thread) o->thread->paused = true;
@@ -404,8 +402,7 @@ static void request_visit(N2 *n, Obj *o, void *ctx) {
         if (o->thread) o->thread->paused = false;
     } else if (n2_streq_ci(act, "Play")) {
         if (o->sound) sound_play(n, o->sound);
-    } else if (n2_streq_ci(act, "Smoothing")) o->smoothing = true;
-    else if (n2_streq_ci(act, "PushText")) o->pushText = true;
+    } else if (n2_streq_ci(act, "PushText")) o->pushText = true;
     else if (n2_streq_ci(act, "NoLog")) o->noLog = true;
     else if (n2_streq_ci(act, "UnClickable")) o->unclickable = true;
     else if (n2_streq_ci(act, "Clickable")) o->unclickable = false;
@@ -424,7 +421,6 @@ static bool bi_Request(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
 }
 
 typedef struct AnimArgs {
-    int which;
     u32 duration;
     Value *a;
     int argc;
@@ -442,7 +438,7 @@ static void fade_visit(N2 *n, Obj *o, void *ctx) {
 static bool bi_Fade(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *q = astr(a, argc, 0);
     if (argc == 3) {
-        AnimArgs x = {ANIM_FADE, 0, a, argc, 0};
+        AnimArgs x = {0, a, argc, 0};
         obj_query(n, q, fade_visit, &x);
         return false;
     }
@@ -466,7 +462,7 @@ static bool bi_Fade(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     } else if (argc == 4) {
         waitMs = await_ms(a, argc, 3, dur, &wait);
     }
-    AnimArgs x = {ANIM_FADE, dur, a, argc, ease};
+    AnimArgs x = {dur, a, argc, ease};
     obj_query(n, q, fade_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_FADE, waitMs == dur ? 0 : waitMs);
     return false;
@@ -490,7 +486,7 @@ static bool bi_Move(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     if (n2_skip_active(n)) dur = 0;
     bool wait = false;
     u32 waitMs = argc >= 6 ? await_ms(a, argc, 5, dur, &wait) : 0;
-    AnimArgs x = {ANIM_MOVE, dur, a, argc, aease(a, argc, 4)};
+    AnimArgs x = {dur, a, argc, aease(a, argc, 4)};
     obj_query(n, q, move_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_MOVE, waitMs == dur ? 0 : waitMs);
     return false;
@@ -509,7 +505,7 @@ static bool bi_Zoom(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     if (n2_skip_active(n)) dur = 0;
     bool wait = false;
     u32 waitMs = await_ms(a, argc, 5, dur, &wait);
-    AnimArgs x = {ANIM_ZOOM, dur, a, argc, aease(a, argc, 4)};
+    AnimArgs x = {dur, a, argc, aease(a, argc, 4)};
     obj_query(n, q, zoom_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_ZOOM, waitMs == dur ? 0 : waitMs);
     return false;
@@ -529,7 +525,7 @@ static bool bi_Rotate(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     if (n2_skip_active(n)) dur = 0;
     bool wait = false;
     u32 waitMs = await_ms(a, argc, 6, dur, &wait);
-    AnimArgs x = {ANIM_ROTATE, dur, a, argc, aease(a, argc, 5)};
+    AnimArgs x = {dur, a, argc, aease(a, argc, 5)};
     obj_query(n, q, rotate_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_ROTATE, waitMs == dur ? 0 : waitMs);
     return false;
@@ -559,7 +555,7 @@ static bool bi_Shake(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     if (n2_skip_active(n)) dur = 0;
     bool wait = false;
     await_ms(a, argc, argc - 1, dur, &wait);
-    AnimArgs x = {ANIM_SHAKE, dur, a, argc, 0};
+    AnimArgs x = {dur, a, argc, 0};
     obj_query(n, q, shake_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_SHAKE, 0);
     return false;
@@ -568,10 +564,8 @@ static bool bi_Shake(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
 static void transition_visit(N2 *n, Obj *o, void *ctx) {
     AnimArgs *x = ctx;
     Anim *an = &o->anims[ANIM_TRANSITION];
-    free(an->mask);
     img_unref(an->maskImage);
-    an->mask = n2_strdup(astr(x->a, x->argc, 6));
-    an->maskImage = n2_load_image(n, an->mask);
+    an->maskImage = n2_load_image(n, astr(x->a, x->argc, 6));
     an->feather = anum(x->a, x->argc, 4);
     o->transition = anum(x->a, x->argc, 2);
     double to[3] = {anum(x->a, x->argc, 3), 0, 0};
@@ -586,7 +580,7 @@ static bool bi_DrawTransition(N2 *n, Thread *t, Value *a, int argc, Value *ret) 
     if (n2_skip_active(n)) dur = 0;
     bool wait = false;
     await_ms(a, argc, 7, dur, &wait);
-    AnimArgs x = {ANIM_TRANSITION, dur, a, argc, aease(a, argc, 5)};
+    AnimArgs x = {dur, a, argc, aease(a, argc, 5)};
     obj_query(n, q, transition_visit, &x);
     if (wait && dur) return wait_anim(n, t, q, ANIM_TRANSITION, 0);
     return false;
@@ -663,7 +657,6 @@ static bool bi_SetFont(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     n->fontSize = (int)anum(a, argc, 1);
     n->fontColor = acolor(a, argc, 2);
     n->fontOutline = acolor(a, argc, 3);
-    n->fontWeight = (int)anum(a, argc, 4);
     free(n->outlineMode);
     n->outlineMode = n2_strdup(astr(a, argc, 5));
     return false;
@@ -764,7 +757,7 @@ static bool bi_ScrollbarValue(N2 *n, Thread *t, Value *a, int argc, Value *ret) 
 }
 
 static bool bi_SetScrollbar(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
-    backlog_set_scrollbar(n, obj_find(n, astr(a, argc, 0)), obj_find(n, astr(a, argc, 1)));
+    backlog_set_scrollbar(n, obj_find(n, astr(a, argc, 0)));
     return false;
 }
 
@@ -955,7 +948,7 @@ static bool bi_VariableValue(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
 }
 
 static bool bi_ModuleFileName(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
-    // The file of the running chapter or scene, as "nss/name.nss".
+    // The file of the running chapter or scene, as "name.nss".
     const char *path = "";
     for (int i = t->fp - 1; i >= 0; i--) {
         if (t->frames[i].chunk->kind != CHUNK_FUNCTION) {
@@ -969,21 +962,13 @@ static bool bi_ModuleFileName(N2 *n, Thread *t, Value *a, int argc, Value *ret) 
 }
 
 static bool bi_Conquest(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
-    *ret = v_bool(conquest_read(n, astr(a, argc, 0), is_null(a, argc, 1) ? NULL : astr(a, argc, 1)));
+    *ret = v_bool(conquest_read(n, astr(a, argc, 0)));
     return false;
 }
 
 static bool bi_ClearScore(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     // ClearScore(LOCAL) clears the '$' variables, which the start script then sets again.
-    for (int i = 0; i < n->vars.cap; i++) {
-        MapEntry *e = &n->vars.entries[i];
-        if (e->key && e->value && e->key[0] == '$') {
-            Var *v = e->value;
-            v_free(&v->v);
-            free(v);
-            e->value = NULL;
-        }
-    }
+    vars_clear_slot(n);
     return false;
 }
 

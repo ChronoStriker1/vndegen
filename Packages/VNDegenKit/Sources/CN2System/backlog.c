@@ -33,11 +33,6 @@ static struct Backlog *bl(N2 *n) {
     return n->backlog;
 }
 
-static double num(N2 *n, const char *name, double def) {
-    Value *v = var_get(n, name);
-    return v ? v_tonum(v) : def;
-}
-
 static void free_rows(struct Backlog *b) {
     for (int i = 0; i < b->rowCount; i++) {
         free(b->rows[i].text);
@@ -58,7 +53,7 @@ static void add_row(struct Backlog *b, const char *s, size_t len, const char *vo
 // Splits entries at their line breaks and wraps long lines at the backlog's width.
 static void layout(N2 *n, struct Backlog *b) {
     free_rows(b);
-    int width = (int)(num(n, "$SYSTEM_backlog_character_width", 10) * 60);
+    int width = (int)(var_num(n, "$SYSTEM_backlog_character_width", 10) * 60);
     if (width < 200) width = 580;
     for (int i = 0; i < b->count; i++) {
         const char *s = b->entries[i].text;
@@ -138,7 +133,7 @@ int backlog_count(N2 *n) {
 }
 
 static int visible_rows(N2 *n) {
-    int r = (int)num(n, "$SYSTEM_backlog_row_max", 17);
+    int r = (int)var_num(n, "$SYSTEM_backlog_row_max", 17);
     return r > 0 ? r : 17;
 }
 
@@ -161,7 +156,7 @@ void backlog_attach(N2 *n, Obj *o) {
     sync_bar(n, b);
 }
 
-void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log) {
+void backlog_set_scrollbar(N2 *n, Obj *bar) {
     struct Backlog *b = bl(n);
     b->bar = bar;
     sync_bar(n, b);
@@ -174,7 +169,7 @@ void backlog_forget_obj(N2 *n, Obj *o) {
     if (b->bar == o) b->bar = NULL;
 }
 
-void backlog_scroll(N2 *n, int rows) {
+static void backlog_scroll(N2 *n, int rows) {
     struct Backlog *b = bl(n);
     if (!b->view || !n2_obj_alive(n, b->view)) return;
     int maxTop = b->rowCount - visible_rows(n);
@@ -186,14 +181,6 @@ void backlog_scroll(N2 *n, int rows) {
     }
     b->top += rows;
     sync_bar(n, b);
-}
-
-void backlog_bar_request(N2 *n, Obj *bar, const char *act) {
-    int page = visible_rows(n);
-    if (n2_streq_ci(act, "Prev")) backlog_scroll(n, -page);
-    else if (n2_streq_ci(act, "Next")) backlog_scroll(n, page);
-    else if (n2_streq_ci(act, "Decrement")) backlog_scroll(n, -1);
-    else if (n2_streq_ci(act, "Increment")) backlog_scroll(n, 1);
 }
 
 // Each frame while the backlog shows: the wheel scrolls, a click on a speaker replays the voice.
@@ -213,8 +200,8 @@ void backlog_input(N2 *n) {
         n->dirty = true;
     }
     if (n->mousePressed[VNN2_MOUSE_LEFT] && !n->clickOnButton) {
-        int x0 = (int)num(n, "$SYSTEM_backlog_voice_icon_x", 20);
-        int y0 = (int)num(n, "$SYSTEM_backlog_position_y", 50), dy = (int)num(n, "$SYSTEM_backlog_row_interval", 30);
+        int x0 = (int)var_num(n, "$SYSTEM_backlog_voice_icon_x", 20);
+        int y0 = (int)var_num(n, "$SYSTEM_backlog_position_y", 50), dy = (int)var_num(n, "$SYSTEM_backlog_row_interval", 30);
         int row = dy > 0 ? (n->mouseY - y0) / dy : -1;
         if (n->mouseX >= x0 && n->mouseX < x0 + 28 && row >= 0 && row < visible_rows(n) && b->top + row < b->rowCount) {
             const char *v = b->rows[b->top + row].voice;
@@ -225,8 +212,8 @@ void backlog_input(N2 *n) {
 
 void backlog_draw(N2 *n, Obj *o) {
     struct Backlog *b = bl(n);
-    int x = (int)num(n, "$SYSTEM_backlog_position_x", 50), y = (int)num(n, "$SYSTEM_backlog_position_y", 50);
-    int dy = (int)num(n, "$SYSTEM_backlog_row_interval", 30), ix = (int)num(n, "$SYSTEM_backlog_voice_icon_x", 20);
+    int x = (int)var_num(n, "$SYSTEM_backlog_position_x", 50), y = (int)var_num(n, "$SYSTEM_backlog_position_y", 50);
+    int dy = (int)var_num(n, "$SYSTEM_backlog_row_interval", 30), ix = (int)var_num(n, "$SYSTEM_backlog_voice_icon_x", 20);
     int rows = visible_rows(n);
     Value *icon = var_get(n, "$SYSTEM_backlog_icon_voice");
     char iconPath[256] = "cg/sys/backlog/speaker-000.png";
@@ -243,7 +230,7 @@ void backlog_draw(N2 *n, Obj *o) {
     for (int i = 0; i < rows && b->top + i < b->rowCount; i++) {
         Row *r = &b->rows[b->top + i];
         Obj tmp = {.kind = OBJ_TEXT, .opacity = o->opacity, .zoomX = 1000, .zoomY = 1000, .transition = -1};
-        TextObj *t = text_new(n, &tmp, r->text, 0, 0, true);
+        TextObj *t = text_new(n, &tmp, r->text, 0, true);
         tmp.text = t;
         text_draw(n, &tmp, n->screen, x, y + i * dy, o->opacity);
         text_free(t);
