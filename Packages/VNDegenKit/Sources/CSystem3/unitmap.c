@@ -8,7 +8,7 @@
 typedef struct Layer {
     u16 *plane[4];      // types 1 to 4: unit number, general data, step paint data, step paint result
     int tileX, tileY;   // where unit 0's tile is in the DIB (VP, VX0)
-    int across, down;   // tiles per row and rows (VP, VX1)
+    int across;         // tiles per row (VP, VX1)
     int key;            // transparent palette index, 256 for none (VP, VX2)
     int clearUnit;      // a unit number drawn as nothing (VZ1), or -1
     bool on;            // VV
@@ -31,10 +31,8 @@ void s3_unitmap_free(S3 *s) {
     s->unitMap = NULL;
 }
 
-static S3UnitMap *map(S3 *s) { return s->unitMap; }
-
 static u16 *plane(S3 *s, int layer, int type) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     if (!m || layer < 0 || layer >= m->layers || type < 1 || type > 4) return NULL;
     return m->layer[layer].plane[type - 1];
 }
@@ -42,7 +40,7 @@ static u16 *plane(S3 *s, int layer, int type) {
 static bool inside(S3UnitMap *m, int x, int y) { return x >= 0 && y >= 0 && x < m->w && y < m->h; }
 
 static void draw_cell(S3 *s, int x, int y, int dx, int dy, int outside) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     for (int l = 0; l < m->layers; l++) {
         Layer *L = &m->layer[l];
         if (!L->on || L->across <= 0) continue;
@@ -56,7 +54,7 @@ static void draw_cell(S3 *s, int x, int y, int dx, int dy, int outside) {
 
 // VF: draws the cells that changed since the last VF, at the map's origin.
 static void draw_changed(S3 *s) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     if (!m || m->unitW <= 0 || m->unitH <= 0) return;
     for (int y = 0; y < m->h; y++)
         for (int x = 0; x < m->w; x++) {
@@ -71,7 +69,7 @@ static void draw_changed(S3 *s) {
 
 // VE: draws a window of the map at the map's origin, with `outside` for cells beyond the map's edge.
 static void draw_window(S3 *s, int x0, int y0, int w, int h, int outside) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     if (!m || m->unitW <= 0 || m->unitH <= 0) return;
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++)
@@ -84,7 +82,7 @@ static void mark(S3UnitMap *m, int x, int y) { if (inside(m, x, y)) m->dirty[y *
 // open when the mover stays inside the map and covers no cell whose step paint data is 255. The start gets 0, open
 // positions their step count up to max, and every other cell 255.
 static void step_paint(S3 *s, int layer, int sx, int sy, int w, int h, int max) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     u16 *data = plane(s, layer, 3), *out = plane(s, layer, 4);
     if (!data || !out) return;
     int n = m->w * m->h;
@@ -114,7 +112,7 @@ static void step_paint(S3 *s, int layer, int sx, int sy, int w, int h, int max) 
 }
 
 void s3_unitmap_command(S3 *s, int k, const u16 *a, const S3LV *lv) {
-    S3UnitMap *m = map(s);
+    S3UnitMap *m = s->unitMap;
     switch (k) {
     case 'C': { // VC layers, origin x, y, width, height, unit width, height
         s3_unitmap_free(s);
@@ -133,7 +131,7 @@ void s3_unitmap_command(S3 *s, int k, const u16 *a, const S3LV *lv) {
         s3_var_set(s, 0, 1);
         return;
     }
-    case 'P': if (m && a[0] < m->layers) { Layer *L = &m->layer[a[0]]; L->tileX = a[1]; L->tileY = a[2]; L->across = a[3]; L->down = a[4]; L->key = a[5]; m->allDirty = true; } return;
+    case 'P': if (m && a[0] < m->layers) { Layer *L = &m->layer[a[0]]; L->tileX = a[1]; L->tileY = a[2]; L->across = a[3]; L->key = a[5]; m->allDirty = true; } return;
     case 'V': if (m && a[0] < m->layers) { m->layer[a[0]].on = a[1] != 0; m->allDirty = true; } return;
     case 'F': draw_changed(s); return;
     case 'E': draw_window(s, (int16_t)a[0], (int16_t)a[1], a[2], a[3], a[4]); return;
@@ -189,7 +187,7 @@ void s3_unitmap_command(S3 *s, int k, const u16 *a, const S3LV *lv) {
         if (a[0] == 3) { m->allDirty = true; return; }
         if (a[1] >= m->layers) return;
         if (a[0] == 0) { m->layer[a[1]].tileX = a[2]; m->layer[a[1]].tileY = a[3]; }
-        else if (a[0] == 1) { m->layer[a[1]].across = a[2]; m->layer[a[1]].down = a[3]; }
+        else if (a[0] == 1) { m->layer[a[1]].across = a[2]; }
         else if (a[0] == 2) m->layer[a[1]].key = a[2];
         m->allDirty = true;
         return;

@@ -249,7 +249,7 @@ static bool decode_bmp(const u8 *d, size_t size, S3Image *img) {
         img->pixels8 = s3_alloc((size_t)w * h);
         for (int y = 0; y < h; y++)
             memcpy(img->pixels8 + y * w, d + off + stride * (flip ? h - 1 - y : y), (size_t)w);
-    } else if (bpp == 24 || bpp == 32) {
+    } else {
         img->bpp = 16;
         img->pixels16 = s3_alloc((size_t)w * h * 2);
         int bytes = bpp / 8;
@@ -260,15 +260,12 @@ static bool decode_bmp(const u8 *d, size_t size, S3Image *img) {
                 img->pixels16[y * w + x] = (u16)((px[2] >> 3) << 11 | (px[1] >> 2) << 5 | px[0] >> 3);
             }
         }
-    } else {
-        return false;
     }
     return true;
 }
 
 bool s3_cg_decode(const u8 *data, size_t size, S3Image *img) {
     memset(img, 0, sizeof *img);
-    img->transparent = -1;
     bool ok;
     if (size >= 2 && data[0] == 'P' && data[1] == 'M') ok = decode_pms(data, size, img);
     else if (size >= 2 && data[0] == 'B' && data[1] == 'M') ok = decode_bmp(data, size, img);

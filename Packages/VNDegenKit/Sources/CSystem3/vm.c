@@ -141,7 +141,6 @@ void s3_lvarg(S3 *s, S3LV *lv) {
         memset(lv, 0, sizeof *lv);
         s->pc--;
         s3_expr(s);
-        lv->var = 0;
         return;
     }
     s3_var_ref(s, c, lv);
@@ -207,11 +206,10 @@ void s3_pop_push(S3 *s, const S3Frame *f) {
 }
 
 // Pops variable pushes, then the frame of the wanted kind, and returns to it.
-static void ret(S3 *s, bool page) {
+void s3_return(S3 *s, bool page) {
     while (s->sp > 0) {
         S3Frame f = s->stack[--s->sp];
         if (f.kind == S3_FRAME_PUSH) { s3_pop_push(s, &f); continue; }
-        if (f.kind == S3_FRAME_TEXT) continue;
         if (f.kind == S3_FRAME_LABEL && page) continue; // a page return also drops label calls
         if (f.kind == S3_FRAME_PAGE && !page) { s->sp++; break; }
         if (f.kind == S3_FRAME_PAGE) s3_goto_page(s, f.page, f.pc);
@@ -231,21 +229,23 @@ void s3_page_call(S3 *s, int page, u32 addr) {
     s3_goto_page(s, page, addr);
 }
 
-void s3_return(S3 *s, bool page) { ret(s, page); }
-
 // ---- text ----
 
 // Inline text: Shift-JIS and half-width bytes up to the next command.
-static void inline_text(S3 *s) {
-    char buf[512];
-    int n = 0;
-    while (s->pc < s->codeSize && n < (int)sizeof buf - 3) {
+void s3_read_inline_text(S3 *s, char *buf, size_t size) {
+    size_t n = 0;
+    while (s->pc < s->codeSize && n + 3 < size) {
         u8 c = s->code[s->pc];
         if (s3_sjis_lead(c)) { buf[n++] = (char)c; buf[n++] = (char)s->code[s->pc + 1]; s->pc += 2; }
         else if ((c >= 0xa0 && c <= 0xdf) || c == ' ') { buf[n++] = (char)c; s->pc++; }
         else break;
     }
     buf[n] = 0;
+}
+
+static void inline_text(S3 *s) {
+    char buf[512];
+    s3_read_inline_text(s, buf, sizeof buf);
     s3_msg_text(s, buf);
 }
 
@@ -293,7 +293,7 @@ static void exec_one(S3 *s) {
     case 0x5c: {                             // \label (0: return)
         u32 to = s3_u32(s);
         if (to) s3_label_call(s, to);
-        else ret(s, false);
+        else s3_return(s, false);
         return;
     }
     case 0x26: {                             // &page
@@ -304,7 +304,7 @@ static void exec_one(S3 *s) {
     case 0x25: {                             // %page (0: return)
         int p = s3_expr(s);
         if (p) s3_page_call(s, p, 0);
-        else ret(s, true);
+        else s3_return(s, true);
         return;
     }
     case 0x3c: {                             // for loop
@@ -355,7 +355,7 @@ static void exec_one(S3 *s) {
         return;
     case 0x7e: {                             // ~ function call, return, get return
         u16 k = s3_u16(s);
-        if (k == 0) { s->retValue = s3_expr(s); ret(s, true); return; }
+        if (k == 0) { s->retValue = s3_expr(s); s3_return(s, true); return; }
         if (k == 0xffff) { s3_lvarg(s, &lv); s3_lv_set(s, &lv, 0, s->retValue); return; }
         u32 addr = s3_u32(s);
         s3_page_call(s, k - 1, addr);

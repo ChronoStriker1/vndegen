@@ -134,8 +134,6 @@ void s3_copy_key(S3 *s, int sx, int sy, int w, int h, int dx, int dy, int key) {
     s3_mark_dirty(s);
 }
 
-// Draws a decoded CG. key is a palette index left transparent, or -1. 16-bit CGs with alpha
-// blend; PD darkens CGs drawn on a high-colour DIB.
 // CD effect 1001: where the source isn't the key colour, the destination keeps its low four bits and takes the
 // source's palette bank, so a palette change to that bank then shades the shape. Read from System39.exe under Wine.
 void s3_copy_bank(S3 *s, int sx, int sy, int w, int h, int dx, int dy, int key) {
@@ -153,6 +151,8 @@ void s3_copy_bank(S3 *s, int sx, int sy, int w, int h, int dx, int dy, int key) 
     s3_mark_dirty(s);
 }
 
+// Draws a decoded CG. key is a palette index left transparent, or -1. 16-bit CGs with alpha
+// blend; PD darkens CGs drawn on a high-colour DIB.
 void s3_draw_image(S3 *s, const S3Image *img, int x, int y, int key) {
     int W = s->dib.w, H = s->dib.h;
     for (int j = 0; j < img->h; j++) {
