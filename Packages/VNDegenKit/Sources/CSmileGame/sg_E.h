@@ -98,9 +98,7 @@ int sg_save_slots(SG *g, SaveSlot *out, int max);
 bool sg_save_write(SG *g, int slot);
 bool sg_save_read(SG *g, int slot);
 void sg_save_new_game(SG *g);
-SaveData *sg_save_state(SG *g);
 float sg_play_seconds(SG *g);
-char *sg_settings_path(SG *g);
 
 enum { SND_BGM, SND_BGS, SND_ME, SND_SE };
 
@@ -115,7 +113,6 @@ typedef struct SgE {
     int curScene;
 } SgE;
 
-SgE *sg_e(SG *g);
 void sg_e_open(SG *g);
 void sg_e_close(SG *g);
 void sg_e_frame(SG *g);
@@ -126,13 +123,11 @@ void snd_bgs(SG *g, Guid id, int volume, int tempo);
 void snd_bgs_stop(SG *g, int fadeMs);
 void snd_me(SG *g, Guid id, int volume, int tempo);
 void snd_se(SG *g, Guid id, int volume, int tempo);
-void snd_se_stop(SG *g);
 void snd_set_master(SG *g, int bgmPercent, int sePercent);
 void snd_get_master(SG *g, int *bgmPercent, int *sePercent);
 bool snd_bgm_playing(SG *g, Guid *id);
 void snd_bgm_hold(SG *g);
 bool snd_bgm_release(SG *g, bool resume);
 u32 snd_bgm_position(SG *g);
-void snd_enable(SG *g, bool on);
 
 #endif

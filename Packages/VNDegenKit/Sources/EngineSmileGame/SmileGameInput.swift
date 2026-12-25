@@ -1,3 +1,4 @@
+import FrameHost
 import VNCore
 
 nonisolated struct SmileGameKey: Equatable, Sendable {
@@ -47,7 +48,7 @@ nonisolated struct SmileGameInputRouter {
     }
 
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [SmileGameKey] {
-        guard let code = Self.virtualKey(hidUsage: hidUsage) else { return [] }
+        guard let code = WindowsInputRouter.virtualKey(hidUsage: hidUsage) else { return [] }
         if pressed {
             guard hostKeysDown.insert(hidUsage).inserted else { return [] }
         } else {
@@ -74,22 +75,5 @@ nonisolated struct SmileGameInputRouter {
             guard count == 1 else { return [] }
         }
         return [SmileGameKey(code: code, down: pressed)]
-    }
-
-    static func virtualKey(hidUsage u: Int) -> Int32? {
-        switch u {
-        case 4...29: Int32(65 + u - 4)
-        case 30...38: Int32(49 + u - 30)
-        case 39: 48
-        case 40, 88: enter
-        case 41: escape
-        case 44: 0x20
-        case 79: right
-        case 80: left
-        case 81: down
-        case 82: up
-        case 225, 229: shift
-        default: nil
-        }
     }
 }

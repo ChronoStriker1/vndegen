@@ -10,7 +10,7 @@ static bool voice_like(const char *s) {
 static char *expand_newlines(const char *s) {
     char *out = th_alloc(strlen(s) + 1), *o = out;
     for (const u8 *p = (const u8 *)s; *p;) {
-        if ((*p >= 0x81 && *p <= 0x9f) || (*p >= 0xe0 && *p <= 0xfc)) {
+        if (sjis_lead(*p)) {
             *o++ = (char)*p++;
             if (*p) *o++ = (char)*p++;
             continue;
@@ -47,7 +47,7 @@ static char *expand_names(TH *t, const char *s) {
             continue;
         }
         if (n + 8 > cap) out = th_realloc(out, cap *= 2);
-        bool lead = ((u8)*p >= 0x81 && (u8)*p <= 0x9f) || ((u8)*p >= 0xe0 && (u8)*p <= 0xfc);
+        bool lead = sjis_lead((u8)*p);
         out[n++] = *p++;
         if (lead && *p) out[n++] = *p++;
     }
@@ -55,7 +55,7 @@ static char *expand_names(TH *t, const char *s) {
     return out;
 }
 
-static int text_speed_ms(TH *t) { return t->textSpeed >= 9 ? 0 : (9 - t->textSpeed) * 8; }
+int text_speed_ms(TH *t) { return t->textSpeed >= 9 ? 0 : (9 - t->textSpeed) * 8; }
 
 void msg_show(TH *t, int kind, const char *body) {
     free(t->msgName);
@@ -90,7 +90,6 @@ void msg_show(TH *t, int kind, const char *body) {
     }
     t->msgText = expanded;
     free(copy);
-    t->msgKind = kind;
     t->msgRead = read_flag(t, t->sceneId, t->savePc, true);
     t->msgStart = t->now;
     t->msgChars = text_count(t->msgText);
@@ -171,7 +170,7 @@ void msg_draw(TH *t) {
     int npx = ini_int(s, "MESSAGEWINDOW", "NP_DRAW_POS_X", tx);
     int npy = ini_int(s, "MESSAGEWINDOW", "NP_DRAW_POS_Y", 0);
     int lineTop = wy + ty + (rubi ? rubi + 1 : 0);
-    if (t->msgName) text_draw(t, t->screen, t->W, t->H, t->msgName, wx + npx, wy + npy + 4, size, color, true, -1);
+    if (t->msgName) text_draw(t->screen, t->W, t->H, t->msgName, wx + npx, wy + npy + 4, size, color, true);
     int brackets = ini_int(s, "MESSAGEWINDOW", "TEXT_BRACKETS_H", 1);
     int x0 = wx + tx + (t->msgName ? 0 : front * size);
     int xc = t->msgName ? wx + tx + brackets * size : x0;
@@ -193,13 +192,13 @@ void msg_draw(TH *t) {
         int len = th_sjis_decode(p, &cp);
         char ch[3] = {0};
         memcpy(ch, p, (size_t)len);
-        int w = text_width(t, ch, size);
+        int w = text_width(ch, size);
         bool hangs = cp == 0x3001 || cp == 0x3002 || cp == 0xff0c || cp == 0xff0e || cp == 0x300d || cp == 0x300f || cp == 0xff09;
         if (x + w > right && !hangs) {
             x = xc;
             y += next;
         }
-        x = text_draw(t, t->screen, t->W, t->H, ch, x, y, size, color, true, -1);
+        x = text_draw(t->screen, t->W, t->H, ch, x, y, size, color, true);
         p += len;
         shown++;
     }

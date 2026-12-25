@@ -87,10 +87,7 @@ static void place_event(SG *g, const Cmd *c) {
         g->interp.a.ev[i].moveLeft = 0;
         g->interp.a.ev[i].wanderLeft = 0;
     }
-    if (code >= 1 && code <= 4) {
-        static const int dirs[5] = {0, 0, 2, 3, 1};
-        ac->dir = dirs[code];
-    }
+    if (code >= 1 && code <= 4) ac->dir = sga_dir_from_code(code - 1);
     sg_log(g, "event %d placed at %d,%d code %d", i, x, z, code);
 }
 
@@ -169,8 +166,7 @@ static void learn_skill(SG *g, const Cmd *c) {
 
 bool sgi_encounters_on(SG *g) { return g->e.save.config[1] != 0; }
 
-bool sgi_exec(SG *g, const Cmd *c, bool *busy) {
-    *busy = false;
+bool sgi_exec(SG *g, const Cmd *c) {
     switch (c->type) {
     case 15: place_event(g, c); return true;
     case 66:

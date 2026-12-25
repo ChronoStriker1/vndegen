@@ -1,50 +1,4 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_OK = 0x0d };
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 32);
-}
-
-static SG *new_game(const char *dir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-u", .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    CHECK(g != NULL);
-    if (!g) {
-        fprintf(stderr, "open %s: %s\n", dir, err);
-        return NULL;
-    }
-    run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
-    return g;
-}
+#include "sgtest.h"
 
 static unsigned long long damage_set(int attack, int defense, bool crit) {
     unsigned long long set = 0;
@@ -85,56 +39,20 @@ static void test_formulas(void) {
     CHECK(c360 >> (130 - 100) & 1);
 }
 
-static const HeroDef *hero_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->heroCount; i++)
-        if (!strcmp(t->heroes[i].name, name)) return &t->heroes[i];
-    return NULL;
-}
-
-static const ItemDef *item_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->itemCount; i++)
-        if (!strcmp(t->items[i].name, name)) return &t->items[i];
-    return NULL;
-}
-
-static const MonsterDef *monster_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->monsterCount; i++)
-        if (!strcmp(t->monsters[i].name, name)) return &t->monsters[i];
-    return NULL;
-}
-
-static Member *join(SG *g, const char *name, int level) {
-    Party *p = &sgb(g)->party;
-    const HeroDef *h = hero_named(g, name);
-    CHECK(h != NULL);
-    if (!h) return NULL;
-    if (!party_has_hero(p, h->id)) party_add_hero(g, h->id);
-    for (int i = 0; i < p->count; i++)
-        if (guid_eq(p->members[i].hero, h->id)) {
-            member_set_level(&sgb(g)->tables, &p->members[i], level);
-            p->members[i].hp = member_max_hp(&sgb(g)->tables, &p->members[i]);
-            return &p->members[i];
-        }
-    return NULL;
-}
-
 static void test_status(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     Tables *t = &sgb(g)->tables;
-    Member *roi = join(g, "ロイ", 26), *aria = join(g, "アリア", 25);
+    Member *roi = join_hero(g, "ロイ", 26), *aria = join_hero(g, "アリア", 25);
     if (roi && aria) {
         roi->stat[STAT_SPEED] = 144;
-        roi->equip[SLOT_ACC2] = item_named(g, "風のブーツ")->id;
+        roi->equip[SLOT_ACC2] = item_named(t, "風のブーツ")->id;
         CHECK(member_speed(t, roi) == 144);
-        roi->equip[SLOT_ACC1] = item_named(g, "風のブーツ")->id;
-        roi->equip[SLOT_ACC2] = item_named(g, "クリティカルネックレス")->id;
+        roi->equip[SLOT_ACC1] = item_named(t, "風のブーツ")->id;
+        roi->equip[SLOT_ACC2] = item_named(t, "クリティカルネックレス")->id;
         CHECK(member_speed(t, roi) == 144);
-        aria->equip[SLOT_WEAPON] = item_named(g, "バトルアックス")->id;
-        aria->equip[SLOT_ACC2] = item_named(g, "命中の指輪")->id;
+        aria->equip[SLOT_WEAPON] = item_named(t, "バトルアックス")->id;
+        aria->equip[SLOT_ACC2] = item_named(t, "命中の指輪")->id;
         CHECK(member_hit(t, aria) == 95);
         aria->equip[SLOT_ACC2] = (Guid){{0}};
         CHECK(member_hit(t, aria) == 75);
@@ -143,13 +61,13 @@ static void test_status(const char *dir) {
 }
 
 static void test_dragon_critical(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     Party *p = &sgb(g)->party;
     p->count = 0;
-    join(g, "アリア", 25);
-    join(g, "ロイ", 26);
-    const MonsterDef *dragon = monster_named(g, "竜王（予定）");
+    join_hero(g, "アリア", 25);
+    join_hero(g, "ロイ", 26);
+    const MonsterDef *dragon = monster_named(&sgb(g)->tables, "竜王（予定）");
     CHECK(dragon != NULL);
     int crits = 0, attacks = 0;
     for (int seed = 1; seed <= 6 && dragon; seed++) {
@@ -177,39 +95,25 @@ static void test_dragon_critical(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
-static void bottom_mean(SG *g, int y0, float out[3]) {
-    double s[3] = {0};
-    int n = 0;
-    for (int y = y0; y < g->h; y++)
-        for (int x = 0; x < g->w; x++) {
-            u32 c = g->fb[(size_t)y * (size_t)g->w + (size_t)x];
-            s[0] += c & 255;
-            s[1] += c >> 8 & 255;
-            s[2] += c >> 16 & 255;
-            n++;
-        }
-    for (int i = 0; i < 3; i++) out[i] = n ? (float)(s[i] / n) : 0;
-}
-
 static void test_dark_background(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     float c[3];
     sg_debug_warp((VNSmileGame *)g, "ラストダンジョン", 24, 49, 0);
     run(g, 1500);
     interp_free(&g->interp);
     run(g, 100);
-    bottom_mean(g, g->h - 20, c);
+    box_mean(g, 0, g->h - 20, g->w, 20, c);
     CHECK(fabsf(c[0] - 20) <= 3 && fabsf(c[1] - 19) <= 3 && fabsf(c[2] - 20) <= 3);
     sg_debug_warp((VNSmileGame *)g, "城下町ダンジョン", 19, 38, 0);
     run(g, 48);
-    bottom_mean(g, g->h - 30, c);
+    box_mean(g, 0, g->h - 30, g->w, 30, c);
     CHECK(fabsf(c[0] - 140) <= 12 && fabsf(c[1] - 101) <= 12 && fabsf(c[2] - 183) <= 12);
     sg_debug_warp((VNSmileGame *)g, "パワースポット", 12, 22, 0);
     run(g, 1500);
     interp_free(&g->interp);
     run(g, 100);
-    bottom_mean(g, g->h - 4, c);
+    box_mean(g, 0, g->h - 4, g->w, 4, c);
     CHECK(c[0] >= 230 && c[1] >= 230 && c[2] >= 230);
     vnsmilegame_close((VNSmileGame *)g);
 }
@@ -232,7 +136,7 @@ static void window_box(SG *g, int box[4]) {
 }
 
 static void test_choice_window(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     g->vars[1] = 17;
     sg_debug_warp((VNSmileGame *)g, "地下牢", 7, 9, 0);

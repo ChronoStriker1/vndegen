@@ -32,7 +32,7 @@ struct Voice {
     Voice *then;
 };
 
-enum { SLOTS_BGM = 2, SLOTS_SE = 16, SLOTS_VOICE = 2, SLOTS = SLOTS_BGM + SLOTS_SE + SLOTS_VOICE };
+enum { SLOTS_BGM = 1, SLOTS_SE = 16, SLOTS_VOICE = 2, SLOTS = SLOTS_BGM + SLOTS_SE + SLOTS_VOICE };
 
 struct Mixer {
     int rate;
@@ -220,7 +220,7 @@ static Voice *open_voice(PJ *p, int ch, const char *name, bool loop) {
         return NULL;
     }
     v->loop = loop;
-    v->step = (double)v->rate / (double)(p->cfg.audioRate > 0 ? p->cfg.audioRate : 44100);
+    v->step = (double)v->rate / (double)p->mix->rate;
     v->gain = 1;
     v->target = 1;
     v->ch = ch;
@@ -236,7 +236,7 @@ static void fade_out(PJ *p, Voice *v, int ms) {
     }
     v->target = 0;
     v->stopAtZero = true;
-    v->delta = -v->gain / ((float)ms * (float)(p->cfg.audioRate > 0 ? p->cfg.audioRate : 44100) / 1000.0f);
+    v->delta = -v->gain / ((float)ms * (float)p->mix->rate / 1000.0f);
 }
 
 static void install(PJ *p, int ch, int slot, Voice *v) {

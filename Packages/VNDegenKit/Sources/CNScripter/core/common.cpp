@@ -24,7 +24,7 @@ void setTextEncoding(TextEncoding encoding) { tEncoding = encoding; }
 
 void setLogFile(const char *path) {
     std::lock_guard<std::mutex> lock(gLogMutex);
-    if (gLog && gLog != stderr) fclose(gLog);
+    if (gLog) fclose(gLog);
     gLog = path ? fopen(path, "a") : nullptr;
 }
 

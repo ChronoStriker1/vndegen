@@ -2,7 +2,7 @@
 
 #include <dirent.h>
 
-static bool load_sgr(Pack *p, const char *name, Sgr *out) {
+bool load_sgr(Pack *p, const char *name, Sgr *out) {
     size_t size = 0;
     u8 *data = pack_read(p, name, &size);
     if (!data) return false;
@@ -135,7 +135,18 @@ const SgrRec *game_record(Game *d, u8 type, u8 sub, Guid id, Sgr **file) {
     return NULL;
 }
 
-const SgrRec *game_hero(Game *d, Guid id) { return find_in(&d->heroFile, SGR_HERO, 0, id); }
+const SgrRec *resource_record(SG *g, int kind, Guid id) {
+    Game *d = &g->data;
+    for (int k = -1; k < d->packCount; k++) {
+        Sgr *s = k < 0 ? &d->resFile : &d->packRes[k];
+        for (int i = 0; i < s->count; i++) {
+            const SgrRec *r = &s->recs[i];
+            if (r->type == SGR_RESOURCE && (kind < 0 || r->sub == kind) && r->size >= 16 && memcmp(r->body, id.b, 16) == 0)
+                return r;
+        }
+    }
+    return NULL;
+}
 
 static void add_res(ResTable *t, int *cap, const SgrRec *rec, const char *dir, const Game *d) {
     if (rec->type != SGR_RESOURCE) return;
@@ -145,7 +156,10 @@ static void add_res(ResTable *t, int *cap, const SgrRec *rec, const char *dir, c
     res.kind = rec->sub;
     res.name = rd_str(&r);
     char *path = rd_str(&r);
-    if (res.kind == RES_CHARACTER) {
+    if (res.kind == RES_BGM) {
+        u8 loop = rd_u8(&r);
+        res.loop = r.bad || loop != 0;
+    } else if (res.kind == RES_CHARACTER) {
         res.frames = rd_i32(&r);
         res.frameMs = rd_i32(&r);
         res.flagA = rd_i32(&r);

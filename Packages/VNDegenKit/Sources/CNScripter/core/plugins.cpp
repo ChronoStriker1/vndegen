@@ -76,16 +76,7 @@ void Engine::execDll(const std::string &call) {
     std::string dll = normalizePath(call.substr(0, slash));
     dll = dll.substr(dll.rfind('\\') + 1);  // the DLL's own name, wherever the game keeps it
     std::string rest = slash == std::string::npos ? std::string() : call.substr(slash + 1);
-    std::vector<std::string> args;
-    size_t start = 0;
-    for (size_t i = 0; i <= rest.size();) {
-        if (i == rest.size() || rest[i] == ',') {
-            args.push_back(rest.substr(start, i - start));
-            start = ++i;
-            continue;
-        }
-        i += charLen(rest, i);
-    }
+    std::vector<std::string> args = splitFields(rest);
     if (dll == "nsfont.dll" && !args.empty() && lowerAscii(args[0]) == "gaiji" && args.size() >= 3) {
         gaiji_.push_back({args[1], args[2]});
         return;

@@ -120,16 +120,6 @@ static int ascent(int size) {
 
 int pj_char_width(u32 cp, int size) { return glyph(cp, size)->adv + (font.embolden ? 1 : 0); }
 
-int pj_text_width(const char *s, int n, int size) {
-    int w = 0;
-    for (int i = 0; *s && (n < 0 || i < n); i++) {
-        u32 cp;
-        s += pj_utf8_decode(s, &cp);
-        w += glyph(cp, size)->adv;
-    }
-    return w;
-}
-
 static void put_glyph(u32 *dst, int dw, int dh, const Glyph *g, int x, int y, u32 color) {
     u32 ca = color >> 24;
     for (int j = 0; j < g->h; j++) {
@@ -178,8 +168,8 @@ int pj_text_draw(u32 *dst, int dw, int dh, const char *s, int n, int x, int y, i
 }
 
 void pj_msg_init(PJ *p) {
-    p->win[0] = (MsgWin){91, 793, 418, 38, 38, 38, 38, 0xffffff, 0x8050a0, 0, 0};
-    p->win[1] = (MsgWin){91, 848, 1755, 189, 39, 39, 50, 0xffffff, 0x8050a0, 0, 0};
+    p->win[0] = (MsgWin){91, 793, 418, 38, 38, 38, 0xffffff, 0x8050a0, 0};
+    p->win[1] = (MsgWin){91, 848, 1755, 189, 39, 50, 0xffffff, 0x8050a0, 0};
 }
 
 static int wrap(const char *s, int size, int width, const char **lines, int *counts, int max) {

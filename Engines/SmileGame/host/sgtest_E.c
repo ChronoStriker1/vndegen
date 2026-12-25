@@ -1,27 +1,6 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
+#include "sgtest.h"
 
 static const char *save_of(const char *env, const char *game, char *buf, size_t size) {
     const char *p = getenv(env);

@@ -13,7 +13,7 @@ namespace vnns {
 struct Engine::Movie {
     Bytes data;
     plm_t *plm = nullptr;
-    bool clickStops = false, loop = false, async = false;
+    bool clickStops = false, async = false;
     int x = 0, y = 0, w = 0, h = 0;
     Image picture;
     bool newPicture = false;
@@ -41,7 +41,6 @@ void Engine::playMovie(const std::string &file, bool clickStops, bool loop, bool
         return;
     }
     m->clickStops = clickStops;
-    m->loop = loop;
     m->async = async;
     m->x = x;
     m->y = y;
@@ -119,11 +118,10 @@ void Engine::drawMovie(Image &out) {
 namespace {
 using E = Engine;
 
-void cmdMpegPlay(E &e, const std::string &name) {
+void cmdMpegPlay(E &e, const std::string &) {
     std::string file = e.readStr();
     int click = 0;
     if (e.readComma()) click = e.readInt();
-    (void)name;
     e.playMovie(file, click != 0, false, false, 0, 0, 0, 0);
 }
 

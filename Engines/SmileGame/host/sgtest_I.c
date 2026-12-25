@@ -1,44 +1,14 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_OK = 0x0d };
+#include "sgtest.h"
 
 static const char *kAide = "b92ec52f-2036-4dcb-933e-1c5e78a31889";
 
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static SG *open_game(const char *dir, char *tmp) {
+static SG *open_tmp(const char *dir, char *tmp) {
     strcpy(tmp, "/tmp/sgtestI.XXXXXX");
     if (!mkdtemp(tmp)) return NULL;
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = tmp, .audioRate = 44100, .logPath = getenv("SGI_LOG")};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    SG *g = open_tmp(dir, tmp);
     CHECK(g != NULL);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
     return g;
 }
 
@@ -68,9 +38,7 @@ static int find_npc(SG *g, const char *id) {
 
 static int throne(SG *g) {
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     g->vars[0] = 1;
     sg_debug_warp((VNSmileGame *)g, "Map_069", 14, 6, 2);
     run(g, 48);
@@ -94,12 +62,8 @@ typedef struct Seen {
 static Seen saved(SG *g) {
     Seen s = {-1, -1, 0, 0};
     CHECK(sg_save_write(g, 1));
-    char *path = sg_save_path(g, 1);
-    size_t n = 0;
-    u8 *data = sg_read_file(path, &n);
-    free(path);
     SaveData d;
-    if (data && save_parse(&d, data, n)) {
+    if (read_saved(g, 1, &d)) {
         s.playerDir = d.dir;
         for (int i = 0; i < d.eventCount; i++)
             if (guid_eq(d.events[i].id, guid(kAide))) {
@@ -111,7 +75,6 @@ static Seen saved(SG *g) {
     } else {
         CHECK(false);
     }
-    free(data);
     return s;
 }
 
@@ -123,7 +86,7 @@ static void test_turn_codes(const char *dir) {
     } turns[] = {{5, 0, 2}, {5, 3, 2}, {6, 0, 3}, {6, 2, 3}, {7, 0, 0}, {7, 1, 1}, {7, 3, 3}};
     for (size_t k = 0; k < sizeof turns / sizeof turns[0]; k++) {
         char tmp[32];
-        SG *g = open_game(dir, tmp);
+        SG *g = open_tmp(dir, tmp);
         if (!g) {
             CHECK(false);
             return;
@@ -143,7 +106,7 @@ static void test_turn_codes(const char *dir) {
     } pturns[] = {{5, 1, 3}, {5, 0, 3}, {6, 1, 2}, {6, 3, 2}, {7, 0, 0}, {7, 2, 2}};
     for (size_t k = 0; k < sizeof pturns / sizeof pturns[0]; k++) {
         char tmp[32];
-        SG *g = open_game(dir, tmp);
+        SG *g = open_tmp(dir, tmp);
         if (!g) return;
         throne(g);
         exec(g, CMD_TURN_PLAYER, 1, &pturns[k].start);
@@ -162,7 +125,7 @@ static void test_move_one(const char *dir) {
     } moves[] = {{5, 2, 15.5f}, {6, 3, 16.5f}, {7, 0, 15.5f}};
     for (size_t k = 0; k < sizeof moves / sizeof moves[0]; k++) {
         char tmp[32];
-        SG *g = open_game(dir, tmp);
+        SG *g = open_tmp(dir, tmp);
         if (!g) return;
         throne(g);
         exec(g, CMD_TURN_EVENT, 1, (i32[]){0});
@@ -179,7 +142,7 @@ static void test_place_event(const char *dir) {
     static const i32 expect[5] = {0, 0, 1, 2, 3};
     for (int code = 0; code < 5; code++) {
         char tmp[32];
-        SG *g = open_game(dir, tmp);
+        SG *g = open_tmp(dir, tmp);
         if (!g) return;
         throne(g);
         exec(g, CMD_TURN_EVENT, 1, (i32[]){0});
@@ -197,7 +160,7 @@ static void test_place_event(const char *dir) {
 
 static void test_random_variable(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     throne(g);
     int seen[8] = {0};
@@ -217,25 +180,20 @@ static void test_random_variable(const char *dir) {
 
 static void test_encounter_switch(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     throne(g);
     CHECK(sgi_encounters_on(g));
     exec(g, 66, 1, (i32[]){1});
     CHECK(!sgi_encounters_on(g));
     CHECK(sg_save_write(g, 1));
-    char *path = sg_save_path(g, 1);
-    size_t n = 0;
-    u8 *data = sg_read_file(path, &n);
-    free(path);
     SaveData d;
-    if (data && save_parse(&d, data, n)) {
+    if (read_saved(g, 1, &d)) {
         CHECK(d.config[0] == 1 && d.config[1] == 0);
         save_free(&d);
     } else {
         CHECK(false);
     }
-    free(data);
     exec(g, 66, 1, (i32[]){0});
     CHECK(sgi_encounters_on(g));
     close_game(g, tmp);
@@ -243,12 +201,10 @@ static void test_encounter_switch(const char *dir) {
 
 static void test_sheet_facing(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     sg_debug_warp((VNSmileGame *)g, "Map_007", 35, 29, 2);
     run(g, 48);
     static const struct {
@@ -256,12 +212,8 @@ static void test_sheet_facing(const char *dir) {
         i32 dir;
     } soldiers[] = {{"f2a0547a", 3}, {"00262240", 3}, {"2b628b3b", 3}};
     CHECK(sg_save_write(g, 1));
-    char *path = sg_save_path(g, 1);
-    size_t n = 0;
-    u8 *data = sg_read_file(path, &n);
-    free(path);
     SaveData d;
-    if (data && save_parse(&d, data, n)) {
+    if (read_saved(g, 1, &d)) {
         for (size_t k = 0; k < sizeof soldiers / sizeof soldiers[0]; k++) {
             int found = 0;
             for (int i = 0; i < d.eventCount; i++) {
@@ -277,7 +229,6 @@ static void test_sheet_facing(const char *dir) {
     } else {
         CHECK(false);
     }
-    free(data);
     close_game(g, tmp);
 }
 
@@ -298,16 +249,6 @@ static Cmd picture_cmd(int type, int n, const i32 *v, int guidAt, const char *id
     return c;
 }
 
-static bool read_saved(SG *g, int slot, SaveData *d) {
-    char *path = sg_save_path(g, slot);
-    size_t n = 0;
-    u8 *data = sg_read_file(path, &n);
-    free(path);
-    bool ok = data && save_parse(d, data, n);
-    free(data);
-    return ok;
-}
-
 static void test_pictures_saved(const char *dir) {
     static const char *pc[7] = {
         "010000000000000005640aa4c7effd41bd5419eb9907e6a964000000ffffffff00000000000000000001ffffffff",
@@ -318,7 +259,7 @@ static void test_pictures_saved(const char *dir) {
         "06000000000000004d4731a20bb75340a46c2cd071c6b7fa28000000ffffffff00320000007800000001ffffffff",
         "070000000000000005f48c6674b24f4ba108a87b0107da236400000040ff000000fa0000009600000001ffffffff"};
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     throne(g);
     struct {
@@ -374,12 +315,10 @@ static void test_pictures_restored(const char *dir) {
     static const char *pc[2] = {"0500000000000000ffcf5eec0b338947ae00f069cf0ccabb640000007f7f7f7f00000000000000000001ffffffff",
                                 "0a00000000000000d2a50a5b6df1264e9ac3fc54a1798188640000000000000000000000000000000000ffffffff"};
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     sg_debug_warp((VNSmileGame *)g, "Map_007", 35, 10, 0);
     run(g, 48);
     CHECK(sg_save_write(g, 0));
@@ -446,7 +385,7 @@ static void test_pictures_restored(const char *dir) {
 
 static void test_learn_skill(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     throne(g);
     const char *dark = "1d9dc79e-ec79-452b-bf79-f5a7f5a51ac6", *fire = "588a77c7-8eb6-43bb-ab7c-75c61c154385",
@@ -484,12 +423,10 @@ static void test_learn_skill(const char *dir) {
 
 static int caption_end_ms(const char *dir, const char *map, int x, int z) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return -1;
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     sg_debug_warp((VNSmileGame *)g, map, x, z, 2);
     run(g, 48);
     Script sc = {.count = 1};
@@ -528,12 +465,10 @@ static void test_caption_fade(const char *colette, const char *sacred) {
 
 static void test_opening_bgm(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     run(g, 6000);
     Guid id;
     CHECK(snd_bgm_playing(g, &id) && guid_eq(id, guid("ee92df94-3ab0-4250-b94d-a51dcf3845d7")));
@@ -544,26 +479,20 @@ static void test_opening_bgm(const char *dir) {
 
 static void test_parallel_trigger(const char *dir) {
     char tmp[32];
-    SG *g = open_game(dir, tmp);
+    SG *g = open_tmp(dir, tmp);
     if (!g) return;
     run(g, 16);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     sg_debug_warp((VNSmileGame *)g, "デバッグ", 8, 2, 0);
     run(g, 100);
     int cart = find_npc(g, "646b3c2c-5c22-4947-a232-2fbd30c0b3d9");
     CHECK(cart >= 0);
     for (int i = 0; i < 40 && g->interp.active; i++) {
-        vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-        run(g, 48);
-        vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+        press(g, VK_OK);
         run(g, 300);
     }
     g->field.player.dir = 0;
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, VK_OK, false);
+    press(g, VK_OK);
     run(g, 6000);
     if (cart >= 0) CHECK((int)floorf(g->field.npcs[cart].x) == 3 && (int)floorf(g->field.npcs[cart].z) == 1);
     CHECK((int)floorf(g->field.player.x) == 3 && (int)floorf(g->field.player.z) == 2);
@@ -593,6 +522,5 @@ int main(void) {
         printf("SG_SACRED not set: Sacred checks skipped\n");
     }
     test_caption_fade(colette, sacred);
-    printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }

@@ -44,8 +44,7 @@ static bool cg_seen(TH *t, const char *name) { return t->galleryAll || flag_get(
 static bool scene_seen(TH *t, const char *name) { return t->galleryAll || flag_get(t, SYS_HSC_BASE, var_index(t, "HSC", name)); }
 
 void gallery_page(TH *t, const u8 *b, int len) {
-    for (int i = 0; i < t->galCount; i++) free(t->gal[i].list);
-    t->galCount = 0;
+    gallery_free(t);
     char tmp[256];
     snprintf(tmp, sizeof tmp, "%.*s", len > 4 ? len - 4 : 0, (const char *)b + 4);
     char *f[4] = {NULL, NULL, NULL, NULL};
@@ -165,7 +164,6 @@ void gallery_update(TH *t) {
         t->wait = W_NONE;
         t->replayDepth = t->sp + 1;
         snprintf(t->replayScene, sizeof t->replayScene, "%s", t->sc ? t->sc->name : "");
-        t->replayPc = t->pc;
         t->pc = t->galLoopPc;
         vm_call(t, scene, NULL);
         t->dirty = t->sceneDirty = true;

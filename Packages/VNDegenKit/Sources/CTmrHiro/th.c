@@ -47,21 +47,11 @@ VNTH *vnth_open(const VNTHConfig *cfg, char *err, size_t errSize) {
     t->audioRate = cfg->audioRate > 0 ? cfg->audioRate : 44100;
     t->startTime = cfg->startTime ? cfg->startTime : (long long)time(NULL);
     t->rng = (u32)t->startTime;
-    if (!store_open(&t->store, t->gameDir, err, errSize)) {
-        if (t->log) fclose(t->log);
-        free(t->gameDir);
-        free(t->saveDir);
-        free(t);
-        return NULL;
-    }
+    if (!store_open(&t->store, t->gameDir, err, errSize)) goto fail;
     if (!load_ini(&t->store, &t->sys, "_system")) {
         if (err) snprintf(err, errSize, "This game's _system settings couldn't be read.");
         store_close(&t->store);
-        if (t->log) fclose(t->log);
-        free(t->gameDir);
-        free(t->saveDir);
-        free(t);
-        return NULL;
+        goto fail;
     }
     load_ini(&t->store, &t->fileMacro, "_filemacro");
     load_ini(&t->store, &t->charaMacro, "_charafilemacro");
@@ -96,6 +86,12 @@ VNTH *vnth_open(const VNTHConfig *cfg, char *err, size_t errSize) {
     t->dirty = true;
     t->sceneDirty = true;
     return (VNTH *)t;
+fail:
+    if (t->log) fclose(t->log);
+    free(t->gameDir);
+    free(t->saveDir);
+    free(t);
+    return NULL;
 }
 
 void vnth_close(VNTH *v) {
@@ -138,7 +134,7 @@ void vnth_close(VNTH *v) {
 static void update_text(TH *t) {
     if (t->wait != W_TEXT) return;
     if (!msg_complete(t)) {
-        int per = t->textSpeed >= 9 ? 0 : (9 - t->textSpeed) * 8;
+        int per = text_speed_ms(t);
         int shown = per ? (int)((t->now - t->msgStart) / (u32)per) : t->msgChars;
         if (shown > t->msgChars) shown = t->msgChars;
         if (shown != t->msgShown) {
@@ -190,6 +186,13 @@ static void update_text(TH *t) {
     }
 }
 
+static void end_pan(TH *t) {
+    t->pan.active = false;
+    t->bg = t->pan.img;
+    t->pan.img = NULL;
+    t->sceneDirty = true;
+}
+
 bool vnth_frame(VNTH *v, uint32_t elapsedMs) {
     TH *t = (TH *)v;
     if (t->quit) return false;
@@ -203,12 +206,7 @@ bool vnth_frame(VNTH *v, uint32_t elapsedMs) {
             if (t->now >= t->waitUntil || (t->waitSkippable && (t->click || t->keyDown[0x11]))) {
                 t->wait = W_NONE;
                 t->waitSkippable = false;
-                if (t->pan.active) {
-                    t->pan.active = false;
-                    t->bg = t->pan.img;
-                    t->pan.img = NULL;
-                    t->sceneDirty = true;
-                }
+                if (t->pan.active) end_pan(t);
             }
             break;
         case W_FLASH:
@@ -231,12 +229,7 @@ bool vnth_frame(VNTH *v, uint32_t elapsedMs) {
         default: break;
         }
     }
-    if (t->pan.active && t->wait != W_TIME && t->now - t->pan.start >= t->pan.dur) {
-        t->pan.active = false;
-        t->bg = t->pan.img;
-        t->pan.img = NULL;
-        t->sceneDirty = true;
-    }
+    if (t->pan.active && t->wait != W_TIME && t->now - t->pan.start >= t->pan.dur) end_pan(t);
     vm_run(t);
     t->click = t->rclick = false;
     t->mouseMoved = false;
@@ -301,8 +294,6 @@ void vnth_audio(VNTH *v, float *out, int frames) {
 }
 
 void vnth_set_paused(VNTH *v, bool paused) { ((TH *)v)->paused = paused; }
-
-void vnth_request_quit(VNTH *v) { ((TH *)v)->quit = true; }
 
 const char *vnth_title(VNTH *v) { return ((TH *)v)->title; }
 

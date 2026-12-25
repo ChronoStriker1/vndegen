@@ -27,7 +27,7 @@ void img_free(Image *im) {
     free(im);
 }
 
-static inline u32 blend(u32 dst, u32 src, int alpha) {
+u32 blend(u32 dst, u32 src, int alpha) {
     int a = (int)(src >> 24) * alpha / 255;
     if (a <= 0) return dst;
     if (a >= 255) return src | 0xff000000u;

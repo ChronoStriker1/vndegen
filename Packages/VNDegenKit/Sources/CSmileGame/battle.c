@@ -97,8 +97,6 @@ typedef struct Battle {
     i32 expGain, moneyGain;
     Guid drops[16];
     int dropCount;
-    char lines[12][160];
-    int lineCount;
     int turn;
     bool applied, started, restored, staged, ticked;
     Guid fieldMap, fieldBgm;
@@ -148,7 +146,7 @@ BattleEnc *battle_enc(SG *g) {
     return s >= 0 ? &registry[s].enc : NULL;
 }
 
-static u32 next_rand(u32 *s) {
+u32 next_rand(u32 *s) {
     u32 x = *s ? *s : 0x9e3779b9u;
     x ^= x << 13;
     x ^= x >> 17;
@@ -235,7 +233,7 @@ bool battle_setup_cmd(BattleSetup *s, const Cmd *c) {
         if (s->count < BATTLE_MAX_MONSTERS) s->monsters[s->count++] = cmd_guid(c, k);
     s->continueOnLose = cmd_int(c, k++) != 0;
     s->noEscape = cmd_int(c, k++) != 0;
-    s->flag = cmd_int(c, k++);
+    k++;
     s->bgm = cmd_guid(c, k++);
     s->background = cmd_guid(c, k++);
     while (k < c->argCount) {
@@ -274,21 +272,9 @@ static void sync_member(SG *g, Fighter *f) {
     m->state = f->hp > 0 ? (u8)(f->state & ST_POISON) : 0;
 }
 
-static const SgrRec *res_record(SG *g, Guid id) {
-    Game *d = &g->data;
-    for (int k = -1; k < d->packCount; k++) {
-        Sgr *s = k < 0 ? &d->resFile : &d->packRes[k];
-        for (int i = 0; i < s->count; i++)
-            if (s->recs[i].type == SGR_RESOURCE && s->recs[i].sub == RES_CHARACTER && s->recs[i].size >= 16 &&
-                memcmp(s->recs[i].body, id.b, 16) == 0)
-                return &s->recs[i];
-    }
-    return NULL;
-}
-
 static void load_motions(SG *g, Fighter *f) {
     static const char *names[MO_COUNT] = {"wait", "attack", "damage", "guard", "KO", "skill", "keepdown"};
-    const SgrRec *rec = res_record(g, f->graphic->id);
+    const SgrRec *rec = resource_record(g, RES_CHARACTER, f->graphic->id);
     if (!rec) return;
     Rd r = rd_make(rec->body, rec->size);
     rd_guid(&r);
@@ -339,7 +325,6 @@ static void load_graphic(SG *g, Fighter *f, Guid id) {
 }
 
 static void add_monster(Battle *b, const MonsterDef *m, float x, float z) {
-    if (b->count >= MAX_FIGHTERS) return;
     Fighter *f = &b->f[b->count++];
     memset(f, 0, sizeof *f);
     f->monster = true;
@@ -498,31 +483,26 @@ static int cycle_target(Battle *b, int cur, int dir, bool monsters) {
     return cur;
 }
 
+static int action_weight(Battle *b, const Fighter *f, const MonsterAction *a) {
+    if (a->a == 1 && b->turn % 2 == 0) return 0;
+    if (a->a == 2 && b->turn % 2 == 1) return 0;
+    if (a->kind == MON_SKILL) {
+        const SkillDef *s = skill_def(TB(b->g), a->skill);
+        if (!s || s->mpCost > f->mp) return 0;
+    }
+    return a->rate > 0 ? a->rate : 0;
+}
+
 static const MonsterAction *pick_monster_action(Battle *b, const Fighter *f) {
     const MonsterDef *m = f->def;
     int total = 0;
-    for (int i = 0; i < m->actionCount; i++) {
-        const MonsterAction *a = &m->actions[i];
-        if (a->a == 1 && b->turn % 2 == 0) continue;
-        if (a->a == 2 && b->turn % 2 == 1) continue;
-        if (a->kind == MON_SKILL) {
-            const SkillDef *s = skill_def(TB(b->g), a->skill);
-            if (!s || s->mpCost > f->mp) continue;
-        }
-        total += a->rate > 0 ? a->rate : 0;
-    }
+    for (int i = 0; i < m->actionCount; i++) total += action_weight(b, f, &m->actions[i]);
     if (total <= 0) return NULL;
     int r = (int)(next_rand(&b->rng) % (u32)total);
     for (int i = 0; i < m->actionCount; i++) {
-        const MonsterAction *a = &m->actions[i];
-        if (a->a == 1 && b->turn % 2 == 0) continue;
-        if (a->a == 2 && b->turn % 2 == 1) continue;
-        if (a->kind == MON_SKILL) {
-            const SkillDef *s = skill_def(TB(b->g), a->skill);
-            if (!s || s->mpCost > f->mp) continue;
-        }
-        int w = a->rate > 0 ? a->rate : 0;
-        if (r < w) return a;
+        int w = action_weight(b, f, &m->actions[i]);
+        if (w <= 0) continue;
+        if (r < w) return &m->actions[i];
         r -= w;
     }
     return NULL;
@@ -887,26 +867,15 @@ static void grant_rewards(Battle *b) {
     }
     party->money += b->moneyGain;
     for (int i = 0; i < b->dropCount; i++) party_give_item(party, b->drops[i], 1);
-    char line[160];
-    b->lineCount = 0;
     for (int i = 0; i < b->partyCount; i++) {
         Fighter *f = &b->f[i];
         if (f->hp <= 0) continue;
         Member *m = member_of(g, f);
-        m->exp += b->expGain;
-        bool up = false;
-        int level = m->level;
-        while (level < 99 && m->exp >= battle_exp_for_level(level + 1)) {
-            level++;
-            up = true;
-        }
-        if (up) {
-            learn_levels(hero_def(t, m->hero), m, m->level, level);
-            member_set_level(t, m, level);
+        int was = m->level;
+        sg_give_exp(g, m, b->expGain);
+        if (m->level > was) {
             f->maxHp = member_max_hp(t, m);
             f->maxMp = member_max_mp(t, m);
-            snprintf(line, sizeof line, "%s %s %d", f->name, btext(g, 18, "レベルアップ！"), m->level);
-            if (b->lineCount < 12) snprintf(b->lines[b->lineCount++], sizeof b->lines[0], "%s", line);
             sg_log(g, "battle: %s level %d exp %d", f->name, m->level, m->exp);
         }
     }
@@ -1305,17 +1274,15 @@ static void setup_stage(Battle *b) {
     }
     Field *f = &g->field;
     f->player.visible = false;
-    float ground = 0;
-    if (loaded && cx >= 0 && cz >= 0 && cx < f->map.w && cz < f->map.h) ground = (float)f->map.height[(size_t)cz * (size_t)f->map.w + (size_t)cx];
+    float ground = stage_ground(g, (float)cx, (float)cz);
     float bx = (float)cx + 0.5f, bz = (float)cz + 0.5f;
-    float offsets[8], mean = 0;
-    int placed = b->partyCount < 8 ? b->partyCount : 8;
-    for (int i = 0; i < placed; i++) {
+    float offsets[4], mean = 0;
+    for (int i = 0; i < b->partyCount; i++) {
         offsets[i] = i == 0 ? 0.0f : kPartySpacing + (float)(i - 1) * kPartyRowSpacing;
-        mean += offsets[i] / (float)placed;
+        mean += offsets[i] / (float)b->partyCount;
     }
     for (int i = 0; i < b->partyCount; i++) {
-        b->f[i].x = bx + kPartyX + (i < placed ? offsets[i] - mean : 0.0f);
+        b->f[i].x = bx + kPartyX + (offsets[i] - mean);
         b->f[i].z = bz + kPartyZ + (b->partyCount >= 3 && i < 2 ? kFrontRow : 0.0f);
     }
     for (int i = b->partyCount; i < b->count; i++) {
@@ -1335,8 +1302,6 @@ static void setup_stage(Battle *b) {
     f->cam.target = (Vec3){bx + 1.44f, ground + 0.49f, bz - 1.31f};
     b->stage = f->cam;
     apply_cam(b, f->cam);
-    for (int i = 0; i < b->count; i++) b->f[i].fadeMs = 0;
-    f->loaded = loaded;
     g->e.curMap = f->map.id;
     if (!guid_zero(bgm)) {
         snd_bgm_hold(g);
@@ -1527,7 +1492,7 @@ static void update(Battle *b, u32 ms) {
     }
 }
 
-static void draw_billboard_ex(SG *g, const Cam *cam, const Image *im, int sx, int sy, int sw, int sh, float x, float y, float z, float scale, bool add) {
+static void draw_billboard_ex(SG *g, const Cam *cam, const Image *im, int sx, int sy, int sw, int sh, float x, float y, float z, float scale, u8 mode, u16 shade) {
     float w = (float)sw / 48.0f * scale, h = (float)sh / 48.0f * scale;
     float p = cam->pitch * 3.14159265f / 180.0f, yaw = cam->yaw * 3.14159265f / 180.0f;
     float tall = h / cosf(p);
@@ -1537,34 +1502,19 @@ static void draw_billboard_ex(SG *g, const Cam *cam, const Image *im, int sx, in
     float inset = 0.5f / (float)im->w;
     Vert va = {x - rx, y + tall, z - rz, u0 + inset, v0, 1}, vb = {x + rx, y + tall, z + rz, u1 - inset, v0, 1};
     Vert vc = {x + rx, y, z + rz, u1 - inset, v1, 1}, vd = {x - rx, y, z - rz, u0 + inset, v1, 1};
-    Tri t1 = {{va, vb, vc}, im, true, false}, t2 = {{va, vc, vd}, im, true, false};
-    if (add) {
-        r3_tri_ex(&g->r3, cam, &t1, TRI_ADD, TF_NOZWRITE);
-        r3_tri_ex(&g->r3, cam, &t2, TRI_ADD, TF_NOZWRITE);
-    } else {
+    Tri t1 = {.v = {va, vb, vc}, .tex = im, .alphaTest = true, .color = {shade, shade, shade, shade}};
+    Tri t2 = {.v = {va, vc, vd}, .tex = im, .alphaTest = true, .color = {shade, shade, shade, shade}};
+    if (mode == TRI_OPAQUE) {
         r3_tri(&g->r3, cam, &t1);
         r3_tri(&g->r3, cam, &t2);
+    } else {
+        r3_tri_ex(&g->r3, cam, &t1, mode, TF_NOZWRITE);
+        r3_tri_ex(&g->r3, cam, &t2, mode, TF_NOZWRITE);
     }
 }
 
-static void draw_billboard_tinted(SG *g, const Cam *cam, const Image *im, int sx, int sy, int sw, int sh, float x, float y, float z, float scale, u16 shade) {
-    float w = (float)sw / 48.0f * scale, h = (float)sh / 48.0f * scale;
-    float p = cam->pitch * 3.14159265f / 180.0f, yaw = cam->yaw * 3.14159265f / 180.0f;
-    float tall = h / cosf(p);
-    float rx = cosf(yaw) * w / 2, rz = sinf(yaw) * w / 2;
-    float u0 = (float)sx / (float)im->w, u1 = (float)(sx + sw) / (float)im->w;
-    float v0 = (float)sy / (float)im->h, v1 = (float)(sy + sh) / (float)im->h;
-    float inset = 0.5f / (float)im->w;
-    Vert va = {x - rx, y + tall, z - rz, u0 + inset, v0, 1}, vb = {x + rx, y + tall, z + rz, u1 - inset, v0, 1};
-    Vert vc = {x + rx, y, z + rz, u1 - inset, v1, 1}, vd = {x - rx, y, z - rz, u0 + inset, v1, 1};
-    Tri t1 = {{va, vb, vc}, im, true, false, 0, 0, 0, {shade, shade, shade, shade}};
-    Tri t2 = {{va, vc, vd}, im, true, false, 0, 0, 0, {shade, shade, shade, shade}};
-    r3_tri_ex(&g->r3, cam, &t1, TRI_BLEND, TF_NOZWRITE);
-    r3_tri_ex(&g->r3, cam, &t2, TRI_BLEND, TF_NOZWRITE);
-}
-
 static void draw_billboard(SG *g, const Cam *cam, const Image *im, int sx, int sy, int sw, int sh, float x, float y, float z, float scale) {
-    draw_billboard_ex(g, cam, im, sx, sy, sw, sh, x, y, z, scale, false);
+    draw_billboard_ex(g, cam, im, sx, sy, sw, sh, x, y, z, scale, TRI_OPAQUE, 0);
 }
 
 static float clip_length(Model *m, const char *name) {
@@ -1644,13 +1594,13 @@ static void draw_fighter(Battle *b, const Fighter *f, bool active) {
     if (!im) return;
     if (f->monster) {
         draw_billboard(g, cam, im, 0, 0, im->w, im->h, f->x, y, f->z, kMonsterScale);
-        if (f->flashMs) draw_billboard_ex(g, cam, im, 0, 0, im->w, im->h, f->x, y, f->z, kMonsterScale, true);
+        if (f->flashMs) draw_billboard_ex(g, cam, im, 0, 0, im->w, im->h, f->x, y, f->z, kMonsterScale, TRI_ADD, 0);
         return;
     }
     if (f->hp <= 0 && f->motion[MO_KEEPDOWN] && !(f->motion[MO_KO] && f->poseMs < pose_length(f))) {
         const Image *kd = f->motion[MO_KEEPDOWN];
         int cw = kd->w / f->motionFrames[MO_KEEPDOWN];
-        draw_billboard_tinted(g, cam, kd, (f->motionFrames[MO_KEEPDOWN] - 1) * cw, 0, cw, kd->h, f->x, y, f->z, kHeroScale, kFallenShade);
+        draw_billboard_ex(g, cam, kd, (f->motionFrames[MO_KEEPDOWN] - 1) * cw, 0, cw, kd->h, f->x, y, f->z, kHeroScale, TRI_BLEND, kFallenShade);
         return;
     }
     int pose = f->motion[f->pose] ? f->pose : MO_WAIT;
@@ -1923,7 +1873,6 @@ static void draw(Battle *b) {
         if (b->phase == PH_TARGET && b->f[k].monster && k == b->targetCursor && (b->phaseMs / 200) % 2) continue;
         draw_fighter(b, &b->f[k], active);
     }
-    (void)cam;
     r3_flush(&g->r3);
     for (int i = 0; i < 8; i++) {
         if (!b->fx[i].on) continue;

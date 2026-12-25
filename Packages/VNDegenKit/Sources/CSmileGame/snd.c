@@ -52,8 +52,6 @@ typedef struct Drop {
     int n;
 } Drop;
 
-SgE *sg_e(SG *g) { return &g->e; }
-
 static void voice_free(Voice *v) {
     if (!v) return;
     if (v->ogg) stb_vorbis_close(v->ogg);
@@ -187,31 +185,6 @@ static u32 comment_value(stb_vorbis *ogg, const char *key) {
     return 0;
 }
 
-static const SgrRec *res_record(SG *g, Guid id) {
-    Sgr *files[65];
-    int n = 0;
-    files[n++] = &g->data.resFile;
-    for (int i = 0; i < g->data.packCount && n < 65; i++) files[n++] = &g->data.packRes[i];
-    for (int f = 0; f < n; f++)
-        for (int i = 0; i < files[f]->count; i++) {
-            const SgrRec *r = &files[f]->recs[i];
-            if (r->type == SGR_RESOURCE && r->size >= 16 && memcmp(r->body, id.b, 16) == 0) return r;
-        }
-    return NULL;
-}
-
-static bool res_loops(SG *g, const Res *res) {
-    if (res->kind != RES_BGM) return true;
-    const SgrRec *rec = res_record(g, res->id);
-    if (!rec) return true;
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    free(rd_str(&r));
-    u8 loop = rd_u8(&r);
-    return r.bad || loop != 0;
-}
-
 static Voice *open_path(SG *g, Mixer *m, const char *path, Guid id, int ch, int volume, int tempo, bool loop);
 
 static Voice *open_voice(SG *g, Mixer *m, Guid id, int ch, int volume, int tempo) {
@@ -223,7 +196,7 @@ static Voice *open_voice(SG *g, Mixer *m, Guid id, int ch, int volume, int tempo
         sg_log(g, "sound %s is not a sound resource", s);
         return NULL;
     }
-    return open_path(g, m, res->path, id, ch, volume, tempo, ch != SND_SE && ch != SND_ME && res_loops(g, res));
+    return open_path(g, m, res->path, id, ch, volume, tempo, ch != SND_SE && ch != SND_ME && (res->kind != RES_BGM || res->loop));
 }
 
 static Voice *open_path(SG *g, Mixer *m, const char *path, Guid id, int ch, int volume, int tempo, bool loop) {
@@ -382,18 +355,6 @@ void sg_se_stop_id(SG *g, Guid id) {
     unlock_free(e->mix, &d);
 }
 
-void snd_se_stop(SG *g) {
-    SgE *e = &g->e;
-    if (!e->mix) return;
-    Drop d = {0};
-    pthread_mutex_lock(&e->mix->lock);
-    for (int i = V_SE; i < V_COUNT; i++) {
-        drop(&d, e->mix->v[i]);
-        e->mix->v[i] = NULL;
-    }
-    unlock_free(e->mix, &d);
-}
-
 void snd_set_master(SG *g, int bgmPercent, int sePercent) {
     SgE *e = &g->e;
     if (!e->mix) return;
@@ -440,8 +401,6 @@ bool snd_bgm_release(SG *g, bool resume) {
     m->v[V_BGM_HELD] = NULL;
     if (v && resume) {
         replace(m, &d, V_BGM, V_BGM_OLD, v, 0);
-        drop(&d, m->v[V_BGM_OLD]);
-        m->v[V_BGM_OLD] = NULL;
     } else {
         drop(&d, v);
     }
@@ -470,28 +429,6 @@ bool snd_bgm_playing(SG *g, Guid *id) {
     return on;
 }
 
-static Guid map_bgs(const SgrRec *rec) {
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    rd_i32(&r);
-    free(rd_str(&r));
-    rd_i64(&r);
-    i32 n = rd_i32(&r);
-    rd_skip(&r, 24 * (size_t)(n > 0 ? n : 0));
-    rd_i32(&r);
-    n = rd_i32(&r);
-    rd_skip(&r, 24 * (size_t)(n > 0 ? n : 0) + 36);
-    i32 w = rd_i32(&r), h = rd_i32(&r);
-    if (w > 0 && h > 0) rd_skip(&r, 4 * (size_t)w * (size_t)h);
-    n = rd_i32(&r);
-    rd_skip(&r, 28 * (size_t)(n > 0 ? n : 0));
-    n = rd_i32(&r);
-    rd_skip(&r, 16 * (size_t)(n > 0 ? n : 0) + 32 + 32);
-    Guid bgs = rd_guid(&r);
-    return r.bad ? (Guid){{0}} : bgs;
-}
-
 void sg_e_frame(SG *g) {
     SgE *e = &g->e;
     if (e->mix) {
@@ -508,8 +445,7 @@ void sg_e_frame(SG *g) {
     } else if (g->field.loaded && !guid_eq(g->field.map.id, e->curMap)) {
         e->curMap = g->field.map.id;
         if (!guid_zero(g->field.map.bgm)) snd_bgm(g, g->field.map.bgm, 100, 100);
-        const SgrRec *rec = game_record(&g->data, SGR_MAP, 0, g->field.map.id, NULL);
-        Guid bgs = rec ? map_bgs(rec) : (Guid){{0}};
+        Guid bgs = g->field.map.bgs;
         if (guid_zero(bgs)) snd_bgs_stop(g, 0);
         else snd_bgs(g, bgs, 100, 100);
     }

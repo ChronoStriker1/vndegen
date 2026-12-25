@@ -108,10 +108,8 @@ typedef struct SgaFaceImage {
 } SgaFaceImage;
 
 typedef struct SgaState {
-    bool started;
     int eventIndex;
     Guid eventId;
-    i32 trigger;
     int msgCmd, msgPos, speaker;
     Guid faceL, faceR;
     int exprL, exprR;
@@ -134,7 +132,7 @@ typedef struct SgaState {
     u32 tint, tintFrom, tintTo;
     u32 tintMs, tintTotal;
     bool tintWait;
-    u32 flashColor, flashMs, flashTotal;
+    u32 flashMs, flashTotal;
     u32 shakeMs, shakeTotal;
     int shakePower;
     bool shakeWait;
@@ -151,8 +149,6 @@ typedef struct SgaState {
     float playerMoveSpeed;
     bool waitMoves;
     int screenHeader;
-    Image *balloon;
-    int balloonTarget;
     u32 balloonMs, balloonTotal;
     bool camWait;
     SgaFaceImage *faces;
@@ -161,10 +157,8 @@ typedef struct SgaState {
     bool playerMoveThrough;
 } SgaState;
 
-void sga_new_game(SG *g);
-void sga_free(SG *g);
+void free_events(SgaState *a);
 void sga_frame(SG *g, u32 ms);
-void sga_draw_under(SG *g);
 void sga_draw_over(SG *g);
 void sga_shake_offset(SG *g, float *ox, float *oy);
 bool sga_busy(SG *g);
@@ -183,10 +177,6 @@ int sga_floor(SG *g, int x, int z);
 void sga_step_moves(SG *g, u32 ms);
 bool sga_moves_pending(SG *g);
 void sga_move_command(SG *g, const Cmd *c, bool player);
-
-i32 sga_item_count(SG *g, Guid id);
-void sga_item_add(SG *g, Guid id, i32 n);
-bool sga_in_party(SG *g, Guid hero);
 
 void sga_window(SG *g, Image *im, const Res *r, int x, int y, int w, int h);
 Image *sga_default_window(SG *g, const Res **res);

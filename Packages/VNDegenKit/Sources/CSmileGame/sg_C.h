@@ -10,7 +10,6 @@ typedef struct BattleSetup {
     int count;
     bool continueOnLose;
     bool noEscape;
-    i32 flag;
     Guid bgm;
     Guid background;
     bool hasCenter;

@@ -26,6 +26,7 @@
 #define battle_skill_damage smilegame_battle_skill_damage
 #define battle_skill_info smilegame_battle_skill_info
 #define battle_spread smilegame_battle_spread
+#define blend smilegame_blend
 #define blit smilegame_blit
 #define cam_update smilegame_cam_update
 #define cmd_guid smilegame_cmd_guid
@@ -36,7 +37,6 @@
 #define event_free smilegame_event_free
 #define event_parse smilegame_event_parse
 #define event_sheet smilegame_event_sheet
-#define exp_for_level smilegame_exp_for_level
 #define field_draw smilegame_field_draw
 #define field_free smilegame_field_free
 #define field_load smilegame_field_load
@@ -46,11 +46,12 @@
 #define font_free smilegame_font_free
 #define font_load smilegame_font_load
 #define font_width smilegame_font_width
+#define free_events smilegame_free_events
 #define game_free smilegame_game_free
-#define game_hero smilegame_game_hero
 #define game_load smilegame_game_load
 #define game_record smilegame_game_record
 #define gametext_parse smilegame_gametext_parse
+#define get_i32 smilegame_get_i32
 #define grow_stat smilegame_grow_stat
 #define guid_eq smilegame_guid_eq
 #define guid_parse smilegame_guid_parse
@@ -69,6 +70,7 @@
 #define interp_update smilegame_interp_update
 #define item_def smilegame_item_def
 #define item_parse smilegame_item_parse
+#define load_sgr smilegame_load_sgr
 #define map_chip_guid smilegame_map_chip_guid
 #define map_free smilegame_map_free
 #define map_parse smilegame_map_parse
@@ -86,7 +88,6 @@
 #define member_max_mp smilegame_member_max_mp
 #define member_set_level smilegame_member_set_level
 #define member_speed smilegame_member_speed
-#define member_stat smilegame_member_stat
 #define menu_active smilegame_menu_active
 #define menu_frame smilegame_menu_frame
 #define menu_free smilegame_menu_free
@@ -95,7 +96,6 @@
 #define menu_result smilegame_menu_result
 #define mesh_add smilegame_mesh_add
 #define mesh_free smilegame_mesh_free
-#define mesh_quad smilegame_mesh_quad
 #define model_free smilegame_model_free
 #define model_has_motion smilegame_model_has_motion
 #define model_load smilegame_model_load
@@ -105,6 +105,7 @@
 #define model_rest_clip smilegame_model_rest_clip
 #define monster_def smilegame_monster_def
 #define monster_parse smilegame_monster_parse
+#define next_rand smilegame_next_rand
 #define pack_close smilegame_pack_close
 #define pack_find smilegame_pack_find
 #define pack_key smilegame_pack_key
@@ -120,6 +121,7 @@
 #define party_recover smilegame_party_recover
 #define party_remove_hero smilegame_party_remove_hero
 #define party_set_look smilegame_party_set_look
+#define put_i32 smilegame_put_i32
 #define r3_begin smilegame_r3_begin
 #define r3_box_visible smilegame_r3_box_visible
 #define r3_flush smilegame_r3_flush
@@ -148,6 +150,7 @@
 #define res_find smilegame_res_find
 #define res_free smilegame_res_free
 #define res_load smilegame_res_load
+#define resource_record smilegame_resource_record
 #define save_free smilegame_save_free
 #define save_parse smilegame_save_parse
 #define save_serialize smilegame_save_serialize
@@ -170,7 +173,6 @@
 #define snd_me smilegame_snd_me
 #define snd_mix smilegame_snd_mix
 #define snd_se smilegame_snd_se
-#define snd_se_stop smilegame_snd_se_stop
 #define snd_set_master smilegame_snd_set_master
 #define tables_free smilegame_tables_free
 #define tables_load smilegame_tables_load

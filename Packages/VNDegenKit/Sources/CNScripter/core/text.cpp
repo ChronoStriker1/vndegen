@@ -40,13 +40,13 @@ bool Engine::glyphFor(uint32_t cp, int w, int h, bool bold, const Glyph *&out) {
     return true;
 }
 
-static void drawCoverage(Image &out, const Glyph &g, int x, int y, uint32_t color, int alpha = 255) {
-    for (int gy = 0; gy < g.h; gy++) {
+void drawCoverage(Image &out, int w, int h, const uint8_t *coverage, int x, int y, uint32_t color, int alpha) {
+    for (int gy = 0; gy < h; gy++) {
         int yy = y + gy;
         if (yy < 0 || yy >= out.h) continue;
         uint32_t *d = out.row(yy);
-        const uint8_t *c = &g.coverage[size_t(gy) * size_t(g.w)];
-        for (int gx = 0; gx < g.w; gx++) {
+        const uint8_t *c = &coverage[size_t(gy) * size_t(w)];
+        for (int gx = 0; gx < w; gx++) {
             int xx = x + gx;
             if (xx < 0 || xx >= out.w || !c[gx]) continue;
             uint32_t a = mul255(c[gx], uint32_t(alpha));
@@ -57,7 +57,7 @@ static void drawCoverage(Image &out, const Glyph &g, int x, int y, uint32_t colo
 
 // Draws text on one line from (x, y), each character in its cell. Returns nothing; layout is fixed-pitch.
 void Engine::drawGlyphs(Image &out, const std::string &str, int x, int y, int fw, int fh, int pitchX, uint32_t color,
-                        bool bold, bool shadow, int, int, bool) {
+                        bool bold, bool shadow) {
     int px = x;
     // Part of a character, as a byte-counted mid leaves at the end of a string, draws nothing.
     std::string_view text(str.data(), completeLength(str));
@@ -71,8 +71,8 @@ void Engine::drawGlyphs(Image &out, const std::string &str, int x, int y, int fw
         if (cp == '`') continue;
         const Glyph *g = nullptr;
         if (cp != ' ' && cp != 0x3000 && glyphFor(cp, cw, fh, bold, g)) {
-            if (shadow) drawCoverage(out, *g, px + shadeX_, y + shadeY_, rgba(0, 0, 0));
-            drawCoverage(out, *g, px, y, color);
+            if (shadow) drawCoverage(out, g->w, g->h, g->coverage.data(), px + shadeX_, y + shadeY_, rgba(0, 0, 0));
+            drawCoverage(out, g->w, g->h, g->coverage.data(), px, y, color);
         }
         px += half ? (fw + pitchX) / 2 : fw + pitchX;
     }
@@ -134,7 +134,7 @@ ImageRef Engine::renderStringImage(const std::string &spec, int &cells) {
     cells = int(std::clamp<int64_t>(int64_t(colors.size()), 1, std::max<int64_t>(1, kMaxStringPixels / (int64_t(width) * h))));
     Image img(width * cells, h, 0);
     for (int c = 0; c < cells; c++)
-        drawGlyphs(img, text, c * width, 0, fw, fh, pitch, colors[size_t(c)], bold, shadow, 0, 0);
+        drawGlyphs(img, text, c * width, 0, fw, fh, pitch, colors[size_t(c)], bold, shadow);
     return std::make_shared<const Image>(std::move(img));
 }
 
@@ -143,9 +143,8 @@ ImageRef Engine::renderStringImage(const std::string &spec, int &cells) {
 void Engine::showWindow() {
     // Text output brings the screen up to date, as on the original engine.
     if (sceneDirty_ || !windowShown_) commitScene();
-    windowHiddenByEffect_ = false;
     textOff_ = false;  // textoff hides the window until the next text, which brings it back
-    if (!windowShown_ && !textOff_) {
+    if (!windowShown_) {
         windowShown_ = true;
         sceneDirty_ = true;
         if (windowEffect_.type > 1 && windowEffect_.duration > 0 && !skipMode_) {
@@ -181,7 +180,7 @@ void Engine::drawWindow(Image &out) {
             if (ImageRef img = loadFileImage(c.gaiji)) blit(out, *img, c.x, c.y, 0, 0, img->w, img->h);
             continue;
         }
-        drawGlyphs(out, c.ch, c.x, c.y, c.ruby ? rubyW_ * 2 : win_.fw, c.h, 0, c.color, win_.bold, win_.shadow, 0, 0);
+        drawGlyphs(out, c.ch, c.x, c.y, c.ruby ? rubyW_ * 2 : win_.fw, c.h, 0, c.color, win_.bold, win_.shadow);
     }
 }
 
@@ -278,7 +277,7 @@ void Engine::putChar(const std::string &ch, bool isRuby) {
 }
 
 // One step of a text line: a character, an inline control, or the line's end.
-bool Engine::beginTextLine() {
+void Engine::beginTextLine() {
     inTextLine_ = true;
     pretextDone_ = false;
     lineHadText_ = false;
@@ -290,8 +289,33 @@ bool Engine::beginTextLine() {
         clearPage();
         pendingPageClear_ = false;
     }
-    noteTextLineStart();
-    return true;
+    noteStatementStart(true);
+}
+
+void Engine::pauseText(int ms) {
+    if (!textFast_ && !skipMode_ && !ctrlSkip() && ms > 0) {
+        wait_ = WaitKind::Text;
+        waitUntil_ = now_ + ms;
+        waitSkippable_ = true;
+    }
+}
+
+void Engine::pushTextGosub(const std::string &label) {
+    Frame f;
+    f.kind = Frame::TextGosub;
+    f.pos = cur_.pos;
+    f.line = cur_.line;
+    f.stmt = cur_.stmt;
+    f.resumeText = true;
+    f.caret = caretText_;
+    f.textLang = textLang_;
+    f.style = ponsStyle_;
+    stack_.push_back(f);
+    inTextLine_ = false;
+    if (!jumpToLabel(label)) {
+        stack_.pop_back();
+        inTextLine_ = true;
+    }
 }
 
 // After a character of a text line: a clickstr character waits for a click unless a wait follows anyway. True when it
@@ -317,21 +341,7 @@ void Engine::textClickWait(bool page) {
     composeFrame();
     if (!textGosub_.empty()) {
         isPageWait_ = page;
-        Frame f;
-        f.kind = Frame::TextGosub;
-        f.pos = cur_.pos;
-        f.line = cur_.line;
-        f.stmt = cur_.stmt;
-        f.resumeText = true;
-        f.caret = caretText_;
-        f.textLang = textLang_;
-        f.style = ponsStyle_;
-        stack_.push_back(f);
-        inTextLine_ = false;
-        if (!jumpToLabel(textGosub_)) {
-            stack_.pop_back();
-            inTextLine_ = true;
-        }
+        pushTextGosub(textGosub_);
         return;
     }
     waitClick([this, page] {
@@ -349,11 +359,7 @@ void Engine::textStep() {
         std::string ch = pendingChars_.front();
         pendingChars_.erase(pendingChars_.begin());
         putChar(ch);
-        if (!textFast_ && !skipMode_ && !ctrlSkip() && textSpeed_ > 0) {
-            wait_ = WaitKind::Text;
-            waitUntil_ = now_ + textSpeed_;
-            waitSkippable_ = true;
-        }
+        pauseText(textSpeed_);
         return;
     }
     size_t &p = cur_.pos;
@@ -375,21 +381,7 @@ void Engine::textStep() {
             pendingPageClear_ = false;
         }
         if (!preTextGosub_.empty()) {
-            Frame f;
-            f.kind = Frame::TextGosub;
-            f.pos = p;
-            f.line = cur_.line;
-            f.stmt = cur_.stmt;
-            f.resumeText = true;
-            f.caret = caretText_;
-            f.textLang = textLang_;
-            f.style = ponsStyle_;
-            stack_.push_back(f);
-            inTextLine_ = false;
-            if (!jumpToLabel(preTextGosub_)) {
-                stack_.pop_back();
-                inTextLine_ = true;
-            }
+            pushTextGosub(preTextGosub_);
             return;
         }
     }
@@ -400,7 +392,6 @@ void Engine::textStep() {
             // linepage: each text line ends in a page wait; in the language not shown it keeps the page, as \ does.
             noNewlineAtEnd_ = true;
             textClickWait(!textHiddenByLang());
-            if (!textGosub_.empty()) return;
             return;
         }
         // In Ponscripter, a line whose last character is the caret closing its English text doesn't end the line on
@@ -489,11 +480,7 @@ void Engine::textStep() {
     }
     if (c == '|' && halfWidthText_) {
         p++;
-        if (!textFast_ && !skipMode_ && !ctrlSkip()) {
-            wait_ = WaitKind::Text;
-            waitUntil_ = now_ + kBarPauseMs;
-            waitSkippable_ = true;
-        }
+        pauseText(kBarPauseMs);
         return;
     }
     if ((c == '$' || c == '%') && !caretText_) {
@@ -632,11 +619,7 @@ void Engine::textStep() {
     }
     putChar(ch);
     if (textClickStr(ch)) return;
-    if (!textFast_ && !skipMode_ && !ctrlSkip() && textSpeed_ > 0) {
-        wait_ = WaitKind::Text;
-        waitUntil_ = now_ + textSpeed_;
-        waitSkippable_ = true;
-    }
+    pauseText(textSpeed_);
 }
 
 // ---- commands ----
@@ -822,7 +805,7 @@ void cmdTextColor(E &e, const std::string &) {
     e.defaultTextColor_ = e.textColor_;
 }
 
-void cmdRubyOn(E &e, const std::string &name) {
+void cmdRubyOn(E &e, const std::string &) {
     e.rubyOn_ = true;
     e.rubyW_ = e.win_.fw / 2;
     e.rubyH_ = e.win_.fh / 2;
@@ -833,7 +816,6 @@ void cmdRubyOn(E &e, const std::string &name) {
         e.rubyH_ = e.readInt();
             if (e.readComma()) e.rubyFont_ = e.readStr();
     }
-    if (name == "rubyon2") e.rubyOn_ = true;
 }
 
 void cmdRubyOff(E &e, const std::string &) { e.rubyOn_ = false; }
@@ -966,7 +948,7 @@ void cmdStrSp(E &e, const std::string &name) {
     Image img(cellW * int(colors.size()), std::max(1, cellH), 0);
     for (size_t c = 0; c < colors.size(); c++)
         for (size_t l = 0; l < lines.size() && int(l) < rows; l++)
-            e.drawGlyphs(img, lines[l], int(c) * cellW, int(l) * (fh + py), fw, fh, px, colors[c], bold, shadow, 0, 0);
+            e.drawGlyphs(img, lines[l], int(c) * cellW, int(l) * (fh + py), fw, fh, px, colors[c], bold, shadow);
     Sprite *s = e.spriteRef(n);
     if (!s) return;
     *s = Sprite();

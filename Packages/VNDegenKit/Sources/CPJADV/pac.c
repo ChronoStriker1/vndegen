@@ -65,7 +65,6 @@ static bool add_archive(Pac *a, const char *path, PJ *log) {
     for (u32 i = 0; i < n; i++) {
         PacEntry e = {0};
         memcpy(e.name, dir + (size_t)i * (size_t)nameLen, (size_t)nameLen);
-        e.name[nameLen < 32 ? nameLen : 32] = 0;
         const u8 *ix = dir + (size_t)n * (size_t)nameLen + (size_t)i * 8;
         e.arc = arc;
         e.offset = base + rd32(ix);

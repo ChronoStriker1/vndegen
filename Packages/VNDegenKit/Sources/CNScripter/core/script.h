@@ -18,7 +18,6 @@ struct ScriptSettings {
     int width = 640, height = 480;
     int variables = 4096;     // V: numeric and string variables %0.. and $0..
     int globalBorder = 200;   // G: variables from here on are global
-    int labelLimit = 10000;   // L
 };
 
 class Script {

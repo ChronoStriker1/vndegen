@@ -6,19 +6,6 @@
 
 static void render_scene(TH *t);
 
-static inline u32 over(u32 d, u32 s, int alpha) {
-    u32 a = (s >> 24) * (u32)alpha / 255;
-    if (a == 0) return d;
-    if (a == 255) return s | 0xff000000u;
-    u32 ia = 255 - a;
-    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
-    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
-    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
-    u32 da = d >> 24;
-    u32 oa = a + da * ia / 255;
-    return r | g << 8 | b << 16 | oa << 24;
-}
-
 void fill_rect(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 rgba) {
     int x0 = clampi(x, 0, dw), y0 = clampi(y, 0, dh), x1 = clampi(x + w, 0, dw), y1 = clampi(y + h, 0, dh);
     int alpha = (int)(rgba >> 24);
@@ -46,7 +33,6 @@ void blit_part(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int w,
 }
 
 void blit(u32 *dst, int dw, int dh, const Image *im, int dx, int dy, int alpha) {
-    if (!im) return;
     blit_part(dst, dw, dh, im, 0, 0, im->cw, im->ch, dx, dy, alpha);
 }
 
@@ -95,7 +81,6 @@ void blit_scaled(u32 *dst, int dw, int dh, const Image *im, int dx, int dy, floa
 }
 
 static Image *composite(Image *base, const Image *top) {
-    if (!base) return image_copy(top);
     int x0 = base->x < top->x ? base->x : top->x, y0 = base->y < top->y ? base->y : top->y;
     int x1 = base->x + base->w > top->x + top->w ? base->x + base->w : top->x + top->w;
     int y1 = base->y + base->h > top->y + top->h ? base->y + base->h : top->y + top->h;
@@ -112,7 +97,6 @@ static Image *composite(Image *base, const Image *top) {
         const u32 *s = top->px + (size_t)y * top->w;
         for (int x = 0; x < top->w; x++) d[x] = over(d[x], s[x], 255);
     }
-    base->opaque = base->opaque && top->x >= base->x;
     return base;
 }
 
@@ -336,7 +320,6 @@ static void render_scene(TH *t) {
 void gfx_begin_transition(TH *t, int kind) {
     memcpy(t->prevBuf, t->screen, sizeof(u32) * (size_t)t->W * (size_t)t->H);
     t->transActive = kind != 0;
-    t->transKind = kind;
     t->transStart = t->now;
     switch (kind) {
     case 0: t->transDur = 0; break;

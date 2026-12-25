@@ -1,36 +1,8 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "hostpng.h"
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_DOWN = 0x28, VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_OK = 0x0d, VK_CANCEL = 0x1b };
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk, int holdMs) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, holdMs);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 32);
-}
+#include "sgtest.h"
 
 static int vk_of(char d) {
     switch (d) {
@@ -49,22 +21,17 @@ static bool until_scene(SG *g, const char *want, int maxPresses) {
     for (int i = 0; i < maxPresses; i++) {
         for (int t = 0; t < 1500 && in_scene(g, "event"); t += 16) run(g, 16);
         if (in_scene(g, want)) return true;
-        if (in_scene(g, "message") || in_scene(g, "scroll") || (g->interp.active && g->interp.state == 4)) press(g, VK_OK, 48);
+        if (in_scene(g, "message") || in_scene(g, "scroll") || (g->interp.active && g->interp.state == 4)) press(g, VK_OK);
         run(g, 300);
     }
     return in_scene(g, want);
-}
-
-static bool showing(SG *g, const char *text) {
-    Interp *ip = &g->interp;
-    return ip->active && ip->state == 1 && ip->page < ip->pageCount && strstr(ip->pages[ip->page], text);
 }
 
 static bool upto(SG *g, const char *text, int maxPresses) {
     for (int i = 0; i < maxPresses; i++) {
         for (int t = 0; t < 3000 && !showing(g, text) && !in_scene(g, "message"); t += 16) run(g, 16);
         if (showing(g, text)) return true;
-        if (g->interp.active) press(g, VK_OK, 48);
+        if (g->interp.active) press(g, VK_OK);
         run(g, 250);
     }
     return false;
@@ -77,8 +44,6 @@ static bool blocked(SG *g, int x, int z) {
 }
 
 static bool step_ok(SG *g, int x0, int z0, int x1, int z1) {
-    const Map *m = &g->field.map;
-    if (x1 < 0 || z1 < 0 || x1 >= m->w || z1 >= m->h) return false;
     if (!sgi_cell_free(g, x0, z0, x1, z1, -1)) return false;
     return !blocked(g, x1, z1);
 }
@@ -138,20 +103,6 @@ static bool walk_to(SG *g, int tx, int tz, bool dry) {
     return ok;
 }
 
-static const HeroDef *hero_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->heroCount; i++)
-        if (strcmp(t->heroes[i].name, name) == 0) return &t->heroes[i];
-    return NULL;
-}
-
-static const MonsterDef *monster_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->monsterCount; i++)
-        if (strcmp(t->monsters[i].name, name) == 0) return &t->monsters[i];
-    return NULL;
-}
-
 static void where(SG *g, const char *tag) {
     Party *p = &sgb(g)->party;
     printf("%s: %s map %s at %d,%d dir %d", tag, scene(g), g->field.map.name ? g->field.map.name : "-", (int)floorf(g->field.player.x),
@@ -181,19 +132,19 @@ static bool fight(SG *g, const char *how, int maxTurns) {
         const char *ph = battle_phase(g);
         if (!strcmp(ph, "result") || !strcmp(ph, "gameover")) {
             run(g, 1600);
-            press(g, VK_OK, 48);
+            press(g, VK_OK);
             run(g, 200);
             continue;
         }
         if (!strcmp(how, "escape")) {
-            for (int k = 0; k < 8; k++) press(g, VK_UP, 48);
-            press(g, VK_OK, 48);
+            for (int k = 0; k < 8; k++) press(g, VK_UP);
+            press(g, VK_OK);
         } else if (!strcmp(how, "defend")) {
-            press(g, VK_DOWN, 48);
-            press(g, VK_OK, 48);
+            press(g, VK_DOWN);
+            press(g, VK_OK);
         } else {
-            press(g, VK_OK, 48);
-            press(g, VK_OK, 48);
+            press(g, VK_OK);
+            press(g, VK_OK);
         }
         run(g, 100);
     }
@@ -213,7 +164,7 @@ static int drive(int argc, char **argv) {
         return 1;
     }
     run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP, 48);
+    if (g->titleCursor == 1) press(g, VK_UP);
     int rc = 0;
     for (int i = 4; i < argc && !rc; i++) {
         const char *c = argv[i];
@@ -221,21 +172,21 @@ static int drive(int argc, char **argv) {
         char s[256];
         sg_log(g, "== %s", c);
         if (sscanf(c, "wait:%d", &a) == 1) run(g, a);
-        else if (!strcmp(c, "ok")) press(g, VK_OK, 48), run(g, 200);
-        else if (!strcmp(c, "cancel")) press(g, VK_CANCEL, 48), run(g, 200);
-        else if (!strcmp(c, "new")) press(g, VK_OK, 48), run(g, 500);
-        else if (sscanf(c, "key:%c", s) == 1) press(g, vk_of(s[0]), 48), run(g, 300);
-        else if (sscanf(c, "hold:%c,%d", s, &a) == 2) press(g, vk_of(s[0]), a);
+        else if (!strcmp(c, "ok")) press(g, VK_OK), run(g, 200);
+        else if (!strcmp(c, "cancel")) press(g, VK_CANCEL), run(g, 200);
+        else if (!strcmp(c, "new")) press(g, VK_OK), run(g, 500);
+        else if (sscanf(c, "key:%c", s) == 1) press(g, vk_of(s[0])), run(g, 300);
+        else if (sscanf(c, "hold:%c,%d", s, &a) == 2) press_hold(g, vk_of(s[0]), a);
         else if (sscanf(c, "until:%255s", s) == 1) {
             if (!until_scene(g, s, 400)) where(g, "until failed"), rc = 1;
         } else if (!strncmp(c, "upto:", 5)) {
             if (!upto(g, c + 5, 300)) where(g, "upto failed"), rc = 1;
         } else if (sscanf(c, "pick:%d", &a) == 1) {
             if (!until_scene(g, "event", 1) && !(g->interp.active && g->interp.state == 4)) {
-                for (int k = 0; k < 100 && !(g->interp.active && g->interp.state == 4); k++) press(g, VK_OK, 48), run(g, 250);
+                for (int k = 0; k < 100 && !(g->interp.active && g->interp.state == 4); k++) press(g, VK_OK), run(g, 250);
             }
-            for (int k = 0; k < a; k++) press(g, VK_DOWN, 48), run(g, 60);
-            press(g, VK_OK, 48);
+            for (int k = 0; k < a; k++) press(g, VK_DOWN), run(g, 60);
+            press(g, VK_OK);
             run(g, 200);
         } else if (sscanf(c, "to:%d,%d", &a, &b) == 2) {
             if (!walk_to(g, a, b, false)) where(g, "walk failed"), rc = 1;
@@ -243,9 +194,9 @@ static int drive(int argc, char **argv) {
         } else if (sscanf(c, "path:%d,%d", &a, &b) == 2) {
             walk_to(g, a, b, true);
         } else if (sscanf(c, "talk:%c", s) == 1) {
-            press(g, vk_of(s[0]), 48);
+            press(g, vk_of(s[0]));
             run(g, 100);
-            press(g, VK_OK, 48);
+            press(g, VK_OK);
             run(g, 300);
         } else if (sscanf(c, "script:%255s", s) == 1) {
             if (!start_script(g, s)) rc = 1;
@@ -253,7 +204,7 @@ static int drive(int argc, char **argv) {
         } else if (sscanf(c, "phase:%255s", s) == 1) {
             for (int t = 0; t < 60000 && sg_battle_active(g) && strcmp(battle_phase(g), s) != 0; t += 16) {
                 const char *ph = battle_phase(g);
-                if (!strcmp(ph, "command") || !strcmp(ph, "target")) press(g, VK_OK, 48);
+                if (!strcmp(ph, "command") || !strcmp(ph, "target")) press(g, VK_OK);
                 else run(g, 16);
             }
             if (strcmp(battle_phase(g), s) != 0) where(g, "phase failed"), rc = 1;
@@ -264,7 +215,7 @@ static int drive(int argc, char **argv) {
         else if (sscanf(c, "seed:%d", &a) == 1) battle_seed(g, (u32)a);
         else if (sscanf(c, "hp:%d=%d", &a, &b) == 2) sgb(g)->party.members[a].hp = b;
         else if (sscanf(c, "join:%255s", s) == 1) {
-            const HeroDef *h = hero_named(g, s);
+            const HeroDef *h = hero_named(&sgb(g)->tables, s);
             if (h) party_add_hero(g, h->id);
             else rc = 1;
         } else if (sscanf(c, "warp:%255[^,],%d,%d,%d", s, &a, &b, &d) == 4) {
@@ -278,7 +229,10 @@ static int drive(int argc, char **argv) {
         } else if (sscanf(c, "shot:%255s", s) == 1) {
             char path[1400];
             snprintf(path, sizeof path, "%s/%s.png", argv[3], s);
-            write_png(path, g->fb, g->w, g->h, 1, 1);
+            if (!write_png(path, g->fb, g->w, g->h, 1, 1)) {
+                fprintf(stderr, "can't write %s\n", path);
+                rc = 1;
+            }
         } else if (sscanf(c, "where:%255s", s) == 1) where(g, s);
         else {
             fprintf(stderr, "unknown %s\n", c);
@@ -288,36 +242,6 @@ static int drive(int argc, char **argv) {
     where(g, "end");
     vnsmilegame_close((VNSmileGame *)g);
     return rc;
-}
-
-static SG *open_game(const char *dir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-h", .audioRate = 44100};
-    char err[256];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
-    return g;
-}
-
-static const SkillDef *skill_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->skillCount; i++)
-        if (strcmp(t->skills[i].name, name) == 0) return &t->skills[i];
-    return NULL;
-}
-
-static Guid map_named(SG *g, const char *name) {
-    for (int f = 0; f < g->data.mapCount; f++)
-        for (int i = 0; i < g->data.maps[f].count; i++) {
-            const SgrRec *r = &g->data.maps[f].recs[i];
-            if (r->type != SGR_MAP) continue;
-            Map m;
-            if (!map_parse(&m, r)) continue;
-            bool hit = strcmp(m.name, name) == 0;
-            Guid id = m.id;
-            map_free(&m);
-            if (hit) return id;
-        }
-    return (Guid){{0}};
 }
 
 static const char *res_name(SG *g, Guid id) {
@@ -330,19 +254,10 @@ static const char *bgm_name(SG *g) {
     return snd_bgm_playing(g, &id) ? res_name(g, id) : "";
 }
 
-static Member *member_named(SG *g, const char *name) {
-    Party *p = &sgb(g)->party;
-    for (int i = 0; i < p->count; i++) {
-        const HeroDef *h = hero_def(&sgb(g)->tables, p->members[i].hero);
-        if (h && strcmp(h->name, name) == 0) return &p->members[i];
-    }
-    return NULL;
-}
-
-static void new_game(SG *g) {
+static void start_from_title(SG *g) {
     run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP, 48);
-    press(g, VK_OK, 48);
+    if (g->titleCursor == 1) press(g, VK_UP);
+    press(g, VK_OK);
     run(g, 200);
     interp_free(&g->interp);
 }
@@ -361,10 +276,10 @@ static int log_damage(const char *log, const char *who, int *out, int max) {
 
 static void test_tables(const char *colette, const char *sacred) {
     if (colette) {
-        SG *g = open_game(colette);
+        SG *g = open_game(colette, "/nonexistent-sgtest-h");
         CHECK(g != NULL);
         if (g) {
-            const SkillDef *fang = skill_named(g, "毒牙ＬＶ01"), *drain = skill_named(g, "吸血ＬＶ01"), *panic = skill_named(g, "パニックボイスLV01");
+            const SkillDef *fang = skill_named(&sgb(g)->tables, "毒牙ＬＶ01"), *drain = skill_named(&sgb(g)->tables, "吸血ＬＶ01"), *panic = skill_named(&sgb(g)->tables, "パニックボイスLV01");
             CHECK(fang && drain && panic);
             if (fang && drain && panic) {
                 BattleSkillInfo k = battle_skill_info(fang);
@@ -374,20 +289,20 @@ static void test_tables(const char *colette, const char *sacred) {
                 k = battle_skill_info(panic);
                 CHECK(k.states == 8 && k.hit == 78);
             }
-            const MonsterDef *z = monster_named(g, "ゾンビーナＬＶ01");
+            const MonsterDef *z = monster_named(&sgb(g)->tables, "ゾンビーナＬＶ01");
             CHECK(z && z->exp == 32 && z->money == 13);
             vnsmilegame_close((VNSmileGame *)g);
         }
     }
     if (sacred) {
-        SG *g = open_game(sacred);
+        SG *g = open_game(sacred, "/nonexistent-sgtest-h");
         CHECK(g != NULL);
         if (!g) return;
         BattleMapInfo info;
         CHECK(battle_map_info(g, map_named(g, "王家の洞窟"), &info));
         CHECK(info.rate == 40 && info.count == 2);
-        CHECK(guid_eq(info.entries[0].monster, monster_named(g, "スライミー")->id));
-        CHECK(guid_eq(info.entries[1].monster, monster_named(g, "ミニゴーレム")->id));
+        CHECK(guid_eq(info.entries[0].monster, monster_named(&sgb(g)->tables, "スライミー")->id));
+        CHECK(guid_eq(info.entries[1].monster, monster_named(&sgb(g)->tables, "ミニゴーレム")->id));
         CHECK(guid_eq(info.background, map_named(g, "Cave")));
         BattleSetup none = {0};
         CHECK(strcmp(res_name(g, battle_bgm_for(g, &none, map_named(g, "王家の洞窟"))), "BGM_battle1") == 0);
@@ -404,8 +319,8 @@ static void test_colette_symbol(const char *dir, const char *tmp) {
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
     CHECK(g != NULL);
     if (!g) return;
-    new_game(g);
-    party_add_hero(g, hero_named(g, "コレット")->id);
+    start_from_title(g);
+    party_add_hero(g, hero_named(&sgb(g)->tables, "コレット")->id);
     g->switches[5] = 1;
     g->vars[9] = 2;
     CHECK(sg_debug_warp((VNSmileGame *)g, "ワールド", 20, 34, 0));
@@ -420,7 +335,7 @@ static void test_colette_symbol(const char *dir, const char *tmp) {
     vnsmilegame_audio((VNSmileGame *)g, pcm, 44100);
     u32 worldAt = snd_bgm_position(g);
     CHECK(worldAt >= 44100);
-    press(g, VK_UP, 48);
+    press(g, VK_UP);
     run(g, 300);
     CHECK(showing(g, "モンスターめっ"));
     CHECK(until_scene(g, "battle", 10));
@@ -440,7 +355,7 @@ static void test_colette_symbol(const char *dir, const char *tmp) {
     CHECK(dark->hp <= 32 && col->hp < hp0);
     CHECK(sgb(g)->party.money == 13);
     CHECK(col->state == 1);
-    const SkillDef *cure = skill_named(g, "キュアー");
+    const SkillDef *cure = skill_named(&sgb(g)->tables, "キュアー");
     CHECK(cure && dark->learnedCount == 1 && guid_eq(dark->learned[0], cure->id) && col->learnedCount == 0);
     CHECK(sg_save_write(g, 7));
     char *path = sg_save_path(g, 7);
@@ -489,7 +404,7 @@ static bool start_script(SG *g, const char *hex) {
 static void aria_party(SG *g) {
     Party *p = &sgb(g)->party;
     p->count = 0;
-    party_add_hero(g, hero_named(g, "アリア")->id);
+    party_add_hero(g, hero_named(&sgb(g)->tables, "アリア")->id);
     Member *m = &p->members[0];
     member_set_level(&sgb(g)->tables, m, 2);
     m->exp = 26;
@@ -505,7 +420,7 @@ static void test_sacred_practice(const char *dir, const char *tmp, bool lose) {
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
     CHECK(g != NULL);
     if (!g) return;
-    new_game(g);
+    start_from_title(g);
     aria_party(g);
     CHECK(sg_debug_warp((VNSmileGame *)g, "酒場", 5, 5, 2));
     run(g, 300);
@@ -517,10 +432,10 @@ static void test_sacred_practice(const char *dir, const char *tmp, bool lose) {
     if (lose) aria->hp = 1;
     CHECK(start_script(g, "c426b710"));
     run(g, 100);
-    for (int k = 0; k < 20 && !(g->interp.active && g->interp.state == 4); k++) press(g, VK_OK, 48), run(g, 250);
-    press(g, VK_DOWN, 48);
+    for (int k = 0; k < 20 && !(g->interp.active && g->interp.state == 4); k++) press(g, VK_OK), run(g, 250);
+    press(g, VK_DOWN);
     run(g, 60);
-    press(g, VK_OK, 48);
+    press(g, VK_OK);
     run(g, 200);
     CHECK(until_scene(g, "battle", 10));
     run(g, 600);
@@ -544,7 +459,7 @@ static void test_cave(const char *dir, const char *tmp) {
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
     CHECK(g != NULL);
     if (!g) return;
-    new_game(g);
+    start_from_title(g);
     aria_party(g);
     CHECK(sg_debug_warp((VNSmileGame *)g, "王家の洞窟", 11, 19, 2));
     run(g, 300);
@@ -552,12 +467,11 @@ static void test_cave(const char *dir, const char *tmp) {
     battle_seed(g, 3);
     CmdArg off = {.kind = ARG_INT, .i = 1}, on = {.kind = ARG_INT, .i = 0};
     Cmd gate = {.type = 66, .args = &off, .argCount = 1};
-    bool busy = false;
-    CHECK(sgi_exec(g, &gate, &busy) && !sgi_encounters_on(g));
+    CHECK(sgi_exec(g, &gate) && !sgi_encounters_on(g));
     for (int k = 0; k < 24; k++) walk_to(g, 11, k % 2 ? 19 : 16, false);
     CHECK(!sg_battle_active(g));
     gate.args = &on;
-    CHECK(sgi_exec(g, &gate, &busy) && sgi_encounters_on(g));
+    CHECK(sgi_exec(g, &gate) && sgi_encounters_on(g));
     walk_to(g, 11, 19, false);
     int steps = 0;
     for (int k = 0; k < 40 && !sg_battle_active(g); k++) {
@@ -594,6 +508,5 @@ int main(int argc, char **argv) {
     char cmd[128];
     snprintf(cmd, sizeof cmd, "rm -rf %s", tmp);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", tmp);
-    printf("%d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }

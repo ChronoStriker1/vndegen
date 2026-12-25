@@ -63,6 +63,15 @@ static void put_ones(u8 *d, int off, int count) {
     for (int i = 0; i < count; i++) put_f32(d + off + i * 4, 1.0f);
 }
 
+static const u32 slotOrder[10] = {4, 3, 2, 1, 0, 5, 6, 7, 8, 9};
+static const int slotChans[6][3] = {{1, 4, -2251}, {1, 1, -501}, {1, 0, -1001}, {1, 0, -1001}, {1, 0, -1001}, {1, 1, -1001}};
+
+static void put_slot_common(u8 *d, int orderOff) {
+    for (int i = 0; i < 10; i++) wr32(d + orderOff + i * 4, slotOrder[i]);
+    for (int c = 0; c < 6; c++)
+        for (int k = 0; k < 3; k++) wr32(d + 24262 + c * 212 + k * 4, (u32)slotChans[c][k]);
+}
+
 static void slot_defaults_2014(u8 *d) {
     static const struct { int off, step, n; } ones[] = {
         {25374, 128, 4}, {25898, 128, 20}, {29294, 128, 4}, {29818, 128, 1}, {29946, 128, 19},
@@ -72,11 +81,7 @@ static void slot_defaults_2014(u8 *d) {
     wr32(d + 34695, 0x14);
     wr32(d + 34699, 0xffffffffu);
     wr32(d + 34707, 0xffffffffu);
-    static const u32 order[10] = {4, 3, 2, 1, 0, 5, 6, 7, 8, 9};
-    for (int i = 0; i < 10; i++) wr32(d + 34727 + i * 4, order[i]);
-    static const int chans[6][3] = {{1, 4, -2251}, {1, 1, -501}, {1, 0, -1001}, {1, 0, -1001}, {1, 0, -1001}, {1, 1, -1001}};
-    for (int c = 0; c < 6; c++)
-        for (int k = 0; k < 3; k++) wr32(d + 24262 + c * 212 + k * 4, (u32)chans[c][k]);
+    put_slot_common(d, 34727);
 }
 
 static int slot_size(TH *t) { return ini_section(&t->sys, "INHERITSAVE") ? SLOT_SIZE : SLOT_SIZE_2014; }
@@ -103,12 +108,8 @@ static void slot_defaults(u8 *d) {
     wr32(d + 34699, 0xffffffffu);
     wr32(d + 34703, 0xffffffffu);
     wr32(d + 34711, 0xffffffffu);
-    static const u32 order[10] = {4, 3, 2, 1, 0, 5, 6, 7, 8, 9};
-    for (int i = 0; i < 10; i++) wr32(d + 34779 + i * 4, order[i]);
     wr16(d + 42587, 0x0810);
-    static const int chans[6][3] = {{1, 4, -2251}, {1, 1, -501}, {1, 0, -1001}, {1, 0, -1001}, {1, 0, -1001}, {1, 1, -1001}};
-    for (int c = 0; c < 6; c++)
-        for (int k = 0; k < 3; k++) wr32(d + 24262 + c * 212 + k * 4, (u32)chans[c][k]);
+    put_slot_common(d, 34779);
 }
 
 bool save_exists(TH *t, int slot) {
@@ -200,8 +201,7 @@ bool save_slot(TH *t, int slot) {
     if (t->bgName[0]) {
         put_str(d + OFF_LAYERS, 32, t->bgName);
         u8 *x = d + OFF_XFORM;
-        for (int i = 0; i < 2; i++) put_f32(x + 24 + i * 4, 1.0f);
-        for (int i = 0; i < 6; i++) put_f32(x + 32 + i * 4, 1.0f);
+        put_ones(x, 24, 8);
         Image *bg = t->bg;
         wr16(x + 76, (u16)(bg ? bg->cw : t->W));
         wr16(x + 80, (u16)(bg ? bg->ch : t->H));
@@ -217,7 +217,7 @@ bool save_slot(TH *t, int slot) {
         put_f32(x + 4, s->y);
         put_f32(x + 24, s->sx);
         put_f32(x + 28, s->sy);
-        for (int k = 0; k < 6; k++) put_f32(x + 32 + k * 4, 1.0f);
+        put_ones(x, 32, 6);
         if (layer > 0) wr16(x + 124, 300);
         if (s->img) {
             wr16(x + 76, (u16)s->img->cw);
@@ -234,7 +234,7 @@ bool save_slot(TH *t, int slot) {
         put_f32(x + 4, (float)o->y1);
         put_f32(x + 24, o->s1x / 100.0f);
         put_f32(x + 28, o->s1y / 100.0f);
-        for (int k = 0; k < 6; k++) put_f32(x + 32 + k * 4, 1.0f);
+        put_ones(x, 32, 6);
         wr16(x + 76, (u16)o->img->cw);
         wr16(x + 80, (u16)o->img->ch);
         static const int sixteens[] = {84, 86, 96, 98, 102};

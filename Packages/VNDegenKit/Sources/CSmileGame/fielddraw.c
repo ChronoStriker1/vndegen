@@ -1,6 +1,5 @@
 #include "sg.h"
 
-#include <ctype.h>
 #include <math.h>
 #include <time.h>
 
@@ -49,7 +48,7 @@ bool maplook_parse(MapLook *l, const SgrRec *rec) {
     rd_skip(&r, 20 * (size_t)n);
     n = rd_i32(&r);
     if (n < 0 || n > 4096) return false;
-    l->slopes = sg_alloc(sizeof(SlopeChip) * (size_t)(n ? n : 1));
+    l->slopes = sg_alloc(sizeof(MapChip) * (size_t)(n ? n : 1));
     for (int i = 0; i < n && !r.bad; i++) {
         l->slopes[i].index = rd_i32(&r);
         l->slopes[i].id = rd_guid(&r);
@@ -88,20 +87,13 @@ View *sg_view(SG *g) {
 }
 
 static u8 chip_attr(SG *g, Guid id) {
-    Game *d = &g->data;
-    for (int p = -1; p < d->packCount; p++) {
-        Sgr *s = p < 0 ? &d->resFile : &d->packRes[p];
-        for (int i = 0; i < s->count; i++) {
-            const SgrRec *rec = &s->recs[i];
-            if (rec->type != SGR_RESOURCE || rec->sub != RES_CHIP || rec->size < 17 || memcmp(rec->body, id.b, 16) != 0) continue;
-            Rd r = rd_make(rec->body, rec->size);
-            rd_guid(&r);
-            free(rd_str(&r));
-            free(rd_str(&r));
-            return rd_u8(&r);
-        }
-    }
-    return 0;
+    const SgrRec *rec = resource_record(g, RES_CHIP, id);
+    if (!rec || rec->size < 17) return 0;
+    Rd r = rd_make(rec->body, rec->size);
+    rd_guid(&r);
+    free(rd_str(&r));
+    free(rd_str(&r));
+    return rd_u8(&r);
 }
 
 static bool liquid(u8 attr) { return (attr & 0x0f) == 4 || (attr & 0x0f) == 7; }
@@ -151,12 +143,12 @@ static float face_shade(const Build *b, float nx, float ny, float nz) {
     return d > 0 ? d : 0;
 }
 
-static void emit(Build *b, const Image *tex, const Vec3 p[], const float uv[][2], int n, float shade, u8 mode, u8 flags) {
+static void emit(Build *b, const Image *tex, const Vec3 p[], const float uv[][2], int n, float shade, u8 flags) {
     for (int k = 1; k + 1 < n; k++) {
-        Tri t = {.tex = tex, .alphaTest = false, .mode = mode, .flags = flags};
+        Tri t = {.tex = tex, .alphaTest = false, .mode = TRI_OPAQUE, .flags = flags};
         int idx[3] = {0, k, k + 1};
         for (int c = 0; c < 3; c++) t.v[c] = (Vert){p[idx[c]].x, p[idx[c]].y, p[idx[c]].z, uv[idx[c]][0], uv[idx[c]][1], shade};
-        mesh_add(mode == TRI_OPAQUE ? b->op : b->al, &t);
+        mesh_add(b->op, &t);
     }
 }
 
@@ -186,7 +178,7 @@ static void side_column(Build *b, const Image *im, int s, int x, int z, float to
         float v0 = (float)sec * TILE / th, v1 = v0 + (y - y1) * TILE / th;
         Vec3 p[4] = {{ax, y, az}, {ax, y1, az}, {bx, y1, bz}, {bx, y, bz}};
         float uv[4][2] = {{0, v0}, {0, v1}, {1, v1}, {1, v0}};
-        emit(b, im, p, uv, 4, shade, TRI_OPAQUE, flags);
+        emit(b, im, p, uv, 4, shade, flags);
     }
 }
 
@@ -201,7 +193,7 @@ static void slope_top(Build *b, const Image *im, int x, int z, float h, int dir,
     const u8 *c = kCorners[dir];
     float fx = (float)x, fz = (float)z;
     Vec3 P[4] = {{fx, h + c[0], fz}, {fx + 1, h + c[1], fz}, {fx + 1, h + c[2], fz + 1}, {fx, h + c[3], fz + 1}};
-    float vt = im && im->h >= 2 * TILE ? TILE / (float)im->h : 1.0f;
+    float vt = im->h >= 2 * TILE ? TILE / (float)im->h : 1.0f;
     float UV[4][2] = {{0, 0}, {1, 0}, {1, vt}, {0, vt}};
     int rot = dir == 0 ? 2 : dir == 2 ? 1 : dir == 3 ? 3 : 0;
     float R[4][2];
@@ -225,12 +217,11 @@ static void slope_top(Build *b, const Image *im, int x, int z, float h, int dir,
         float vx = p[2].x - p[0].x, vy = p[2].y - p[0].y, vz = p[2].z - p[0].z;
         float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         float l = sqrtf(nx * nx + ny * ny + nz * nz);
-        emit(b, im, p, uv, 3, l > 0 ? face_shade(b, nx / l, ny / l, nz / l) : 1, TRI_OPAQUE, flags);
+        emit(b, im, p, uv, 3, l > 0 ? face_shade(b, nx / l, ny / l, nz / l) : 1, flags);
     }
 }
 
 static void slope_side(Build *b, const Image *im, int s, int x, int z, float h, float ca, float cb, float floor, u8 flags) {
-    if (!im) return;
     float ax, az, bx, bz;
     side_frame(s, x, z, &ax, &az, &bx, &bz);
     float ya = h + ca, yb = h + cb;
@@ -253,12 +244,12 @@ static void slope_side(Build *b, const Image *im, int s, int x, int z, float h, 
     } else if (yb <= base + 1e-4f) {
         n = 3;
     }
-    emit(b, im, p, uv, n, face_shade(b, kNrm[s][0], kNrm[s][1], kNrm[s][2]), TRI_OPAQUE, flags);
+    emit(b, im, p, uv, n, face_shade(b, kNrm[s][0], kNrm[s][1], kNrm[s][2]), flags);
 }
 
 static void stairs(Build *b, const Image *im, int x, int z, float h, int dir, u8 flags) {
     float fx = (float)x, fz = (float)z;
-    float th = im ? (float)im->h : TILE;
+    float th = (float)im->h;
     float ux, uz, sx, sz, ox, oz;
     switch (dir) {
     case 0: ux = 0, uz = 1, sx = 1, sz = 0, ox = fx, oz = fz; break;
@@ -272,16 +263,15 @@ static void stairs(Build *b, const Image *im, int x, int z, float h, int dir, u8
         Vec3 riser[4] = {{ox + ux * t0, y1, oz + uz * t0}, {ox + ux * t0, y0, oz + uz * t0}, {ox + ux * t0 + sx, y0, oz + uz * t0 + sz},
                          {ox + ux * t0 + sx, y1, oz + uz * t0 + sz}};
         float ruv[4][2] = {{0, TILE / th + tv0}, {0, TILE / th + tv1}, {1, TILE / th + tv1}, {1, TILE / th + tv0}};
-        emit(b, im, riser, ruv, 4, face_shade(b, -ux, 0, -uz), TRI_OPAQUE, flags);
+        emit(b, im, riser, ruv, 4, face_shade(b, -ux, 0, -uz), flags);
         Vec3 tread[4] = {{ox + ux * t1, y1, oz + uz * t1}, {ox + ux * t0, y1, oz + uz * t0}, {ox + ux * t0 + sx, y1, oz + uz * t0 + sz},
                          {ox + ux * t1 + sx, y1, oz + uz * t1 + sz}};
         float tuv[4][2] = {{0, tv0}, {0, tv1}, {1, tv1}, {1, tv0}};
-        emit(b, im, tread, tuv, 4, face_shade(b, 0, 1, 0), TRI_OPAQUE, flags);
+        emit(b, im, tread, tuv, 4, face_shade(b, 0, 1, 0), flags);
     }
 }
 
 static void stairs_side(Build *b, const Image *im, int s, int x, int z, float h, int dir, float floor, u8 flags) {
-    if (!im) return;
     float ax, az, bx, bz;
     side_frame(s, x, z, &ax, &az, &bx, &bz);
     float fx = (float)x, fz = (float)z;
@@ -309,7 +299,7 @@ static void stairs_side(Build *b, const Image *im, int s, int x, int z, float h,
         float vt = v0 + (1 - t1) * TILE / th, vb = v0 + (1 - (base - h)) * TILE / th;
         Vec3 p[4] = {{pa[0], top, pa[1]}, {pa[0], base, pa[1]}, {pb[0], base, pb[1]}, {pb[0], top, pb[1]}};
         float uv[4][2] = {{ua, vt}, {ua, vb}, {ub, vb}, {ub, vt}};
-        emit(b, im, p, uv, 4, face_shade(b, kNrm[s][0], kNrm[s][1], kNrm[s][2]), TRI_OPAQUE, flags);
+        emit(b, im, p, uv, 4, face_shade(b, kNrm[s][0], kNrm[s][1], kNrm[s][2]), flags);
     }
 }
 
@@ -360,7 +350,7 @@ static void build_cell(Build *b, int x, int z) {
         float vt = im->h >= 2 * TILE ? TILE / (float)im->h : 1.0f;
         Vec3 p[4] = {{fx, top, fz}, {fx, top, fz + 1}, {fx + 1, top, fz + 1}, {fx + 1, top, fz}};
         float uv[4][2] = {{0, 0}, {0, vt}, {u1, vt}, {u1, 0}};
-        emit(b, im, p, uv, 4, face_shade(b, 0, 1, 0), TRI_OPAQUE, flags);
+        emit(b, im, p, uv, 4, face_shade(b, 0, 1, 0), flags);
     }
     for (int s = 0; s < 4; s++) {
         int nx = x + kDx[s], nz = z + kDz[s];
@@ -383,7 +373,7 @@ static void build_cell(Build *b, int x, int z) {
                     float y1 = fmaxf(ns, y - 1.0f);
                     Vec3 p[4] = {{ax, y, az}, {ax, y1, az}, {bx, y1, bz}, {bx, y, bz}};
                     float uv[4][2] = {{0, v0}, {0, v0 + (y - y1) * TILE / th}, {1 / frames, v0 + (y - y1) * TILE / th}, {1 / frames, v0}};
-                    emit(b, im, p, uv, 4, shade, TRI_OPAQUE, flags);
+                    emit(b, im, p, uv, 4, shade, flags);
                 }
             } else {
                 side_column(b, im, s, x, z, h, ns, shade, flags);
@@ -497,8 +487,7 @@ static void pose_default(SG *g, View *v) {
     else if (v->look.hasCamera && v->look.cameraKind == 1) p->fov = v->look.camera[0], p->distance = v->look.camera[1];
 }
 
-void view_free(View *v) {
-    if (!v) return;
+static void view_clear_map(View *v) {
     maplook_free(&v->look);
     free(v->chunks);
     mesh_free(&v->alpha);
@@ -506,6 +495,11 @@ void view_free(View *v) {
     free(v->chipAttr);
     free(v->slopeDir);
     free(v->slopeIdx);
+}
+
+void view_free(View *v) {
+    if (!v) return;
+    view_clear_map(v);
     free(v->actorTris);
     free(v->order);
     img_free(v->blob);
@@ -516,13 +510,7 @@ void view_free(View *v) {
 void view_unload(SG *g) {
     View *v = g->r3.view;
     if (!v) return;
-    maplook_free(&v->look);
-    free(v->chunks);
-    mesh_free(&v->alpha);
-    free(v->slopeImages);
-    free(v->chipAttr);
-    free(v->slopeDir);
-    free(v->slopeIdx);
+    view_clear_map(v);
     r3_shadow_free(&g->r3);
     Image *blob = v->blob;
     Model *sky[3] = {v->sky[0], v->sky[1], v->sky[2]};
@@ -551,8 +539,7 @@ void view_load(SG *g) {
     Field *f = &g->field;
     view_unload(g);
     View *v = sg_view(g);
-    Sgr *file = NULL;
-    const SgrRec *rec = game_record(&g->data, SGR_MAP, 0, f->map.id, &file);
+    const SgrRec *rec = game_record(&g->data, SGR_MAP, 0, f->map.id, NULL);
     if (!rec || !maplook_parse(&v->look, rec)) sg_log(g, "map look: unread fields");
     Map *m = &f->map;
     int maxIndex = 0;
@@ -701,12 +688,6 @@ void sg_camera_to(SG *g, const ViewPose *pose, u32 ms) {
     v->moveTotal = ms;
 }
 
-void sg_camera_reset(SG *g, u32 ms) {
-    View *v = sg_view(g);
-    v->eye = v->look.hasCamera && v->look.cameraKind == 1;
-    sg_camera_to(g, &v->base, ms);
-}
-
 bool sg_camera_moving(SG *g) { return sg_view(g)->moveTotal != 0; }
 
 static void eye_pose(SG *g, ViewPose *p, float pitch, float yaw, float angle, float height) {
@@ -793,19 +774,9 @@ static float actor_lift(SG *g, const Actor *a) {
     return c[0] * (1 - fx) * (1 - fz) + c[1] * fx * (1 - fz) + c[2] * fx * fz + c[3] * (1 - fx) * fz;
 }
 
-static bool map_object_path(const char *path) {
-    static const char key[] = "mapobject";
-    for (const char *p = path; *p; p++) {
-        size_t k = 0;
-        while (key[k] && p[k] && tolower((unsigned char)p[k]) == key[k]) k++;
-        if (!key[k]) return true;
-    }
-    return false;
-}
-
 static void draw_blob(SG *g, const Actor *a, float size) {
     View *v = g->r3.view;
-    if (!v->blob || (a->graphic && map_object_path(a->graphic->path))) return;
+    if (!v->blob || (a->graphic && strcasestr(a->graphic->path, "mapobject"))) return;
     float y = a->y + actor_lift(g, a) + 0.02f, r = size * 0.5f;
     Tri t1 = {.tex = v->blob, .mode = TRI_MODULATE, .flags = TF_NOZWRITE};
     Vert p[4] = {{a->x - r, y, a->z - r, 0, 0, 1}, {a->x - r, y, a->z + r, 0, 1, 1}, {a->x + r, y, a->z + r, 1, 1, 1}, {a->x + r, y, a->z - r, 1, 0, 1}};
@@ -888,13 +859,7 @@ void sg_actor_wait_sheet(SG *g, Actor *a) {
     a->waitSheet = NULL;
     a->waitFrames = a->waitMs = 0;
     if (!a->graphic || !a->sheet) return;
-    const SgrRec *rec = NULL;
-    Game *d = &g->data;
-    for (int k = -1; k < d->packCount && !rec; k++) {
-        Sgr *s = k < 0 ? &d->resFile : &d->packRes[k];
-        for (int i = 0; i < s->count && !rec; i++)
-            if (s->recs[i].size >= 16 && memcmp(s->recs[i].body, a->graphic->id.b, 16) == 0) rec = &s->recs[i];
-    }
+    const SgrRec *rec = resource_record(g, -1, a->graphic->id);
     if (!rec) return;
     Rd r = rd_make(rec->body, rec->size);
     rd_guid(&r);
@@ -1048,7 +1013,6 @@ void field_draw(SG *g) {
     f->cam.cx += ox;
     f->cam.cy += oy;
     r3_set_anim(&g->r3, (float)((v->waterMs / 125) % 8) / 8.0f);
-    for (int k = 0; k < 3; k++) g->r3.tint[k] = 256;
     if (skyView) draw_sky(g, v, tint);
     if (g->r3.x->shadow.base) {
         r3_shadow_restore(&g->r3);
@@ -1065,7 +1029,7 @@ void field_draw(SG *g) {
     for (int i = 0; i < v->chunkCount; i++) {
         Chunk *c = &v->chunks[i];
         if (!c->count && !c->acount) continue;
-        if (!r3_box_visible(&f->cam, g->w, g->h, c->min, c->max)) continue;
+        if (!r3_box_visible(&f->cam, c->min, c->max)) continue;
         float cx = (c->min[0] + c->max[0]) * 0.5f - f->cam.m[12], cz = (c->min[2] + c->max[2]) * 0.5f - f->cam.m[14];
         order[n++] = (ChunkOrder){i, cx * cx + cz * cz};
     }
@@ -1102,8 +1066,7 @@ void field_draw(SG *g) {
     v->stats.chunksTotal = v->chunkCount;
 }
 
-void sg_actor_motion(SG *g, Actor *a, const char *motion) {
-    (void)g;
+void sg_actor_motion(Actor *a, const char *motion) {
     if (!a->model || !a->model->rig) return;
     snprintf(a->model->rig->motion, sizeof a->model->rig->motion, "%s", motion ? motion : "");
     a->animMs = 0;

@@ -502,7 +502,7 @@ static void render_with_font(const char *fontName, u32 *outBuf, int w, int h) {
     CHECK(v != NULL);
     if (v) {
         memset(outBuf, 0, sizeof(u32) * (size_t)w * (size_t)h);
-        text_draw((TH *)v, outBuf, w, h, "AgQ", 2, 2, 24, 0xffffffffu, false, -1);
+        text_draw(outBuf, w, h, "AgQ", 2, 2, 24, 0xffffffffu, false);
         vnth_close(v);
     }
     rm_tree(tmp);

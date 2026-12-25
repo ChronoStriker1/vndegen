@@ -21,6 +21,34 @@ namespace fs = std::filesystem;
 using vnns::EncodingScope;
 using vnns::TextEncoding;
 
+struct TempGame {
+    fs::path dir;
+    explicit TempGame(const char *prefix, bool copyFace0 = false) {
+        std::string tmpl = std::string("/tmp/") + prefix + "-XXXXXX";
+        char *root = mkdtemp(tmpl.data());
+        assert(root);
+        dir = root;
+        if (copyFace0) {
+            fs::create_directories(dir / "fonts");
+            fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+        }
+    }
+    ~TempGame() { fs::remove_all(dir); }
+    std::string root() const { return dir.string(); }
+};
+
+static void click(vnns::Engine &engine, int frames) {
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    for (int i = 0; i < frames; i++) engine.step(16);
+}
+
+static void pressReturn(vnns::Engine &engine, int frames) {
+    engine.key(VNNS_KEY_RETURN, true);
+    engine.key(VNNS_KEY_RETURN, false);
+    for (int i = 0; i < frames; i++) engine.step(16);
+}
+
 static void encodingHelpers() {
     const std::string utf = "a\xE6\x97\xA5\xF0\x9F\x98\x80";  // a, U+65E5, U+1F600
     {
@@ -105,10 +133,8 @@ static vnns::Bytes testBitmap() {
 }
 
 static void runGame() {
-    char temp[] = "/tmp/vnns-ponscripter-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
+    TempGame game("vnns-ponscripter");
+    const fs::path &dir = game.dir;
     writeNbzArchive(dir / "arc.nsa", "pic\\test.bmp", testBitmap());
     std::ofstream(dir / "0.utf") << ";value500\r\n*define\r\nnsa\r\nglobalon\r\nh_mapfont 0, \"fonts/face0.otf\"\r\n"
                                     "language english\r\ngame\r\n*start\r\nmov %600,7\r\n"
@@ -118,7 +144,7 @@ static void runGame() {
                                     "mov $5,\"var\"\r\n"
                                     "langjp「日本語」@\r\nlangen^Hello $5 {x} <y>^@\r\n^ and more^\r\n^ joined.^@\r\n";
     {
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         assert(engine.ponscripter_ && vnns::textEncoding() == TextEncoding::Utf8);
@@ -133,19 +159,10 @@ static void runGame() {
         assert(px(318, 239) == vnns::rgba(255, 0, 0) && px(321, 239) == vnns::rgba(255, 255, 255));
         assert(px(100, 100) == vnns::rgba(63, 63, 0) && px(101, 100) == vnns::rgba(63, 63, 127));
         assert(px(102, 100) == vnns::rgba(0, 0, 0) && px(100, 101) == vnns::rgba(0, 0, 0));
-        auto click = [&] {
-            engine.mouseButton(1, true);
-            engine.mouseButton(1, false);
-            for (int i = 0; i < 100; i++) engine.step(16);
-        };
-        click();
+        click(engine, 100);
         // The Japanese line isn't shown, but its click wait runs.
         assert(engine.wait_ == vnns::WaitKind::Click && engine.pageText_.empty());
-        for (int clicks = 0; clicks < 2; clicks++) {
-            engine.mouseButton(1, true);
-            engine.mouseButton(1, false);
-            for (int i = 0; i < 100; i++) engine.step(16);
-        }
+        for (int clicks = 0; clicks < 2; clicks++) click(engine, 100);
         // Inside ^...^, $ { and < are plain text; a line ending in ^ doesn't end the line on screen.
         assert(engine.pageText_ == "Hello $5 {x} <y>\n and more joined.");
         engine.requestQuit();
@@ -153,16 +170,13 @@ static void runGame() {
     }
     // System data goes to a folder of VNDegen's own, never the PC engine's saves folder.
     assert(fs::exists(dir / "vndegen-saves" / "global.sav") && !fs::exists(dir / "saves"));
-    fs::remove_all(dir);
 }
 
 // Proportional text, with a font from the font pack standing in for a game's: positions on the doubled screen, quote
 // substitution, faces from ~tags~, word wrap, paragraph breaks and string sprites follow the measured rules.
 static void layout() {
-    char temp[] = "/tmp/vnns-ponscripter-layout-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
+    TempGame game("vnns-ponscripter-layout");
+    const fs::path &dir = game.dir;
     fs::create_directory(dir / "fonts");
     fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "regular.ttf");
     fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Bold.ttf", dir / "fonts" / "face2.ttf");
@@ -171,7 +185,7 @@ static void layout() {
                                     "lsp 5,\":s/30,30,1;#FFFFFF^AB^\",0,0\n"
                                     "^Hi 'a' ``b'' ~b~B~b~ end^@\nbr\n"
                                     "^mmmm oooo pppp qqqq rrrr ssss tttt uuuu vvvv wwww xxxx^@\nwait 100000\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 200; i++) engine.step(16);
@@ -203,18 +217,13 @@ static void layout() {
     const vnns::Sprite &s = engine.scene_.sp[5];
     int width2 = regular.glyph('A', 30)->advance + regular.glyph('B', 30)->advance + 2;
     assert(s.img.cellWidth == ((width2 + 1) & ~1) / 2);
-    fs::remove_all(dir);
 }
 
 // The commands the games add or use from NScripter's direct drawing: tachistate, endroll, drawsp and draw, logsp, and
 // effect masks given as image tags.
 static void commands() {
-    char temp[] = "/tmp/vnns-ponscripter-commands-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directory(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+    TempGame game("vnns-ponscripter-commands", true);
+    const fs::path &dir = game.dir;
     writeNbzArchive(dir / "arc.nsa", "pic\\test.bmp", testBitmap());
     std::ofstream(dir / "0.utf") << "*define\nnsa\ngame\n*start\nbg #000000,1\n"
                                     "tachistate %1,%2,%3\nld l,\":c;pic\\test.bmp\",1\ntachistate %4,%5,%6\n"
@@ -222,7 +231,7 @@ static void commands() {
                                     "btndef \"pic\\test.bmp\"\nresettimer\nendroll 0,0,4,1,0,0,4,1,2,1000,1\ngettimer %7\n"
                                     "drawclear\ndrawsp 1,0,255,10,10\ndraw\nlogsp 7,\"ab\",20,40\nclick\n"
                                     "effect 5,18,800,\":c;pic\\test.bmp\"\nbg #FFFFFF,5\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     assert(engine.step(16));
@@ -230,9 +239,7 @@ static void commands() {
     assert(engine.getNumVar(4) == 1 && engine.getNumVar(5) == 0 && engine.getNumVar(6) == 0);
     // endroll waits a pixel's time per pixel, a tenth of its speed in ms, and a click doesn't end it.
     assert(engine.wait_ == vnns::WaitKind::Timer && engine.endRoll_.on);
-    engine.mouseButton(1, true);
-    engine.mouseButton(1, false);
-    for (int i = 0; i < 4; i++) engine.step(16);
+    click(engine, 4);
     assert(engine.wait_ == vnns::WaitKind::Timer);
     for (int i = 0; i < 6; i++) engine.step(16);
     assert(engine.getNumVar(7) >= 100 && engine.getNumVar(7) < 140);
@@ -242,80 +249,58 @@ static void commands() {
     // logsp's position is on the doubled screen.
     assert(engine.scene_.sp[7].visible && engine.scene_.sp[7].x == 10 && engine.scene_.sp[7].y == 20);
     // A mask given as an image tag is the file after the tag.
-    engine.mouseButton(1, true);
-    engine.mouseButton(1, false);
-    for (int i = 0; i < 3; i++) engine.step(16);
+    click(engine, 3);
     assert(engine.effect_.active && engine.effect_.mask);
-    fs::remove_all(dir);
 }
 
 // endroll's wait and scroll end on the same whole millisecond, the scroll moves a pixel per speed / 10 ms, and a roll
 // whose blt drawing is dropped stops. A logsp with an absurd font size stays a bounded image.
 static void endRollAndBounds() {
-    char temp[] = "/tmp/vnns-ponscripter-roll-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directory(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+    TempGame game("vnns-ponscripter-roll", true);
+    const fs::path &dir = game.dir;
     writeNbzArchive(dir / "arc.nsa", "pic.bmp", testBitmap());
     std::ofstream(dir / "0.utf") << "*define\nnsa\ngame\n*start\nbtndef \"pic.bmp\"\n"
                                     "endroll 0,0,4,1,0,0,4,1,2,19,1\nclick\n"
                                     "endroll 0,0,4,1,0,0,4,1,2,1000,1\nclick\n"
                                     "setwindow 0,0,10,10,1073741824,1073741824,0,0,0,0,0,#000000,0,0,639,479\n"
                                     "logsp 1,\"a\",0,0\nclick\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
-    auto click = [&] {
-        engine.mouseButton(1, true);
-        engine.mouseButton(1, false);
-    };
     // 1 pixel at 1.9 ms takes 2 ms, rounded up; the top row shows until then, the bottom row after.
     assert(engine.step(1) && engine.endRoll_.on && engine.endRoll_.end - engine.endRoll_.start == 2);
     assert(engine.bltLayer_.row(0)[0] == vnns::rgba(255, 0, 0));
     assert(engine.step(1) && engine.wait_ == vnns::WaitKind::Timer);
     assert(engine.step(1) && !engine.endRoll_.on && engine.wait_ == vnns::WaitKind::Click);
     assert(engine.bltLayer_.row(0)[0] == vnns::rgba(0, 0, 0));
-    click();
+    click(engine, 0);
     assert(engine.step(1) && engine.endRoll_.on);
     engine.clearBlt();  // as a load or a reset does
     assert(!engine.endRoll_.on);
     for (int i = 0; i < 10; i++) engine.step(16);
     assert(engine.bltState_ == 0);
-    click();
-    for (int i = 0; i < 10; i++) engine.step(16);
+    click(engine, 10);
     const vnns::Sprite &s = engine.scene_.sp[1];
     assert(s.loaded && s.img.image && s.img.image->w <= 8192 && s.img.image->h <= 8192 && s.alpha == 255);
-    fs::remove_all(dir);
 }
 
-// The review cases: saves keep a Ponscripter line's language and style, savedir can't move saves into the PC's folder,
+// Saves keep a Ponscripter line's language and style, savedir can't move saves into the PC's folder,
 // hidden text makes no buttons or ruby but keeps clickstr waits, a textgosub keeps the line's carets, select items
 // break between words, !s0 isn't read into a word, and a font file that ends early isn't read.
-static void reviewCases() {
-    char temp[] = "/tmp/vnns-ponscripter-review-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
+static void hiddenTextSavesAndWrapping() {
+    TempGame game("vnns-ponscripter-review", true);
+    const fs::path &dir = game.dir;
     fs::create_directories(dir / "saves");
     std::ofstream(dir / "saves" / "save1.dat") << "the PC's save";
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
     fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Bold.ttf", dir / "fonts" / "face2.ttf");
     std::ofstream(dir / "fonts" / "face5.ttf", std::ios::binary).write("\x00\x01\x00\x00", 4);
     auto run = [&](const std::string &script, const auto &check) {
         std::ofstream(dir / "0.utf") << script;
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         engine.step(16);
         check(engine);
-    };
-    auto click = [](vnns::Engine &engine) {
-        engine.mouseButton(1, true);
-        engine.mouseButton(1, false);
-        for (int i = 0; i < 20; i++) engine.step(16);
     };
     // Hidden text makes no button or ruby, and its clickstr character still waits. A save there goes to VNDegen's
     // folder whatever savedir says; in the PC's format it keeps no text state, and loading replays the page from a line
@@ -324,27 +309,27 @@ static void reviewCases() {
         "langjp<1 hidden>(\u65E5/\u306B)\u3002\u3053@\nlangjp^hidden^@\nlangen^~b~shown^@\nend\n",
         [&](vnns::Engine &engine) {
             assert(engine.textButtons_.empty() && engine.page_.empty() && engine.wait_ == vnns::WaitKind::Click);
-            click(engine);
-            click(engine);  // at ^hidden^@
+            click(engine, 20);
+            click(engine, 20);  // at ^hidden^@
             assert(engine.wait_ == vnns::WaitKind::Click && engine.page_.empty() && engine.textLang_ == 1);
             assert(engine.saveGame(1, "") && fs::exists(dir / "vndegen-saves" / "save1.dat"));
             std::string pc;
             std::getline(std::ifstream(dir / "saves" / "save1.dat"), pc);
             assert(pc == "the PC's save");
-            click(engine);  // on to the English line, in bold
+            click(engine, 20);  // on to the English line, in bold
             assert(engine.textLang_ == 0 && !engine.page_.empty() && engine.ponsStyle_.bold);
             assert(engine.loadGame(1) && !engine.ponsStyle_.bold);
             for (int i = 0; i < 20; i++) engine.step(16);
             // the hidden line again
             assert(engine.page_.empty() && engine.wait_ == vnns::WaitKind::Click && engine.textLang_ == 1);
-            click(engine);
+            click(engine, 20);
             assert(engine.ponsStyle_.bold && engine.page_[0].face == 2);  // ~b~ applied once, not toggled back
         });
     // A textgosub routine that draws caret text of its own leaves the line's carets as they were.
     run("*define\ntextgosub *tg\ngame\n*tg\n^x^\nclick\nreturn\n*start\nmov $5,\"VALUE\"\n^A@ $5^@\nend\n",
         [&](vnns::Engine &engine) {
             for (int i = 0; i < 20; i++) engine.step(16);
-            click(engine);
+            click(engine, 20);
             assert(engine.pageText_.find("$5") != std::string::npos && engine.pageText_.find("VALUE") == std::string::npos);
         });
     // A face file that ends early isn't read; text in it falls back to fixed cells.
@@ -364,19 +349,14 @@ static void reviewCases() {
             for (const vnns::TextChar &c : engine.page_)
                 if (c.ch == "m") assert(mRow < 0 ? (mRow = c.y2) > engine.page_[0].y2 : c.y2 == mRow);
         });
-    fs::remove_all(dir);
 }
 
-// Review round 2: a font whose required tables are empty isn't read; one string sprite cell keeps to the pixel
+// A font whose required tables are empty isn't read; one string sprite cell keeps to the pixel
 // budget; a string's lookahead reads it as putString does; indentation can't overflow; a wrapped choice is chosen by
 // any of its lines.
-static void reviewRound2() {
-    char temp[] = "/tmp/vnns-ponscripter-round2-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+static void wrappedSelectAndStringBounds() {
+    TempGame game("vnns-ponscripter-round2", true);
+    const fs::path &dir = game.dir;
     {
         // Six tables, each empty, at the end of the file.
         vnns::Bytes f = {0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0};
@@ -395,7 +375,7 @@ static void reviewRound2() {
                                     "logsp 1,\"HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH\",0,0\n"
                                     "setwindow 0,0,8,10,2147483647,23,1,0,0,0,0,#000000,0,0,639,479\nindent 1\n"
                                     "puttext \"A\"\nclick\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     engine.step(16);
@@ -408,9 +388,7 @@ static void reviewRound2() {
     engine.mouseMove(14, secondRow);
     engine.step(16);
     assert(engine.selectHover_ == 0 && engine.page_[3].color == engine.selectColor(true));
-    engine.mouseButton(1, true);
-    engine.mouseButton(1, false);
-    for (int i = 0; i < 10; i++) engine.step(16);
+    click(engine, 10);
     // puttext measured "!s0dog" as it puts it, so the whole word went to the next line.
     int bang = -1, g = -1;
     for (const vnns::TextChar &c : engine.page_) {
@@ -418,20 +396,15 @@ static void reviewRound2() {
         if (c.ch == "g") g = c.y2;
     }
     assert(bang > 0 && bang == g && bang > engine.page_[0].y2);
-    engine.mouseButton(1, true);
-    engine.mouseButton(1, false);
-    for (int i = 0; i < 10; i++) engine.step(16);
+    click(engine, 10);
     const vnns::Sprite &s = engine.scene_.sp[1];
     assert(s.img.image && int64_t(s.img.image->w) * s.img.image->h <= (int64_t(1) << 22));
-    fs::remove_all(dir);
 }
 
 // A dialog a Lua callback opens during a credits roll keeps the roll's wait to put back, and the roll finishes.
 static void endRollUnderDialog() {
-    char temp[] = "/tmp/vnns-ponscripter-dialog-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
+    TempGame game("vnns-ponscripter-dialog");
+    const fs::path &dir = game.dir;
     writeNbzArchive(dir / "arc.nsa", "pic.bmp", testBitmap());
     std::ofstream(dir / "system.lua") << "NSLuaAnimationInterval(1)\nNSLuaAnimationMode(true)\n"
                                          "function NSCALL_animation()\n  if NSGetIntValue(50)==1 then\n"
@@ -439,28 +412,21 @@ static void endRollUnderDialog() {
                                          "  return false\nend\n";
     std::ofstream(dir / "0.utf") << "*define\nnsa\nluacall animation\ngame\n*start\nbg #112233,1\n"
                                     "btndef \"pic.bmp\"\nmov %50,1\nendroll 0,0,4,1,0,0,4,1,2,1000,10\nclick\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 5; i++) engine.step(16);
     assert(engine.ui_ && engine.endRoll_.on);
-    engine.key(VNNS_KEY_RETURN, true);
-    engine.key(VNNS_KEY_RETURN, false);
-    for (int i = 0; i < 100; i++) engine.step(16);
+    pressReturn(engine, 100);
     assert(!engine.ui_ && !engine.endRoll_.on && engine.wait_ == vnns::WaitKind::Click);
     assert(engine.bltLayer_.row(0)[0] != vnns::rgba(255, 0, 0));  // scrolled past the red top row
-    fs::remove_all(dir);
 }
 
-// Third review round: an endroll a Lua command starts through NSExec, a redefined csp before next, and lines holding
+// An endroll a Lua command starts through NSExec, a redefined csp before next, and lines holding
 // only tags or !sd.
-static void reviewRound3() {
-    char temp[] = "/tmp/vnns-ponscripter-round3-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+static void luaEndRollAndEmptyLines() {
+    TempGame game("vnns-ponscripter-round3", true);
+    const fs::path &dir = game.dir;
     writeNbzArchive(dir / "arc.nsa", "pic.bmp", testBitmap());
     std::ofstream(dir / "system.lua") << "function NSCOM_credits()\n  NSExec('endroll 0,0,4,1,0,0,4,1,2,1000,10')\nend\n";
     // The Umineko games redefine csp and write "for %tmp = 100 to r_used_lsp : csp %tmp next".
@@ -470,16 +436,14 @@ static void reviewRound3() {
                                     "setwindow 10,10,20,10,23,23,0,2,0,0,0,#000000,0,0,639,479\n"
                                     "langen^aa^@\nlangen!sd\nlangen~c0~\nlangjp日本\nlangen^bb^@\nlangen^cc^@\n"
                                     "bg #112233,1\nbtndef \"pic.bmp\"\ncredits\nclick\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     engine.step(16);
     assert(engine.getNumVar(2) == 5);
     for (int i = 0; i < 3; i++) {
         assert(engine.wait_ == vnns::WaitKind::Click);
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int j = 0; j < 30; j++) engine.step(16);
+        pressReturn(engine, 30);
     }
     std::map<std::string, int> rows;
     for (const vnns::TextChar &c : engine.page_) rows[c.ch] = c.y2;
@@ -492,37 +456,30 @@ static void reviewRound3() {
     for (int i = 0; i < 60; i++) engine.step(16);
     assert(!engine.endRoll_.on && engine.wait_ == vnns::WaitKind::Click);
     assert(engine.bltLayer_.row(0)[0] != vnns::rgba(255, 0, 0));  // scrolled past the red top row
-    fs::remove_all(dir);
 }
 
 // Where a save resumes in a game with a textgosub, as the PC's saves recorded it in lab scripts shaped like the games':
 // the head of the page, at a text line's head while saveon is in effect, and a hidden page wait doesn't clear the page.
 static std::string savepointAfter(const std::string &body, int clicks) {
-    char temp[] = "/tmp/vnns-ponscripter-savepoint-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+    TempGame game("vnns-ponscripter-savepoint", true);
+    const fs::path &dir = game.dir;
     std::string script = "*define\npretextgosub *pt\ntextgosub *tg\ngame\n*pt\nsaveon\nreturn\n"
                          "*tg\ngetreadlang %70\nif %70 = 1 goto *tgend\nsaveoff\nclick\n*tgend\ntexec\nreturn\n"
                          "*start\nsaveoff\nsetwindow 31,16,25,20,23,23,0,2,0,1,1,#999999,0,0,639,479\nclick\n"
                          "langjp!sd\nlangen!sd\n" + body + "wait 100000\n";
     std::ofstream(dir / "0.utf") << script;
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < clicks; i++) {
         for (int j = 0; j < 20; j++) engine.step(16);
         assert(engine.wait_ == vnns::WaitKind::Click);
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
+        pressReturn(engine, 0);
     }
     for (int j = 0; j < 20; j++) engine.step(16);
     std::vector<std::string> lines;
     std::istringstream in(script);
     for (std::string l; std::getline(in, l);) lines.push_back(l);
-    fs::remove_all(dir);
     return engine.savepointLive_ ? "live" : lines.at(size_t(engine.savepointLine_));
 }
 
@@ -601,8 +558,7 @@ static std::map<std::string, vnns::Bytes> trueTypeTables(int glyphs, const vnns:
     return t;
 }
 
-// Fonts a game could ship broken: each loads or is refused, and drawing 'H' stays inside the font (the sanitizer build
-// runs this too).
+// Fonts a game could ship broken: each loads or is refused, and drawing 'H' stays inside the font.
 static void brokenFonts() {
     // 'H' is glyph 1, and 'A', which the cmap lacks, glyph 0.
     auto draw = [](const vnns::Bytes &font) {
@@ -641,7 +597,7 @@ static void brokenFonts() {
     cff["CFF "] = {};
     assert(!draw(testFont(cff, "CFF ")));
 
-    // Review of 3145b39a by Claude, with the maintainer's OK. Where a tag repeats, stb reads the first table, so the
+    // Where a tag repeats, stb reads the first table, so the
     // checks do too: a first head with an em size of 0 is refused.
     {
         auto tables = trueTypeTables(2, {}, {0, 0, 0});
@@ -693,7 +649,7 @@ static void brokenFonts() {
     assert(draw(fan(2, 8)));
     assert(!draw(fan(4, 64)));
     assert(!draw(fan(1, 5000)));
-    // Round 3. A table at offset 0, which stb takes for a missing one: here maxp. stb takes 65,535 glyphs, where
+    // A table at offset 0, which stb takes for a missing one: here maxp. stb takes 65,535 glyphs, where
     // reading maxp at offset 0 gave the table count, 7, so 'H', mapped to glyph 1000, read its loca entry from past
     // the table.
     {
@@ -778,17 +734,13 @@ static void saveFormats() {
                        "lsp2 5,\":c;pic.bmp\",100,80,50,60,30,200\n"
                        "for %3 = 1 to 5 step 2\ngosub *sub\nnext\nmov %9,1\nclick\nend\n";
     for (bool pons : {true, false}) {
-        char temp[] = "/tmp/vnns-saveformat-XXXXXX";
-        const char *root = mkdtemp(temp);
-        assert(root);
-        fs::path dir(root);
-        fs::create_directories(dir / "fonts");
-        fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+        TempGame game("vnns-saveformat", true);
+        const fs::path &dir = game.dir;
         std::ofstream(dir / "pic.bmp", std::ios::binary).write(reinterpret_cast<const char *>(testBitmap().data()),
                                                                std::streamsize(testBitmap().size()));
         std::ofstream(dir / (pons ? "0.utf" : "0.txt")) << body;
         auto play = [&]() {
-            auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{root, root});
+            auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
             std::string error;
             assert(engine->start(&error));
             for (int i = 0; i < 10 && engine->wait_ != vnns::WaitKind::Click; i++) engine->step(16);
@@ -819,7 +771,7 @@ static void saveFormats() {
             assert(at(0) == 2);
         }
         // Loading in a fresh engine resumes inside the loop and finishes it: three more passes through *sub2.
-        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{root, root});
+        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
         std::string error;
         assert(engine->start(&error));
         engine->step(16);
@@ -828,23 +780,18 @@ static void saveFormats() {
         assert(engine->wait_ == vnns::WaitKind::Click && engine->getNumVar(9) == 1 && engine->getNumVar(3) == 7);
         assert(engine->scene_.sp[3].x == 33 && engine->scene_.sp[3].visible && engine->scene_.sp2[5].cx == 100);
         assert(engine->win_.tx == 10 && engine->win_.cols == 10 && engine->win_.rows == 5 && engine->win_.fh == 20);
-        fs::remove_all(dir);
     }
 }
 
-// After the third review round: a save inside a user command called after another command without a colon loads with
+// A save inside a user command called after another command without a colon loads with
 // its arguments, and a line of ruby alone ends its line.
-static void reviewRound3Followups() {
-    char temp[] = "/tmp/vnns-ponscripter-round3b-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+static void defsubSaveAndRubyLine() {
+    TempGame game("vnns-ponscripter-round3b", true);
+    const fs::path &dir = game.dir;
     std::ofstream(dir / "0.utf") << "*define\ndefsub foo\ngame\n*start\nmov %8,8 foo 7 mov %9,9\nclick\nend\n"
                                     "*foo\nsaveon\nsavegame 1\nclick\ngetparam %1\nreturn\n";
     auto run = [&](bool load) {
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 5; i++) engine.step(16);
@@ -853,46 +800,34 @@ static void reviewRound3Followups() {
             assert(engine.loadGame(1));
             for (int i = 0; i < 5; i++) engine.step(16);
         }
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int i = 0; i < 5; i++) engine.step(16);
+        pressReturn(engine, 5);
         assert(engine.getNumVar(1) == 7 && engine.getNumVar(9) == 9);
     };
     run(false);
     run(true);
     std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nrubyon\nlangen(/r)\nlangen^b^@\nend\n";
-    vnns::Engine engine({root, root});
+    vnns::Engine engine({game.root(), game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 30; i++) engine.step(16);
     int rubyY = -1, bY = -1;
     for (const vnns::TextChar &c : engine.page_) (c.ruby ? rubyY : bY) = c.ruby ? c.y : c.y2;
     assert(rubyY >= 0 && bY > 2 * rubyY + 2 * engine.win_.fh);  // b on the next line
-    fs::remove_all(dir);
 }
 
-// Landing 4's review: forged and hostile saves fail to load and leave the game as it was; huge windows don't overflow;
+// Forged and hostile saves fail to load and leave the game as it was; huge windows don't overflow;
 // a page begun before textgosub is installed is still its head; hidden linepage waits keep the page; allsphide leaves
 // the PC's field alone; a user command after another command without a colon loads with its arguments.
-static void reviewLanding4() {
-    char temp[] = "/tmp/vnns-ponscripter-landing4-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    fs::create_directories(dir / "fonts");
-    fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
+static void saveValidationAndEdgeCases() {
+    TempGame game("vnns-ponscripter-landing4", true);
+    const fs::path &dir = game.dir;
     auto start = [&](const std::string &script) {
         std::ofstream(dir / "0.utf") << script;
-        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{root, root});
+        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
         std::string error;
         assert(engine->start(&error));
         for (int i = 0; i < 20; i++) engine->step(16);
         return engine;
-    };
-    auto click = [](vnns::Engine &engine) {
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int i = 0; i < 20; i++) engine.step(16);
     };
     fs::path save1 = dir / "vndegen-saves" / "save1.dat";
     auto readSave = [&]() {
@@ -945,7 +880,7 @@ static void reviewLanding4() {
         assert(engine->getNumVar(5) == before && engine->win_.tx == tx && !engine->ended_);
     }
 
-    // Huge window values neither overflow when saved nor when text is drawn after loading (the sanitizer build).
+    // Huge window values neither overflow when saved nor when text is drawn after loading.
     {
         auto engine = start("*define\ngame\n*start\nsetwindow 2147483647,0,2147483647,5,2147483647,20,2147483647,0,0,0,0,"
                             "#000000,0,0,639,479\nsavegame 1\nlangen^ABCDEFGHIJK^@\nend\n");
@@ -957,8 +892,8 @@ static void reviewLanding4() {
     {
         auto engine = start("*define\ngame\n*pt\nsaveon\nreturn\n*tg\nsaveoff\nclick\nsavegame 1\ntexec\nreturn\n*start\n"
                             "langen^A^@\npretextgosub *pt\ntextgosub *tg\nlangen^B^@\nend\n");
-        click(*engine);
-        click(*engine);
+        pressReturn(*engine, 20);
+        pressReturn(*engine, 20);
         assert(engine->savepointLine_ == 12);  // langen^A^@
     }
 
@@ -966,7 +901,7 @@ static void reviewLanding4() {
     {
         auto engine = start("*define\ngame\n*tg\nclick\ntexec\nreturn\n*start\nlinepage\ntextgosub *tg\nputtext \"keep\"\n"
                             "langjp\u65E5\u672C\nlangen^more^@\nend\n");
-        click(*engine);  // past the hidden line's wait and its texec, on to "more"
+        pressReturn(*engine, 20);  // past the hidden line's wait and its texec, on to "more"
         assert(engine->wait_ == vnns::WaitKind::Click && engine->pageText_.find("keep") != std::string::npos);
     }
 
@@ -977,43 +912,12 @@ static void reviewLanding4() {
         assert(vnns::readFile((dir / "vndegen-saves" / "save2.dat").string(), b));
         assert(a.size() == b.size() && std::equal(a.begin(), a.end() - 11, b.begin()));
     }
-    fs::remove_all(dir);
 }
 
-// Landing 4's first re-check: a user command whose argument is another's name, and a later user command in a chained
-// statement, load as they ran; a huge window origin reaches ruby, fixed-cell text and the click cursor bounded.
-static void reviewLanding4Round2() {
-    char temp[] = "/tmp/vnns-ponscripter-landing4b-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root);
-    auto run = [&](const std::string &script, bool load) {
-        std::ofstream(dir / "0.utf") << script;
-        vnns::Engine engine({root, root});
-        std::string error;
-        assert(engine.start(&error));
-        for (int i = 0; i < 20; i++) engine.step(16);
-        assert(engine.wait_ == vnns::WaitKind::Click);
-        if (load) {
-            assert(engine.loadGame(1));
-            for (int i = 0; i < 20; i++) engine.step(16);
-        }
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int i = 0; i < 20; i++) engine.step(16);
-        return std::make_pair(engine.getNumVar(1), engine.getNumVar(9));
-    };
-    // bar is both a user command and foo's argument (an alias); the save is inside foo.
-    std::string alias = "*define\ndefsub foo\ndefsub bar\nnumalias bar,7\ngame\n*start\nmov %8,8 foo bar mov %9,9\nclick\nend\n"
-                        "*foo\ngetparam %1\nsaveon\nsavegame 1\nclick\nreturn\n*bar\nreturn\n";
-    auto plain = run(alias, false);
-    assert(plain.first == 7 && plain.second == 9 && run(alias, true) == plain);
-    // foo reads its argument and returns; bar, after it, is called and saves without reading its own.
-    std::string chain = "*define\ndefsub foo\ndefsub bar\ngame\n*start\nfoo 1 bar mov %9,9\nclick\nend\n"
-                        "*foo\ngetparam %1\nreturn\n*bar\nsaveon\nsavegame 1\nclick\nreturn\n";
-    plain = run(chain, false);
-    assert(plain.first == 1 && run(chain, true) == plain);
-    // A huge origin, with and without the game's font (the sanitizer build checks the arithmetic).
+// A huge window origin reaches ruby, fixed-cell text and the click cursor bounded.
+static void hugeWindowOrigin() {
+    TempGame game("vnns-ponscripter-landing4b");
+    const fs::path &dir = game.dir;
     std::string huge = "*define\ngame\n*start\nsetwindow 2147483647,2147483647,20,5,20,20,0,0,0,0,0,#000000,0,0,639,479\n"
                        "textspeed 0\nrubyon\nlangen(A/abcd)@\nlangen^B^@\nend\n";
     for (bool font : {false, true}) {
@@ -1022,31 +926,26 @@ static void reviewLanding4Round2() {
             fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
         }
         std::ofstream(dir / "0.utf") << huge;
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
         assert(engine.win_.tx == 8192 && engine.wait_ == vnns::WaitKind::Click);
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int i = 0; i < 20; i++) engine.step(16);
+        pressReturn(engine, 20);
     }
-    fs::remove_all(dir);
 }
 
-// Landing 4's second re-check: VNDegen's saves keep a record of their calls beside them (saveN.dat.calls), so a save
+// VNDegen's saves keep a record of their calls beside them (saveN.dat.calls), so a save
 // inside a user command loads as it ran even when the script can't tell which command it is: an argument with the
 // command's own name, or a command that jumped to another label before saving. A save without the record, as from the
 // PC, falls back to working it out, which gets the same-name argument right.
-static void reviewLanding4Round3() {
-    char temp[] = "/tmp/vnns-ponscripter-landing4c-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root), record = dir / "vndegen-saves" / "save1.dat.calls";
+static void saveCallRecords() {
+    TempGame game("vnns-ponscripter-landing4c");
+    const fs::path &dir = game.dir, record = dir / "vndegen-saves" / "save1.dat.calls";
     auto run = [&](const std::string &script, int mode) {  // 0 straight through, 1 loaded with the record, 2 without
         std::ofstream(dir / "0.utf") << script;
         fs::remove_all(dir / "vndegen-saves");
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -1056,9 +955,7 @@ static void reviewLanding4Round3() {
             assert(engine.loadGame(1));
             for (int i = 0; i < 20; i++) engine.step(16);
         }
-        engine.key(VNNS_KEY_RETURN, true);
-        engine.key(VNNS_KEY_RETURN, false);
-        for (int i = 0; i < 20; i++) engine.step(16);
+        pressReturn(engine, 20);
         return std::make_pair(engine.getNumVar(1), engine.getNumVar(9));
     };
     std::string tail = "\nclick\nend\n";
@@ -1074,23 +971,23 @@ static void reviewLanding4Round3() {
                             "*foo\ngetparam %1\ngoto *bar\n*bar\nsaveon\nsavegame 1\nclick\nreturn\n";
     for (const std::string &script : {sameName, gotoChain, jumpfChain, gotoAlias}) assert(run(script, 1) == run(script, 0));
     assert(run(sameName, 2) == run(sameName, 0));
-    // The cases the first re-check found, without the record too.
     std::string alias = "*define\ndefsub foo\ndefsub bar\nnumalias bar,7\ngame\n*start\nmov %8,8 foo bar mov %9,9" + tail +
                         "*foo\ngetparam %1\nsaveon\nsavegame 1\nclick\nreturn\n*bar\nreturn\n";
-    std::string chain = "*define\ndefsub foo\ndefsub bar\ngame\n*start\nfoo 1 bar mov %9,9" + tail +
-                        "*foo\ngetparam %1\nreturn\n*bar\nsaveon\nsavegame 1\nclick\nreturn\n";
-    for (const std::string &script : {alias, chain}) assert(run(script, 2) == run(script, 0));
+    auto aliasPlain = run(alias, 0);
+    assert(aliasPlain.first == 7 && aliasPlain.second == 9 && run(alias, 1) == aliasPlain && run(alias, 2) == aliasPlain);
+    auto chainPlain = run(gosubChainSave, 0);
+    assert(chainPlain.first == 1 && run(gosubChainSave, 1) == chainPlain && run(gosubChainSave, 2) == chainPlain);
     // A record that can't be written fails the save, before its .dat: the slot keeps the save it had.
     {
         std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nmov %1,1\nsavegame 1\nmov %1,2\nclick\nend\n";
         fs::remove_all(dir / "vndegen-saves");
         fs::create_directories(fs::path(record.string() + ".new"));  // a folder where the record would go
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
         assert(engine.wait_ == vnns::WaitKind::Click && !fs::exists(dir / "vndegen-saves" / "save1.dat"));
-        assert(!engine.saveGame(2, "") || fs::exists(dir / "vndegen-saves" / "save2.dat.calls"));
+        assert(engine.saveGame(2, "") && fs::exists(dir / "vndegen-saves" / "save2.dat.calls"));
     }
     // A plain gosub after a user command that has returned, on a line inside another user command's routine: the save
     // inside the gosub's routine loads as it ran, without the record too.
@@ -1115,7 +1012,7 @@ static void reviewLanding4Round3() {
     {
         std::ofstream(dir / "0.utf") << gosubChainSave;
         fs::remove_all(dir / "vndegen-saves");
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -1134,17 +1031,15 @@ static void reviewLanding4Round3() {
         assert(vnns::readFile((dir / "vndegen-saves" / "save1.dat").string(), kept) && kept == saved);
         fs::remove_all(record);
     }
-    fs::remove_all(dir);
 }
 
 // The PC engine's saves come over once, copied: the first run with no slot of VNDegen's own copies saveN.dat,
 // global.sav, envdata and screenshot\*.bmp from the game's saves folder, which stays exactly as it was, and never
 // replaces a file VNDegen has.
 static void importPcSaves() {
-    char temp[] = "/tmp/vnns-ponscripter-import-XXXXXX";
-    const char *root = mkdtemp(temp);
-    assert(root);
-    fs::path dir(root), pc = dir / "Saves", own = dir / "vndegen-saves";
+    TempGame game("vnns-ponscripter-import");
+    const fs::path &dir = game.dir;
+    fs::path pc = dir / "Saves", own = dir / "vndegen-saves";
     auto put = [](const fs::path &p, const std::string &text) {
         fs::create_directories(p.parent_path());
         std::ofstream(p, std::ios::binary) << text;
@@ -1161,14 +1056,14 @@ static void importPcSaves() {
         return files;
     };
     auto start = [&]() {
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
     };
     std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nsavegame 1\nend\n";
     // A save of the runtime's own, written as the PC engine writes it, stands for a PC save.
     {
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 5; i++) engine.step(16);
@@ -1194,7 +1089,7 @@ static void importPcSaves() {
            copied.count("vndegen-imported-pc-saves.txt"));
     // The imported save loads.
     {
-        vnns::Engine engine({root, root});
+        vnns::Engine engine({game.root(), game.root()});
         std::string error;
         assert(engine.start(&error));
         engine.step(16);
@@ -1271,7 +1166,6 @@ static void importPcSaves() {
         assert(read(own / "screenshot" / "ss1.bmp") == "shot" && read(own / "save12.dat") == "twelve");
     }
     assert(snapshot(pc) == before);
-    fs::remove_all(dir);
 }
 
 int main() {
@@ -1280,16 +1174,16 @@ int main() {
     layout();
     commands();
     endRollAndBounds();
-    reviewCases();
-    reviewRound2();
+    hiddenTextSavesAndWrapping();
+    wrappedSelectAndStringBounds();
     endRollUnderDialog();
-    reviewRound3();
+    luaEndRollAndEmptyLines();
     savepoints();
     brokenFonts();
     saveFormats();
-    reviewRound3Followups();
-    reviewLanding4();
-    reviewLanding4Round2();
-    reviewLanding4Round3();
+    defsubSaveAndRubyLine();
+    saveValidationAndEdgeCases();
+    hugeWindowOrigin();
+    saveCallRecords();
     importPcSaves();
 }

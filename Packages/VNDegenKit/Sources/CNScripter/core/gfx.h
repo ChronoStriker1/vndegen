@@ -77,6 +77,7 @@ void blitTransformed(Image &dst, const Image &src, int sx, int sy, int sw, int s
 void fillRect(Image &dst, int x, int y, int w, int h, uint32_t color);
 // Darkens or tints the rectangle the way NScripter's color-key text window does: each channel multiplied by color/255.
 void multiplyRect(Image &dst, int x, int y, int w, int h, uint32_t color);
+void drawCoverage(Image &out, int w, int h, const uint8_t *coverage, int x, int y, uint32_t color, int alpha = 255);
 
 // Decodes BMP, PNG or JPEG data to straight-alpha RGBA, then premultiplies.
 bool decodeImage(const Bytes &data, Image &out, bool *hasAlpha);

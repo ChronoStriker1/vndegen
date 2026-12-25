@@ -64,8 +64,8 @@ bool sga_cond_holds(SG *g, Guid event, const SgaCond *c) {
     case COND_VARIABLE: return compare_op(c->index >= 0 && c->index < 1024 ? g->vars[c->index] : 0, c->value, c->op);
     case COND_MONEY: return compare_op(g->b.party.money, c->value, c->op);
     case COND_ITEM:
-    case COND_ITEM_ALL: return compare_op(sga_item_count(g, c->id), c->value, c->op);
-    case COND_HERO: return sga_in_party(g, c->id) == (c->value == 0 ? true : c->value == 1);
+    case COND_ITEM_ALL: return compare_op(party_item_count(&g->b.party, c->id), c->value, c->op);
+    case COND_HERO: return party_has_hero(&g->b.party, c->id) == (c->value == 0 ? true : c->value == 1);
     default: return true;
     }
 }
@@ -115,8 +115,7 @@ static void apply_sheet(SG *g, int i) {
         return;
     }
     const SgaSheet *sh = &ev->sheets[s];
-    static const int fromSave[4] = {0, 2, 3, 1};
-    ac->dir = fromSave[sh->dir & 3];
+    ac->dir = sga_dir_from_code(sh->dir & 3);
     ev->wanderStarted = false;
     ev->wanderLeft = 0;
     sga_actor_graphic(g, ac, sh->graphic);
@@ -124,7 +123,7 @@ static void apply_sheet(SG *g, int i) {
     else ac->waitSheet = NULL;
     ac->visible = ac->graphic != NULL;
     ev->motion = sg_strdup(sh->motion ? sh->motion : "");
-    sg_actor_motion(g, ac, ev->motion);
+    sg_actor_motion(ac, ev->motion);
 }
 
 void sga_refresh_events(SG *g) {
@@ -133,7 +132,7 @@ void sga_refresh_events(SG *g) {
     for (int i = 0; i < a->evCount && i < g->field.npcCount; i++) apply_sheet(g, i);
 }
 
-static void free_events(SgaState *a) {
+void free_events(SgaState *a) {
     for (int i = 0; i < a->evCount; i++) {
         for (int k = 0; k < a->ev[i].sheetCount; k++) free(a->ev[i].sheets[k].motion);
         free(a->ev[i].sheets);
@@ -142,16 +141,6 @@ static void free_events(SgaState *a) {
     free(a->ev);
     a->ev = NULL;
     a->evCount = 0;
-}
-
-static const SgrRec *resource_record(SG *g, Guid id) {
-    Game *d = &g->data;
-    for (int p = -1; p < d->packCount; p++) {
-        Sgr *s = p < 0 ? &d->resFile : &d->packRes[p];
-        for (int i = 0; i < s->count; i++)
-            if (s->recs[i].type == SGR_RESOURCE && s->recs[i].size >= 16 && memcmp(s->recs[i].body, id.b, 16) == 0) return &s->recs[i];
-    }
-    return NULL;
 }
 
 static void build_floor(SG *g) {
@@ -167,8 +156,8 @@ static void build_floor(SG *g) {
     for (int i = 0; i < m->w * m->h; i++) a->under[i] = kNoUnder;
     for (int i = 0; i < m->objectCount; i++) {
         const MapObject *o = &m->objects[i];
-        const SgrRec *rec = resource_record(g, o->id);
-        if (!rec || rec->sub != RES_MAPOBJECT) continue;
+        const SgrRec *rec = resource_record(g, RES_MAPOBJECT, o->id);
+        if (!rec) continue;
         Rd r = rd_make(rec->body, rec->size);
         rd_guid(&r);
         free(rd_str(&r));
@@ -291,12 +280,11 @@ void sga_start_event(SG *g, int npc, int sheet) {
     script_free(&s);
 }
 
-static int npc_at(SG *g, int x, int z, bool needVisible) {
+static int npc_at(SG *g, int x, int z) {
     Field *f = &g->field;
     for (int i = 0; i < f->npcCount; i++) {
         if ((int)floorf(f->npcs[i].x) != x || (int)floorf(f->npcs[i].z) != z) continue;
         if (i >= g->interp.a.evCount || g->interp.a.ev[i].sheet < 0) continue;
-        if (needVisible && !f->npcs[i].visible) continue;
         return i;
     }
     return -1;
@@ -378,9 +366,9 @@ bool sga_field_input(SG *g) {
     int dir = p->dir & 3;
     int tx = px + dx[dir], tz = pz + dz[dir];
     if (sg_pressed(g, KEY_OK)) {
-        int i = npc_at(g, tx, tz, false);
-        if ((i < 0 || trigger_of(g, i) != TRIG_TALK) && sga_floor(g, tx, tz) > sga_floor(g, px, pz)) i = npc_at(g, tx + dx[dir], tz + dz[dir], false);
-        if (i < 0) i = npc_at(g, px, pz, false);
+        int i = npc_at(g, tx, tz);
+        if ((i < 0 || trigger_of(g, i) != TRIG_TALK) && sga_floor(g, tx, tz) > sga_floor(g, px, pz)) i = npc_at(g, tx + dx[dir], tz + dz[dir]);
+        if (i < 0) i = npc_at(g, px, pz);
         if (i >= 0 && trigger_of(g, i) == TRIG_TALK) {
             face_player(g, i);
             sga_start_event(g, i, a->ev[i].sheet);

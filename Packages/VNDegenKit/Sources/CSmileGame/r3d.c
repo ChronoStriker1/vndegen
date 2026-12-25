@@ -46,7 +46,6 @@ void r3_begin(R3 *r, u32 *fb, u32 clear) {
         r->x->markSerial = 1;
     }
     r->fb = fb;
-    r->tint[0] = r->tint[1] = r->tint[2] = 256;
     size_t n = (size_t)r->w * (size_t)r->h;
     for (size_t i = 0; i < n; i++) fb[i] = clear;
     memset(r->zbuf, 0, sizeof(float) * n);
@@ -182,19 +181,12 @@ static inline float mx3(float a, float b, float c) {
     return m > c ? m : c;
 }
 
-typedef struct WorkerArg {
-    Pool *pl;
-    int index;
-} WorkerArg;
-
 static void run_bands(Pool *pl) {
     for (int b; (b = atomic_fetch_add(&pl->next, 1)) < pl->bands;) run_band(pl->r, b, pl->bands);
 }
 
 static void *worker(void *arg) {
-    WorkerArg wa = *(WorkerArg *)arg;
-    free(arg);
-    Pool *pl = wa.pl;
+    Pool *pl = arg;
     unsigned seen = 0;
     pthread_mutex_lock(&pl->mu);
     for (;;) {
@@ -222,11 +214,7 @@ void r3_threads(R3 *r, int n) {
     r->x->pool = pl;
     pthread_mutex_lock(&pl->mu);
     for (int i = 0; i < n - 1; i++) {
-        WorkerArg *wa = sg_alloc(sizeof *wa);
-        wa->pl = pl;
-        wa->index = pl->count + 1;
-        if (pthread_create(&pl->thr[pl->count], NULL, worker, wa) == 0) pl->count++;
-        else free(wa);
+        if (pthread_create(&pl->thr[pl->count], NULL, worker, pl) == 0) pl->count++;
     }
     pthread_mutex_unlock(&pl->mu);
 }
@@ -328,7 +316,6 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
     const float *amb = cmd->model ? x3->modelAmb : x3->amb, *sun = cmd->model ? x3->modelSun : x3->sun;
     float ambR = amb[0], ambG = amb[1], ambB = amb[2];
     float sunR = sun[0], sunG = sun[1], sunB = sun[2];
-    int tr = r->tint[0], tg = r->tint[1], tb = r->tint[2];
     bool colored = cmd->color[3] != 0;
     u32 kr = cmd->color[0], kg = cmd->color[1], kb = cmd->color[2], ka = cmd->color[3];
     u32 addR = cmd->add[0], addG = cmd->add[1], addB = cmd->add[2];
@@ -387,9 +374,6 @@ static void raster(R3 *r, const RCmd *cmd, int band0, int band1) {
                 cg = clamp255((float)cg * lg);
                 cb = clamp255((float)cb * lb);
             } else {
-                cr = cr * (u32)tr >> 8;
-                cg = cg * (u32)tg >> 8;
-                cb = cb * (u32)tb >> 8;
                 if (cr > 255) cr = 255;
                 if (cg > 255) cg = 255;
                 if (cb > 255) cb = 255;
@@ -517,7 +501,7 @@ void r3_tri(R3 *r, const Cam *c, const Tri *t) {
     else r3_tri_ex(r, c, t, t->modulate ? TRI_MODULATE : TRI_OPAQUE, t->modulate ? TF_NOZWRITE : 0);
 }
 
-bool r3_box_visible(const Cam *c, int w, int h, const float mn[3], const float mx[3]) {
+bool r3_box_visible(const Cam *c, const float mn[3], const float mx[3]) {
     int out[5] = {0};
     const float *m = c->m;
     for (int k = 0; k < 8; k++) {
@@ -531,8 +515,6 @@ bool r3_box_visible(const Cam *c, int w, int h, const float mn[3], const float m
         if (y * c->focal + c->cy * z < 0) out[3]++;
         if (c->cy * z - y * c->focal < 0) out[4]++;
     }
-    (void)w;
-    (void)h;
     for (int i = 0; i < 5; i++)
         if (out[i] == 8) return false;
     return true;
@@ -662,14 +644,6 @@ void mesh_add(Mesh *m, const Tri *t) {
         m->tris = sg_realloc(m->tris, sizeof(Tri) * (size_t)m->cap);
     }
     m->tris[m->count++] = *t;
-}
-
-void mesh_quad(Mesh *m, const Image *tex, Vec3 a, Vec3 b, Vec3 c, Vec3 d, float u0, float v0, float u1, float v1, float shade,
-               bool alphaTest) {
-    Vert va = {a.x, a.y, a.z, u0, v0, shade}, vb = {b.x, b.y, b.z, u1, v0, shade};
-    Vert vc = {c.x, c.y, c.z, u1, v1, shade}, vd = {d.x, d.y, d.z, u0, v1, shade};
-    mesh_add(m, &(Tri){.v = {va, vb, vc}, .tex = tex, .alphaTest = alphaTest});
-    mesh_add(m, &(Tri){.v = {va, vc, vd}, .tex = tex, .alphaTest = alphaTest});
 }
 
 void mesh_free(Mesh *m) {
