@@ -1,4 +1,5 @@
 # Run with the runtime's Ruby: ruby Engines/RGSSRuntime/tests/scripts.rb
+require 'tmpdir'
 require 'zlib'
 require_relative '../ruby/common'
 require_relative '../ruby/rpg3_data'
@@ -108,6 +109,22 @@ check.call('GetCursorPos writes the pointer in game pixels, inside the screen') 
     buffer = "\0" * 8
     raise "returned #{get.call(buffer)}" unless get.call(buffer) == 1
     raise "#{pos} gave #{buffer.unpack('l2')}, want #{want}" unless buffer.unpack('l2') == want
+  end
+end
+
+check.call('Dir.glob and Dir.entries work when game folders contain glob characters') do
+  Dir.mktmpdir do |root|
+    game = File.join(root, '[Circle] {Title}')
+    save = File.join(root, '[Save] {Title}')
+    Dir.rgss_mkdir(game)
+    Dir.rgss_mkdir(File.join(game, 'Graphics'))
+    Dir.rgss_mkdir(File.join(game, 'Graphics', 'Pictures'))
+    File.rgss_open(File.join(game, 'Graphics', 'Pictures', 'Hero.PNG'), 'wb') { |f| f.write('x') }
+    Kernel.define_singleton_method(:rgss_game_dirs) { [save, game] }
+    found = Dir.glob('Graphics/Pictures/*.png')
+    raise "glob gave #{found.inspect}" unless found == ['Graphics/Pictures/Hero.PNG']
+    entries = Dir.entries('graphics')
+    raise "entries gave #{entries.inspect}" unless entries.include?('Pictures')
   end
 end
 

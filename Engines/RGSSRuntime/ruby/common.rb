@@ -190,7 +190,8 @@ module RGSSFiles
   def self.glob(pattern)
     return nil unless relative?(pattern)
     names = Kernel.rgss_game_dirs.uniq.flat_map do |dir|
-      Dir.rgss_glob(File.join(dir, caseless(pattern.tr('\\', '/')))).map { |path| path.delete_prefix("#{dir}/") }
+      next [] if dir.empty?
+      Dir.rgss_glob(caseless(pattern.tr('\\', '/')), base: dir)
     end
     names.uniq.sort
   end
@@ -198,7 +199,10 @@ module RGSSFiles
   def self.entries(path)
     return nil unless relative?(path)
     folder = path.tr('\\', '/').chomp('/')
-    folders = Kernel.rgss_game_dirs.uniq.flat_map { |dir| Dir.rgss_glob(File.join(dir, caseless(folder))) }
+    folders = Kernel.rgss_game_dirs.uniq.flat_map do |dir|
+      next [] if dir.empty?
+      folder.empty? ? [dir] : Dir.rgss_glob(caseless(folder), base: dir).map { |found| File.join(dir, found) }
+    end
     folders = folders.select { |found| File.rgss_directory?(found) }
     folders.empty? ? nil : folders.flat_map { |found| Dir.rgss_entries(found) }.uniq
   end
