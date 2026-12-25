@@ -127,7 +127,8 @@ static void dump(const MovieFrame &frame, const MovieInfo &info, const char *pat
 static bool nextFrame(MovieDecoder &decoder, MovieFrame &frame)
 {
     for (int tries = 0; tries < 5000; tries++) {
-        if (decoder.PopFrame(frame))
+        double pts = 0;
+        if (decoder.PeekFramePts(pts) && decoder.PopFrame(frame))
             return true;
         if (decoder.VideoEnded())
             return false;

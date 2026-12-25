@@ -280,10 +280,13 @@ bool MovieDecoder::PopFrame(MovieFrame &frame)
     return true;
 }
 
-double MovieDecoder::PeekFramePts()
+bool MovieDecoder::PeekFramePts(double &pts)
 {
     std::lock_guard<std::mutex> lock(mutex);
-    return frames.empty() ? -1 : frames.front().pts;
+    if (frames.empty())
+        return false;
+    pts = frames.front().pts;
+    return true;
 }
 
 void MovieDecoder::Recycle(MovieFrame &&frame)
@@ -489,6 +492,7 @@ void MovieDecoder::DoSeek(std::unique_lock<std::mutex> &lock)
         return;
     }
     dropBefore = t;
+    lastVideoPts = -1;
     demuxEnded = videoEnded = false;
     audioEnded = !sink || audioIndex < 0;
     for (AVPacket *packet : lead)
@@ -499,6 +503,7 @@ void MovieDecoder::DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &l
 {
     uint64_t decodeGeneration = generation;
     double drop = dropBefore - 0.5 / info.fps;
+    double lastPts = lastVideoPts;
     std::vector<std::vector<uint8_t>> buffers = std::move(spareBuffers);
     spareBuffers.clear();
     std::vector<MovieFrame> out;
@@ -509,9 +514,10 @@ void MovieDecoder::DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &l
         MovieFrame movieFrame;
         movieFrame.pts = frame->best_effort_timestamp != AV_NOPTS_VALUE
                              ? Seconds(frame->best_effort_timestamp, videoIndex)
-                             : (out.empty() ? drop : out.back().pts + 1 / info.fps);
+                             : (lastPts >= 0 ? lastPts + 1 / info.fps : std::max(dropBefore, 0.0));
         if (movieFrame.pts < drop)
             return;
+        lastPts = movieFrame.pts;
         AVFrame *source = frame;
         if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
             av_frame_unref(transferred);
@@ -553,6 +559,8 @@ void MovieDecoder::DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &l
         return;
     }
     stats.hardwareFrames += hardwareFrames;
+    if (!out.empty())
+        lastVideoPts = out.back().pts;
     for (MovieFrame &frame : out) {
         stats.videoFrames++;
         frames.push_back(std::move(frame));
