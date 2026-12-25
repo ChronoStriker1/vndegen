@@ -353,6 +353,11 @@ bool replay_to(EX *e, const char *script, int target, const i32 *regs, int count
     reset_for_title(e);
     ui_close(e);
     for (int i = 148; i < count && i < e->nR; i++) e->R[i] = regs[i];
+    if (regs && count > 0) {
+        e->blockR = ex_alloc(sizeof(i32) * (size_t)e->nR);
+        for (int i = 148; i < count && i < e->nR; i++) e->blockR[i] = regs[i];
+        e->blockCg = count > 10 ? regs[10] : e->cgId;
+    }
     e->replayBlock = 0;
     for (int i = 0; i < target; i++)
         if (sc->ops[i].op == 5) e->replayBlock = i;

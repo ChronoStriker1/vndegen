@@ -301,6 +301,143 @@ static void test_entry9(void) {
     rmdir(dir);
 }
 
+static void put_u32le(u8 **buf, size_t *n, size_t *cap, u32 v) {
+    if (*n + 4 > *cap) {
+        *cap = (*n + 4) * 2 + 64;
+        *buf = ex_realloc(*buf, *cap);
+    }
+    (*buf)[(*n)++] = (u8)v;
+    (*buf)[(*n)++] = (u8)(v >> 8);
+    (*buf)[(*n)++] = (u8)(v >> 16);
+    (*buf)[(*n)++] = (u8)(v >> 24);
+}
+
+static void put_cstr(u8 **buf, size_t *n, size_t *cap, const char *s) {
+    size_t l = strlen(s) + 1;
+    if (*n + l > *cap) {
+        *cap = (*n + l) * 2 + 64;
+        *buf = ex_realloc(*buf, *cap);
+    }
+    memcpy(*buf + *n, s, l);
+    *n += l;
+}
+
+static void put_op(u8 **buf, size_t *n, size_t *cap, u16 op, const i32 *v, u8 nv, const char *const *s, u8 ns) {
+    u32 w = (u32)op | ((u32)nv << 16) | ((u32)(ns & 0xf) << 24);
+    put_u32le(buf, n, cap, w);
+    for (int i = 0; i < nv; i++) put_u32le(buf, n, cap, (u32)v[i]);
+    for (int i = 0; i < ns; i++) put_cstr(buf, n, cap, s[i]);
+}
+
+static void test_entry10(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    char rldDir[256], rldPath[300], saveDir[256];
+    snprintf(rldDir, sizeof rldDir, "%s/rld", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/userdata", dir);
+    ex_mkdirs(rldDir);
+    ex_mkdirs(saveDir);
+    snprintf(rldPath, sizeof rldPath, "%s/scene1.rld", rldDir);
+
+    u8 *b = NULL;
+    size_t bn = 0, bcap = 0;
+    put_u32le(&b, &bn, &bcap, 0x524c4400u);
+    put_u32le(&b, &bn, &bcap, 2);
+    put_u32le(&b, &bn, &bcap, 16);
+    put_u32le(&b, &bn, &bcap, 9);
+
+    const char *r200_11[] = {"0,200,0,11"};
+    put_op(&b, &bn, &bcap, 6, NULL, 0, r200_11, 1);
+    i32 cg101[2] = {101, 1};
+    put_op(&b, &bn, &bcap, 74, cg101, 2, NULL, 0);
+    const char *blk1[] = {"1,0,0,*"};
+    put_op(&b, &bn, &bcap, 5, NULL, 0, blk1, 1);
+    const char *r200_12[] = {"0,200,0,12"};
+    put_op(&b, &bn, &bcap, 6, NULL, 0, r200_12, 1);
+    i32 msg1v[2] = {1, 100};
+    const char *msg1s[2] = {"A", "Line1"};
+    put_op(&b, &bn, &bcap, 28, msg1v, 2, msg1s, 2);
+
+    const char *r200_99[] = {"0,200,0,99"};
+    put_op(&b, &bn, &bcap, 6, NULL, 0, r200_99, 1);
+    i32 cg202[2] = {202, 1};
+    put_op(&b, &bn, &bcap, 74, cg202, 2, NULL, 0);
+    const char *blk2[] = {"2,0,0,*"};
+    put_op(&b, &bn, &bcap, 5, NULL, 0, blk2, 1);
+    i32 msg2v[2] = {1, 101};
+    const char *msg2s[2] = {"A", "Line2"};
+    put_op(&b, &bn, &bcap, 28, msg2v, 2, msg2s, 2);
+    ex_write_file(rldPath, b, bn);
+    free(b);
+
+    EX *e = make_ex();
+    free(e->gameDir);
+    free(e->saveDir);
+    e->gameDir = ex_strdup(dir);
+    e->saveDir = ex_strdup(saveDir);
+    rld_init(e);
+    vm_goto_script(e, "scene1");
+    vm_run(e);
+    check(e->wait == W_TEXT && e->R[200] == 12 && e->blockR && e->blockR[200] == 11 && e->blockCg == 101, "entry10 at line 1");
+    e->F[3] = 7;
+    e->Q[2] = 9;
+    check(save_slot(e, 0), "entry10 save slot 0");
+    size_t legacyLen = 0;
+    char *legacyState = ex_strdup("EXHIBIT-VNDEGEN 1\nscript scene1 4\nstack 0\nR 200=12\nF 3=7\nQ 2=9\ncg 101 0 0 0 1920 1080\nmsg 0 1 0 0\nsound -1 -1 -1\ntext 100\n");
+    legacyLen = strlen(legacyState);
+
+    msg_finish(e);
+    e->lPress = true;
+    vm_run(e);
+    check(e->wait == W_TEXT && e->R[200] == 99 && e->blockR[200] == 99 && e->blockCg == 202, "entry10 at line 2");
+
+    check(load_slot(e, 0), "entry10 load slot 0");
+    vm_run(e);
+    check(save_slot(e, 1), "entry10 save slot 1 after load");
+
+    char scName[64] = {0};
+    i32 *regs = NULL;
+    int rcount = 0;
+    check(pc_save_read(e, 1, scName, sizeof scName, &regs, &rcount), "entry10 read pc slot 1");
+    check(regs && !strcmp(scName, "scene1") && regs[5] == 3 && regs[10] == 101 && regs[200] == 11, "entry10 pc slot 1 has earlier block regs and cg");
+    free(regs);
+
+    check(save_slot(e, 3), "entry10 save slot 3 for round-trip");
+    EX *e2 = make_ex();
+    free(e2->gameDir);
+    free(e2->saveDir);
+    e2->gameDir = ex_strdup(dir);
+    e2->saveDir = ex_strdup(saveDir);
+    rld_init(e2);
+    check(load_slot(e2, 3), "entry10 round-trip load slot 3");
+    check(e2->sc && !strcmp(e2->sc->name, "scene1") && e2->pc == 4, "entry10 round-trip script and pc");
+    check(e2->R[200] == 12 && e2->F[3] == 7 && e2->Q[2] == 9 && e2->cgId == 101, "entry10 round-trip regs and cg");
+    check(e2->blockR && e2->blockR[200] == 11 && e2->blockCg == 101, "entry10 round-trip blockR and blockCg");
+    check(save_slot(e2, 4), "entry10 round-trip re-save slot 4");
+    regs = NULL;
+    rcount = 0;
+    check(pc_save_read(e2, 4, scName, sizeof scName, &regs, &rcount), "entry10 round-trip pc read slot 4");
+    check(regs && !strcmp(scName, "scene1") && regs[5] == 3 && regs[10] == 101 && regs[200] == 11, "entry10 round-trip pc slot 4 matches");
+    free(regs);
+
+    e->blockR[200] = 99;
+    e->blockCg = 202;
+    check(load_state(e, legacyState, legacyLen), "entry10 load legacy sav");
+    check(save_slot(e, 2), "entry10 save slot 2 after legacy load");
+    regs = NULL;
+    rcount = 0;
+    check(pc_save_read(e, 2, scName, sizeof scName, &regs, &rcount), "entry10 read pc slot 2");
+    check(regs && regs[200] == 12 && regs[10] == 101, "entry10 legacy load clears stale blockR");
+    free(regs);
+    free(legacyState);
+
+    free_ex(e);
+    free_ex(e2);
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+    if (system(cmd) != 0) abort();
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -308,6 +445,7 @@ int main(void) {
     test_entry7();
     test_entry8();
     test_entry9();
+    test_entry10();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -98,6 +98,12 @@ char *save_state(EX *e, size_t *len) {
     put(&b, "msg %d %d %d %d\n", e->msg.frame, e->msg.shown, e->msg.ctrlShown, e->msg.tempHidden);
     put(&b, "sound %d %d %d\n", e->musicTrack, e->loopId, e->envId);
     put(&b, "text %d\n", e->msg.textId);
+    if (e->blockR) {
+        put(&b, "block %d\nblockR", e->blockCg);
+        for (int i = 0; i < e->nR; i++)
+            if (e->blockR[i]) put(&b, " %d=%d", i, e->blockR[i]);
+        put(&b, "\n");
+    }
     *len = b.n;
     return b.d;
 }
@@ -122,6 +128,12 @@ void state_reset(EX *e) {
     image_free(e->cgPrev);
     e->cgPrev = NULL;
     e->cgFade.active = false;
+    free(e->blockR);
+    e->blockR = NULL;
+    e->blockCg = 0;
+    e->blockPc = 0;
+    e->blockSc = NULL;
+    memset(&e->savePoint, 0, sizeof e->savePoint);
 }
 
 bool load_state(EX *e, const char *data, size_t len) {
@@ -201,6 +213,19 @@ bool load_state(EX *e, const char *data, size_t len) {
             if (music >= 0) snd_play_music(e, music, 0);
             if (loop >= 0) snd_play_id(e, loop, EX_CH_LOOP, true, 0);
             if (env >= 0) snd_play_env(e, env, 100);
+        } else if (!strcmp(key, "block")) {
+            if (!e->blockR) e->blockR = ex_alloc(sizeof(i32) * (size_t)e->nR);
+            e->blockCg = (int)get_int(&p);
+        } else if (!strcmp(key, "blockR")) {
+            if (!e->blockR) e->blockR = ex_alloc(sizeof(i32) * (size_t)e->nR);
+            while (*p) {
+                int idx = (int)get_int(&p);
+                if (*p != '=') break;
+                p++;
+                i32 val = (i32)get_int(&p);
+                if (idx >= 0 && idx < e->nR) e->blockR[idx] = val;
+                while (*p == ' ') p++;
+            }
         }
     }
     free(text);
@@ -209,6 +234,10 @@ bool load_state(EX *e, const char *data, size_t len) {
     if (!sc) return false;
     e->sc = sc;
     e->pc = pc;
+    e->savePoint.sc = sc;
+    e->savePoint.pc = pc;
+    e->savePoint.sp = e->sp;
+    memcpy(e->savePoint.stack, e->stack, sizeof(Frame) * (size_t)e->sp);
     e->wait = W_NONE;
     e->ended = false;
     e->view.active = false;
