@@ -54,8 +54,8 @@ def entry(p,trail):
         p+=4+L
     return p+trail
 hit=None
+gap=0x18
 for trail in (16,12,20,8):
-  for gap in (0x18,):
     for e in range(a,a+3000):
         if b[e] in(0,1) and b[e+1] in(0,1):
             try:
@@ -78,13 +78,12 @@ for trail in (16,12,20,8):
                 if hit: break
             except (ValueError,struct.error): pass
     if hit: break
-  if hit: break
 if not hit: raise SystemExit('no text layout')
 trail,e,chans,p=hit
 after=b[a:e]
 p+=16; L=rd(p); scene=b[p+4:p+4+L]; p+=4+L; tail=bytearray(b[p:])
 print('// channels',chans,file=sys.stderr)
-la=rd(843+0) if False else struct.unpack_from('<i',tail,839)[0]; lb=struct.unpack_from('<i',tail,843+la)[0]
+la=struct.unpack_from('<i',tail,839)[0]; lb=struct.unpack_from('<i',tail,843+la)[0]
 tail=tail[:839]+bytes(8)+tail[847+la+lb:]
 tail[0:4]=bytes(4); tail[823:839]=bytes(16); tail[819:823]=struct.pack('<i',-1)
 print('// sizes: record',SH,'text',trail,'after',len(after),'tail',len(tail),'count',count,scene,file=sys.stderr)
