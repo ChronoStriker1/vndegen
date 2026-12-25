@@ -86,6 +86,7 @@ bool an_movie_play(AN *a, const char *name, bool loop, u32 fadeMs) {
     m->buf = an_alloc(sizeof(float) * m->bufCap);
     m->lastNow = m->fadeStart = a->now;
     m->fadeTime = fadeMs;
+    an_snd_set_movie_volume(a, a->mute[0] ? 0 : (float)a->volume[0] / 100.0f);
     an_snd_lock(a, true);
     a->movie = m;
     an_snd_lock(a, false);
@@ -94,7 +95,7 @@ bool an_movie_play(AN *a, const char *name, bool loop, u32 fadeMs) {
 
 bool an_movie_looping(AN *a) { return a->movie && a->movie->loop; }
 
-void an_movie_mix(AN *a, float *out, int frames) {
+void an_movie_mix(AN *a, float *out, int frames, float vol) {
     struct Movie *m = a->movie;
     int ch = m ? m->info.audio_channels : 0;
     if (!m || m->info.audio_rate <= 0 || ch <= 0) return;
@@ -115,8 +116,8 @@ void an_movie_mix(AN *a, float *out, int frames) {
             const float *p = m->buf + k * (size_t)ch, *q = p + ch;
             float l = p[0] + (q[0] - p[0]) * f;
             float r = ch > 1 ? p[1] + (q[1] - p[1]) * f : l;
-            out[i * 2] += l;
-            out[i * 2 + 1] += r;
+            out[i * 2] += l * vol;
+            out[i * 2 + 1] += r * vol;
             m->srcPos += step;
         }
         size_t used = (size_t)m->srcPos;

@@ -1,6 +1,7 @@
 #include "anim.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -277,9 +278,83 @@ static void test_replay_cleared_on_title_load_and_flow_jump(void) {
     rm_tree(dir);
 }
 
+static float peak_audio(VNANIM *v, int frames) {
+    float *buf = an_alloc(sizeof(float) * (size_t)frames * 2);
+    vnanim_audio(v, buf, frames);
+    float peak = 0;
+    for (int i = 0; i < frames * 2; i++) {
+        float a = fabsf(buf[i]);
+        if (a > peak) peak = a;
+    }
+    free(buf);
+    return peak;
+}
+
+static void test_movie_sound_respects_master_volume_and_mute(void) {
+    char tmpl[] = "/tmp/anim_movie_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+    char *movieDir = an_fmt("%s/movie", dir);
+    assert(an_mkdirs(movieDir));
+    free(movieDir);
+    size_t mpgSize = 0;
+    u8 *mpg = an_read_file(AN_SHARED_TESTDATA "/red-tone.mpg", &mpgSize);
+    assert(mpg != NULL && mpgSize > 0);
+    char *dstMpg = an_fmt("%s/movie/tone.mpg", dir);
+    assert(an_write_file(dstMpg, mpg, mpgSize));
+    free(dstMpg);
+    free(mpg);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+
+    a->volume[0] = 100;
+    a->mute[0] = false;
+    assert(an_movie_play(a, "tone.mpg", true, 0));
+    float fullPeak = 0;
+    for (int tries = 0; tries < 50 && fullPeak < 0.05f; tries++) {
+        usleep(5000);
+        fullPeak = peak_audio(v, 1024);
+    }
+    assert(fullPeak > 0.05f);
+
+    an_volume_open(a);
+    a->mx = 480;
+    a->my = 140;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->mute[0] == true);
+    float mutedPeak = peak_audio(v, 1024);
+    assert(mutedPeak == 0.0f);
+
+    a->mx = 480;
+    a->my = 140;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->mute[0] == false);
+    a->dragSlider = 0;
+    a->mx = 51 + 9 + 125;
+    a->my = 173;
+    a->down = false;
+    assert(an_screens_input(a));
+    assert(a->volume[0] == 25);
+    float quarterPeak = peak_audio(v, 1024);
+    assert(quarterPeak > 0.02f && fabsf(quarterPeak - fullPeak * 0.25f) < 0.03f);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
+    test_movie_sound_respects_master_volume_and_mute();
     printf("all anim tests passed\n");
     return 0;
 }

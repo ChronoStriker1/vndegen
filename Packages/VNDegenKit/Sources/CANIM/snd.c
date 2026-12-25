@@ -28,12 +28,14 @@ struct Mixer {
     Voice *v[CH_COUNT];
     Voice *fading[CH_COUNT];
     float vol[CH_COUNT], talk[CH_COUNT];
+    float movieVol;
 };
 
 bool an_snd_init(AN *a) {
     struct Mixer *m = an_alloc(sizeof *m);
     pthread_mutex_init(&m->lock, NULL);
     for (int i = 0; i < CH_COUNT; i++) m->vol[i] = m->talk[i] = 0.8f * (i == CH_BGM ? 0.5f : 0.7f);
+    m->movieVol = a->mute[0] ? 0 : (float)a->volume[0] / 100.0f;
     a->mix = m;
     return true;
 }
@@ -123,7 +125,7 @@ void an_snd_mix(AN *a, float *out, int frames) {
         mix_voice(m->v[c], vol, out, frames);
         mix_voice(m->fading[c], vol, out, frames);
     }
-    an_movie_mix(a, out, frames);
+    an_movie_mix(a, out, frames, m->movieVol);
     pthread_mutex_unlock(&m->lock);
     for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
 }
@@ -243,6 +245,14 @@ void an_snd_set_volume(AN *a, int channel, float volume) {
     if (!m || channel < 0 || channel >= CH_COUNT) return;
     pthread_mutex_lock(&m->lock);
     m->vol[channel] = m->talk[channel] = volume;
+    pthread_mutex_unlock(&m->lock);
+}
+
+void an_snd_set_movie_volume(AN *a, float volume) {
+    struct Mixer *m = a->mix;
+    if (!m) return;
+    pthread_mutex_lock(&m->lock);
+    m->movieVol = volume;
     pthread_mutex_unlock(&m->lock);
 }
 

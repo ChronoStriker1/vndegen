@@ -580,6 +580,7 @@ static void apply_volumes(AN *a) {
     an_snd_set_volume(a, CH_BGM, an_channel_volume(a, CH_BGM, NULL, 0));
     for (int c = CH_SE0; c < CH_BGV0; c++) an_snd_set_volume(a, c, an_channel_volume(a, c, NULL, 0));
     an_snd_set_volume(a, CH_VOICE, an_channel_volume(a, CH_VOICE, a->voiceName, 0));
+    an_snd_set_movie_volume(a, a->mute[0] ? 0 : (float)a->volume[0] / 100.0f);
     for (int i = 1; i < 8; i++)
         if (a->volumeTests & 1 << i) an_snd_set_volume(a, TEST_CHANNEL[i], test_volume(a, i));
 }

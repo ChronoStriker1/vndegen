@@ -397,6 +397,7 @@ int an_voice_tab(const AN *a, char letter);
 void an_snd_mix(AN *a, float *out, int frames);
 void an_snd_lock(AN *a, bool lock);
 void an_snd_set_volume(AN *a, int channel, float volume);
+void an_snd_set_movie_volume(AN *a, float volume);
 void an_volume_tests_stop(AN *a);
 float an_channel_volume(AN *a, int channel, const char *name, int tag);
 
@@ -406,7 +407,7 @@ void an_movie_stop(AN *a);
 bool an_movie_looping(AN *a);
 bool an_movie_update(AN *a);
 void an_movie_draw(AN *a, u32 *dst);
-void an_movie_mix(AN *a, float *out, int frames);
+void an_movie_mix(AN *a, float *out, int frames, float vol);
 
 enum { CH_BGM = 0, CH_VOICE = 1, CH_SE0 = 2, CH_BGV0 = CH_SE0 + AN_SE, CH_COUNT = CH_BGV0 + 4 };
 
