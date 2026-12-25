@@ -1,4 +1,5 @@
 #include "age.h"
+#include "ag_casepath.h"
 
 #include <time.h>
 #include <unistd.h>
@@ -528,6 +529,23 @@ static void read_table(const u8 *p, u32 slots, u8 *seen) {
     }
 }
 
+static bool preserve_unreadable(AG *g, const char *path) {
+    char real[2048];
+    if (ag_path_resolve(path, real, sizeof real) <= 0) return true;
+    char backup[2120];
+    snprintf(backup, sizeof backup, "%s.unreadable", real);
+    for (int n = 1; access(backup, F_OK) == 0 && n < 1000; n++)
+        snprintf(backup, sizeof backup, "%s.unreadable.%d", real, n);
+    if (access(backup, F_OK) == 0 || rename(real, backup) != 0) {
+        ag_log(g, "can't back up unreadable %s; refusing to overwrite", real);
+        return false;
+    }
+    ag_casepath_changed(real);
+    ag_casepath_changed(backup);
+    ag_log(g, "kept unreadable %s as %s", real, backup);
+    return true;
+}
+
 void save_profile_write(AG *g) {
     g->profileDirty = false;
     Buf b = { 0 };
@@ -572,7 +590,10 @@ void save_profile_write(AG *g) {
     }
     for (int i = 0; i < 9; i++) b32(&b, 0);
     char *p = save_path(g, "SAVE.DAT");
-    container_write(g, p, b.d, b.n, NULL, 0);
+    if (!g->profileUnreadable || preserve_unreadable(g, p)) {
+        g->profileUnreadable = false;
+        container_write(g, p, b.d, b.n, NULL, 0);
+    }
     free(p);
     free(b.d);
     Buf r = { 0 };
@@ -588,7 +609,10 @@ void save_profile_write(AG *g) {
     for (int i = 0; i < g->nrt; i++)
         for (u32 k = 0; k < g->rt[i].count; k++) b32(&r, g->rt[i].flags[k]);
     p = save_path(g, "RT.DAT");
-    ag_write_file(p, r.d, r.n);
+    if (!g->rtUnreadable || preserve_unreadable(g, p)) {
+        g->rtUnreadable = false;
+        ag_write_file(p, r.d, r.n);
+    }
     free(p);
     free(r.d);
 }
@@ -622,6 +646,10 @@ static void profile_read(AG *g) {
     char *p = save_path(g, "SAVE.DAT");
     size_t n = 0;
     u8 *b = container_read(g, p, &n, NULL, NULL, NULL);
+    if (!b && ag_file_exists(p)) {
+        g->profileUnreadable = true;
+        ag_log(g, "SAVE.DAT exists but could not be read");
+    }
     free(p);
     if (b) {
         size_t q = 0;
@@ -684,6 +712,10 @@ static void profile_read(AG *g) {
     p = save_path(g, "RT.DAT");
     size_t rn = 0;
     u8 *r = ag_read_file(p, &rn);
+    if (r && (rn < 0x114 || memcmp(r, "S3RT", 4))) {
+        g->rtUnreadable = true;
+        ag_log(g, "RT.DAT exists but could not be read");
+    }
     free(p);
     if (r && rn >= 0x114 && !memcmp(r, "S3RT", 4)) {
         u32 cnt = rd32(r + 0x110);

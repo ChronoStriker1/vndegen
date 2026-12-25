@@ -294,11 +294,114 @@ static void test_entry3(void) {
     rm_rf(dir);
 }
 
+static void test_entry4(void) {
+    char dir[128], saveDir[256], logPath[300], saveSub[300], sdPath[320], sdBak[340], rtPath[320], rtBak[340];
+    make_temp_dir(dir, sizeof dir);
+    snprintf(saveDir, sizeof saveDir, "%s/saves", dir);
+    snprintf(saveSub, sizeof saveSub, "%s/SAVE", saveDir);
+    snprintf(logPath, sizeof logPath, "%s/age.log", dir);
+    snprintf(sdPath, sizeof sdPath, "%s/SAVE.DAT", saveSub);
+    snprintf(sdBak, sizeof sdBak, "%s/SAVE.DAT.unreadable", saveSub);
+    snprintf(rtPath, sizeof rtPath, "%s/RT.DAT", saveSub);
+    snprintf(rtBak, sizeof rtBak, "%s/RT.DAT.unreadable", saveSub);
+
+    u32 code[] = {0x2};
+    size_t sn = 0, bn = 0;
+    u8 *sc = make_script(code, 1, &sn);
+    u8 *bmp = make_bmp_2x2(0x112233, &bn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}, {"PIC.AGF", bmp, bn}};
+    write_game(dir, "Test AGE", items, 2, NULL, 0);
+    free(sc);
+    free(bmp);
+
+    ag_mkdirs(saveSub);
+    const char *badSave = "NOT-A-SAVE-FILE-12345";
+    const char *badRt = "CORRUPT-RT";
+    ag_write_file(sdPath, badSave, strlen(badSave));
+    ag_write_file(rtPath, badRt, strlen(badRt));
+
+    VNAgeConfig cfg = {.gameDir = dir, .saveDir = saveDir, .logPath = logPath, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry4 open with unreadable SAVE.DAT");
+    if (n) {
+        vnage_set_paused(n, true);
+        vnage_close(n);
+    }
+
+    size_t bsz = 0;
+    u8 *bak = ag_read_file(sdBak, &bsz);
+    check(bak && bsz == strlen(badSave) && !memcmp(bak, badSave, bsz), "entry4 unreadable SAVE.DAT kept verbatim beside new one");
+    free(bak);
+    bak = ag_read_file(rtBak, &bsz);
+    check(bak && bsz == strlen(badRt) && !memcmp(bak, badRt, bsz), "entry4 unreadable RT.DAT kept verbatim beside new one");
+    free(bak);
+    u8 *logData = ag_read_file(logPath, &bsz);
+    check(logData && strstr((const char *)logData, "SAVE.DAT") && strstr((const char *)logData, "unreadable"), "entry4 logged unreadable backup");
+    free(logData);
+
+    char rtDir[128], rtSave[256];
+    make_temp_dir(rtDir, sizeof rtDir);
+    snprintf(rtSave, sizeof rtSave, "%s/saves", rtDir);
+    sc = make_script(code, 1, &sn);
+    bmp = make_bmp_2x2(0x445566, &bn);
+    ResItem items2[] = {{"SYSTEM4.BIN", sc, sn}, {"PIC.AGF", bmp, bn}};
+    write_game(rtDir, "RoundTrip AGE", items2, 2, NULL, 0);
+    free(sc);
+    free(bmp);
+
+    VNAgeConfig rtCfg = {.gameDir = rtDir, .saveDir = rtSave, .audioRate = 44100};
+    VNAge *g1 = vnage_open(&rtCfg, err, sizeof err);
+    check(g1 != NULL, "entry4 round-trip open 1");
+    if (g1) {
+        AG *a = (AG *)g1;
+        a->st.seen[0][0] = 1;
+        a->st.seen[0][1] = 1;
+        a->pint = ag_alloc(sizeof(ProfInt) * 2);
+        a->npint = a->cpint = 2;
+        a->pint[0] = (ProfInt){3, 42};
+        a->pint[1] = (ProfInt){9, -7};
+        a->pstr = ag_alloc(sizeof(ProfStr) * 2);
+        a->npstr = a->cpstr = 2;
+        a->pstr[0] = (ProfStr){2, ag_strdup("Hero")};
+        a->pstr[1] = (ProfStr){5, ag_strdup("Workshop")};
+        readtext_mark(a, 0, 0, 4);
+        readtext_mark(a, 0, 2, 4);
+        save_profile_write(a);
+        vnage_close(g1);
+    }
+    VNAge *g2 = vnage_open(&rtCfg, err, sizeof err);
+    check(g2 != NULL, "entry4 round-trip load 1");
+    if (g2) {
+        AG *a = (AG *)g2;
+        check(a->st.seen[0][0] == 1 && a->st.seen[0][1] == 1, "entry4 load 1 seen");
+        check(a->npint == 2 && a->pint[0].cell == 3 && a->pint[0].v == 42 && a->pint[1].cell == 9 && a->pint[1].v == -7, "entry4 load 1 pint");
+        check(a->npstr == 2 && a->pstr[0].cell == 2 && !strcmp(a->pstr[0].v, "Hero") && a->pstr[1].cell == 5 && !strcmp(a->pstr[1].v, "Workshop"), "entry4 load 1 pstr");
+        check(a->nrt == 1 && a->rt[0].id == 0 && a->rt[0].count == 4 && a->rt[0].flags[0] == 1 && a->rt[0].flags[1] == 0 && a->rt[0].flags[2] == 1 && a->rt[0].flags[3] == 0, "entry4 load 1 rt");
+        save_profile_write(a);
+        vnage_close(g2);
+    }
+    VNAge *g3 = vnage_open(&rtCfg, err, sizeof err);
+    check(g3 != NULL, "entry4 round-trip load 2");
+    if (g3) {
+        AG *a = (AG *)g3;
+        check(a->st.seen[0][0] == 1 && a->st.seen[0][1] == 1, "entry4 load 2 seen");
+        check(a->npint == 2 && a->pint[0].cell == 3 && a->pint[0].v == 42 && a->pint[1].cell == 9 && a->pint[1].v == -7, "entry4 load 2 pint");
+        check(a->npstr == 2 && a->pstr[0].cell == 2 && !strcmp(a->pstr[0].v, "Hero") && a->pstr[1].cell == 5 && !strcmp(a->pstr[1].v, "Workshop"), "entry4 load 2 pstr");
+        check(a->nrt == 1 && a->rt[0].id == 0 && a->rt[0].count == 4 && a->rt[0].flags[0] == 1 && a->rt[0].flags[1] == 0 && a->rt[0].flags[2] == 1 && a->rt[0].flags[3] == 0, "entry4 load 2 rt");
+        vnage_close(g3);
+    }
+
+    rm_rf(dir);
+    rm_rf(rtDir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
     test_entry2();
     test_entry3();
+    test_entry4();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
