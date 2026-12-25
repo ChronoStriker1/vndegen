@@ -32,13 +32,7 @@ public final class MetadataSettingsModel {
 
     public init(service: MetadataService) {
         self.service = service
-        reload()
-    }
-
-    /// Reads the stored keys.
-    private func reload() {
         values = Dictionary(uniqueKeysWithValues: Credential.allCases.map { ($0, service.credential($0)) })
-        checks = [:]
     }
 
     var rows: [[Target]] {
@@ -125,7 +119,6 @@ public final class MetadataSettingsModel {
 public struct MetadataSettingsView: View {
     @State private var model: MetadataSettingsModel
 
-    public init(service: MetadataService) { _model = State(initialValue: MetadataSettingsModel(service: service)) }
     public init(model: MetadataSettingsModel) { _model = State(initialValue: model) }
 
     public var body: some View {
@@ -175,7 +168,6 @@ public struct MetadataSettingsView: View {
                 withAnimation { proxy.scrollTo(target, anchor: .center) }
             }
         }
-        .navigationTitle("Metadata Sources")
         .onScreenKeyboard(model.keyboard)
     }
 

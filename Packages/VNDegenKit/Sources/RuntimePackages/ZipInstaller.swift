@@ -14,16 +14,7 @@ enum ZipInstaller {
         let archive = try open(zip)
         defer { archive_read_free(archive) }
         var found: URL?
-        var entry: OpaquePointer?
-        while true {
-            try Task.checkCancellation()
-            let status = archive_read_next_header(archive, &entry)
-            if status == ARCHIVE_EOF { break }
-            guard status == ARCHIVE_OK || status == ARCHIVE_WARN, let entry,
-                  let rawPath = archive_entry_pathname(entry) else {
-                throw RuntimeInstallError.corrupt("damaged zip: \(message(archive))")
-            }
-            let path = String(cString: rawPath)
+        while let (entry, path) = try nextEntry(archive) {
             let name = (path as NSString).lastPathComponent
             guard archive_entry_filetype(entry) == AE_IFREG, (path as NSString).deletingLastPathComponent == setupFolder
             else { continue }
@@ -47,16 +38,7 @@ enum ZipInstaller {
         let archive = try open(zip)
         defer { archive_read_free(archive) }
         var remaining = Set(members)
-        var entry: OpaquePointer?
-        while !remaining.isEmpty {
-            try Task.checkCancellation()
-            let status = archive_read_next_header(archive, &entry)
-            if status == ARCHIVE_EOF { break }
-            guard status == ARCHIVE_OK || status == ARCHIVE_WARN, let entry,
-                  let rawPath = archive_entry_pathname(entry) else {
-                throw RuntimeInstallError.corrupt("damaged zip: \(message(archive))")
-            }
-            let path = String(cString: rawPath)
+        while !remaining.isEmpty, let (entry, path) = try nextEntry(archive) {
             guard archive_entry_filetype(entry) == AE_IFREG, remaining.remove(path) != nil else { continue }
             try write(archive, to: folder.appending(path: (path as NSString).lastPathComponent))
             progress(members.count - remaining.count, members.count)
@@ -64,6 +46,18 @@ enum ZipInstaller {
         if let missing = remaining.sorted().first {
             throw RuntimeInstallError.unsupportedInstaller("the download has no \(missing)")
         }
+    }
+
+    private static func nextEntry(_ archive: OpaquePointer) throws -> (entry: OpaquePointer, path: String)? {
+        try Task.checkCancellation()
+        var entry: OpaquePointer?
+        let status = archive_read_next_header(archive, &entry)
+        if status == ARCHIVE_EOF { return nil }
+        guard status == ARCHIVE_OK || status == ARCHIVE_WARN, let entry,
+              let rawPath = archive_entry_pathname(entry) else {
+            throw RuntimeInstallError.corrupt("damaged zip: \(message(archive))")
+        }
+        return (entry, String(cString: rawPath))
     }
 
     private static func open(_ zip: URL) throws -> OpaquePointer {

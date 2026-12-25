@@ -136,9 +136,8 @@ public final class LockService {
         return await authenticate(reason: "Change how your hidden games unlock.")
     }
 
-    /// Turns biometrics on, or off once `authorizeCredentialChange()` allows it. Returns the setting now in effect.
-    @discardableResult
-    public func setBiometricsEnabled(_ enabled: Bool) async -> Bool {
+    /// Turns biometrics on, or off once `authorizeCredentialChange()` allows it.
+    public func setBiometricsEnabled(_ enabled: Bool) async {
         if enabled {
             biometricsEnabled = true
             if canUseBiometrics { setGuarded(true) }
@@ -146,7 +145,6 @@ public final class LockService {
             biometricsEnabled = false
             setGuarded(hasPasscode)
         }
-        return biometricsEnabled
     }
 
     /// With an app passcode set, the prompt's fallback button returns to the caller so the user types it on the keypad.

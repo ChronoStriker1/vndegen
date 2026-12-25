@@ -64,7 +64,7 @@ func resolvedComponents(_ url: URL) -> [String] {
 
 let options = Options(Array(CommandLine.arguments.dropFirst()))
 guard let support = RenPyCommand.support else { fatalError("EngineRenPy's Support folder is missing") }
-let names = ((try? FileManager.default.contentsOfDirectory(atPath: options.games.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+let names = try FileManager.default.contentsOfDirectory(atPath: options.games.path).filter { !$0.hasPrefix(".") }.sorted()
 let games = names.compactMap { name -> (String, URL, RenPyLayout)? in
     let folder = options.games.appendingPathComponent(name, isDirectory: true)
     return RenPyLayout(FolderProbe(scanning: folder)).map { (name, folder, $0) }
