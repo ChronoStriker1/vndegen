@@ -66,9 +66,9 @@ final class RenPyEmbeddedSession: EngineSession {
 
     private func run(home: String, code: String) {
         renPyLog.info("starting \(self.launch.game.id.rawValue, privacy: .public) on Ren'Py 8 in process")
-        RenPyBootRecord.started(dataDirectory: launch.dataDirectory, runtime: .renPy8)
+        RenPyBootRecord.started(dataDirectory: launch.dataDirectory)
         let status = Self.withOutput(to: Self.logFile(launch.dataDirectory)) { vndegen_renpy_run(home, code) }
-        RenPyBootRecord.finished(dataDirectory: launch.dataDirectory, runtime: .renPy8)
+        RenPyBootRecord.finished(dataDirectory: launch.dataDirectory)
         renPyLog.info("\(self.launch.game.id.rawValue, privacy: .public) ended with status \(status)")
         running = false
         Self.active = nil

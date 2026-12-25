@@ -354,32 +354,32 @@ private func runCompat(_ arguments: [String]) throws -> Int32 {
 /// A run that reached the main menu counts as working even if Ren'Py failed later, and an error before it is kept.
 @Test func recordsHowARunWent() throws {
     let data = try folder([:])
-    RenPyBootRecord.started(dataDirectory: data, runtime: .renPy8)
-    #expect(RenPyBootRecord.read(data) == RenPyBootRecord(result: .started, runtime: "8.5.3"))
+    RenPyBootRecord.started(dataDirectory: data)
+    #expect(RenPyBootRecord.read(data) == RenPyBootRecord(result: .started))
 
     let logs = data.appendingPathComponent("logs", isDirectory: true)
     try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
     try Data("I'm sorry, but an uncaught exception occurred.\n\nTypeError: unsupported operand\n".utf8)
         .write(to: logs.appendingPathComponent("traceback.txt"))
-    RenPyBootRecord.finished(dataDirectory: data, runtime: .renPy8)
-    #expect(RenPyBootRecord.read(data) == RenPyBootRecord(result: .failed, runtime: "8.5.3", error: "TypeError: unsupported operand"))
+    RenPyBootRecord.finished(dataDirectory: data)
+    #expect(RenPyBootRecord.read(data) == RenPyBootRecord(result: .failed, error: "TypeError: unsupported operand"))
 
-    RenPyBootRecord.started(dataDirectory: data, runtime: .renPy8)
+    RenPyBootRecord.started(dataDirectory: data)
     #expect(!FileManager.default.fileExists(atPath: logs.appendingPathComponent("traceback.txt").path))
     try Data().write(to: logs.appendingPathComponent("main-menu"))
-    RenPyBootRecord.finished(dataDirectory: data, runtime: .renPy8)
+    RenPyBootRecord.finished(dataDirectory: data)
     #expect(RenPyBootRecord.read(data)?.result == .reachedMainMenu)
 }
 
 @Test func notesHowARenPy7GameRunsOnRenPy8() {
     let renPy7 = RenPyLayout(base: "", version: "7.4.2", runtime: .renPy7, evidence: .version)
-    let worked = RenPyBootRecord(result: .reachedMainMenu, runtime: "8.5.3")
+    let worked = RenPyBootRecord(result: .reachedMainMenu)
     #expect(RenPyCompatibility.note(layout: renPy7, fingerprint: nil, record: worked)
         == "A Ren'Py 7.4.2 game, which runs on Ren'Py 8.5.3 here. It reached its main menu on this device.")
     #expect(RenPyCompatibility.note(layout: renPy7, fingerprint: nil, record: nil)?.hasSuffix("It hasn't been tested on Ren'Py 8 yet.") == true)
     let renPy8 = RenPyLayout(base: "", version: "8.5.3", runtime: .renPy8, evidence: .version)
     #expect(RenPyCompatibility.note(layout: renPy8, fingerprint: nil, record: worked) == nil)
-    #expect(RenPyCompatibility.note(layout: renPy8, fingerprint: nil, record: RenPyBootRecord(result: .failed, runtime: "8.5.3", error: "KeyError: x"))
+    #expect(RenPyCompatibility.note(layout: renPy8, fingerprint: nil, record: RenPyBootRecord(result: .failed, error: "KeyError: x"))
         == "Last time it stopped with an error: KeyError: x.")
 }
 
