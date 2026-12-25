@@ -74,3 +74,4 @@ VNDegen added `flate2` as a direct dependency for compressed PC saves. It was al
 - Format VNDegen's changes with rustfmt.
 - The C API table gains `runtime_set_pc_save_version`, `resources_file_size`, and `resources_read` at its end, which a host reads when `struct_size` covers them.
 - Test tooling: the `game-probes` probe answers media commands like a host, gives a host font from `PROBE_HOST_FONT`, sets the save version from the archives, and mounts archive names as Shift_JIS. Examples dump PFS archives, scripts, and PC saves.
+- Replace characters outside the game's charset with `?` when writing Pluto blobs and PC save strings, instead of `encoding_rs`'s HTML numeric references; mappable text is written identically.

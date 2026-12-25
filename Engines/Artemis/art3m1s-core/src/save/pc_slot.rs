@@ -390,14 +390,8 @@ impl Writer {
     }
 
     fn text(&self, text: &str) -> Node {
-        let bytes = self.encoding.encode(text).0;
-        Node::Bytes(
-            [
-                (bytes.len() as u32).to_le_bytes().to_vec(),
-                bytes.into_owned(),
-            ]
-            .concat(),
-        )
+        let bytes = asb_interpreter::pluto::encode_charset(text, self.encoding);
+        Node::Bytes([(bytes.len() as u32).to_le_bytes().to_vec(), bytes].concat())
     }
 
     fn texts(&self, texts: &[String]) -> Vec<Node> {
