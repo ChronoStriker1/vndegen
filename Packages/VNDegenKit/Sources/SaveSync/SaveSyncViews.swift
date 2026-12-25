@@ -516,7 +516,7 @@ public final class GameSavesModel {
             await load()
             if backups.isEmpty, isSetUp { loading = true }
             await service.refresh()
-            if service.match(for: game)?.folder != shownFolder { await load() }
+            if case .failed = service.connection {} else if service.match(for: game)?.folder != shownFolder { await load() }
             loading = false
         }
         opening = task

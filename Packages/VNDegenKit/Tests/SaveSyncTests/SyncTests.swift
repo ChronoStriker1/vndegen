@@ -326,6 +326,19 @@ struct Setup {
     #expect(model.backups.isEmpty)
 }
 
+@MainActor
+@Test func theSavesPageTriesAnUnreachableServerOnceForTheGameAndOnceForTheStoreList() async throws {
+    let setup = try await Setup(saves: ["file1.rmmzsave": "mine"])
+    setup.hooks.beforeConnect = { _ in throw SaveSyncError.timedOut }
+    let before = setup.hooks.connections
+    let model = GameSavesModel(service: setup.service, game: setup.id)
+    await model.open()
+    #expect(setup.hooks.connections - before == 2)
+    #expect(model.backups.isEmpty)
+    #expect(!model.loading)
+    #expect(model.status?.isError == true)
+}
+
 // MARK: - Sync
 
 @MainActor
