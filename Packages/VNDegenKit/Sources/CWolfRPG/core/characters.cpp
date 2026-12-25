@@ -421,6 +421,11 @@ void Game::updateActor(Actor &a, bool isHero) {
         a.animStep = 0;
     }
 
+    if (a.chara.shake.frames > 0) {
+        a.chara.shake.frames--;
+        a.chara.shake.offset = a.chara.shake.frames ? std::sin(frame_ * 0.3 * a.chara.shake.speed) * a.chara.shake.power : 0;
+    }
+
     runRoute(a, isHero);
 }
 

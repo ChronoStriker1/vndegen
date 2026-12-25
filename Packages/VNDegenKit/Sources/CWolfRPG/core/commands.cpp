@@ -1090,12 +1090,15 @@ void Game::effectCommand(Thread &t, const Command &c) {
             unsupported(c);
         }
     } else if (targetKind == 1) {  // a character
-        Actor *a = actorFor(value(c.arg(2), t), t);
-        if (!a) return;
-        if (type == 0x10) {
-            shake_.power = std::max(1, a1);
-            shake_.speed = std::max(1, a2);
-            shake_.frames = frames;
+        if (!(flags & 0x100) && type == 0x10) {
+            Actor *a = actorFor(value(c.arg(2), t), t);
+            if (!a) return;
+            a->chara.shake.power = std::max(1, a1);
+            a->chara.shake.speed = std::max(1, a2);
+            a->chara.shake.frames = std::max(0, frames);
+            if (a->chara.shake.frames == 0) a->chara.shake.offset = 0;
+        } else {
+            unsupported(c);
         }
     } else {
         unsupported(c);

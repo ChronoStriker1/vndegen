@@ -220,6 +220,7 @@ struct Character {
     bool above = false;     // drawn over everything else on the map
     int shadow = 0;         // shadow graphic number from the system database, 0 for none
     bool moving = false;
+    ShakeState shake;
 };
 
 // One running event: a map event page or a common event, with its call stack.
