@@ -142,65 +142,6 @@ static const char *const artNames[ART_TRACK] = {
     [ART_MUSIC_BACK] = "exs_a05",    [ART_MUSIC_PLUS] = "exs_c00",   [ART_MUSIC_MINUS] = "exs_c01",    [ART_MUSIC_DIGITS] = "exs_c02",
 };
 
-static void load_samples(SA *s) {
-    ExtraScreen *e = &s->extra;
-    char *p = sa_fmt("%s/sam.vfs", s->gameDir);
-    char real[2048];
-    FILE *f = sa_path_resolve(p, real, sizeof real) == 1 ? fopen(real, "rb") : NULL;
-    free(p);
-    if (!f) return;
-    u8 h[16];
-    if (fread(h, 1, 16, f) != 16) {
-        fclose(f);
-        return;
-    }
-    int count = rd16(h + 4), size = rd16(h + 6);
-    if (size < 0x12) {
-        fclose(f);
-        return;
-    }
-    u8 *index = sa_alloc((size_t)count * size + 8);
-    if (fread(index, 1, (size_t)count * size + 8, f) != (size_t)count * size + 8) {
-        free(index);
-        fclose(f);
-        return;
-    }
-    u32 chars = rd32(index + (size_t)count * size);
-    u8 *names = sa_alloc((size_t)chars * 2 + 2);
-    if (fread(names, 1, (size_t)chars * 2, f) != (size_t)chars * 2) chars = 0;
-    e->samples = sa_alloc(sizeof *e->samples * (size_t)count);
-    for (int i = 0; i < count; i++) {
-        const u8 *r = index + (size_t)i * size;
-        u32 at = rd32(r);
-        if (at >= chars) continue;
-        int len = 0;
-        while (at + len < chars && (names[(at + len) * 2] || names[(at + len) * 2 + 1])) len++;
-        char *n = sa_utf16_to_utf8(names + at * 2, len);
-        SampleEntry *se = &e->samples[e->sampleCount++];
-        snprintf(se->name, sizeof se->name, "%s", n);
-        se->offset = rd32(r + 0xa);
-        se->size = rd32(r + 0xe);
-        free(n);
-    }
-    free(index);
-    free(names);
-    e->sampleFile = f;
-}
-
-static Image *sample(SA *s, const char *name) {
-    ExtraScreen *e = &s->extra;
-    for (int i = 0; i < e->sampleCount; i++) {
-        if (!sa_ieq(e->samples[i].name, name)) continue;
-        u8 *d = sa_alloc(e->samples[i].size);
-        Image *im = NULL;
-        if (!fseek(e->sampleFile, (long)e->samples[i].offset, SEEK_SET) && fread(d, 1, e->samples[i].size, e->sampleFile) == e->samples[i].size)
-            im = sa_agf_decode(d, e->samples[i].size);
-        free(d);
-        return im;
-    }
-    return NULL;
-}
-
 void sa_extra_init(SA *s) {
     ExtraScreen *e = &s->extra;
     char n[24];
@@ -225,7 +166,7 @@ void sa_extra_init(SA *s) {
     e->playing = -1;
     e->hover = -1;
     e->book.pick = -1;
-    load_samples(s);
+    sa_vfs_add_archive(&e->sampleVfs, s->gameDir, "sam.vfs");
     sa_records_load(s);
 }
 
@@ -255,8 +196,7 @@ void sa_extra_free(SA *s) {
         sa_image_free(e->book.bigIcon[i]);
     }
     sa_table_free(&e->book.items);
-    free(e->samples);
-    if (e->sampleFile) fclose(e->sampleFile);
+    sa_vfs_close(&e->sampleVfs);
     memset(e, 0, sizeof *e);
 }
 
@@ -460,7 +400,7 @@ static Image *thumb(SA *s, int slot, int index) {
     ExtraScreen *e = &s->extra;
     if (e->thumbFor[slot] != index) {
         sa_image_free(e->thumb[slot]);
-        e->thumb[slot] = sample(s, sa_table_text(&e->cg, index, 0));
+        e->thumb[slot] = sa_load_image(&e->sampleVfs, sa_table_text(&e->cg, index, 0));
         e->thumbFor[slot] = index;
     }
     return e->thumb[slot];
@@ -527,7 +467,7 @@ static void draw_list(SA *s, u32 *fb) {
         if (i < n && row_open(s, i)) {
             if (e->thumbFor[0] != 1000 + i) {
                 sa_image_free(e->thumb[0]);
-                e->thumb[0] = sample(s, sa_table_text(t, i, 4));
+                e->thumb[0] = sa_load_image(&e->sampleVfs, sa_table_text(t, i, 4));
                 e->thumbFor[0] = 1000 + i;
             }
             sa_blit(fb, e->thumb[0], PREVIEW_X, PREVIEW_Y);
