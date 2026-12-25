@@ -1026,6 +1026,33 @@ static void test_crystal_bounds(void) {
     rm_tree(dir);
 }
 
+static void test_carry_write_failure_logged(void) {
+    char dir[] = "/tmp/satest-carry-XXXXXX";
+    assert(mkdtemp(dir));
+    char *blocker = sa_fmt("%s/notadir", dir);
+    assert(sa_write_file(blocker, "x", 1));
+    char *logPath = sa_fmt("%s/log.txt", dir);
+
+    SA *s = sa_test_new();
+    s->saveDir = sa_strdup(blocker);
+    s->logFile = fopen(logPath, "w");
+    assert(s->logFile != NULL);
+    sa_carry_register(s);
+    fclose(s->logFile);
+    s->logFile = NULL;
+
+    size_t n = 0;
+    u8 *log = sa_read_file(logPath, &n);
+    assert(log != NULL);
+    assert(strstr((const char *)log, "carry-over registered") == NULL);
+    assert(strstr((const char *)log, "failed") != NULL);
+    free(log);
+    free(blocker);
+    free(logPath);
+    sa_test_free(s);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1041,6 +1068,7 @@ int main(int argc, char **argv) {
     test_pcsave_clears_previous_maps();
     test_sidecar_roundtrip_and_truncation();
     test_crystal_bounds();
+    test_carry_write_failure_logged();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
