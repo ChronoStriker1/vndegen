@@ -37,6 +37,7 @@ nonisolated struct RPGMakerLayout: Equatable, Sendable {
         for folder in deepest {
             let name = folder.split(separator: "/").last?.lowercased()
             guard name == "js" || name == "www" || probe.entries.count <= 200 else { continue }
+            guard probe.isDirectory(folder) else { continue }
             for core in cores {
                 for tail in name == "js" ? [core] : ["js/\(core)", "www/js/\(core)"] {
                     let path = FileCase.spelling(of: "\(folder)/\(tail)", in: probe.root)

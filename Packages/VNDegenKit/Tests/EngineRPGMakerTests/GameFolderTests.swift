@@ -77,6 +77,26 @@ func findsAGameInsideWrapperFolders(core: String, root: String, webRoot: String)
     #expect(RPGMakerPlugin(.mv).detect(FolderProbe(scanning: long)) == nil)
 }
 
+@Test func onlyFoldersPastTheListingAreSearchedAndLinkedFoldersCount() throws {
+    let base = TestFolders.root.appendingPathComponent("vndegen-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let fm = FileManager.default
+    let folder = base.appendingPathComponent("game", isDirectory: true)
+    try fm.createDirectory(at: base.appendingPathComponent("elsewhere/JS"), withIntermediateDirectories: true)
+    try Data().write(to: base.appendingPathComponent("elsewhere/JS/RMMZ_Core.js"))
+    try fm.createDirectory(at: folder.appendingPathComponent("A/B"), withIntermediateDirectories: true)
+    for name in ["www", "js", "Data.dll", "readme.txt"] { try Data().write(to: folder.appendingPathComponent("A/B/\(name)")) }
+    try fm.createSymbolicLink(atPath: folder.appendingPathComponent("A/B/Linked").path, withDestinationPath: base.appendingPathComponent("elsewhere").path)
+    try fm.createSymbolicLink(atPath: folder.appendingPathComponent("A/B/Gone").path, withDestinationPath: "/nonexistent")
+
+    let probe = FolderProbe(scanning: folder)
+    #expect(RPGMakerPlugin(.mv).detect(probe) == nil)
+    let match = try #require(RPGMakerPlugin(.mz).detect(probe))
+    #expect(match.confidence == .likely)
+    #expect(match.evidence.lowercased() == "a/b/linked/js/rmmz_core.js")
+    #expect(RPGMakerPlugin(.mz).detect(FolderProbe(root: folder, entries: probe.entries)) == match)
+}
+
 @Test func aGameAtTheTopWinsOverAnEngineCopyBelowIt() throws {
     let folder = TestFolders.root.appendingPathComponent("vndegen-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: folder) }

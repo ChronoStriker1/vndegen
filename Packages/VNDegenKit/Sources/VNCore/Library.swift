@@ -83,6 +83,7 @@ public final class LibraryStore {
     /// How long detection may take over an added folder's games. Longer, because a large folder on a slow share can
     /// take a while. Games it doesn't finish keep the engine the last scan found.
     static let probeTimeout: Duration = .seconds(60)
+    nonisolated static let probesAtOnce = 4
 
     public init(paths: LibraryPaths = .standard, engines: [any EnginePlugin]) {
         self.paths = paths
@@ -326,7 +327,14 @@ public final class LibraryStore {
                 let probes = games.map { ($0.id, $0.url) }
                 group.addTask {
                     let work = Task.detached {
-                        probes.map { id, url in (id, EngineDetector.detect(FolderProbe(scanning: url), using: engines)) }
+                        let found = Mutex([EngineMatch?](repeating: nil, count: probes.count)), next = Atomic(0)
+                        DispatchQueue.concurrentPerform(iterations: min(Self.probesAtOnce, probes.count)) { _ in
+                            while case let index = next.add(1, ordering: .relaxed).oldValue, index < probes.count {
+                                let match = EngineDetector.detect(FolderProbe(scanning: probes[index].1), using: engines)
+                                found.withLock { $0[index] = match }
+                            }
+                        }
+                        return Array(zip(probes.map(\.0), found.withLock { $0 }))
                     }
                     return folder == nil ? await work.value : await Self.value(of: work, within: Self.probeTimeout)
                 }

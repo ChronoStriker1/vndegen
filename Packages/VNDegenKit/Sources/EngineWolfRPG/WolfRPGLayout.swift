@@ -26,7 +26,7 @@ nonisolated struct WolfRPGLayout: Equatable, Sendable {
         }
         guard probe.entries.count <= 200 else { return nil }
         var entries = probe.entries
-        for folder in probe.entries where folder.split(separator: "/").count == 3 {
+        for folder in probe.entries where folder.split(separator: "/").count == 3 && probe.isDirectory(folder) {
             let path = probe.root.appendingPathComponent(folder).path
             let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
             guard names.contains(where: { ["game.exe", "gamepro.exe"].contains($0.lowercased()) }) else { continue }

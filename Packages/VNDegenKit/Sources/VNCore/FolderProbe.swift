@@ -6,33 +6,59 @@ public struct FolderProbe: Sendable {
     /// Relative paths with forward slashes, in their on-disk case. Directories have no trailing slash.
     public let entries: Set<String>
     private let folded: Set<String>
+    private let directories: Set<String>?
 
     public init(root: URL, entries: Set<String>) {
+        self.init(root: root, entries: entries, directories: nil)
+    }
+
+    private init(root: URL, entries: Set<String>, directories: Set<String>?) {
         self.root = root
         self.entries = entries
         self.folded = Set(entries.map { $0.lowercased() })
+        self.directories = directories
     }
 
     /// Walks `root` to `maxDepth` levels. Deep enough for `www/js/rpg_core.js` and `game/script.rpy`.
     public init(scanning root: URL, maxDepth: Int = 3) {
-        var found = Set<String>()
+        var found = Set<String>(), directories = Set<String>()
         func walk(_ dir: URL, prefix: String, depth: Int) {
-            guard depth < maxDepth,
-                  let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
-            for name in names where !name.hasPrefix(".") {
+            guard depth < maxDepth, let contents = Self.contents(of: dir) else { return }
+            for (name, isDirectory) in contents where !name.hasPrefix(".") {
                 let rel = prefix.isEmpty ? name : "\(prefix)/\(name)"
                 found.insert(rel)
-                // The walk stops at the next level, so whether this is a directory no longer matters.
-                guard depth + 1 < maxDepth else { continue }
-                var isDir: ObjCBool = false
-                let url = dir.appendingPathComponent(name)
-                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-                    walk(url, prefix: rel, depth: depth + 1)
-                }
+                guard isDirectory else { continue }
+                directories.insert(rel)
+                walk(dir.appendingPathComponent(name, isDirectory: true), prefix: rel, depth: depth + 1)
             }
         }
         walk(root, prefix: "", depth: 0)
-        self.init(root: root, entries: found)
+        self.init(root: root, entries: found, directories: directories)
+    }
+
+    public func isDirectory(_ path: String) -> Bool {
+        if let directories, entries.contains(path) { return directories.contains(path) }
+        return Self.isDirectory(root.appendingPathComponent(path))
+    }
+
+    public static func contents(of folder: URL) -> [(name: String, isDirectory: Bool)]? {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        let list = { (url: URL) in try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) }
+        guard let urls = list(folder) ?? list(folder.resolvingSymlinksInPath()) else { return nil }
+        return urls.map { url in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isDirectory = if let values, values.isSymbolicLink == false, let isDirectory = values.isDirectory {
+                isDirectory
+            } else {
+                Self.isDirectory(url)
+            }
+            return (url.lastPathComponent, isDirectory)
+        }
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     /// Case-insensitive, because Windows games are inconsistent about case.

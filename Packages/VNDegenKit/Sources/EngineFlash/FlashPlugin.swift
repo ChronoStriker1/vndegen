@@ -51,15 +51,16 @@ nonisolated public struct FlashPlugin: EnginePlugin {
     static func wrapsFlash(_ probe: FolderProbe, budget: Int = 2000) -> Bool {
         let probeDepth = probe.entries.map { $0.split(separator: "/").count }.max() ?? 0
         var pending = probe.entries.sorted().filter { $0.split(separator: "/").count == probeDepth }.prefix(budget)
-            .filter { GameFolder.isDirectory(probe.root.appendingPathComponent($0)) }
+            .filter { probe.isDirectory($0) }
         var remaining = budget
         while let folder = pending.popLast(), remaining > 0 {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: probe.root.appendingPathComponent(folder).path)) ?? []
-            let paths = names.sorted().prefix(remaining).filter { !$0.hasPrefix(".") }.map { "\(folder)/\($0)" }
-            remaining -= min(names.count, remaining)
+            let contents = FolderProbe.contents(of: probe.root.appendingPathComponent(folder, isDirectory: true)) ?? []
+            let children = contents.sorted { $0.name < $1.name }.prefix(remaining).filter { !$0.name.hasPrefix(".") }
+            let paths = children.map { "\(folder)/\($0.name)" }
+            remaining -= min(contents.count, remaining)
             if showsFlash(paths, in: probe.root) { return true }
             if folder.split(separator: "/").count + 1 < FlashGame.maxDepth {
-                pending += paths.filter { GameFolder.isDirectory(probe.root.appendingPathComponent($0)) }
+                pending += children.filter(\.isDirectory).map { "\(folder)/\($0.name)" }
             }
         }
         return false
