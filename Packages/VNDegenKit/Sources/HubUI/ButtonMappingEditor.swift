@@ -734,7 +734,7 @@ struct ButtonMappingSheet: View {
             label()
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(focused ? .white.opacity(0.16) : Theme.surface, in: .rect(cornerRadius: 14, style: .continuous))
+                .background(focused ? Color.white.opacity(0.16) : Theme.surface, in: .rect(cornerRadius: 14, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(focused ? .white : Theme.stroke, lineWidth: focused ? 2 : 1)
