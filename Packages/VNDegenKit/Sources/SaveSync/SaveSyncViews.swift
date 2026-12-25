@@ -522,7 +522,9 @@ public final class GameSavesModel {
             await loadPreview()
         } catch {
             backups = []
+            sync = nil
             judged = nil
+            preview = nil
             status = Status(text: error.localizedDescription, isError: true)
         }
     }
@@ -796,7 +798,7 @@ public struct GameSavesView: View {
 
     /// "Restored 3 saves and the game's registry settings."
     static func describe(_ report: RestoreReport) -> String {
-        guard report.restoredRegistry else { return "Restored \(report.restored.count) saves." }
+        guard report.restoredRegistry else { return "Restored \(count(report.restored.count))." }
         return report.restored.isEmpty ? "Restored the game's registry settings."
             : "Restored \(count(report.restored.count)) and the game's registry settings."
     }

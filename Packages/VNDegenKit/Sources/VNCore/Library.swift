@@ -157,8 +157,9 @@ public final class LibraryStore {
             }
             return (candidate, roots.map(Self.realPath), earlier?.id)
         }.value
+        let prefix = { (path: String) in path == "/" ? "/" : path + "/" }
         for (existing, other) in zip(roots, real) {
-            if candidate == other || candidate.hasPrefix(other + "/") || other.hasPrefix(candidate + "/") {
+            if candidate == other || candidate.hasPrefix(prefix(other)) || other.hasPrefix(prefix(candidate)) {
                 throw LibraryFolderError(message: existing == paths.gamesRoot
                     ? "That folder is VNDegen's own games folder, or overlaps it."
                     : "That folder is already in the library, or overlaps \(existing.lastPathComponent).")

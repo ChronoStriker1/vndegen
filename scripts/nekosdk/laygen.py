@@ -1,4 +1,4 @@
-# usage: laygen.py <plain or packed save> <layout name>: finds a game's record and text sizes and prints its SaveLayout. Numbers only.
+# usage: laygen.py <packed save> <layout name>: finds a game's record and text sizes and prints its SaveLayout. Numbers only.
 import zlib,struct,sys,re
 save,name=sys.argv[1:3]
 def un(f):

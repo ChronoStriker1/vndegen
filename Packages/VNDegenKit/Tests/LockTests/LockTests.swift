@@ -1,4 +1,5 @@
 import Foundation
+import TestSupport
 import Testing
 import VNCore
 @testable import Lock
@@ -76,7 +77,7 @@ import VNCore
 }
 
 @MainActor private func makeLock(guarded: Bool? = nil) -> (LockService, UserDefaults) {
-    let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    let defaults = TestFolders.defaults("lock")
     defaults.set(false, forKey: "lock.biometricsEnabled")
     if let guarded { defaults.set(guarded, forKey: "lock.guarded") }
     return (LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: defaults), defaults)

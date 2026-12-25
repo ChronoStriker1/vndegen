@@ -140,7 +140,7 @@ private struct LibraryContainer: View {
             }
         }
         .animation(.smooth(duration: 0.2), value: nav.checkingSaves)
-        .sheet(item: $nav.presentedSheet) { sheet in
+        .sheet(item: $nav.presentedSheet, onDismiss: { nav.sheetDismissed() }) { sheet in
             sheetContent(sheet)
                 .sheetSideBar()
                 .environment(hub)
@@ -155,6 +155,7 @@ private struct LibraryContainer: View {
         .onAppear {
             nav.attachInput()
             nav.revalidate()
+            nav.sheetDismissed()
         }
         .onChange(of: hub.library.games) { nav.revalidate() }
         .onChange(of: hub.localArchives) { nav.revalidate() }

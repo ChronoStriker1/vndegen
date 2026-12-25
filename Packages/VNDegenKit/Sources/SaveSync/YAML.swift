@@ -38,10 +38,11 @@ indirect enum YAML: Equatable, Sendable {
     }
 }
 
-struct YAMLError: Error, CustomStringConvertible {
+struct YAMLError: LocalizedError, CustomStringConvertible {
     let line: Int
     let reason: String
     var description: String { "mapping.yaml line \(line): \(reason)" }
+    var errorDescription: String? { description }
 }
 
 // MARK: - Reading
@@ -75,7 +76,7 @@ extension YAML {
         init(_ lines: [Line]) { self.lines = lines }
 
         init(_ text: String) {
-            lines = text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { offset, raw in
+            lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }).enumerated().compactMap { offset, raw in
                 let raw = raw.hasSuffix("\r") ? raw.dropLast() : raw
                 let body = raw.drop { $0 == " " }
                 if body.isEmpty || body.hasPrefix("#") || body == "---" || body == "..." { return nil }

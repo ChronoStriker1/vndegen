@@ -37,9 +37,9 @@ def vndb(endpoint, body):
 VN_DETAIL = ("title,description,released,rating,image.url,image.thumbnail,image.sexual,developers.name,"
              "tags.name,tags.rating,tags.category,tags.spoiler,screenshots.url,screenshots.thumbnail,screenshots.sexual")
 save("vndb-search-ddlc", vndb("vn", {"filters": ["search", "=", "Doki Doki Literature Club"],
-                                     "fields": "title,released,image.thumbnail", "results": 10}))
+                                     "fields": "title,released,image.thumbnail,votecount", "results": 10}))
 save("vndb-search-nosocks", vndb("vn", {"filters": ["search", "=", "No Socks RPG"],
-                                        "fields": "title,released,image.thumbnail", "results": 10}))
+                                        "fields": "title,released,image.thumbnail,votecount", "results": 10}))
 vn = vndb("vn", {"filters": ["id", "=", "v21905"], "fields": VN_DETAIL})
 vn["results"][0]["tags"] = sorted(vn["results"][0]["tags"], key=lambda t: -t["rating"])[:12]
 vn["results"][0]["screenshots"] = vn["results"][0]["screenshots"][:3]

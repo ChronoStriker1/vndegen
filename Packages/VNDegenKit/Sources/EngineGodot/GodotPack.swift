@@ -284,6 +284,7 @@ nonisolated extension GodotPack {
             case let .magic(starts): return starts.contains { block.starts(with: $0) }
             case .text: return printable(block)
             case .fileList:
+                guard block.count >= 4 else { return false }
                 // Godot pads each path with zeros to a multiple of four bytes.
                 let length = Int(block.uint32(at: 0))
                 return (1..<4096).contains(length) && printable(block.dropFirst(4).prefix(length).filter { $0 != 0 })

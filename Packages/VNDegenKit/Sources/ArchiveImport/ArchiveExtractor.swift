@@ -236,7 +236,12 @@ nonisolated enum ArchiveExtractor {
             if entry.kind == .file {
                 // A later `img/title.PNG` replaces `Img/Title.png`, as on Windows.
                 let key = url.path.lowercased()
-                if let earlier = files[key] { url = earlier } else { files[key] = url }
+                if let earlier = files[key] {
+                    url = earlier
+                } else {
+                    url = FileCase.resolve(entry.path.last!, in: folders!.url)
+                    files[key] = url
+                }
             }
             switch entry.kind {
             case .other:

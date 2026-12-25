@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CArtemis
 import CVNVideo
 import Foundation
@@ -11,7 +11,7 @@ final class ArtemisAudio {
     /// Called when a sound that doesn't loop ends, with its id, or nil for music, so the core can end a wait on it.
     var onFinished: ((String?) -> Void)?
 
-    private let engine = AVAudioEngine()
+    let engine = AVAudioEngine()
     private var music: Channel?
     private var sounds: [String: Channel] = [:]
     /// Volumes the game's settings set, by channel: "bgm", "se", "voice".
@@ -20,15 +20,31 @@ final class ArtemisAudio {
     private var decodedOrder: [String] = []
     private var paused = false
     private var movieSounds: [AVAudioSourceNode] = []
+    nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
     /// Decoded sounds kept for reuse, such as a game's button sounds.
     private static let cacheSize = 48
 
     init(read: @escaping (String) -> Data?) {
         self.read = read
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restartAfterInterruption() }
+        })
+        #if os(iOS)
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            if type == .ended {
+                MainActor.assumeIsolated { self?.restartAfterInterruption() }
+            }
+        })
+        #endif
     }
 
-    deinit { engine.stop() }
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        engine.stop()
+    }
 
     /// One sound playing, with its gain fading toward `target` over the frames left.
     private final class Channel {
@@ -158,7 +174,10 @@ final class ArtemisAudio {
 
     private func play(_ payload: [String: Any], kind: String, id: String?, fade: Double) -> Channel? {
         guard let file = payload["resolved_file"] as? String ?? payload["file"] as? String,
-              let buffer = buffer(for: file) else { return nil }
+              let buffer = buffer(for: file) else {
+            onFinished?(id)
+            return nil
+        }
         let loops = payload["loop"] as? Bool ?? false
         let target = Self.gain(payload["gain"])
         let channel = Channel(kind: kind, gain: fade > 0 ? 0 : target)
@@ -205,6 +224,14 @@ final class ArtemisAudio {
     private func startEngine(playing: Bool? = nil) {
         guard !paused, !engine.isRunning, playing ?? (music != nil || !sounds.isEmpty || !movieSounds.isEmpty) else { return }
         try? engine.start()
+    }
+
+    private func restartAfterInterruption() {
+        startEngine()
+        guard engine.isRunning else { return }
+        for channel in [music].compactMap({ $0 }) + Array(sounds.values) where !channel.player.isPlaying {
+            channel.player.play()
+        }
     }
 
     private func stopMusic(fade: Double) {

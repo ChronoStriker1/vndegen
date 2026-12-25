@@ -381,3 +381,11 @@ private func setReachable(_ folder: URL, _ reachable: Bool) throws {
     #expect(library.game(GameID("Game (External)"))?.playTime == 34)
 }
 #endif
+
+@Test @MainActor func addingTheRootDirectoryIsRefusedAsOverlapping() async throws {
+    let scratch = Scratch()
+    let library = scratch.library()
+    await #expect(throws: LibraryFolderError.self) {
+        try await library.addFolder(URL(fileURLWithPath: "/", isDirectory: true))
+    }
+}

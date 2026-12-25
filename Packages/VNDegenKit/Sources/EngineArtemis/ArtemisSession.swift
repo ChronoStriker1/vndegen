@@ -202,11 +202,8 @@ final class ArtemisSession: EngineSession {
             // A fullscreen movie takes the input, so the game first sees every key and button it holds come up, as when
             // the menu opens. Otherwise a key held into the movie, such as Control for skipping, would stay down.
             // The core sends a fullscreen movie's id as null, which arrives as NSNull.
-            if (body["id"] as? String) == nil, !movies.playingFullscreen, let runtime {
-                router.releaseAll().forEach(deliver)
-                // Touches and mouse buttons aren't counted by the router, such as the tap that started the movie.
-                for button in buttonsDown { core.api.runtime_feed_mouse_button!(runtime, UInt32(button), 0) }
-                buttonsDown.removeAll()
+            if (body["id"] as? String) == nil, !movies.playingFullscreen, runtime != nil {
+                releaseHeldInputs()
                 moviePresses.removeAll()
             }
             // A movie that can't play ends at once, so the script waiting on it goes on.
@@ -236,8 +233,17 @@ final class ArtemisSession: EngineSession {
         log?.write(Data((line + "\n").utf8))
     }
 
+    private func releaseHeldInputs() {
+        router.releaseAll().forEach(deliver)
+        if let runtime {
+            for button in buttonsDown { core.api.runtime_feed_mouse_button!(runtime, UInt32(button), 0) }
+        }
+        buttonsDown.removeAll()
+    }
+
     /// The game's own Yes/No or text dialog, which the script waits on until it is answered.
-    private func showDialog(_ body: [String: Any]) {
+    func showDialog(_ body: [String: Any]) {
+        releaseHeldInputs()
         let asksText = body["textfield"] as? Bool ?? false
         let prompt = ArtemisPrompt(
             title: body["title"] as? String ?? "", message: body["message"] as? String ?? "",
@@ -260,7 +266,8 @@ final class ArtemisSession: EngineSession {
         return url
     }
 
-    private func askToOpen(_ url: URL) {
+    func askToOpen(_ url: URL) {
+        releaseHeldInputs()
         let prompt = ArtemisPrompt(title: "Open this page in your browser?", message: url.absoluteString, cancels: true, text: nil) {
             [weak self] accepted, _ in
             guard let self else { return }
@@ -384,7 +391,7 @@ final class ArtemisSession: EngineSession {
     func setPaused(_ paused: Bool) {
         self.paused = paused
         // The hub's menu takes the keyboard, so the game would never see those keys come up.
-        if paused { router.releaseAll().forEach(deliver) }
+        if paused { releaseHeldInputs() }
         audio.setPaused(paused)
         clock.reset()
         movies.paused()

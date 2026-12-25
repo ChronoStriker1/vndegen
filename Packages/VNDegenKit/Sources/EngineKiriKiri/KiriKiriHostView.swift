@@ -76,8 +76,9 @@ final class KiriKiriHostView: UIView {
     private func forward(_ presses: Set<UIPress>, pressed: Bool) -> Set<UIPress> {
         presses.filter { press in
             guard let key = press.key else { return true }
-            onKey?(Int32(key.keyCode.rawValue), pressed, false)
-            if pressed, !key.modifierFlags.contains(.command) { onText?(key.characters) }
+            let scancode = Int32(key.keyCode.rawValue)
+            onKey?(scancode, pressed, false)
+            if pressed, scancode != SDLScancode.graveAccent, !key.modifierFlags.contains(.command) { onText?(key.characters) }
             return false
         }
     }
@@ -160,7 +161,7 @@ final class KiriKiriHostView: NSView {
     override func keyDown(with event: NSEvent) {
         guard let scancode = Self.scancode(event.keyCode) else { return }
         onKey?(scancode, true, event.isARepeat)
-        if !event.modifierFlags.contains(.command), let characters = event.characters { onText?(characters) }
+        if scancode != SDLScancode.graveAccent, !event.modifierFlags.contains(.command), let characters = event.characters { onText?(characters) }
     }
 
     override func keyUp(with event: NSEvent) {

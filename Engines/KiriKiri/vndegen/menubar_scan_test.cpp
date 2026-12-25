@@ -88,6 +88,10 @@ int main()
     tjs("if (!!kag.menu.visible) makeMenu();", nullptr);
     tjs("if (!!!kag.menu.visible) fallback();", "negation");
     ks("[iscript]\nvar s = 'a\n[endscript]\n';\nif (!kag.menu.visible) x();\n[endscript]", "negation", 5);
+    tjs("name = name.replace(/\"/g, '');\nif (!kag.menu.visible) showButtons();", "negation", 2);
+    tjs("name = name.replace(/'/g, '');\nif (!kag.menu.visible) showButtons();", "negation", 2);
+    tjs("var x = a / b;\nif (!kag.menu.visible) showButtons();", "negation", 2);
+    tjs("var r = /!kag.menu.visible/;", nullptr);
 
     if (failures) {
         printf("%d failed\n", failures);
