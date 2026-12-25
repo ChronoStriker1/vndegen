@@ -229,7 +229,7 @@
                 existing = Buffer.alloc(0);
             }
             const enc = encodingOf(options);
-            const extra = typeof data === 'string' ? Buffer.from(data, enc || 'utf8') : Buffer.from(data);
+            const extra = data instanceof Uint8Array ? Buffer.from(data) : Buffer.from(String(data), enc || 'utf8');
             fs.writeFileSync(p, Buffer.concat([existing, extra]));
         },
         mkdirSync(p, options) { call('mkdir', { path: absolute(p), recursive: !!(options && options.recursive) }); },

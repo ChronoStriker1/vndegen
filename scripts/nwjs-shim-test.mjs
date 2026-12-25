@@ -183,6 +183,9 @@ try {
     shimFs.appendFileSync(newFile, 'hello');
     assert.equal(nodeFs.readFileSync(newFile, 'utf8'), 'hello');
 
+    shimFs.appendFileSync(newFile, 42);
+    assert.equal(nodeFs.readFileSync(newFile, 'utf8'), 'hello42');
+
     const beforeFail = nodeFs.readFileSync(shimBin);
     failRead = true;
     assert.throws(() => shimFs.appendFileSync(shimBin, 'wipe'), (e) => e && e.code === 'EACCES');
