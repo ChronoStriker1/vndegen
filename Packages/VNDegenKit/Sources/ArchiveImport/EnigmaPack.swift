@@ -110,20 +110,10 @@ nonisolated public struct EnigmaPack: Sendable, Equatable {
     }
 
     private static func locate(_ reader: Reader) throws(Failure) -> Int64 {
-        guard let dos = try? reader.bytes(at: 0, count: 64), dos[0] == 0x4d, dos[1] == 0x5a else { throw .notAPack }
-        let pe = Int64(dos.u32(0x3c))
-        guard let header = try? reader.bytes(at: pe, count: 24), header[0..<4].elementsEqual(Array("PE\0\0".utf8)) else {
-            throw .notAPack
-        }
-        let sectionCount = Int(header.u16(6))
-        let optionalSize = Int64(header.u16(20))
-        guard sectionCount <= 96, let table = try? reader.bytes(at: pe + 24 + optionalSize, count: sectionCount * 40) else {
-            throw .notAPack
-        }
-        for index in 0..<sectionCount {
-            let entry = Array(table[(index * 40)..<(index * 40 + 40)])
-            guard entry[0..<8].elementsEqual(Array(".enigma1".utf8)) else { continue }
-            let raw = Int64(entry.u32(20))
+        guard let pe = PEOverlay(reader.handle) else { throw .notAPack }
+        let target = Array(".enigma1".utf8)
+        for section in pe.sections where section.name == target {
+            let raw = Int64(section.rawOffset)
             let window = (try? reader.bytes(at: raw, count: Int(min(4096, max(0, reader.size - raw))))) ?? []
             var offset = 0
             while offset + 8 <= window.count {
