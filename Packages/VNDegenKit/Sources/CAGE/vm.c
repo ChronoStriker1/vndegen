@@ -1,7 +1,6 @@
 #include "age.h"
 
 #include <stdarg.h>
-#include <strings.h>
 
 extern const u8 ag_oplen[0x400];
 static OpFn ops[0x400];
@@ -10,7 +9,6 @@ static u8 drawsOp[0x400];
 
 void vm_register(int op, OpFn fn) { ops[op] = fn; }
 void vm_register_draw(int op, OpFn fn) { ops[op] = fn; drawsOp[op] = 1; }
-bool vm_draws(u32 op) { return op < 0x400 && drawsOp[op]; }
 
 void vm_problem(AG *g, const char *fmt, ...) {
     char buf[1024];
@@ -23,15 +21,10 @@ void vm_problem(AG *g, const char *fmt, ...) {
     if (!g->problem) g->problem = ag_fmt("%s (%s@%#x)", buf, f->sc ? f->sc->name : "-", f->pc);
 }
 
-u32 vm_now(AG *g) { return g->now; }
-
 void str_set(Str *s, const char *v) {
-    size_t n = strlen(v);
-    char *d = ag_alloc(n + 1);
-    memcpy(d, v, n);
+    char *d = ag_strdup(v);
     free(s->s);
     s->s = d;
-    s->len = (u32)n;
 }
 
 static Frame *cur(AG *g) { return &g->fr[g->top]; }
@@ -72,17 +65,8 @@ static Ref *local_ref(AG *g, u32 type, u32 v) {
 }
 
 static i32 atol_native(const char *s) {
-    while (*s == ' ' || (*s >= 9 && *s <= 13)) s++;
-    int neg = 0;
-    if (*s == '-' || *s == '+') neg = *s++ == '-';
-    i64 v = 0;
-    while (*s >= '0' && *s <= '9') {
-        v = v * 10 + (*s++ - '0');
-        if (v > 0x80000000LL) v = 0x80000000LL;
-    }
-    if (neg) v = -v;
-    if (v > 0x7fffffff) v = 0x7fffffff;
-    return (i32)v;
+    long long v = strtoll(s, NULL, 10);
+    return v < INT32_MIN ? INT32_MIN : v > INT32_MAX ? INT32_MAX : (i32)v;
 }
 
 i32 arg_i(AG *g, int n) {
@@ -157,15 +141,13 @@ void arg_set_i(AG *g, int n, i32 val) {
 void arg_set_s(AG *g, int n, const char *s) {
     u32 t = arg_type(g, n), v = arg_raw(g, n);
     Frame *f = cur(g);
-    char *copy = ag_strdup(s);
     switch (t) {
-    case 5: if (v < g->ngs) str_set(&g->gs[v], copy); break;
-    case 0xb: if (v < f->nls) str_set(&f->ls[v], copy); break;
-    case 0xe: { Ref *r = local_ref(g, t, v); if (r) str_set(ref_str(g, *r), copy); break; }
-    case 3: case 9: case 0xc: arg_set_i(g, n, atol_native(copy)); break;
+    case 5: if (v < g->ngs) str_set(&g->gs[v], s); break;
+    case 0xb: if (v < f->nls) str_set(&f->ls[v], s); break;
+    case 0xe: { Ref *r = local_ref(g, t, v); if (r) str_set(ref_str(g, *r), s); break; }
+    case 3: case 9: case 0xc: arg_set_i(g, n, atol_native(s)); break;
     default: vm_problem(g, "operand %d of op %#x writes a string to type %#x", n, g->insOp, t);
     }
-    free(copy);
 }
 
 bool arg_addr(AG *g, int n, Ref *r) {
@@ -206,7 +188,6 @@ static bool frame_load(AG *g, Frame *f, u32 id) {
     f->ls = ag_alloc(sizeof(Str) * f->nls);
     f->lir = ag_alloc(sizeof(Ref) * f->nlir);
     f->lsr = ag_alloc(sizeof(Ref) * f->nlsr);
-    f->active = true;
     f->launchReturn = 0;
     f->preload = -1;
     f->t1 = f->t2 = -1;
@@ -268,7 +249,7 @@ static void banks_alloc(AG *g) {
 
 static void banks_clear(AG *g) {
     memset(g->gi, 0, sizeof(i32) * g->ngi);
-    for (u32 i = 0; i < g->ngs; i++) { free(g->gs[i].s); g->gs[i].s = NULL; g->gs[i].len = 0; }
+    for (u32 i = 0; i < g->ngs; i++) { free(g->gs[i].s); g->gs[i].s = NULL; }
 }
 
 void vm_reset_root(AG *g) {
@@ -276,7 +257,6 @@ void vm_reset_root(AG *g) {
     banks_clear(g);
     g->top = 0;
     g->wait = W_NONE;
-    g->blockDepth = 0;
     if (!frame_load(g, &g->fr[0], 0)) g->halted = true;
 }
 
@@ -354,7 +334,6 @@ void vm_run(AG *g, int budget) {
         g->insOp = op;
         u32 len = 2u * ag_oplen[op] - 1;
         g->insLen = len;
-        g->opSeen[op]++;
         if (g->trace[op]) {
             char b[512];
             int n = snprintf(b, sizeof b, "op %#x %s@%#x:", op, f->sc->name, f->pc);

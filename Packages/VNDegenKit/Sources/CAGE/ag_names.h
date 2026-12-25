@@ -91,12 +91,10 @@
 #define vm_call_script ag_vm_call_script
 #define vm_callback ag_vm_callback
 #define vm_close ag_vm_close
-#define vm_draws ag_vm_draws
 #define vm_frame_exit ag_vm_frame_exit
 #define vm_init ag_vm_init
 #define vm_jump ag_vm_jump
 #define vm_load_root ag_vm_load_root
-#define vm_now ag_vm_now
 #define vm_preload ag_vm_preload
 #define vm_problem ag_vm_problem
 #define vm_register ag_vm_register

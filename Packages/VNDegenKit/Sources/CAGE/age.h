@@ -117,7 +117,6 @@ typedef struct Ref {
 
 typedef struct Str {
     char *s;
-    u32 len;
 } Str;
 
 #define AG_FRAMES 40
@@ -132,7 +131,6 @@ typedef struct Frame {
     u32 nli, nls, nlir, nlsr;
     u32 ret[AG_RET];
     int rsp;
-    bool active;
     u32 handlerA, handlerB;
     int launchReturn;
     int preload;
@@ -170,7 +168,6 @@ typedef struct Queue {
 
 void vm_register(int op, OpFn fn);
 void vm_register_draw(int op, OpFn fn);
-bool vm_draws(u32 op);
 void vm_register_all(void);
 void ops_core_register(void);
 
@@ -197,7 +194,6 @@ bool vm_call_preloaded(AG *g, int slot);
 void vm_close(AG *g);
 void vm_run(AG *g, int budget);
 void vm_reset_root(AG *g);
-u32 vm_now(AG *g);
 
 typedef struct M4 {
     float m[4][4];
@@ -522,7 +518,6 @@ struct VNAge {
     int nrt, crt;
     u64 playBase;
     u32 playStart;
-    long long wallStart;
     TimedEntry *timed;
     int ntimed, ctimed, timedCursor;
     u32 timedStart;
@@ -565,12 +560,10 @@ struct VNAge {
     u64 steps;
     bool halted, quit;
     bool initialRun;
-    int blockDepth;
     Switch sw;
     Queue q[11];
     Queue stk[11];
     u8 trace[0x400];
-    u32 opSeen[0x400];
     u32 opMissing[0x400];
     u32 frameSerial;
     bool needRender;

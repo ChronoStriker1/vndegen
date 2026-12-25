@@ -436,7 +436,7 @@ static bool numbered_read(AG *g, int slot) {
     u32 sdw = rd32(b + q);
     q += 4;
     NEED((size_t)sdw * 4);
-    for (u32 i = 0; i < g->ngs; i++) { free(g->gs[i].s); g->gs[i].s = NULL; g->gs[i].len = 0; }
+    for (u32 i = 0; i < g->ngs; i++) { free(g->gs[i].s); g->gs[i].s = NULL; }
     {
         const char *s = (const char *)b + q, *e = s + (size_t)sdw * 4;
         for (u32 i = 0; i < counts[2] && s < e; i++) {

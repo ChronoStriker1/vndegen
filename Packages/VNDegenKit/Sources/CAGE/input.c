@@ -249,15 +249,15 @@ static int op_mouse_register(AG *g) {
     Input *in = &g->in;
     in->mouseInterval = arg_i(g, 1);
     in->mouseTarget = (u32)arg_i(g, 2);
-    in->mouseLast = vm_now(g);
+    in->mouseLast = g->now;
     in->mouseOwner = g->top;
     return OP_NEXT;
 }
 
 static int op_mouse_dispatch(AG *g) {
     Input *in = &g->in;
-    if ((i32)(vm_now(g) - in->mouseLast) < in->mouseInterval && !in->skip) return OP_NEXT;
-    in->mouseLast = vm_now(g);
+    if ((i32)(g->now - in->mouseLast) < in->mouseInterval && !in->skip) return OP_NEXT;
+    in->mouseLast = g->now;
     if (in->mouseTarget == 0xffffffffu) return OP_NEXT;
     vm_call_local(g, in->mouseTarget);
     return OP_JUMP;
@@ -279,7 +279,7 @@ enum { LATCH_POLL_GAP_MS = 200 };
 
 static int op_buttons(AG *g) {
     Input *in = &g->in;
-    u32 now = vm_now(g);
+    u32 now = g->now;
     if (now - in->pollAt > LATCH_POLL_GAP_MS) in->latch = 0;
     in->pollAt = now;
     arg_set_i(g, 1, (i32)(in->buttons | in->latch));
@@ -297,7 +297,7 @@ static int op_sleep(AG *g) {
     i32 ms = arg_i(g, 1);
     if (ms < 1) ms = 1;
     g->wait = W_SLEEP;
-    g->waitUntil = vm_now(g) + (u32)ms;
+    g->waitUntil = g->now + (u32)ms;
     return OP_WAIT;
 }
 

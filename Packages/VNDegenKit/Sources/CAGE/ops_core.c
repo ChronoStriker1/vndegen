@@ -1,7 +1,5 @@
 #include "age.h"
 
-#include <strings.h>
-
 static Frame *cur(AG *g) { return &g->fr[g->top]; }
 
 static int op_mov(AG *g) {
@@ -78,9 +76,6 @@ static int op_call_script(AG *g) {
 }
 
 static int op_nop(AG *g) { (void)g; return OP_NEXT; }
-
-static int op_block_begin(AG *g) { g->blockDepth++; return OP_NEXT; }
-static int op_block_end(AG *g) { if (g->blockDepth > 0) g->blockDepth--; return OP_NEXT; }
 
 static int op_lookup(AG *g) {
     Ref base;
@@ -195,29 +190,19 @@ static int op_random(AG *g) {
 static int op_set_string(AG *g) { arg_set_s(g, 1, arg_s(g, 2)); return OP_NEXT; }
 
 static int op_concat(AG *g) {
-    char *a = ag_strdup(arg_s(g, 2));
-    char *b = ag_strdup(arg_s(g, 3));
-    char *c = ag_fmt("%s%s", a, b);
+    char *c = ag_fmt("%s%s", arg_s(g, 2), arg_s(g, 3));
     arg_set_s(g, 1, c);
-    free(a);
-    free(b);
     free(c);
     return OP_NEXT;
 }
 
 static int op_str_eq(AG *g) {
-    char *a = ag_strdup(arg_s(g, 2));
-    int eq = !strcmp(a, arg_s(g, 3));
-    free(a);
-    arg_set_i(g, 1, eq);
+    arg_set_i(g, 1, !strcmp(arg_s(g, 2), arg_s(g, 3)));
     return OP_NEXT;
 }
 
 static int op_str_ne(AG *g) {
-    char *a = ag_strdup(arg_s(g, 2));
-    int eq = !strcmp(a, arg_s(g, 3));
-    free(a);
-    arg_set_i(g, 1, !eq);
+    arg_set_i(g, 1, strcmp(arg_s(g, 2), arg_s(g, 3)) != 0);
     return OP_NEXT;
 }
 
@@ -231,7 +216,7 @@ static int op_to_string(AG *g) {
     return OP_NEXT;
 }
 
-static int op_time(AG *g) { arg_set_i(g, 1, (i32)vm_now(g)); return OP_NEXT; }
+static int op_time(AG *g) { arg_set_i(g, 1, (i32)g->now); return OP_NEXT; }
 
 static int op_initial_run(AG *g) { arg_set_i(g, 1, g->initialRun); return OP_NEXT; }
 
@@ -290,14 +275,13 @@ static int op_switch_jump(AG *g) {
     return OP_JUMP;
 }
 
-static Queue *queue(AG *g, Queue *set, i32 id) {
-    (void)g;
+static Queue *queue(Queue *set, i32 id) {
     if (id < 0 || id > 10) return NULL;
     return &set[id];
 }
 
 static int op_queue_reset(AG *g) {
-    Queue *q = queue(g, g->q, arg_i(g, 1));
+    Queue *q = queue(g->q, arg_i(g, 1));
     if (q) q->head = q->count = 0;
     return OP_NEXT;
 }
@@ -311,13 +295,13 @@ static void queue_push(Queue *q, i32 v) {
 }
 
 static int op_queue_push(AG *g) {
-    Queue *q = queue(g, g->q, arg_i(g, 1));
+    Queue *q = queue(g->q, arg_i(g, 1));
     if (q) queue_push(q, arg_i(g, 2));
     return OP_NEXT;
 }
 
 static int op_queue_pop(AG *g) {
-    Queue *q = queue(g, g->q, arg_i(g, 1));
+    Queue *q = queue(g->q, arg_i(g, 1));
     if (!q || !q->count) { arg_set_i(g, 2, 0); return OP_NEXT; }
     i32 v = q->v[q->head++];
     q->count--;
@@ -327,19 +311,19 @@ static int op_queue_pop(AG *g) {
 }
 
 static int op_stack_reset(AG *g) {
-    Queue *q = queue(g, g->stk, arg_i(g, 1));
+    Queue *q = queue(g->stk, arg_i(g, 1));
     if (q) q->head = q->count = 0;
     return OP_NEXT;
 }
 
 static int op_stack_push(AG *g) {
-    Queue *q = queue(g, g->stk, arg_i(g, 1));
+    Queue *q = queue(g->stk, arg_i(g, 1));
     if (q) queue_push(q, arg_i(g, 2));
     return OP_NEXT;
 }
 
 static int op_stack_pop(AG *g) {
-    Queue *q = queue(g, g->stk, arg_i(g, 1));
+    Queue *q = queue(g->stk, arg_i(g, 1));
     if (!q || !q->count) { arg_set_i(g, 2, 0); return OP_NEXT; }
     i32 v = q->v[q->head + --q->count];
     arg_set_i(g, 2, 1);
@@ -371,8 +355,6 @@ static int op_sort(AG *g) {
     free(key);
     return OP_NEXT;
 }
-
-static int op_mark_frame(AG *g) { (void)g; return OP_NEXT; }
 
 static int op_preload(AG *g) {
     if (!vm_preload(g, (u32)arg_i(g, 1), arg_i(g, 2))) return OP_HALT;
@@ -447,8 +429,6 @@ static int op_prof_load_s(AG *g) {
     return OP_NEXT;
 }
 
-static int op_restore_continue(AG *g) { (void)g; return OP_NEXT; }
-
 static int op_co_handlers(AG *g) {
     Frame *f = cur(g);
     f->handlerA = (u32)arg_i(g, 1);
@@ -515,7 +495,7 @@ static int op_timed_run(AG *g) {
     if (!g->timedRunning) {
         g->timedRunning = true;
         g->timedCursor = 0;
-        g->timedStart = vm_now(g);
+        g->timedStart = g->now;
     }
     if (g->timedCursor >= g->ntimed - 1) {
         g->timedRunning = false;
@@ -524,7 +504,7 @@ static int op_timed_run(AG *g) {
         return OP_NEXT;
     }
     TimedEntry *e = &g->timed[g->timedCursor];
-    u32 el = vm_now(g) - g->timedStart;
+    u32 el = g->now - g->timedStart;
     if (el < e->at && !g->in.skip) {
         g->wait = W_TIMED;
         g->waitUntil = g->timedStart + e->at;
@@ -595,11 +575,10 @@ void ops_core_register(void) {
     vm_register(0x1a8, op_nop);
     vm_register(0x1b0, op_copy_dwords);
     vm_register(0x1c8, op_to_string);
-    vm_register(0x1f4, op_block_begin);
-    vm_register(0x1f5, op_block_end);
+    vm_register(0x1f4, op_nop);
+    vm_register(0x1f5, op_nop);
     vm_register(0x2c5, op_byte_len);
     vm_register(0x2d8, op_fill);
-    (void)op_mark_frame;
     vm_register(0x6, op_preload);
     vm_register(0x8, op_call_preloaded);
     vm_register(0x7b, op_co_handlers);
