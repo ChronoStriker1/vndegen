@@ -25,15 +25,9 @@ static void actor_set_graphic(SG *g, Actor *a, const Res *res) {
 }
 
 static bool cond_holds(SG *g, const EventDef *e, const EventCond *c) {
-    if (c->kind == 0) {
-        bool on;
-        if (c->index >= 65536) on = sg_local_switch(g, e->id, c->index - 65536);
-        else on = c->index >= 0 && c->index < 1024 && g->switches[c->index];
-        return on == (c->value == 0);
-    }
-    if (c->kind == 1) {
-        i32 v = c->index >= 0 && c->index < 1024 ? g->vars[c->index] : 0;
-        return v == c->value;
+    if (c->kind == 0 || c->kind == 1) {
+        SgaCond sc = {c->kind, c->op, c->index, c->value, {{0}}};
+        return sga_cond_holds(g, e->id, &sc);
     }
     return true;
 }

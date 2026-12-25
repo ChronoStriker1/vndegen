@@ -524,12 +524,28 @@ static void test_picture_fade_move(void) {
     free_bare(g);
 }
 
+static void test_event_sheet_op(void) {
+    SG *g = bare_game();
+    EventSheet sheets[2] = {0};
+    sheets[1].condCount = 1;
+    sheets[1].conds[0] = (EventCond){.kind = 1, .op = 2, .index = 0, .value = 1};
+    EventDef ev = {.sheets = sheets, .sheetCount = 2};
+    g->vars[0] = 2;
+    CHECK(event_sheet(g, &ev) == 1);
+    sheets[1].conds[0].op = 3;
+    CHECK(event_sheet(g, &ev) == 0);
+    sheets[1].conds[0].op = 1;
+    CHECK(event_sheet(g, &ev) == 1);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
     test_choice_cases();
     test_shake();
     test_picture_fade_move();
+    test_event_sheet_op();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");
