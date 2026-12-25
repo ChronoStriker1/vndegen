@@ -482,11 +482,79 @@ static void test_truncated_or_unreadable_save_not_overwritten_and_roundtrip(void
     rm_tree(dir);
 }
 
+static void test_bgv_volume_and_mute_updates_playing_loop(void) {
+    char tmpl[] = "/tmp/anim_bgv_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+    char *bgmDir = an_fmt("%s/bgm", dir);
+    assert(an_mkdirs(bgmDir));
+    free(bgmDir);
+    size_t oggSize = 0;
+    u8 *ogg = an_read_file(AN_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    char *dstOgg = an_fmt("%s/bgm/loop_a.eog", dir);
+    assert(an_write_file(dstOgg, ogg, oggSize));
+    free(dstOgg);
+    free(ogg);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    a->volume[0] = 100;
+    a->bgvVolume[0] = 100;
+    a->talkVolume[0] = 20;
+    a->soundTag = 'a';
+    an_snd_play(a, CH_BGV0, "loop_a", true, true);
+    a->soundTag = 0;
+
+    float fullPeak = peak_audio(v, 1024);
+    assert(fullPeak > 0.05f);
+
+    an_volume_open(a);
+    a->volumeChar = 0;
+    a->mx = 1110;
+    a->my = 440;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->bgvMute[0] == true);
+    assert(peak_audio(v, 1024) == 0.0f);
+
+    a->mx = 1110;
+    a->my = 440;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->bgvMute[0] == false);
+    a->dragSlider = 6;
+    a->mx = 680 + 9 + 125;
+    a->my = 473;
+    a->down = false;
+    assert(an_screens_input(a));
+    assert(a->bgvVolume[0] == 25);
+    float quarterPeak = peak_audio(v, 1024);
+    assert(quarterPeak > 0.01f && fabsf(quarterPeak - fullPeak * 0.25f) < 0.01f);
+
+    a->mx = 480;
+    a->my = 140;
+    a->clicked = true;
+    assert(an_screens_input(a));
+    assert(a->mute[0] == true);
+    assert(peak_audio(v, 1024) == 0.0f);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
     test_movie_sound_respects_master_volume_and_mute();
     test_truncated_or_unreadable_save_not_overwritten_and_roundtrip();
+    test_bgv_volume_and_mute_updates_playing_loop();
     printf("all anim tests passed\n");
     return 0;
 }

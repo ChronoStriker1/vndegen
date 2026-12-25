@@ -398,6 +398,7 @@ int an_voice_tab(const AN *a, char letter);
 void an_snd_mix(AN *a, float *out, int frames);
 void an_snd_lock(AN *a, bool lock);
 void an_snd_set_volume(AN *a, int channel, float volume);
+void an_snd_update_bgv(AN *a);
 void an_snd_set_movie_volume(AN *a, float volume);
 void an_volume_tests_stop(AN *a);
 float an_channel_volume(AN *a, int channel, const char *name, int tag);
