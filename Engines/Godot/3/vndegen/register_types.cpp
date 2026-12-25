@@ -2,29 +2,8 @@
 
 #include <vngd.h>
 
+#include "../../vngd_exports.h"
 #include "../../vngd_steam.h"
-
-// The module exists for vngd.h, and registers GodotSteam's Steam class for the games that use it.
-// Nothing in Godot calls the vngd.h functions, so this table keeps a linker from leaving them out of a library built
-// from Godot's static archives.
-__attribute__((used)) static const void *vngd_functions[] = {
-	(const void *)&vngd_start,
-	(const void *)&vngd_iterate,
-	(const void *)&vngd_resize,
-	(const void *)&vngd_key,
-	(const void *)&vngd_text,
-	(const void *)&vngd_mouse_move,
-	(const void *)&vngd_mouse_button,
-	(const void *)&vngd_wheel,
-	(const void *)&vngd_joy_button,
-	(const void *)&vngd_joy_axis,
-	(const void *)&vngd_set_paused,
-	(const void *)&vngd_set_speed,
-	(const void *)&vngd_request_quit,
-	(const void *)&vngd_picture_size,
-	(const void *)&vngd_stop,
-	(const void *)&vngd_problem,
-};
 
 bool vngd::steam_wanted = false;
 static vngd::Steam *steam = nullptr;

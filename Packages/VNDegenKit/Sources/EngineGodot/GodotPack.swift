@@ -395,7 +395,7 @@ nonisolated extension GodotPack {
     }
 }
 
-nonisolated private extension FileHandle {
+nonisolated extension FileHandle {
     func read(at offset: UInt64, count: Int) -> Data? {
         guard let data = read(at: offset, upTo: count), data.count == count else { return nil }
         return data

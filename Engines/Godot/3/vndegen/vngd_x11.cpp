@@ -4,7 +4,6 @@
 #include "vngd_platform.h"
 
 #include "core/os/main_loop.h"
-#include "main/main.h"
 
 #include <vngd.h>
 
