@@ -643,7 +643,8 @@ bool Engine::pollSelect() {
         int dir = k == VNNS_KEY_DOWN ? 1 : k == VNNS_KEY_UP ? -1 : 0;
         if (!dir) continue;
         int n = int(selectRows_.size());
-        int h = selectHover_;
+        if (n <= 0) continue;
+        int h = selectHover_ < 0 ? (dir > 0 ? -1 : 0) : selectHover_;
         for (int step = 0; step < n; step++) {
             h = (h + dir + n) % n;
             if (selectRows_[size_t(h)] >= 0) break;

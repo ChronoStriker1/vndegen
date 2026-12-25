@@ -442,6 +442,24 @@ static void testTextExBtnInitialHover() {
     vnns_set_glyph_function(nullptr, nullptr);
 }
 
+static void testSelectFirstUpSelectsLast() {
+    TempDir dir("vnns-select-up");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "selnum %0,\"One\",\"Two\",\"Three\"\n"
+           "click\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    assert(engine.wait_ == vnns::WaitKind::Select);
+    assert(engine.selectHover_ == -1);
+    engine.key(VNNS_KEY_UP, true);
+    engine.key(VNNS_KEY_UP, false);
+    assert(engine.step(16));
+    assert(engine.selectHover_ == 2);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -452,5 +470,6 @@ int main() {
     testRestingPointerDoesNotOverrideKeys();
     testStopFadeAtZeroGain();
     testTextExBtnInitialHover();
+    testSelectFirstUpSelectsLast();
     return 0;
 }
