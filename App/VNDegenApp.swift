@@ -210,6 +210,7 @@ struct VNDegenApp: App {
                 await DebugHooks.run(hub)
                 #endif
                 await hub.refreshLibrary()
+                #if DEBUG
                 // `-autolaunch "<folder name>"` starts a game directly, for testing.
                 if let name = UserDefaults.standard.string(forKey: "autolaunch") {
                     let id = GameID(name)
@@ -218,7 +219,6 @@ struct VNDegenApp: App {
                     }
                     hub.launch(id)
                 }
-                #if DEBUG
                 await DebugHooks.playInput(hub)
                 #endif
             }
