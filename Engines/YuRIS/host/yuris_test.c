@@ -536,11 +536,152 @@ static void test_movie_audio_does_not_skip_samples(void) {
     free_save_yr(y);
 }
 
+static void w16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
+static void w32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
+
+static void write_file_bytes(const char *path, const void *data, size_t n) {
+    FILE *f = fopen(path, "wb");
+    assert(f != NULL);
+    assert(fwrite(data, 1, n, f) == n);
+    fclose(f);
+}
+
+static void test_yrrun_releases_click_at_1016ms(void) {
+    char dir[] = "/tmp/yuris_yrrun_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    char ysbin[512];
+    snprintf(ysbin, sizeof ysbin, "%s/ysbin", dir);
+    assert(mkdir(ysbin, 0700) == 0);
+
+    u8 ysc[256];
+    size_t o = 0;
+    memcpy(ysc + o, "YSCM", 4); o += 4;
+    w32(ysc + o, 480); o += 4;
+    w32(ysc + o, 8); o += 4;
+    w32(ysc + o, 0); o += 4;
+    const char *cmds[] = { "LOOP", "IF", "ELSE", "IFEND", "LOOPBREAK", "LOOPEND", "WAIT", "END" };
+    for (int i = 0; i < 8; i++) {
+        size_t l = strlen(cmds[i]) + 1;
+        memcpy(ysc + o, cmds[i], l); o += l;
+        if (i == 1) {
+            ysc[o++] = 1;
+            memcpy(ysc + o, "SET", 4); o += 4;
+            ysc[o++] = 0; ysc[o++] = 0;
+        } else {
+            ysc[o++] = 0;
+        }
+    }
+    char path[600];
+    snprintf(path, sizeof path, "%s/ysc.ybn", ysbin);
+    write_file_bytes(path, ysc, o);
+
+    u8 ystl[64];
+    memset(ystl, 0, sizeof ystl);
+    memcpy(ystl, "YSTL", 4);
+    w32(ystl + 4, 480);
+    w32(ystl + 8, 1);
+    const char *sname = "system_start.yst";
+    u32 slen = (u32)strlen(sname);
+    w32(ystl + 12, 0);
+    w32(ystl + 16, slen);
+    memcpy(ystl + 20, sname, slen);
+    snprintf(path, sizeof path, "%s/yst_list.ybn", ysbin);
+    write_file_bytes(path, ystl, 20 + slen + 20);
+
+    u8 ysl[12 + 1024];
+    memset(ysl, 0, sizeof ysl);
+    memcpy(ysl, "YSLB", 4);
+    w32(ysl + 4, 480);
+    w32(ysl + 8, 0);
+    snprintf(path, sizeof path, "%s/ysl.ybn", ysbin);
+    write_file_bytes(path, ysl, sizeof ysl);
+
+    u8 ysv[10];
+    memset(ysv, 0, sizeof ysv);
+    memcpy(ysv, "YSVR", 4);
+    w32(ysv + 4, 480);
+    w16(ysv + 8, 0);
+    snprintf(path, sizeof path, "%s/ysv.ybn", ysbin);
+    write_file_bytes(path, ysv, sizeof ysv);
+
+    u8 ins[][4] = {
+        { 0, 0, 0, 0 },
+        { 1, 1, 0, 0 },
+        { 4, 0, 0, 0 },
+        { 3, 0, 0, 0 },
+        { 6, 0, 0, 0 },
+        { 5, 0, 0, 0 },
+        { 0, 0, 0, 0 },
+        { 1, 1, 0, 0 },
+        { 6, 0, 0, 0 },
+        { 2, 0, 0, 0 },
+        { 4, 0, 0, 0 },
+        { 3, 0, 0, 0 },
+        { 5, 0, 0, 0 },
+        { 7, 0, 0, 0 },
+    };
+    u8 tok[13] = { 'H', 3, 0, '@', 125, 0, 'B', 1, 0, 0, '>', 0, 0 };
+    u32 nins = (u32)(sizeof ins / sizeof ins[0]);
+    u32 codeSz = nins * 4;
+    u32 argsSz = 2 * 12;
+    u32 dataSz = 13;
+    u32 lineSz = nins * 4;
+    u8 yst[512];
+    memset(yst, 0, sizeof yst);
+    memcpy(yst, "YSTB", 4);
+    w32(yst + 4, 480);
+    w32(yst + 8, nins);
+    w32(yst + 12, codeSz);
+    w32(yst + 16, argsSz);
+    w32(yst + 20, dataSz);
+    w32(yst + 24, lineSz);
+    memcpy(yst + 32, ins, codeSz);
+    u8 *ap = yst + 32 + codeSz;
+    for (int i = 0; i < 2; i++) {
+        w16(ap + i * 12 + 0, 0);
+        w16(ap + i * 12 + 2, 1);
+        w32(ap + i * 12 + 4, 13);
+        w32(ap + i * 12 + 8, 0);
+    }
+    memcpy(ap + argsSz, tok, 13);
+    snprintf(path, sizeof path, "%s/yst00000.ybn", ysbin);
+    write_file_bytes(path, yst, 32 + codeSz + argsSz + dataSz + lineSz);
+
+    char cmd[1024];
+    snprintf(cmd, sizeof cmd, "\"%s\" \"%s\" --ms 1200 --hz 60 1016:click:100,100", YRRUN_PATH, dir);
+    FILE *p = popen(cmd, "r");
+    assert(p != NULL);
+    char out[256] = "";
+    size_t got = fread(out, 1, sizeof out - 1, p);
+    out[got] = 0;
+    int st = pclose(p);
+    assert(st == 0);
+    assert(strstr(out, "ended") != NULL);
+
+    snprintf(cmd, sizeof cmd, "\"%s\" \"%s\" --ms 1200 --hz 120 1016:click:100,100", YRRUN_PATH, dir);
+    p = popen(cmd, "r");
+    assert(p != NULL);
+    got = fread(out, 1, sizeof out - 1, p);
+    out[got] = 0;
+    st = pclose(p);
+    assert(st == 0);
+    assert(strstr(out, "ended") != NULL);
+
+    snprintf(path, sizeof path, "%s/ysc.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/yst_list.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/ysl.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/ysv.ybn", ysbin); unlink(path);
+    snprintf(path, sizeof path, "%s/yst00000.ybn", ysbin); unlink(path);
+    rmdir(ysbin);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
     test_loose_japanese_files_override_and_read();
     test_movie_audio_does_not_skip_samples();
+    test_yrrun_releases_click_at_1016ms();
     puts("yuris_test: ok");
     return 0;
 }
