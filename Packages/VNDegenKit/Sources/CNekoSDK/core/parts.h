@@ -19,7 +19,6 @@ struct SaveData;
 
 // Where a part's drawing goes, in the order the frame is drawn.
 enum class Layer {
-    Slot,         // between the scene's picture slots: draw what sits from `fromSlot` up to before `toSlot`
     UnderWindow,  // over the scene, under the message window
     Window,       // inside the message window, over its plate and under its text
     ButtonRow,    // just under the message window's lower row of buttons, while that row shows
@@ -96,8 +95,8 @@ public:
     virtual bool command(PartHost &, const Node &) { return false; }
     // Each frame; true while the part needs the frame drawn again.
     virtual bool step(PartHost &) { return false; }
-    // Drawing at a layer. For Layer::Slot, what sits in slots from `fromSlot` to before `toSlot`.
-    virtual void draw(PartHost &, Canvas &, Layer, int fromSlot, int toSlot) {}
+    // Drawing at a layer.
+    virtual void draw(PartHost &, Canvas &, Layer) {}
     // A slot this part holds (PartHost::holdSlot), drawn where its number puts it among the scene's pictures, at the
     // slot's alpha. Every part is offered every held slot.
     virtual void drawSlot(PartHost &, Canvas &, int slot, float alpha) {}

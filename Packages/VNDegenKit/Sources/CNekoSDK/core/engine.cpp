@@ -3840,14 +3840,14 @@ void Engine::composeScreen(Canvas &out) {
             drawPicture(out, risen, towardX, towardY);
         }
     GamePart *part = menuPart();
-    if (part) part->draw(*partHost_, out, Layer::MenuUnder, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::MenuUnder);
     composeSlots(out);
     composeGallery(out);
     if (viewingImage_) return;
     composeTrackCards(out);
     composeTrackTime(out);
     composeSettingsWidgets(out);
-    if (part) part->draw(*partHost_, out, Layer::Menu, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::Menu);
     bool fromTitle = returnTo_ == "title";
     // `helplast`: hovered help draws after every button, as Test Games 92 and 93 draw their side menu's bubbles over the
     // entry above.
@@ -4014,7 +4014,7 @@ void Engine::composeScreen(Canvas &out) {
             for (int x = 0; x < out.w; x++)
                 for (int c = 0; c < 3; c++) row[x * 4 + c] = uint8_t(std::lround(float(row[x * 4 + c]) * m[c]));
         }
-    if (part) part->draw(*partHost_, out, Layer::Screen, 0, 0);
+    if (part) part->draw(*partHost_, out, Layer::Screen);
     if (dialogOpen_) composeDialog(out);
 }
 
@@ -6927,7 +6927,6 @@ void Engine::composeScene(Canvas &out, const Sprites &sprites) {
     for (const auto &[slot, s] : sprites) {
         if (!s.image && !s.held) continue;
         composeSplashes(out, drawnTo, slot);
-        drawParts(out, Layer::Slot, drawnTo, slot);
         drawnTo = slot;
         if (s.held) {
             // A part's own slot, which the part draws.
@@ -7011,7 +7010,6 @@ void Engine::composeScene(Canvas &out, const Sprites &sprites) {
         draw(middleX + dx, middleY + dy, v.scaleX * zoom, v.scaleY * zoom, s.waveOn ? &shifts : nullptr);
     }
     composeSplashes(out, drawnTo, INT_MAX);
-    drawParts(out, Layer::Slot, drawnTo, INT_MAX);
 }
 
 void Engine::compose() {

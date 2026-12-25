@@ -258,7 +258,7 @@ public:
         hover(host);
     }
 
-    void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &host, Canvas &out, Layer layer) override {
         if (layer != Layer::Screen) return;
         if (staff_) {
             drawStaff(host, out);

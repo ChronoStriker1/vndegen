@@ -785,7 +785,7 @@ private:
     void releasePartSlot(int slot);
     bool partSlotHeld(int slot) const;
     bool replayOff(const std::string &action) const;
-    void drawParts(Canvas &out, Layer layer, int fromSlot = 0, int toSlot = 0);
+    void drawParts(Canvas &out, Layer layer);
     void finishPartScreen(int result);
     // VNDegen's own lines beside a save, read only when they were written with it: game parts' state, and in a story
     // table's game the exact place in the story, the last choice's or screen's result, and the part screen open.

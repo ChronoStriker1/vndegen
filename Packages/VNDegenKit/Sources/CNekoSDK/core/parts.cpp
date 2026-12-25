@@ -53,7 +53,7 @@ public:
         if (onMenu_) spots.push_back({405, 405});
         return false;
     }
-    void draw(PartHost &, Canvas &out, Layer layer, int, int) override {
+    void draw(PartHost &, Canvas &out, Layer layer) override {
         if (layer == Layer::MenuUnder) fill(out, 300, 300, 20, 0, 0, 255);
         if (layer == Layer::Menu) fill(out, 400, 400, 10, menuPresses_ ? 255 : 0, 0, menuPresses_ ? 0 : 255);
         if (layer == Layer::Screen && menuPresses_ >= 2) fill(out, 0, 0, 20, 0, 0, 255);
@@ -282,10 +282,10 @@ bool Engine::partCommand(const Node &n) {
     return false;
 }
 
-void Engine::drawParts(Canvas &out, Layer layer, int fromSlot, int toSlot) {
+void Engine::drawParts(Canvas &out, Layer layer) {
     for (auto &[name, part] : parts_) {
         if (layer == Layer::Screen && part.get() != partScreen_) continue;
-        part->draw(*partHost_, out, layer, fromSlot, toSlot);
+        part->draw(*partHost_, out, layer);
     }
 }
 
