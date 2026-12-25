@@ -947,6 +947,28 @@ static void test_satool_codec_missing(const char *satool) {
     rm_tree(dir);
 }
 
+static void test_satool_box_write_failure(const char *satool) {
+    char dir[] = "/tmp/satest-box-XXXXXX";
+    assert(mkdtemp(dir));
+    u8 body[4] = {1, 2, 3, 4};
+    TestFile entries[1] = {{"e0", body, sizeof body}};
+    size_t boxSize = 0;
+    u8 *boxData = make_box(entries, 1, &boxSize);
+    TestFile vfsFiles[1] = {{"x.box", boxData, boxSize}};
+    char *vfsPath = sa_fmt("%s/box.vfs", dir);
+    write_vfs(vfsPath, vfsFiles, 1);
+    free(vfsPath);
+    free(boxData);
+
+    char *badOut = sa_fmt("%s/missing-folder", dir);
+    char *args[] = {(char *)satool, dir, "box", "x.box", badOut, NULL};
+    char out[512];
+    int rc = run_tool(satool, args, out, sizeof out);
+    assert(rc == 1);
+    free(badOut);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -961,7 +983,10 @@ int main(int argc, char **argv) {
     test_shop_hover_over_100_items();
     test_pcsave_clears_previous_maps();
     test_sidecar_roundtrip_and_truncation();
-    if (satool) test_satool_codec_missing(satool);
+    if (satool) {
+        test_satool_codec_missing(satool);
+        test_satool_box_write_failure(satool);
+    }
     printf("satest: all passed\n");
     return 0;
 }

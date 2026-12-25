@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
         } else {
             for (int i = 0; i < b.count; i++) {
                 char *p = sa_fmt("%s/%s", argv[4], b.e[i].name);
-                sa_write_file(p, b.e[i].data, b.e[i].size);
+                if (!sa_write_file(p, b.e[i].data, b.e[i].size)) rc = 1;
                 free(p);
             }
             printf("%d entries\n", b.count);
