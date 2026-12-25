@@ -194,7 +194,7 @@ public final class LockService {
     @discardableResult
     public func setPasscode(_ passcode: String?) -> Bool {
         guard let passcode else {
-            keychain.delete()
+            guard keychain.delete() else { return false }
             record = nil
             hasPasscode = false
             passcodeUnreadable = false
@@ -289,7 +289,8 @@ nonisolated struct KeychainItem {
         return SecItemAdd(query.merging(values) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
-    func delete() {
-        SecItemDelete(query as CFDictionary)
+    func delete() -> Bool {
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
