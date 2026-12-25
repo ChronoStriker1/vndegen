@@ -127,7 +127,7 @@ void s3_cmd_open_menu(S3 *s) {
     s->wait = S3_WAIT_MENU;
 }
 
-static void wait_ms(S3 *s, u32 ms, bool keyCancels) {
+void s3_wait_ms(S3 *s, u32 ms, bool keyCancels) {
     s->wait = S3_WAIT_TIME;
     s->waitUntil = s->clockMs + ms;
     s->waitArg[0] = keyCancels;
@@ -135,7 +135,7 @@ static void wait_ms(S3 *s, u32 ms, bool keyCancels) {
     s->pressedMask = 0;
 }
 
-static void start_fade(S3 *s, bool in, bool white, int frames16, bool keyCancels) {
+void s3_start_fade(S3 *s, bool in, bool white, int frames16, bool keyCancels) {
     memcpy(s->shownPal, s->pal, sizeof s->pal); // a fade shows the palette being drawn with
     s->fadeWhite = white;
     s->wait = S3_WAIT_FADE;
@@ -843,7 +843,7 @@ static void cmd_P(S3 *s) {
         int sub = s3_byte(s);
         args(s, sub < 2 ? "e" : "ee", a);
         bool in = sub == 0 || sub == 2;
-        start_fade(s, in, k == 'W', a[0].v, sub >= 2 && a[1].v);
+        s3_start_fade(s, in, k == 'W', a[0].v, sub >= 2 && a[1].v);
         return;
     }
     case 'G': args(s, "eee", a); for (int i = 0; i < a[2].v; i++) for (int c = 0; c < 3; c++) put(s, &a[0], i * 3 + c, s->pal[(a[1].v + i) & 255][c]); return;
@@ -1009,8 +1009,8 @@ static void cmd_Z(S3 *s) {
         case 3: put(s, &a[0], 0, (u16)(t * 30 / 1000)); s->polls++; break;
         case 4: put(s, &a[0], 0, (u16)(t * 60 / 1000)); s->polls++; break;
         case 5: put(s, &a[0], 0, (u16)(t / 10)); s->polls++; break;
-        case 20: wait_ms(s, a[0].v, false); break;
-        case 21: wait_ms(s, a[0].v, true); break;
+        case 20: s3_wait_ms(s, a[0].v, false); break;
+        case 21: s3_wait_ms(s, a[0].v, true); break;
         }
         return;
     }
@@ -1078,7 +1078,7 @@ static void cmd_Y(S3 *s) {
     case 3:
         if (a[1].v == 10000) s->y3Cancel = false;
         else if (a[1].v == 10001) s->y3Cancel = true;
-        else wait_ms(s, (u32)a[1].v * 1000 / 60, s->y3Cancel);
+        else s3_wait_ms(s, (u32)a[1].v * 1000 / 60, s->y3Cancel);
         return;
     case 4: s->rand = s->rand * 1103515245u + 12345u; rnd(s, a[1].v <= 1 ? a[1].v : (u16)(1 + (s->rand >> 16) % a[1].v)); return;
     default: unimpl(s, "Y"); return;

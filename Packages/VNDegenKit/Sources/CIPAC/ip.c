@@ -78,6 +78,8 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
         free(t);
         return NULL;
     }
+    for (int i = 0; i < t->store.skippedCount; i++)
+        ip_log(t, "skipped unreadable archive %s", t->store.skipped[i]);
     game_info(&t->store, NULL, &t->title);
     if (!t->title) t->title = ip_strdup("");
     t->W = 800;
@@ -168,7 +170,9 @@ static void window_button(IP *t, int id) {
     switch (id) {
     case 0x6c: ui_open(t, UI_SAVE); break;
     case 0x6d: ui_open(t, UI_LOAD); break;
-    case 0x69: save_slot(t, 99); break;
+    case 0x69:
+        if (!save_slot(t, 99)) ip_log(t, "quick save failed");
+        break;
     case 0x6a:
         if (save_exists(t, 99)) load_slot(t, 99);
         break;

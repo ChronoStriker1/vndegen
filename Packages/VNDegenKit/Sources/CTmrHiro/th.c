@@ -48,6 +48,8 @@ VNTH *vnth_open(const VNTHConfig *cfg, char *err, size_t errSize) {
     t->startTime = cfg->startTime ? cfg->startTime : (long long)time(NULL);
     t->rng = (u32)t->startTime;
     if (!store_open(&t->store, t->gameDir, err, errSize)) goto fail;
+    for (int i = 0; i < t->store.skippedCount; i++)
+        th_log(t, "skipped unreadable archive %s", t->store.skipped[i]);
     if (!load_ini(&t->store, &t->sys, "_system")) {
         if (err) snprintf(err, errSize, "This game's _system settings couldn't be read.");
         store_close(&t->store);

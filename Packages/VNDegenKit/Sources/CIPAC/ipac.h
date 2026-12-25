@@ -74,6 +74,8 @@ typedef struct Store {
     FILE **files;
     int fileCount;
     PakGroup groups[PK_KINDS];
+    char **skipped;
+    int skippedCount;
 } Store;
 
 bool store_open(Store *s, const char *gameDir, char *err, size_t errSize);

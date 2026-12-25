@@ -103,7 +103,8 @@ static void call_chapter(N2 *n, Thread *t, const char *path, const char *name) {
         n2_fail(n, "The game's script has no chapter %s in %s.", name ? name : "main", path);
         return;
     }
-    push_frame(n, t, c, NULL, 0, false);
+    if (!push_frame(n, t, c, NULL, 0, false))
+        n2_fail(n, "the scripts called functions too deeply (%s)", name ? name : "main");
 }
 
 static void call_scene(N2 *n, Thread *t, const char *spec) {
@@ -129,7 +130,8 @@ static void call_scene(N2 *n, Thread *t, const char *spec) {
         n2_fail(n, "The game's script has no scene %s.", spec);
         return;
     }
-    push_frame(n, t, c, NULL, 0, false);
+    if (!push_frame(n, t, c, NULL, 0, false))
+        n2_fail(n, "the scripts called functions too deeply (%s)", spec);
 }
 
 static Value arith(int op, Value a, Value b) {

@@ -24,19 +24,6 @@ lgpl="$(dirname "$notices")/How VNDegen meets the LGPL.txt"
 temps=()
 trap 'rm -rf ${temps[@]+"${temps[@]}"}' EXIT
 
-fetch() { # <file name> <sha256> <url>
-  local file="$cache/$1"
-  mkdir -p "$cache"
-  exec 8>"$cache/.fetch.lock"
-  lockf 8
-  if ! echo "$2  $file" | shasum -a 256 -c --status 2>/dev/null; then
-    curl -fsSL "$3" -o "$file.part"
-    echo "$2  $file.part" | shasum -a 256 -c --status || { echo "$1 checksum mismatch" >&2; exit 1; }
-    mv "$file.part" "$file"
-  fi
-  exec 8>&-
-}
-
 install() { # <version> <sha256> <folder> <python line>
   local version=$1 sum=$2 folder=$3 py=$4 key
   local out="$dest/$folder" tarball="$cache/renpy-$version-sdk.tar.bz2"
@@ -49,7 +36,7 @@ install() { # <version> <sha256> <folder> <python line>
   fi
   local part="$artifact_stage/outputs/$folder"
   echo "Ren'Py $version -> $out"
-  fetch "renpy-$version-sdk.tar.bz2" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-sdk.tar.bz2"
+  artifact_fetch "$tarball" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-sdk.tar.bz2" "$cache/.fetch.lock"
   local work sdk
   work=$(mktemp -d)
   temps+=("$work")
@@ -149,7 +136,7 @@ install_ios() { # <version> <sha256>
   fi
   local part="$artifact_stage/outputs/ios"
   echo "Ren'Py $version renios -> $out"
-  fetch "renpy-$version-renios.zip" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-renios.zip"
+  artifact_fetch "$cache/renpy-$version-renios.zip" "$sum" "https://www.renpy.org/dl/$version/renpy-$version-renios.zip" "$cache/.fetch.lock"
   local work prebuilt config library libraries
   work=$(mktemp -d)
   temps+=("$work")

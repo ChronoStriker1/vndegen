@@ -118,7 +118,10 @@ bool store_open(Store *s, const char *gameDir, char *err, size_t errSize) {
     for (int i = 0; i < count; i++) {
         char path[2048];
         snprintf(path, sizeof path, "%s/%s", real, names[i]);
-        pak_read(s, path, pak_kind(names[i]));
+        if (!pak_read(s, path, pak_kind(names[i]))) {
+            s->skipped = ip_realloc(s->skipped, sizeof(char *) * (size_t)(s->skippedCount + 1));
+            s->skipped[s->skippedCount++] = ip_strdup(names[i]);
+        }
         free(names[i]);
     }
     free(names);
@@ -134,6 +137,8 @@ bool store_open(Store *s, const char *gameDir, char *err, size_t errSize) {
 void store_close(Store *s) {
     for (int i = 0; i < s->fileCount; i++) fclose(s->files[i]);
     free(s->files);
+    for (int i = 0; i < s->skippedCount; i++) free(s->skipped[i]);
+    free(s->skipped);
     for (int k = 0; k < PK_KINDS; k++) {
         for (int i = 0; i < s->groups[k].count; i++) free(s->groups[k].entries[i].key);
         free(s->groups[k].entries);

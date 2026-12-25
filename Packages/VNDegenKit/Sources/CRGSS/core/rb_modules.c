@@ -39,7 +39,7 @@ static VALUE f_load_data(VALUE self, VALUE path) {
     (void)self;
     VALUE data = rgss_read_file(path, NULL);
     // XP's data was dumped by Ruby 1.8, whose strings carry no encoding; rgss.rb tags them as UTF-8 as they load.
-    return rb_funcall(rb_mKernel, rb_intern("rgss_marshal_load"), 1, data);
+    return rb_funcall(rb_const_get(rb_cObject, rb_intern("Marshal")), rb_intern("load"), 1, data);
 }
 
 static VALUE f_save_data(VALUE self, VALUE obj, VALUE path) {
@@ -149,17 +149,6 @@ char *rgss_run_ruby(const char *code, bool *failed) {
 }
 
 static void update_frame(void) {
-    char *code = host_take_eval();
-    if (code) {
-        int state = 0;
-        rb_eval_string_protect(code, &state);
-        if (state) {
-            VALUE message = rb_funcall(rb_errinfo(), rb_intern("full_message"), 0);
-            rgss_log("eval failed: %s", StringValueCStr(message));
-            rb_set_errinfo(Qnil);
-        }
-        free(code);
-    }
     ensure_screen();
     // Faster than its frame rate, the game composites only the frames that are shown.
     if (host_frame_hidden()) {

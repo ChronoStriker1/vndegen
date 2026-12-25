@@ -89,3 +89,22 @@ artifact_commit_uncached() {
   rm -rf "$artifact_stage"
   artifact_stage=
 }
+
+artifact_fetch() {
+  local file=$1 sum=$2 url=$3 lock=${4:-$1.lock}
+  local hash=(shasum -a 256)
+  command -v shasum >/dev/null || hash=(sha256sum)
+  mkdir -p "$(dirname "$file")" "$(dirname "$lock")"
+  exec 8>"$lock"
+  if command -v lockf >/dev/null; then lockf 8; else flock 8; fi
+  if ! echo "$sum  $file" | "${hash[@]}" -c --status >/dev/null 2>&1; then
+    curl -fsSL "$url" -o "$file.part"
+    echo "$sum  $file.part" | "${hash[@]}" -c --status >/dev/null 2>&1 || {
+      echo "error: $(basename "$file") checksum mismatch" >&2
+      exec 8>&-
+      exit 1
+    }
+    mv "$file.part" "$file"
+  fi
+  exec 8>&-
+}

@@ -18,6 +18,8 @@ struct ShadowRects {
 ShadowRects shadowRects(int imageW, int imageH, bool eight, int patterns, int direction, int pattern, int tile, int tileX,
                         int tileY);
 
+Blend blendFor(int blend);
+
 void drawFog(Canvas &canvas, const Bitmap &image, const Fog &fog, int camX, int camY);
 
 class MapRenderer {

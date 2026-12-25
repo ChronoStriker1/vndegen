@@ -111,7 +111,10 @@ static void read_ini(PJ *p, Game *g) {
         pj_ini_free(&c);
         free(d);
     }
-    if (!g->rowCount) g->rows[g->rowCount++] = (Row){99, 10, 1, 10, 30};
+    if (!g->rowCount) {
+        pj_log(p, "mg02_ini.txt missing or has no StageSetting; using defaults");
+        g->rows[g->rowCount++] = (Row){99, 10, 1, 10, 30};
+    }
 }
 
 static Row stage_row(Game *g) {

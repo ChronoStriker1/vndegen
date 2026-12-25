@@ -207,17 +207,14 @@ bool s3_save_load(S3 *s, int slot) {
 
     u32 count = s3_le32(d + sv.strings + 4);
     size_t p = sv.strings + 16;
-    if (count > 0 && count <= S3_MAX_STRINGS) s->strCount = (int)count - 1;
-    for (u32 i = 0; i < count && p < sv.n; i++) {
+    s->strCount = (int)count - 1;
+    for (u32 i = 0; i < count; i++) {
         const u8 *e = memchr(d + p, 0, sv.n - p);
-        if (!e) break;
-        if (i < S3_MAX_STRINGS) {
-            free(s->str[i]);
-            s->str[i] = NULL;
-            if (e > d + p) {
-                s->str[i] = s3_alloc((size_t)s->strLen + 1);
-                snprintf(s->str[i], (size_t)s->strLen + 1, "%s", (const char *)d + p);
-            }
+        free(s->str[i]);
+        s->str[i] = NULL;
+        if (e > d + p) {
+            s->str[i] = s3_alloc((size_t)s->strLen + 1);
+            snprintf(s->str[i], (size_t)s->strLen + 1, "%s", (const char *)d + p);
         }
         p = (size_t)(e - d) + 1;
     }
@@ -240,12 +237,12 @@ bool s3_save_load(S3 *s, int slot) {
     const u8 *start = d + sv.stack + 16, *q = start + stackSize;
     S3Frame *frames = s3_alloc(sizeof(S3Frame) * S3_MAX_FRAMES);
     int frameCount = 0;
-    while (q > start && frameCount < S3_MAX_FRAMES) {
-        u8 tag = q[-1];
-        if (tag == 0xee && q - start >= 5) { q -= 5; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_LABEL, .pc = s3_le32(q) }; }
-        else if (tag == 0xff && q - start >= 7) { q -= 7; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_PAGE, .page = (u16)(s3_le16(q) - 1), .pc = s3_le32(q + 2) }; }
-        else if (tag == 0xdd && q - start >= 7) { q -= 7; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_PUSH, .var = s3_le32(q), .value = s3_le16(q + 4) }; }
-        else break;
+    while (q > start) {
+        switch (q[-1]) {
+        case 0xee: q -= 5; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_LABEL, .pc = s3_le32(q) }; break;
+        case 0xff: q -= 7; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_PAGE, .page = (u16)(s3_le16(q) - 1), .pc = s3_le32(q + 2) }; break;
+        case 0xdd: q -= 7; frames[frameCount++] = (S3Frame){ .kind = S3_FRAME_PUSH, .var = s3_le32(q), .value = s3_le16(q + 4) }; break;
+        }
     }
     for (int i = 0; i < frameCount; i++) s->stack[s->sp++] = frames[frameCount - 1 - i];
     free(frames);

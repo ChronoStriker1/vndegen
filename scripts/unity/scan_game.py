@@ -199,17 +199,16 @@ def scan_assembly(path):
 
 def count_internal_calls(path):
     """InternalCall methods in a shipped UnityEngine assembly: the native surface beneath the managed API."""
+    pe = dnfile.dnPE(path, fast_load=False)
     try:
-        pe = dnfile.dnPE(path, fast_load=False)
         md = pe.net.mdtables
         n = 0
         for m in md.MethodDef.rows if md and md.MethodDef else []:
             if m.ImplFlags.miInternalCall:
                 n += 1
-        pe.close()
         return n
-    except Exception:
-        return None
+    finally:
+        pe.close()
 
 
 def scan_serialized(data_dir):
@@ -350,7 +349,11 @@ def scan_game(root):
         result["assembly_errors"] = errs
         icalls, total = {}, 0
         for m in result["engine_modules"]:
-            n = count_internal_calls(os.path.join(managed, m))
+            try:
+                n = count_internal_calls(os.path.join(managed, m))
+            except Exception as e:
+                errs[m] = str(e)
+                continue
             if n:
                 icalls[m] = n
                 total += n

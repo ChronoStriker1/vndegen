@@ -14,6 +14,7 @@ targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-app
 dest=${1:?destination folder, such as build/artemis}
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/lib/artifact-cache.sh"
+. "$root/scripts/lib/rust-build.sh"
 src="$root/Engines/Artemis/art3m1s-core"
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
@@ -22,7 +23,7 @@ header="$root/Packages/VNDegenKit/Sources/CArtemis/include/art3m1s_api.h"
 ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-key=$( (cat "$0" "$header"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
+key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$root/scripts/lib/rust_notices.py" "$header"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
   find art3m1s-core licenses \( -path art3m1s-core/target -o -path art3m1s-core/tests \) -prune -o -type f -print0 |
   LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
 outputs=("$dest/ios" "$dest/licenses")
@@ -37,30 +38,7 @@ if [ -z "$artifact_stage" ]; then
   exit 0
 fi
 
-# rustup comes from Homebrew on these Macs; its cargo, not Homebrew's own, honours the pinned toolchain.
-PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
-command -v rustup >/dev/null || { echo "error: install rustup (brew install rustup)" >&2; exit 1; }
-rust_installed() {
-  local installed target
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || return 1
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || return 1
-  done
-}
-if ! rust_installed; then
-  mkdir -p "$HOME/Library/Caches/VNDegen"
-  exec 8>"$HOME/Library/Caches/VNDegen/rustup.lock"
-  lockf 8
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || rustup toolchain install "$toolchain" --profile minimal
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
-  done
-  exec 8>&-
-fi
+rust_ensure_toolchain
 
 start=$(date +%s)
 work="$dest/.build"
@@ -96,48 +74,16 @@ xcodebuild -create-xcframework \
 (cd "$src" && rustup run "$toolchain" cargo metadata --locked --format-version 1 >"$work/metadata.json")
 (cd "$src" && rustup run "$toolchain" cargo tree --locked --target aarch64-apple-ios --no-default-features --features metal-backend \
   -e normal,build --prefix none --format '{p}' >"$work/crates.txt")
-python3 - "$src" "$root/Engines/Artemis/licenses" "$work" "$artifact_stage/licenses" <<'PY'
-import json, os, re, shutil, sys
+PYTHONPATH="$root/scripts/lib" python3 - "$src" "$root/Engines/Artemis/licenses" "$work" "$artifact_stage/licenses" <<'PY'
+import os, sys
+from rust_notices import collect_crate_notices, write_notice
 src, texts, work, out = sys.argv[1:]
-meta = json.load(open(os.path.join(work, "metadata.json")))
-packages = {(p["name"], p["version"]): p for p in meta["packages"]}
-license_file = re.compile(r"(?i)^(licen[cs]e|copying|notice|unlicense|copyright)")
-def write(name, text):
-    with open(os.path.join(out, name + ".txt"), "w") as f:
-        f.write(text)
 own = open(os.path.join(src, "LICENSE")).read()
-write("Artemis - art3m1s-core", "art3m1s-core, https://github.com/Alphaly2K/art3m1s-core. Its source, with VNDegen's "
+write_notice(out, "Artemis - art3m1s-core", "art3m1s-core, https://github.com/Alphaly2K/art3m1s-core. Its source, with VNDegen's "
       "changes, is Engines/Artemis/art3m1s-core in VNDegen's repository.\n\n" + own)
-missing = []
-seen = set()
-for line in open(os.path.join(work, "crates.txt")):
-    parts = line.split()
-    if len(parts) < 2 or (parts[0], parts[1]) in seen:
-        continue
-    seen.add((parts[0], parts[1]))
-    package = packages[(parts[0], parts[1].lstrip("v"))]
-    folder = os.path.dirname(package["manifest_path"])
-    files = sorted(f for f in os.listdir(folder) if license_file.match(f) and os.path.isfile(os.path.join(folder, f)))
-    title = f"{package['name']} {package['version']}"
-    if folder == src or (folder.startswith(src + os.sep) and not files):
-        continue  # art3m1s-core and its own crates, under its license above
-    header = f"{title}, {package.get('repository') or package.get('homepage') or 'crates.io'}\n"
-    if files:
-        body = "\n\n".join(open(os.path.join(folder, f), errors="replace").read() for f in files)
-    else:
-        expression = package.get("license") or ""
-        chosen = next((spdx for spdx in ("MIT", "Zlib", "Apache-2.0") if re.search(rf"\b{re.escape(spdx)}\b", expression)), None)
-        if not chosen:
-            missing.append(f"{title} ({expression or 'no license'})")
-            continue
-        authors = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in package.get("authors") or []) or f"the {package['name']} authors"
-        body = f"License: {expression}, used under {chosen}.\n\n"
-        if chosen != "Apache-2.0":
-            body += f"Copyright (c) {authors}\n\n"
-        body += open(os.path.join(texts, chosen + ".txt")).read()
-    write(f"Artemis - {title}", header + "\n" + body)
-if missing:
-    sys.exit("error: no license text for " + ", ".join(missing))
+meta = collect_crate_notices(
+    work, out, "Artemis", texts=texts, accepted=("MIT", "Zlib", "Apache-2.0"), own_source=src,
+)
 registry = {p["name"]: os.path.dirname(p["manifest_path"]) for p in meta["packages"]}
 bundled = {
     "shaderc": ["build/shaderc/LICENSE"],
@@ -146,10 +92,10 @@ bundled = {
     "SPIRV-Headers": ["build/spirv-headers/LICENSE"],
 }
 for name, paths in bundled.items():
-    write(f"Artemis - {name} (in shaderc)", "\n\n".join(open(os.path.join(registry["shaderc-sys"], p)).read() for p in paths))
+    write_notice(out, f"Artemis - {name} (in shaderc)", "\n\n".join(open(os.path.join(registry["shaderc-sys"], p)).read() for p in paths))
 cross = os.path.join(registry["spirv-cross-sys"], "native/SPIRV-Cross")
 extra = sorted(os.listdir(os.path.join(cross, "LICENSES")))
-write("Artemis - SPIRV-Cross", open(os.path.join(cross, "LICENSE")).read() + "".join(
+write_notice(out, "Artemis - SPIRV-Cross", open(os.path.join(cross, "LICENSE")).read() + "".join(
     "\n\n" + open(os.path.join(cross, "LICENSES", f)).read() for f in extra))
 print(f"{len(os.listdir(out))} notices")
 PY

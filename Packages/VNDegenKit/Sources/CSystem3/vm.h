@@ -46,6 +46,8 @@ void s3_load_cg(S3 *s, int n, int key, int yOffset);
 void s3_command(S3 *s);
 void s3_cmd_wait_key(S3 *s);
 void s3_cmd_open_menu(S3 *s);
+void s3_wait_ms(S3 *s, u32 ms, bool keyCancels);
+void s3_start_fade(S3 *s, bool in, bool white, int frames16, bool keyCancels);
 void s3_service_wait(S3 *s);
 u32 s3_keymask_now(S3 *s);
 
