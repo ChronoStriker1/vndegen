@@ -8,14 +8,7 @@ import AppKit
 
 @MainActor
 public enum WebLinks {
-    public static var mayOpenPages: Bool { UserDefaults.standard.string(forKey: "debugHooks") == nil && !underTest }
-
-    public static var underTest: Bool {
-        let process = ProcessInfo.processInfo, environment = process.environment
-        return NSClassFromString("XCTestCase") != nil
-            || ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"].contains { environment[$0] != nil }
-            || ["xctest", "swiftpm-testing-helper"].contains(process.processName)
-    }
+    public static var mayOpenPages: Bool { UserDefaults.standard.string(forKey: "debugHooks") == nil }
 
     public nonisolated static func page(_ text: String, mail: Bool = false) -> URL? {
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else { return nil }
