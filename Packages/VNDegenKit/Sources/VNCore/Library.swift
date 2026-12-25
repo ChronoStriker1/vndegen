@@ -603,9 +603,9 @@ struct StoredList<Element: Codable & Sendable & Identifiable & Equatable>: Senda
             let exists = FileManager.default.fileExists(atPath: url.path)
             writable = !exists
             if exists {
-                Logger(subsystem: "com.chronostriker1.vndegen", category: "library")
-                    .error("\(url.lastPathComponent, privacy: .public) read failed, changes will not be saved: \(error.localizedDescription, privacy: .public)")
-                loadProblem = "Changes to \(url.lastPathComponent) will not be saved because it could not be read: \(error.localizedDescription)"
+                let problem = "Changes to \(url.lastPathComponent) will not be saved because it could not be read: \(error.localizedDescription)"
+                Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("\(problem, privacy: .public)")
+                loadProblem = problem
             }
             return []
         }

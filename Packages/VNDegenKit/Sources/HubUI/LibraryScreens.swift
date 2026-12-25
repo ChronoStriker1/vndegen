@@ -205,8 +205,9 @@ struct SettingsView: View {
         let problem = hub.library.builtInFolderProblem
         return HStack(spacing: 12) {
             folderSummary(name: root.lastPathComponent, path: Self.displayPath(root),
-                          status: problem.map { "Unavailable. \($0) \(gameCount(nil)) still listed." } ?? "Built in · \(gameCount(nil))",
-                          unavailable: problem != nil)
+                          status: problem.map { "Unavailable. \($0) \(gameCount(nil)) still listed." }
+                              ?? hub.library.readOnlyProblem ?? "Built in · \(gameCount(nil))",
+                          unavailable: problem != nil || hub.library.readOnlyProblem != nil)
             Spacer()
             Button(FileBrowser.openTitle) { nav.select(.openFolder) }
                 .buttonStyle(.borderless)
