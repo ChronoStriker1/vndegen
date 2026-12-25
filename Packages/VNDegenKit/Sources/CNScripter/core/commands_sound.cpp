@@ -92,6 +92,7 @@ void cmdBgmStop(E &e, const std::string &name) {
     if (name == "stop") {
         e.audio_.stop(AudioMixer::kWave);
         e.waveName_.clear();
+        e.waveLoop_ = false;
     }
 }
 
@@ -144,6 +145,7 @@ void cmdWave(E &e, const std::string &name) {
 void cmdWaveStop(E &e, const std::string &) {
     e.audio_.stop(AudioMixer::kWave);
     e.waveName_.clear();
+    e.waveLoop_ = false;
 }
 
 void cmdDwave(E &e, const std::string &name) {

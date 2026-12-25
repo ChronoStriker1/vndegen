@@ -220,9 +220,45 @@ static void testLoopBgmSaveRoundTrip() {
     assert(!engine.audio_.playing(vnns::AudioMixer::kBgm));
 }
 
+static void testResetClearsWaveAndLogTags() {
+    TempDir dir("vnns-reset-wave");
+    writeWav(dir.path / "rain.wav", 44100, 44100, 12000);
+    std::ofstream(dir.path / "0.txt")
+        << "*define\nglobalon\ngame\n*start\n"
+           "if %200 == 1 goto *after\n"
+           "mov %200,1\n"
+           "waveloop \"rain.wav\"\n"
+           "[Alice]Hello\\\n"
+           "reset\n"
+           "*after\n"
+           "saveoff\n"
+           "savegame 1\n"
+           "click\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    for (int i = 0; i < 20 && !fs::exists(dir.path / "save1.dat"); i++) {
+        assert(engine.step(200));
+        if (engine.wait_ == vnns::WaitKind::Click) {
+            engine.mouseButton(1, true);
+            engine.mouseButton(1, false);
+        }
+    }
+    assert(fs::exists(dir.path / "save1.dat"));
+    assert(engine.waveName_.empty());
+    assert(!engine.waveLoop_);
+    assert(engine.logTags_.empty());
+    assert(engine.loadSlot(1));
+    assert(engine.waveName_.empty());
+    assert(!engine.waveLoop_);
+    assert(!engine.audio_.playing(vnns::AudioMixer::kWave));
+    assert(engine.logTags_.empty());
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
     testLoopBgmSaveRoundTrip();
+    testResetClearsWaveAndLogTags();
     return 0;
 }

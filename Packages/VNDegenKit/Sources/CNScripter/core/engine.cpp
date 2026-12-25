@@ -112,6 +112,12 @@ void Engine::resetGame(bool fromDefine) {
     commitScene();
     clearPage();
     log_.clear();
+    logTags_.clear();
+    pageTag_.clear();
+    savepointLive_ = true;
+    savepoint_.clear();
+    savepointCalls_.clear();
+    pageHeadTaken_ = false;
     windowShown_ = false;
     wait_ = WaitKind::None;
     onWaitDone_ = nullptr;
@@ -128,6 +134,8 @@ void Engine::resetGame(bool fromDefine) {
     loopBgmPending_ = false;
     loopBgmHead_.clear();
     loopBgmTail_.clear();
+    waveName_.clear();
+    waveLoop_ = false;
     if (fromDefine) {
         defineMode_ = true;
         if (!jumpToLabel("define")) jumpToLine(0);
