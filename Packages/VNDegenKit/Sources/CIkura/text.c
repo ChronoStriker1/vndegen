@@ -27,7 +27,6 @@ void font_set(IK *t, int slot, const char *name, int size, int shadow, bool bold
     if (slot < 0 || slot >= IK_FONTS) return;
     Font *f = &t->fonts[slot];
     font_free(f);
-    f->size = size;
     f->shadow = shadow;
     vnfont_match m;
     char *utf8 = ik_sjis_to_utf8(name);

@@ -263,7 +263,6 @@ static void cell_button(IK *t, u32 id, int type, int lay, int x, int y, bool pla
     b->y = y;
     b->mode = 1;
     b->enabled = true;
-    b->shown = true;
 }
 
 typedef struct {
@@ -511,7 +510,6 @@ static void exec(IK *t, u16 op, const u8 *a, int n) {
             image_free(t->images[slot]);
             int w = (int)ik_value(t, rd32(a + 4)), h = (int)ik_value(t, rd32(a + 8));
             t->images[slot] = image_new(w, h);
-            memset(t->images[slot]->px, 0, sizeof(u32) * (size_t)w * (size_t)h);
             t->imageNames[slot][0] = 0;
         }
         break;
@@ -789,7 +787,6 @@ static void exec(IK *t, u16 op, const u8 *a, int n) {
         b->h = (int)ik_value(t, rd32(a + 24));
         b->enabled = true;
         b->mode = 1;
-        b->shown = true;
         break;
     }
     case 0x0702: {
@@ -1002,7 +999,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
     while (*p) {
         u32 cp;
         int k = ik_sjis_decode(p, &cp);
-        if (k <= 0) k = 1;
         if (cp == '\n') {
             penX = x;
             penY += pitch;
@@ -1014,7 +1010,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
         for (bool first = true; *q; first = false) {
             u32 c2;
             int k2 = ik_sjis_decode(q, &c2);
-            if (k2 <= 0) k2 = 1;
             if (!first && (c2 == ' ' || c2 >= 0x80 || c2 == '\n')) break;
             wordW += text_advance(t, font, c2);
             q += k2;
@@ -1027,7 +1022,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
         while (p < q) {
             u32 c3;
             int k3 = ik_sjis_decode(p, &c3);
-            if (k3 <= 0) k3 = 1;
             text_draw_on(t, s, font, c3, penX, penY, colour, shadow, clip);
             penX += text_advance(t, font, c3);
             p += k3;

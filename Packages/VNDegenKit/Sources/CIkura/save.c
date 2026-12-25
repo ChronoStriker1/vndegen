@@ -134,7 +134,6 @@ static u8 *read_save(IK *t, size_t *size) {
     }
     *size = HEAD_SIZE;
     d = ik_alloc(HEAD_SIZE);
-    memset(d, 0, HEAD_SIZE);
     wr32(d, (u32)t->save.slots);
     wr32(d + 8, GLOBAL_AT);
     wr32(d + 12, GLOBAL_END);
@@ -417,7 +416,7 @@ static void put_layer(Buf *b, const Layer *l) {
     put32(b, l->fillArgb);
 }
 
-static void get_layer(IK *t, Rd *r, Layer *l) {
+static void get_layer(Rd *r, Layer *l) {
     u32 fl = get32(r);
     int w = (int)get32(r), h = (int)get32(r);
     float xs[4], ys[4];
@@ -464,7 +463,6 @@ static void get_layer(IK *t, Rd *r, Layer *l) {
     l->sy = sy;
     l->fillArgb = fillArgb;
     l->fill = img < 0;
-    (void)t;
 }
 
 static void put_button(Buf *b, IK *t, const Button *bt, bool wide) {
@@ -502,7 +500,6 @@ static void put_button(Buf *b, IK *t, const Button *bt, bool wide) {
 static void get_button(IK *t, Rd *r, Button *bt, u32 type, bool wide) {
     memset(bt, 0, sizeof *bt);
     bt->made = true;
-    bt->shown = true;
     bt->type = (int)type;
     bt->layer = (int)get32(r);
     bt->x = (int)get32(r);
@@ -739,7 +736,7 @@ static bool load_slot(IK *t, int slot) {
     }
     for (u32 i = 0; i < lc; i++) get32(&r);
     for (u32 i = 0; i < lc; i++) {
-        if (i < (u32)t->layerCount) get_layer(t, &r, &t->layers[byPlace ? t->order[i] : (int)i]);
+        if (i < (u32)t->layerCount) get_layer(&r, &t->layers[byPlace ? t->order[i] : (int)i]);
         else
             for (int k = 0; k < 16; k++) get32(&r);
     }

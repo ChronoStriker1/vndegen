@@ -8,7 +8,6 @@
 #define CY 300.0f
 #define EYE 0.375f
 #define WALL_H 0.75f
-#define BACK 0.0f
 #define AMBIENT 0.0519f
 #define LIGHT_D0 0.6891f
 #define LIGHT_POW 2.506f
@@ -105,7 +104,7 @@ void dun_render(IK *t) {
         return;
     }
     float fx = sinf(yaw), fz = -cosf(yaw), rx = -fz, rz = fx;
-    float camx = px + 0.5f - BACK * fx, camz = pz + 0.5f - BACK * fz;
+    float camx = px + 0.5f, camz = pz + 0.5f;
     int W = t->W > IK_MAX_W ? IK_MAX_W : t->W, H = t->H;
     for (int i = 0; i < W; i++) {
         float a = ((float)i + 0.5f - CX) / FOCAL;

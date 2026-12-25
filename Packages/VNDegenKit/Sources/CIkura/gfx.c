@@ -116,7 +116,6 @@ void gfx_blit_min(IK *t, const int argb[4], int img, int sx, int sy, int w, int 
 Image *layer_build(Layer *l, const Image *src) {
     image_free(l->surf);
     l->surf = image_new(l->w, l->h);
-    memset(l->surf->px, 0, sizeof(u32) * (size_t)l->w * (size_t)l->h);
     if (src) image_blit(l->surf, src, l->sx, l->sy, l->w, l->h, 0, 0, fullColour, 0, true);
     return l->surf;
 }
@@ -268,7 +267,7 @@ void gfx_compose(IK *t) {
         if (live) {
             for (int k = 0; k < IK_BUTTONS; k++) {
                 Button *b = &t->buttons[k];
-                if (!b->made || !b->shown || b->layer != i) continue;
+                if (!b->made || b->layer != i) continue;
                 if (b->type == 7) {
                     draw_scrollbar(t, k, b, l);
                     continue;
@@ -298,7 +297,7 @@ void gfx_compose(IK *t) {
 int button_at(IK *t, int x, int y) {
     for (int k = IK_BUTTONS - 1; k >= 0; k--) {
         Button *b = &t->buttons[k];
-        if (!b->made || !b->shown || b->layer < 0 || b->layer >= t->layerCount) continue;
+        if (!b->made || b->layer < 0 || b->layer >= t->layerCount) continue;
         if (!layer_drawn(t, b->layer)) continue;
         Layer *l = &t->layers[b->layer];
         int bx = l->x + b->x, by = l->y + b->y;

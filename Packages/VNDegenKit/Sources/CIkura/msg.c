@@ -284,13 +284,11 @@ bool msg_exec(IK *t, u16 op, const u8 *a, int n) {
         m->x = val(t, a + 4);
         m->y = val(t, a + 8);
         m->right = val(t, a + 12);
-        m->bottom = val(t, a + 16);
         m->pitch = val(t, a + 20);
         clear(m);
         break;
     case 0x0901:
         if (n < 28) break;
-        m->nameLayer = val(t, a);
         m->nameX = val(t, a + 4);
         m->nameY = val(t, a + 8);
         m->nameW = val(t, a + 12);
@@ -308,7 +306,6 @@ bool msg_exec(IK *t, u16 op, const u8 *a, int n) {
     }
     case 0x0903:
         if (n < 28) break;
-        m->curLayer = val(t, a);
         m->curX = val(t, a + 4);
         m->curY = val(t, a + 8);
         m->curW = val(t, a + 12) - m->curX;

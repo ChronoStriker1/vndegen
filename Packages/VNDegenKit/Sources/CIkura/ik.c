@@ -1,7 +1,5 @@
 #include "ikura.h"
 
-#include <time.h>
-
 #define TICK_MS (1000.0 / 60.0)
 
 bool vnikura_probe(const char *gameDir, char *title, size_t titleSize) {
@@ -180,8 +178,6 @@ void vnikura_wheel(VNIkura *n, int notches) { ((IK *)n)->wheel += notches; }
 void vnikura_audio(VNIkura *n, float *out, int frames) { snd_mix((IK *)n, out, frames); }
 
 void vnikura_set_paused(VNIkura *n, bool paused) { ((IK *)n)->paused = paused; }
-
-void vnikura_request_quit(VNIkura *n) { ((IK *)n)->quit = true; }
 
 const char *vnikura_title(VNIkura *n) {
     (void)n;

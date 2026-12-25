@@ -30,7 +30,6 @@ bool ik_file_exists(const char *path);
 bool ik_mkdirs(const char *dir);
 void ik_log(IK *t, const char *fmt, ...);
 int ik_sjis_decode(const u8 *p, u32 *cp);
-int ik_sjis_len(const u8 *p);
 char *ik_sjis_to_utf8(const char *s);
 bool ik_ieq(const char *a, const char *b);
 void ik_lower(char *s);
@@ -78,7 +77,6 @@ Image *image_decode(const u8 *data, size_t size);
 typedef struct Script {
     char name[16];
     u8 *data;
-    size_t size;
     u32 *labels;
     int labelCount;
     i16 *labelAt;
@@ -122,11 +120,10 @@ typedef struct ButtonTip {
 typedef struct Scroll {
     int img, page;
     int cells[9];
-    bool dragging;
 } Scroll;
 
 typedef struct Button {
-    bool made, shown, enabled;
+    bool made, enabled;
     int type, layer, x, y, w, h;
     ButtonState state[4];
     u8 stateFlag[4];
@@ -153,7 +150,7 @@ typedef struct Glyph Glyph;
 
 typedef struct Font {
     bool ok, embolden;
-    int size, shadow, ascent;
+    int shadow, ascent;
     float scale;
     u8 *data;
     void *info;
@@ -169,14 +166,13 @@ typedef struct MsgChar {
 } MsgChar;
 
 typedef struct MsgWin {
-    int layer, x, y, right, bottom, pitch;
-    int nameLayer, nameX, nameY, nameW, nameH, nameImg, nameCount;
+    int layer, x, y, right, pitch;
+    int nameX, nameY, nameW, nameH, nameImg, nameCount;
     int nameSrc[32][2];
-    int curLayer, curX, curY, curW, curH, curImg, curFrames;
+    int curX, curY, curW, curH, curImg, curFrames;
     int curSrc[16][2];
     int font;
     u32 colour, shadow;
-    bool shown;
     MsgChar *chars;
     int count, cap, revealed;
     int penX, penY;
@@ -251,10 +247,6 @@ typedef struct Automap {
     u8 *bits;
 } Automap;
 
-typedef struct SeSlot {
-    char name[16];
-} SeSlot;
-
 struct IK {
     char *gameDir, *saveDir;
     FILE *log;
@@ -324,7 +316,7 @@ struct IK {
     int nameCount;
     bool namesLoaded;
     Mixer *mixer;
-    SeSlot slots[IK_SLOTS];
+    char seNames[IK_SLOTS][16];
     char bgmName[16];
     bool bgmLoop;
     int buttonCount;
