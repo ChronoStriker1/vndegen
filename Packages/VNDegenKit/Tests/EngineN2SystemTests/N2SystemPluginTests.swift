@@ -1,28 +1,27 @@
 import Foundation
+import TestSupport
 import Testing
 import VNCore
 @testable import EngineN2System
 
 @Suite struct N2SystemLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheArchivesBesideTheExe() {
-        let layout = N2SystemLayout(probe(["hanachirasu.exe", "system.npa", "nss.npa", "cg.npa", "movie", "movie/op.mpg"]))
+        let layout = N2SystemLayout(FolderProbe(["hanachirasu.exe", "system.npa", "nss.npa", "cg.npa", "movie", "movie/op.mpg"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "system.npa")
     }
 
     @Test func findsTheShallowestGameFolderIgnoringCase() {
-        let layout = N2SystemLayout(probe(["The Song of Saya/SYSTEM.NPA", "The Song of Saya/Nss.npa", "extra/a/system.npa", "extra/a/nss.npa"]))
+        let layout = N2SystemLayout(FolderProbe(["The Song of Saya/SYSTEM.NPA", "The Song of Saya/Nss.npa", "extra/a/system.npa", "extra/a/nss.npa"]))
         #expect(layout?.root == "The Song of Saya")
         #expect(layout?.evidence == "The Song of Saya/SYSTEM.NPA")
     }
 
     @Test func wantsTheScriptArchiveBesideTheSystemOne() {
-        #expect(N2SystemLayout(probe(["system.npa", "cg.npa"])) == nil)
-        #expect(N2SystemLayout(probe(["system.npa", "data/nss.npa"])) == nil)
-        #expect(N2SystemLayout(probe(["a/b/c/system.npa", "a/b/c/nss.npa"])) == nil)
-        #expect(N2SystemLayout(probe(["cg.npk", "script.npk"])) == nil)
+        #expect(N2SystemLayout(FolderProbe(["system.npa", "cg.npa"])) == nil)
+        #expect(N2SystemLayout(FolderProbe(["system.npa", "data/nss.npa"])) == nil)
+        #expect(N2SystemLayout(FolderProbe(["a/b/c/system.npa", "a/b/c/nss.npa"])) == nil)
+        #expect(N2SystemLayout(FolderProbe(["cg.npk", "script.npk"])) == nil)
     }
 }
 

@@ -6,23 +6,21 @@ import VNCore
 @testable import EngineExHibit
 
 @Suite struct ExHibitLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheIniBesideTheScripts() {
-        let layout = ExHibitLayout(probe(["ExHIBIT.exe", "ExHIBIT.ini", "resident.dll", "rld/start.rld", "rld/title.rld"]))
+        let layout = ExHibitLayout(FolderProbe(["ExHIBIT.exe", "ExHIBIT.ini", "resident.dll", "rld/start.rld", "rld/title.rld"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "ExHIBIT.ini")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = ExHibitLayout(probe(["Succubus Sessions/exhibit.INI", "Succubus Sessions/RESIDENT.DLL", "Succubus Sessions/RLD/Start.rld"]))
+        let layout = ExHibitLayout(FolderProbe(["Succubus Sessions/exhibit.INI", "Succubus Sessions/RESIDENT.DLL", "Succubus Sessions/RLD/Start.rld"]))
         #expect(layout?.root == "Succubus Sessions")
     }
 
     @Test func wantsTheEngineAndTheFirstScript() {
-        #expect(ExHibitLayout(probe(["ExHIBIT.ini", "resident.dll"])) == nil)
-        #expect(ExHibitLayout(probe(["ExHIBIT.ini", "rld/start.rld"])) == nil)
-        #expect(ExHibitLayout(probe(["a/b/ExHIBIT.ini", "a/b/resident.dll", "a/b/rld/start.rld"])) == nil)
+        #expect(ExHibitLayout(FolderProbe(["ExHIBIT.ini", "resident.dll"])) == nil)
+        #expect(ExHibitLayout(FolderProbe(["ExHIBIT.ini", "rld/start.rld"])) == nil)
+        #expect(ExHibitLayout(FolderProbe(["a/b/ExHIBIT.ini", "a/b/resident.dll", "a/b/rld/start.rld"])) == nil)
     }
 }
 

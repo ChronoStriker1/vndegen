@@ -6,23 +6,21 @@ import VNCore
 @testable import EngineBruns
 
 @Suite struct BrunsLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheConfigBesideTheEngine() {
-        let layout = BrunsLayout(probe(["ams.cfg", "binary/bruns.exe", "scene/brs009000.bso", "scene/brs000000.bso"]))
+        let layout = BrunsLayout(FolderProbe(["ams.cfg", "binary/bruns.exe", "scene/brs009000.bso", "scene/brs000000.bso"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "ams.cfg")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = BrunsLayout(probe(["RJ124179/AMS.CFG", "RJ124179/Binary/Bruns.exe", "RJ124179/Scene/BRS009000.bso"]))
+        let layout = BrunsLayout(FolderProbe(["RJ124179/AMS.CFG", "RJ124179/Binary/Bruns.exe", "RJ124179/Scene/BRS009000.bso"]))
         #expect(layout?.root == "RJ124179")
     }
 
     @Test func wantsTheEngineAndTheSystemScript() {
-        #expect(BrunsLayout(probe(["ams.cfg", "binary/bruns.exe"])) == nil)
-        #expect(BrunsLayout(probe(["ams.cfg", "scene/brs009000.bso"])) == nil)
-        #expect(BrunsLayout(probe(["a/b/ams.cfg", "a/b/binary/bruns.exe", "a/b/scene/brs009000.bso"])) == nil)
+        #expect(BrunsLayout(FolderProbe(["ams.cfg", "binary/bruns.exe"])) == nil)
+        #expect(BrunsLayout(FolderProbe(["ams.cfg", "scene/brs009000.bso"])) == nil)
+        #expect(BrunsLayout(FolderProbe(["a/b/ams.cfg", "a/b/binary/bruns.exe", "a/b/scene/brs009000.bso"])) == nil)
     }
 }
 

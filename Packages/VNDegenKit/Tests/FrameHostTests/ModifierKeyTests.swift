@@ -1,5 +1,5 @@
 #if os(macOS)
-import AppKit
+import TestSupport
 import Testing
 @testable import FrameHost
 
@@ -37,66 +37,19 @@ private let leftOption: UInt16 = 0x3A, capsLock: UInt16 = 0x39
     #expect(MacKeyCodes.heldModifiers([], after: capsLock, flags: 0x10100) == [])
 }
 
-@MainActor private func change(_ view: FrameView, _ keyCode: UInt16, flags: UInt) throws {
-    let event = try #require(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: flags),
-                                              timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
-                                              isARepeat: false, keyCode: keyCode))
-    view.flagsChanged(with: event)
-}
-
-private struct Key: Equatable {
-    let usage: Int
-    let pressed: Bool
-}
-
 @MainActor @Test func theFrameViewReportsModifiersAsTheFlagsSayAndNeverInverts() throws {
     let view = FrameView()
-    var keys: [Key] = []
-    view.onKey = { usage, pressed, _ in keys.append(Key(usage: usage, pressed: pressed)) }
-
-    try change(view, leftShift, flags: 0x100)
-    #expect(keys == [])
-    try change(view, leftShift, flags: 0x20102)
-    try change(view, leftShift, flags: 0x100)
-    #expect(keys == [Key(usage: 225, pressed: true), Key(usage: 225, pressed: false)])
-
-    keys = []
-    try change(view, leftShift, flags: 0x20102)
-    try change(view, rightShift, flags: 0x20106)
-    try change(view, leftShift, flags: 0x20104)
-    try change(view, rightShift, flags: 0x100)
-    #expect(keys == [Key(usage: 225, pressed: true), Key(usage: 229, pressed: true), Key(usage: 225, pressed: false),
-                     Key(usage: 229, pressed: false)])
-
-    keys = []
-    try change(view, leftCommand, flags: 0x100108)
-    try change(view, leftShift, flags: 0x20102)
-    #expect(keys == [Key(usage: 227, pressed: true), Key(usage: 227, pressed: false), Key(usage: 225, pressed: true)])
-    try change(view, leftShift, flags: 0x100)
-
-    keys = []
-    try change(view, capsLock, flags: 0x10100)
-    #expect(keys == [])
+    var keys: [ModifierKeyEvent] = []
+    view.onKey = { usage, pressed, _ in keys.append(ModifierKeyEvent(usage, pressed)) }
+    let report = try ModifierKeyDriver.runChanges(view) { defer { keys = [] }; return keys }
+    #expect(report == .expected(leftShift: 225, rightShift: 229, leftOption: 226, leftCommand: 227))
 }
 
 @MainActor @Test func theFrameViewReleasesHeldModifiersWhenItLosesTheKeyboard() throws {
     let view = FrameView()
-    var keys: [Key] = []
-    view.onKey = { usage, pressed, _ in keys.append(Key(usage: usage, pressed: pressed)) }
-
-    try change(view, leftCommand, flags: 0x100108)
-    #expect(view.resignFirstResponder())
-    #expect(keys == [Key(usage: 227, pressed: true), Key(usage: 227, pressed: false)])
-    try change(view, leftCommand, flags: 0x100)
-    #expect(keys.count == 2)
-
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: [.titled], backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
-    keys = []
-    try change(view, rightControl, flags: 0x42100)
-    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-    #expect(keys == [Key(usage: 228, pressed: true), Key(usage: 228, pressed: false)])
-    window.contentView = nil
+    var keys: [ModifierKeyEvent] = []
+    view.onKey = { usage, pressed, _ in keys.append(ModifierKeyEvent(usage, pressed)) }
+    let report = try ModifierKeyDriver.runFocusLoss(view, read: { keys }, clear: { keys = [] })
+    #expect(report == .expected(rightControl: 228, leftShift: 225))
 }
 #endif

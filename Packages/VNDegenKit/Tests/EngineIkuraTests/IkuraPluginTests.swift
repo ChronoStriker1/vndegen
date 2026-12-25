@@ -6,24 +6,22 @@ import VNCore
 @testable import EngineIkura
 
 @Suite struct IkuraLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheArchivesAtTheRoot() {
-        let layout = IkuraLayout(probe(["RaidyUS.exe", "SNR", "GRP", "SE", "BGM", "DATA", "VOICE", "RAIDYUS.SAV"]))
+        let layout = IkuraLayout(FolderProbe(["RaidyUS.exe", "SNR", "GRP", "SE", "BGM", "DATA", "VOICE", "RAIDYUS.SAV"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "SNR")
     }
 
     @Test func findsTheArchivesInADiscFolder() {
-        let layout = IkuraLayout(probe(["AUTORUN.INF", "Setup.exe", "RAIDY/snr", "RAIDY/Grp", "RAIDY/RaidyUS.exe"]))
+        let layout = IkuraLayout(FolderProbe(["AUTORUN.INF", "Setup.exe", "RAIDY/snr", "RAIDY/Grp", "RAIDY/RaidyUS.exe"]))
         #expect(layout?.root == "RAIDY")
     }
 
     @Test func needsBothArchives() {
-        #expect(IkuraLayout(probe(["SNR", "SE"])) == nil)
-        #expect(IkuraLayout(probe(["SNR", "data/GRP"])) == nil)
-        #expect(IkuraLayout(probe(["a/b/c/SNR", "a/b/c/GRP"])) == nil)
-        #expect(IkuraLayout(probe(["SNR.dat", "GRP.dat"])) == nil)
+        #expect(IkuraLayout(FolderProbe(["SNR", "SE"])) == nil)
+        #expect(IkuraLayout(FolderProbe(["SNR", "data/GRP"])) == nil)
+        #expect(IkuraLayout(FolderProbe(["a/b/c/SNR", "a/b/c/GRP"])) == nil)
+        #expect(IkuraLayout(FolderProbe(["SNR.dat", "GRP.dat"])) == nil)
     }
 }
 

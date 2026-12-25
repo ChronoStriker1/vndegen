@@ -6,23 +6,21 @@ import VNCore
 @testable import EngineBSX
 
 @Suite struct BSXLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheScriptBesideTheArchives() {
-        let layout = BSXLayout(probe(["mkiedl.exe", "boot.exe", "bsxx.dat", "bsxx.cfg", "Graphics.bsa", "bgm.bsa"]))
+        let layout = BSXLayout(FolderProbe(["mkiedl.exe", "boot.exe", "bsxx.dat", "bsxx.cfg", "Graphics.bsa", "bgm.bsa"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "bsxx.dat")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = BSXLayout(probe(["MK2IEDL/BSXX.DAT", "MK2IEDL/bsxx.CFG", "MK2IEDL/GraphicsBU.BSA"]))
+        let layout = BSXLayout(FolderProbe(["MK2IEDL/BSXX.DAT", "MK2IEDL/bsxx.CFG", "MK2IEDL/GraphicsBU.BSA"]))
         #expect(layout?.root == "MK2IEDL")
     }
 
     @Test func wantsTheConfigAndPictures() {
-        #expect(BSXLayout(probe(["bsxx.dat", "Graphics.bsa"])) == nil)
-        #expect(BSXLayout(probe(["bsxx.dat", "bsxx.cfg"])) == nil)
-        #expect(BSXLayout(probe(["a/b/bsxx.dat", "a/b/bsxx.cfg", "a/b/Graphics.bsa"])) == nil)
+        #expect(BSXLayout(FolderProbe(["bsxx.dat", "Graphics.bsa"])) == nil)
+        #expect(BSXLayout(FolderProbe(["bsxx.dat", "bsxx.cfg"])) == nil)
+        #expect(BSXLayout(FolderProbe(["a/b/bsxx.dat", "a/b/bsxx.cfg", "a/b/Graphics.bsa"])) == nil)
     }
 }
 

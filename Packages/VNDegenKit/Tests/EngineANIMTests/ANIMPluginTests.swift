@@ -6,25 +6,23 @@ import VNCore
 @testable import EngineANIM
 
 @Suite struct ANIMLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheScriptBesideItsDataAndTheEmoteArchive() {
-        let layout = ANIMLayout(probe(["DDD.exe", "aisai_sce.dat", "aisai_define.dat", "aisai_system.dat", "cg/psbpack.dat", "cg/BG010.gax"]))
+        let layout = ANIMLayout(FolderProbe(["DDD.exe", "aisai_sce.dat", "aisai_define.dat", "aisai_system.dat", "cg/psbpack.dat", "cg/BG010.gax"]))
         #expect(layout?.root == "")
         #expect(layout?.base == "aisai")
         #expect(layout?.evidence == "aisai_sce.dat")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = ANIMLayout(probe(["MamaHaha/MGSW_SCE.DAT", "MamaHaha/mgsw_Define.dat", "MamaHaha/mgsw_system.DAT", "MamaHaha/CG/PSBPACK.dat"]))
+        let layout = ANIMLayout(FolderProbe(["MamaHaha/MGSW_SCE.DAT", "MamaHaha/mgsw_Define.dat", "MamaHaha/mgsw_system.DAT", "MamaHaha/CG/PSBPACK.dat"]))
         #expect(layout?.root == "MamaHaha")
         #expect(layout?.base == "MGSW")
     }
 
     @Test func wantsTheDefinesAndTheEmoteArchive() {
-        #expect(ANIMLayout(probe(["aisai_sce.dat", "aisai_define.dat", "aisai_system.dat"])) == nil)
-        #expect(ANIMLayout(probe(["aisai_sce.dat", "aisai_system.dat", "cg/psbpack.dat"])) == nil)
-        #expect(ANIMLayout(probe(["_sce.dat", "_define.dat", "_system.dat", "cg/psbpack.dat"])) == nil)
+        #expect(ANIMLayout(FolderProbe(["aisai_sce.dat", "aisai_define.dat", "aisai_system.dat"])) == nil)
+        #expect(ANIMLayout(FolderProbe(["aisai_sce.dat", "aisai_system.dat", "cg/psbpack.dat"])) == nil)
+        #expect(ANIMLayout(FolderProbe(["_sce.dat", "_define.dat", "_system.dat", "cg/psbpack.dat"])) == nil)
     }
 }
 
