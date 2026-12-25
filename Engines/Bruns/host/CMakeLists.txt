@@ -18,3 +18,11 @@ target_link_libraries(bruns PUBLIC m pthread z)
 
 add_executable(brrun brrun.c)
 target_link_libraries(brrun PRIVATE bruns)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(bruns_test bruns_test.c)
+  target_link_libraries(bruns_test PRIVATE bruns)
+  target_compile_options(bruns_test PRIVATE -UNDEBUG)
+  add_test(NAME bruns COMMAND bruns_test)
+endif()
