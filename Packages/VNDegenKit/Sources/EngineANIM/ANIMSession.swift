@@ -71,6 +71,7 @@ final class ANIMSession: EngineSession {
                     config.saveDir = savePath
                     config.logPath = logPath
                     config.audioRate = Int32(rate)
+                    config.startTime = Int64(Date().timeIntervalSince1970)
                     return vnanim_open(&config, &problem, problem.count)
                 }
             }
