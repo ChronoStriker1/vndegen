@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import TestSupport
 import ImageIO
 import Testing
@@ -578,4 +579,230 @@ private func picture(_ seed: Int, width: Int, height: Int) -> Data {
     try service.setCredentials([.steamGridDBKey: ""])
     #expect(service.activeSources == [.vndb, .steam])
     #expect(credentials.values[.steamGridDBKey] == nil)
+}
+
+private final class Outage: Sendable {
+    private let failing = Mutex<[String: Int]>([:])
+    private let tries = Mutex<[String: Int]>([:])
+
+    func stall(_ host: String, times: Int = .max) { failing.withLock { $0[host] = times } }
+    func heal(_ host: String) { failing.withLock { $0[host] = nil } }
+    func attempts(_ host: String) -> Int { tries.withLock { $0[host] ?? 0 } }
+
+    func http(_ network: StubNetwork, _ health: HostHealth) -> HTTP {
+        let send = network.send
+        return HTTP(send: { [self] request in
+            let host = request.url!.host!
+            let fails = failing.withLock { failing in
+                guard let left = failing[host], left > 0 else { return false }
+                failing[host] = left - 1
+                return true
+            }
+            if fails {
+                tries.withLock { $0[host, default: 0] += 1 }
+                throw URLError(.timedOut)
+            }
+            return try await send(request)
+        }, health: health)
+    }
+}
+
+@MainActor
+private func snapshot(_ id: GameID, _ library: LibraryStore) throws -> (metadata: GameMetadata?, art: [ArtworkSlot: String]) {
+    var art: [ArtworkSlot: String] = [:]
+    for slot in ArtworkSlot.allCases { art[slot] = try storedURL(slot, id, library) }
+    var metadata = library.game(id)?.metadata
+    metadata?.refs.sort { $0.source.rawValue < $1.source.rawValue }
+    return (metadata, art)
+}
+
+@Test(arguments: ["api.vndb.org", "store.steampowered.com", "api.steampowered.com", "api.steamcmd.net", "shared.akamai.steamstatic.com",
+                  "www.steamgriddb.com", "cdn2.steamgriddb.com", "id.twitch.tv", "api.igdb.com"])
+@MainActor func aGameMatchedDuringAnOutageIsCompletedOnceTheSourceAnswers(host: String) async throws {
+    let id = GameID("Doki Doki Literature Club")
+    let outage = Outage()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys),
+                                  http: outage.http(StubNetwork(), HostHealth(retry: .milliseconds(200))))
+    let library = try await makeLibrary([id.rawValue])
+    outage.stall(host)
+
+    await service.autoMatch(id, in: library)
+    #expect(library.game(id)?.metadata != nil)
+    #expect(library.game(id)?.interruptedArtwork != nil)
+    #expect((1...4).contains(outage.attempts(host)), "requests already under way fail, and later ones skip the host")
+
+    outage.heal(host)
+    try await Task.sleep(for: .milliseconds(1700))
+    await library.flush()
+    let relaunched = LibraryStore(paths: library.paths, engines: [])
+    await relaunched.refresh()
+    await service.autoMatch(id, in: relaunched)
+
+    let (metadata, art) = try snapshot(id, relaunched)
+    #expect(relaunched.game(id)?.interruptedArtwork == nil)
+    #expect(metadata.map { Dictionary(uniqueKeysWithValues: $0.refs.map { ($0.source, $0.id) }) }
+        == [.vndb: "v21905", .steam: "698780", .steamGridDB: "21043", .igdb: "55935"])
+    #expect(metadata?.screenshots?.isEmpty == false)
+    #expect(art[.capsule] == "https://cdn2.steamgriddb.com/grid/66cff14a77fb713dc60adc123a8861bd.png")
+    #expect(art[.header] == "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/698780/header.jpg?t=1681943582")
+    #expect(art.count == 5)
+}
+
+@Test @MainActor func completingAnInterruptedMatchKeepsWhatThePlayerPicked() async throws {
+    let id = GameID("Doki Doki Literature Club")
+    let outage = Outage()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys),
+                                  http: outage.http(StubNetwork(), HostHealth(retry: .milliseconds(20))))
+    let library = try await makeLibrary([id.rawValue])
+    outage.stall("www.steamgriddb.com")
+    await service.autoMatch(id, in: library)
+    #expect(library.game(id)?.interruptedArtwork?[.capsule] != nil)
+
+    try library.setArtwork(Data("mine".utf8), fileExtension: "png", slot: .capsule, for: id)
+    library.update(id) { $0.title = "My title" }
+    outage.heal("www.steamgriddb.com")
+    try await Task.sleep(for: .milliseconds(200))
+    await service.autoMatch(id, in: library)
+
+    #expect(try storedURL(.capsule, id, library) == "mine")
+    #expect(try storedURL(.hero, id, library)?.contains("steamgriddb.com") == true)
+    #expect(library.game(id)?.title == "My title")
+    #expect(library.game(id)?.interruptedArtwork == nil)
+}
+
+@MainActor private final class Marks {
+    var library: LibraryStore?
+    var seen: [Bool] = []
+}
+
+@Test @MainActor func anInterruptedMatchStaysMarkedUntilItsArtIsStored() async throws {
+    let id = GameID("Doki Doki Literature Club")
+    let outage = Outage()
+    let marks = Marks()
+    let network = StubNetwork(beforeAnswer: { request in
+        guard request.url?.host == "cdn2.steamgriddb.com" else { return }
+        await MainActor.run { marks.seen.append(marks.library?.game(id)?.interruptedArtwork != nil) }
+    })
+    let service = MetadataService(credentials: MemoryCredentials(allKeys),
+                                  http: outage.http(network, HostHealth(retry: .milliseconds(20))))
+    let library = try await makeLibrary([id.rawValue])
+    marks.library = library
+    outage.stall("www.steamgriddb.com")
+    await service.autoMatch(id, in: library)
+    #expect(marks.seen.isEmpty)
+
+    outage.heal("www.steamgriddb.com")
+    try await Task.sleep(for: .milliseconds(200))
+    await service.autoMatch(id, in: library)
+
+    #expect(marks.seen == [true, true, true, true], "quitting before the last image is stored leaves the game to be retried")
+    #expect(library.game(id)?.interruptedArtwork == nil)
+}
+
+@Test @MainActor func aMatchThePlayerConfirmsEndsTheRetry() async throws {
+    let id = GameID("Doki Doki Literature Club")
+    let outage = Outage()
+    let service = MetadataService(credentials: MemoryCredentials(allKeys),
+                                  http: outage.http(StubNetwork(), HostHealth(retry: .seconds(3600))))
+    let library = try await makeLibrary([id.rawValue])
+    outage.stall("www.steamgriddb.com")
+    await service.autoMatch(id, in: library)
+    #expect(library.game(id)?.interruptedArtwork != nil)
+
+    outage.heal("www.steamgriddb.com")
+    try await service.apply(MetadataCandidate(ref: ExternalRef(source: .steam, id: "4929970"), title: "No Socks RPG"), to: id, in: library)
+    #expect(library.game(id)?.interruptedArtwork == nil)
+    #expect(library.game(id)?.metadata?.refs.first == library.game(id)?.metadata?.refs.first { $0.source == .steam })
+}
+
+@Test @MainActor func aTitleSearchedWhileASourceIsDownIsSearchedAgain() async throws {
+    let network = StubNetwork()
+    let outage = Outage()
+    let service = MetadataService(credentials: MemoryCredentials(), http: outage.http(network, HostHealth(retry: .seconds(1))))
+    let library = try await makeLibrary(["Socks"])
+    let id = GameID("Socks")
+    outage.stall("api.vndb.org")
+
+    await service.autoMatch(id, in: library)
+    #expect(outage.attempts("api.vndb.org") == 1)
+    await service.autoMatch(id, in: library)
+    #expect(outage.attempts("api.vndb.org") == 1, "a host that is down is skipped")
+
+    try await Task.sleep(for: .milliseconds(1100))
+    await service.autoMatch(id, in: library)
+    #expect(outage.attempts("api.vndb.org") == 2, "the title was not set aside as unmatched")
+
+    outage.heal("api.vndb.org")
+    try await Task.sleep(for: .milliseconds(2100))
+    await service.autoMatch(id, in: library)
+    #expect(network.requests(to: "api.vndb.org").count == 1)
+    #expect(library.game(id)?.metadata == nil)
+}
+
+@Test @MainActor func searchesThePlayerStartsStillTryAHostBackgroundWorkSkips() async throws {
+    let network = StubNetwork()
+    let outage = Outage()
+    let service = MetadataService(credentials: MemoryCredentials(), http: outage.http(network, HostHealth(retry: .seconds(3600))))
+    outage.stall("api.vndb.org")
+
+    _ = await HTTP.$background.withValue(Interruption()) { await service.search("Doki Doki Literature Club") }
+    _ = await HTTP.$background.withValue(Interruption()) { await service.search("Doki Doki Literature Club") }
+    #expect(outage.attempts("api.vndb.org") == 1)
+
+    let stillDown = await service.search("Doki Doki Literature Club")
+    #expect(outage.attempts("api.vndb.org") == 2)
+    #expect(!stillDown.contains { $0.ref.source == .vndb })
+
+    outage.heal("api.vndb.org")
+    let answered = await service.search("Doki Doki Literature Club")
+    #expect(answered.first?.ref.id == "v21905")
+
+    _ = await HTTP.$background.withValue(Interruption()) { await service.search("No Socks RPG") }
+    #expect(network.requests(to: "api.vndb.org").count == 2, "an answer to the player brings the host back for background work")
+}
+
+@Test func onlyASlowFailureMarksAHostDown() {
+    let health = HostHealth(slow: .seconds(5), retry: .seconds(3600))
+    let answer = { (status: Int) in Result<HTTP.Response, any Error>.success(HTTP.Response(status: status, data: Data(), mimeType: nil)) }
+    for status in [200, 404, 429, 500, 503] {
+        #expect(!health.record("refusing.example", answer(status), after: .milliseconds(30), probe: false))
+    }
+    for code in [URLError.Code.cannotConnectToHost, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost] {
+        #expect(!health.record("refusing.example", .failure(URLError(code)), after: .milliseconds(30), probe: false))
+    }
+    #expect(!health.record("refusing.example", .failure(CancellationError()), after: .seconds(30), probe: false))
+    #expect(!health.record("refusing.example", .failure(URLError(.cancelled)), after: .seconds(30), probe: false))
+    #expect(health.admit("refusing.example") == .open)
+
+    #expect(health.record("gateway.example", answer(522), after: .seconds(15), probe: false))
+    #expect(health.record("stalled.example", .failure(URLError(.timedOut)), after: .milliseconds(1), probe: false))
+    #expect(health.record("dropping.example", .failure(URLError(.networkConnectionLost)), after: .seconds(8), probe: false))
+    for host in ["gateway.example", "stalled.example", "dropping.example"] {
+        #expect(health.admit(host) == .skip)
+    }
+
+    #expect(!health.record("stalled.example", answer(404), after: .milliseconds(30), probe: false))
+    #expect(health.admit("stalled.example") == .open)
+    #expect(health.admit("gateway.example") == .probe, "one host answering again has the others probed at once")
+    #expect(health.admit("gateway.example") == .skip)
+    #expect(health.admit("dropping.example") == .probe)
+}
+
+@Test func aProbeCancelledWhileItWaitsForItsTurnLetsTheNextRequestProbe() async throws {
+    let health = HostHealth(retry: .milliseconds(10))
+    let http = HTTP(send: { request in
+        (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }, health: health).paced(by: Pacer(interval: .seconds(3600)))
+    _ = try await http.data(.get(URL(string: "https://other.example/a")!), memoize: false)
+    #expect(health.record("stalled.example", .failure(URLError(.timedOut)), after: .seconds(20), probe: false))
+    try await Task.sleep(for: .milliseconds(20))
+
+    let probe = Task {
+        try await HTTP.$background.withValue(Interruption()) { try await http.data(.get(URL(string: "https://stalled.example/a")!), memoize: false) }
+    }
+    try await Task.sleep(for: .milliseconds(100))
+    probe.cancel()
+    await #expect(throws: CancellationError.self) { try await probe.value }
+
+    #expect(health.admit("stalled.example") == .probe)
 }

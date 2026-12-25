@@ -23,8 +23,10 @@ final class StubNetwork: Sendable {
         self.beforeAnswer = beforeAnswer
     }
 
-    var http: HTTP {
-        HTTP { [self] request in
+    var http: HTTP { HTTP(send: send) }
+
+    var send: HTTP.Send {
+        { [self] request in
             log.withLock { $0.append(request) }
             await beforeAnswer(request)
             try Task.checkCancellation()

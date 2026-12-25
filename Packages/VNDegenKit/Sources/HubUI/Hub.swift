@@ -42,6 +42,7 @@ public final class Hub {
     @ObservationIgnored private var ownFolders: [String]?
     /// The automatic backups that closed sessions started, chained so the last one finishes after all the others.
     @ObservationIgnored private var sessionEndWork: Task<Void, Never>?
+    @ObservationIgnored private(set) var retrying: Task<Void, Never>?
 
     public init(library: LibraryStore, metadata: MetadataService, input: InputHub, lock: LockService, saveSync: SaveSyncService) {
         self.library = library
@@ -63,6 +64,7 @@ public final class Hub {
         await library.refresh()
         localArchives = await archives
         matchMetadata()
+        retryInterrupted()
     }
 
     public func returnToApp(fromBackground: Bool) async {
@@ -96,6 +98,18 @@ public final class Hub {
                 }
             } while rematch
             matching = nil
+        }
+    }
+
+    private func retryInterrupted() {
+        guard retrying == nil else { return }
+        retrying = Task {
+            await matching?.value
+            for id in library.games.filter({ $0.interruptedArtwork != nil }).map(\.id).shuffled() {
+                await metadata.autoMatch(id, in: library)
+                if library.game(id)?.interruptedArtwork != nil { break }
+            }
+            retrying = nil
         }
     }
 
