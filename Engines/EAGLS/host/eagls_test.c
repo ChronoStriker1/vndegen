@@ -3,6 +3,7 @@
 
 #include <assert.h>
 #include <dirent.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -307,6 +308,56 @@ static void test_skip_unread_setting(void) {
     rm_tree(save);
 }
 
+struct AudioLoop {
+    VNEAGLS *v;
+    volatile int stop;
+};
+
+static void *audio_worker(void *arg) {
+    struct AudioLoop *al = arg;
+    float buf[512];
+    while (!al->stop) vneagls_audio(al->v, buf, 256);
+    return NULL;
+}
+
+static void test_movie_loop_reopen_safe(void) {
+    char game[256], save[256], mdir[300], dst[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+    snprintf(mdir, sizeof mdir, "%s/MOVIE", game);
+    mkdir(mdir, 0755);
+    size_t mn = 0;
+    u8 *mpg = eg_read_file(EG_TEST_DATA "/red-tone.mpg", &mn);
+    assert(mpg != NULL && mn > 0);
+    snprintf(dst, sizeof dst, "%s/test.mpg", mdir);
+    write_bytes(dst, mpg, mn);
+    free(mpg);
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+
+    struct AudioLoop al = {.v = v, .stop = 0};
+    pthread_t th;
+    assert(pthread_create(&th, NULL, audio_worker, &al) == 0);
+    for (int i = 0; i < 8; i++) {
+        assert(movie_open(e, 0, "test.mpg", 0));
+        movie_play(e, 0, false);
+        usleep(2000);
+        movie_play(e, 0, true);
+        usleep(2000);
+        movie_stop(e, 0);
+    }
+    al.stop = 1;
+    pthread_join(th, NULL);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -318,6 +369,7 @@ int main(void) {
     test_indexed_global_string_roundtrip();
     test_log_ini_rect_no_overflow();
     test_skip_unread_setting();
+    test_movie_loop_reopen_safe();
     printf("eagls_test ok\n");
     return 0;
 }

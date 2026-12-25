@@ -98,14 +98,18 @@ void movie_play(EG *e, int ch, bool loop) {
     Movie *m = slot(e, ch);
     if (!m) return;
     if (loop && !m->loop) {
+        mixer_set_movie(e->mixer, NULL, ch);
         char err[256] = "";
         vnvideo_close(m->video);
         m->video = vnvideo_open(read_movie, m, m->size, 1, err, sizeof err);
         if (!m->video) {
             eg_log(e, "can't loop movie %s: %s", m->name, err);
+            m->playing = false;
             m->ended = true;
             return;
         }
+        m->have = 0;
+        m->srcPos = 0;
         vnvideo_get_info(m->video, &m->info);
     }
     m->loop = loop;
