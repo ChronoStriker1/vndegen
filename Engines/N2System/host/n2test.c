@@ -579,6 +579,29 @@ static void test_icon_pattern_format(void) {
     close_game(&g, true);
 }
 
+static void test_shake_zero_duration_clears_offset(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  CreateColor(\"a\", 10, 100, 100, 50, 50, \"RED\");\n"
+                  "  Shake(\"a\", 1000, 20, 15, 0, 0, 10, null, false);\n"
+                  "  Draw();\n"
+                  "  Draw();\n"
+                  "  $SYSTEM_skip = true;\n"
+                  "  Shake(\"a\", 1000, 20, 15, 0, 0, 10, null, false);\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 2, 16);
+    Obj *a = obj_find(n, "a");
+    assert(a != NULL);
+    assert(a->shakeX != 0 && a->shakeY != 0);
+    step_frames(n, 3, 16);
+    assert(!a->anims[ANIM_SHAKE].active);
+    assert(a->shakeX == 0 && a->shakeY == 0);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -596,6 +619,7 @@ static const TestCase tests[] = {
     {"slot_cyclic_ret_overflow", test_slot_cyclic_ret_overflow},
     {"system_script_sound", test_system_script_sound},
     {"icon_pattern_format", test_icon_pattern_format},
+    {"shake_zero_duration_clears_offset", test_shake_zero_duration_clears_offset},
 };
 
 int main(int argc, char **argv) {

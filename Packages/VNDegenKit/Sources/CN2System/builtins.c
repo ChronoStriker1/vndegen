@@ -547,6 +547,10 @@ static void shake_visit(N2 *n, Obj *o, void *ctx) {
     an->start = n->now;
     an->duration = x->duration;
     an->active = x->duration > 0;
+    if (x->duration == 0) {
+        o->shakeX = o->shakeY = 0;
+        n->dirty = true;
+    }
 }
 
 static bool bi_Shake(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
