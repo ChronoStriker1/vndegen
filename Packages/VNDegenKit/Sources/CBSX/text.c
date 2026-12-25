@@ -38,6 +38,14 @@ void bx_text_init(BX *b) {
     if (!font.ok) bx_log(b, "can't read font %s", m.path);
 }
 
+void bx_text_free(void) {
+    for (int i = 0; i < font.count; i++) free(font.glyphs[i].bm);
+    free(font.glyphs);
+    free(font.hash);
+    free(font.data);
+    memset(&font, 0, sizeof font);
+}
+
 static u32 gkey(u32 cp, int size, int width) { return (cp * 31u + (u32)size) * 17u + (u32)width; }
 
 static void rehash(void) {

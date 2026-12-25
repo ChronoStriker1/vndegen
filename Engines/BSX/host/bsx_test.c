@@ -1,5 +1,6 @@
 #include "bsx.h"
 #include "strip.h"
+#include "vnfont.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -1074,6 +1075,64 @@ static void test_strip_save_only_plays_done_on_success(void) {
     rm_tree(dir);
 }
 
+static void test_font_resets_between_games(void) {
+    const char *dirs[1] = {BX_FONTS_DIR};
+    assert(vnfont_init(BX_FONTS_DIR "/fonts.tsv", dirs, 1) == 0);
+
+    char tmpl1[] = "/tmp/bsx_font1_XXXXXX";
+    char tmpl2[] = "/tmp/bsx_font2_XXXXXX";
+    char *dir1 = mkdtemp(tmpl1);
+    char *dir2 = mkdtemp(tmpl2);
+    assert(dir1 != NULL && dir2 != NULL);
+
+    const char *faces[2] = {"Courier New", "Arial"};
+    char *gameDirs[2] = {dir1, dir2};
+    for (int i = 0; i < 2; i++) {
+        u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
+        const char *labels[] = {"boot"};
+        const u32 labelOffs[] = {0};
+        const char *vars[] = {"#day"};
+        const char *msgs[] = {"Font"};
+        char *datPath = bx_fmt("%s/bsxx.dat", gameDirs[i]);
+        write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+        free(datPath);
+
+        size_t imgSize = 0;
+        u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+        BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+        char *gPath = bx_fmt("%s/Graphics.bsa", gameDirs[i]);
+        write_bsa(gPath, gItems, 1);
+        free(gPath);
+        free(img);
+
+        char *cfgText = bx_fmt("[main window]\nwidth = 800\nheight = 600\n[default font]\nfontface = %s\n", faces[i]);
+        char *cfgPath = bx_fmt("%s/bsxx.cfg", gameDirs[i]);
+        assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+        free(cfgPath);
+        free(cfgText);
+    }
+
+    char err[256] = "";
+    VNBSXConfig cfg1 = {.gameDir = dir1, .saveDir = dir1, .audioRate = 44100, .startTime = 1};
+    VNBSX *v1 = vnbsx_open(&cfg1, err, sizeof err);
+    assert(v1 != NULL);
+    int monoI = bx_text_width("iiii", 24, 0);
+    int monoW = bx_text_width("WWWW", 24, 0);
+    assert(monoI == monoW);
+    vnbsx_close(v1);
+
+    VNBSXConfig cfg2 = {.gameDir = dir2, .saveDir = dir2, .audioRate = 44100, .startTime = 1};
+    VNBSX *v2 = vnbsx_open(&cfg2, err, sizeof err);
+    assert(v2 != NULL);
+    int propI = bx_text_width("iiii", 24, 0);
+    int propW = bx_text_width("WWWW", 24, 0);
+    assert(propI < propW);
+    vnbsx_close(v2);
+
+    rm_tree(dir1);
+    rm_tree(dir2);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -1090,6 +1149,7 @@ int main(void) {
     test_missing_achievement_db_does_not_use_uninit_size();
     test_script_rejects_oob_label_table();
     test_strip_save_only_plays_done_on_success();
+    test_font_resets_between_games();
     printf("all bsx tests passed\n");
     return 0;
 }
