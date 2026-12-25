@@ -87,7 +87,6 @@ void vnmidi_player_set_volume(vnmidi_player *player, float gain);
 void vnmidi_player_set_tempo(vnmidi_player *player, float factor);
 void vnmidi_player_set_transpose(vnmidi_player *player, int semitones);
 void vnmidi_player_seek(vnmidi_player *player, int ms);
-void vnmidi_player_stop(vnmidi_player *player);
 ```
 
 - One font serves any number of players on any threads. A player keeps the font's samples alive, so the font may be
