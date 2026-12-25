@@ -75,7 +75,7 @@ static void windowinfo(YCall *c) {
     i64 no = yc_int_or(c, "NO", 0);
     YVal r = yv_int(0);
     if (no != 0) r = yv_int(0);
-    else if (yc_int_or(c, "CAPTION", 0)) r = yv_str(y->title);
+    else if (yc_int_or(c, "CAPTION", 0)) r = yv_str_own(yr_from_utf8(y->enc, y->title));
     else if (yc_int_or(c, "SX", 0) || yc_int_or(c, "WSX", 0)) r = yv_int(y->width);
     else if (yc_int_or(c, "SY", 0) || yc_int_or(c, "WSY", 0)) r = yv_int(y->height);
     else if (yc_int_or(c, "FULLSCREEN", 0) || yc_int_or(c, "FULLSCREEN2", 0)) r = yv_int(y->fullscreen);

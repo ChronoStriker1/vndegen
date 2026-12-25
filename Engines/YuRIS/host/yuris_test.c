@@ -755,6 +755,24 @@ static void test_sound_negative_start_delay_uses_output_rate(void) {
     rmdir(dir);
 }
 
+static void test_windowinfo_caption_returns_game_encoding(void) {
+    const char *sjis = "\x83\x51\x81\x5b\x83\x80";
+    const char *utf8 = "\xe3\x82\xb2\xe3\x83\xbc\xe3\x83\xa0";
+    YR *y = make_save_yr(480, "/tmp");
+    y->enc = YR_SJIS;
+
+    ArgSpec setCap[] = { arg_str("CAPTION", sjis) };
+    run_cmd(y, NULL, yr_cmd_system, C_WINDOW, setCap, 1);
+    assert(strcmp(y->title, utf8) == 0);
+
+    ArgSpec getCap[] = { arg_int("CAPTION", 1), arg_var("LET", 1003) };
+    run_cmd(y, NULL, yr_cmd_system, C_WINDOWINFO, getCap, 2);
+    assert(y->vars[1003].strs[0] != NULL);
+    assert(strcmp(y->vars[1003].strs[0], sjis) == 0);
+
+    free_save_yr(y);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -763,6 +781,7 @@ int main(void) {
     test_yrrun_releases_click_at_1016ms();
     test_corrupt_wav_chunk_does_not_hang();
     test_sound_negative_start_delay_uses_output_rate();
+    test_windowinfo_caption_returns_game_encoding();
     puts("yuris_test: ok");
     return 0;
 }
