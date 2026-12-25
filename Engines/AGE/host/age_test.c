@@ -837,6 +837,34 @@ static void test_entry20(void) {
     rm_rf(dir);
 }
 
+static void test_entry21(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    u32 code[] = {
+        0x1f9, 0, 1, 0, 0, 0, (u32)-1,
+        0x23b, 0, 10, 0, 0, 0, 5, 0, 0, 0, 0, 0, 40, 0, 1,
+        0x205, 0, 0, 0, 0, 0, 0, 0, 5, 0, 80, 0, 1,
+        0x2,
+    };
+    size_t sn = 0, bn = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    u8 *bmp = make_bmp_2x2(0x112233, &bn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}, {"PIC.AGF", bmp, bn}};
+    write_game(dir, "Test AGE", items, 2, NULL, 0);
+    free(sc);
+    free(bmp);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry21 open");
+    if (n) {
+        vnage_frame(n, 16);
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -853,6 +881,7 @@ int main(void) {
     test_entry18();
     test_entry19();
     test_entry20();
+    test_entry21();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

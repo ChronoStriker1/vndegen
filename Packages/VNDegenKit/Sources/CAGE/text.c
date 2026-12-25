@@ -650,8 +650,11 @@ static int op_draw_int(AG *g) {
     int o = 0;
     if (sign) out[o++] = sign;
     if ((flags & 1) && n < width) {
-        for (int i = 0; i < width - n; i++) out[o++] = '0';
-        n = width;
+        int pad = width - n;
+        int maxPad = (int)sizeof out - 1 - o - (int)strlen(digits);
+        if (pad > maxPad) pad = maxPad;
+        for (int i = 0; i < pad; i++) out[o++] = '0';
+        n += pad;
     }
     snprintf(out + o, sizeof out - (size_t)o, "%s", digits);
     int omitted = width > n ? width - n : 0;
@@ -733,13 +736,14 @@ static int op_numeric_glyphs(AG *g) {
     i32 base = arg_i(g, 1), st = arg_i(g, 2), v = arg_i(g, 3), x = arg_i(g, 4), y = arg_i(g, 5), cap = arg_i(g, 6);
     i32 flags = arg_i(g, 7);
     if (st < 0 || st > 10 || cap <= 0) return OP_NEXT;
+    if (cap > 31) cap = 31;
     i32 *s = g->text.tabStyle[st];
     for (int i = 0; i < cap; i++) {
         Obj *o = gfx_obj(g, base + i, false);
         if (o) { i32 h = o->handle; Obj *q = o; (void)q; gfx_erase(g, h); }
     }
     char a[32];
-    snprintf(a, sizeof a, "%d", v < 0 ? -v : v);
+    snprintf(a, sizeof a, "%lld", (long long)(v < 0 ? -(i64)v : v));
     int n = (int)strlen(a);
     if ((flags & 1) && n < cap) {
         char b[32];
