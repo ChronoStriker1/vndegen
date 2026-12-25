@@ -247,7 +247,7 @@ let package = Package(
         .testTarget(name: "ArchiveImportTests", dependencies: ["ArchiveImport", "RuntimePackages", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "RuntimePackagesTests", dependencies: ["RuntimePackages", "TestSupport"]),
         .testTarget(name: "EngineRGSSTests", dependencies: ["EngineRGSS", "TestSupport"]),
-        .testTarget(name: "EngineArtemisTests", dependencies: ["EngineArtemis", "FrameHost", "TestSupport"]),
+        .testTarget(name: "EngineArtemisTests", dependencies: ["EngineArtemis", "CArtemis", "FrameHost", "TestSupport"]),
         .testTarget(name: "EngineSiglusTests", dependencies: ["EngineSiglus", "TestSupport"]),
         .testTarget(name: "EngineGodotTests", dependencies: ["EngineGodot", "FrameHost", "TestSupport"]),
         .testTarget(name: "EngineNScripterTests", dependencies: ["EngineNScripter", "CNScripter", "TestSupport"], exclude: ["Fixtures"]),
