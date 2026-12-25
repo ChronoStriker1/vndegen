@@ -36,7 +36,8 @@ private func writePNG(_ url: URL, width: Int, height: Int, shade: CGFloat = 0.5)
         #expect(image.width == 128)
         #expect(image.height == 192)
     }
-    #expect(cache.cached(url, rendering) != nil)
+    let again = try #require(await cache.image(url, rendering))
+    #expect(images.contains { $0 === again })
 }
 
 @MainActor @Test func missingAndCorruptFilesGiveNoImageAndLaterRequestsStillWork() async throws {
@@ -76,9 +77,14 @@ private func writePNG(_ url: URL, width: Int, height: Int, shade: CGFloat = 0.5)
     for (i, url) in urls.enumerated() { writePNG(url, width: 2560, height: 2048, shade: CGFloat(i) / 24) }
     let cache = ArtworkCache()
     let rendering = ArtworkRendering.fill(width: 2560, height: 2048)
-    for url in urls { _ = await cache.image(url, rendering) }
-    let kept = urls.filter { cache.cached($0, rendering) != nil }.count
+    var decoded: [CGImage] = []
+    for url in urls { if let image = await cache.image(url, rendering) { decoded.append(image) } }
+    #expect(decoded.count == 24)
+    var kept = 0
+    for (url, image) in zip(urls, decoded).reversed() {
+        guard await cache.image(url, rendering) === image else { break }
+        kept += 1
+    }
     #expect(kept >= 1)
     #expect(kept <= 12)
-    #expect(cache.cached(urls[23], rendering) != nil)
 }
