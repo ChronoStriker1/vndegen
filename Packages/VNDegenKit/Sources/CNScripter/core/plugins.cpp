@@ -182,7 +182,7 @@ void Engine::layerMessage(int layer, const std::string &msg) {
 // Runs each layer plugin's timer at the interval setlayer gave it.
 void Engine::tickLayers() {
     for (auto &[n, layer] : layers_) {
-        if (layer.interval <= 0 || now_ < layer.nextTick) continue;
+        if (layer.plugin != "mspdraw.dll" || layer.interval <= 0 || now_ < layer.nextTick) continue;
         layer.nextTick = now_ + layer.interval;
         for (auto &item : mspdraw_) {
             if (item->delay > 0) {

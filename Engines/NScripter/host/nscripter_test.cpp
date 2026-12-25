@@ -506,6 +506,28 @@ static void testLuaQuotedDoubleQuotes() {
     vnns_set_glyph_function(nullptr, nullptr);
 }
 
+static void testTickLayersOnlyStepsMspDraw() {
+    vnns_set_glyph_function(stubGlyph, nullptr);
+    TempDir dir("vnns-mspdraw-layer");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "setlayer 1,100,\"other.dll\"\n"
+           "setlayer 2,100,\"MSpDraw.dll\"\n"
+           "lsp 1,\"*2\",0,0\n"
+           "print 1\n"
+           "layermessage 2,\"draw/1,:s/20,20,0;#FF0000X,100,100,255,0,1,1,0,5,10,0\"\n"
+           "click\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    assert(engine.step(16));
+    const vnns::Image &f = engine.frame();
+    assert(hasColor(f, 106, 95, 114, 105, vnns::rgba(0xFF, 0x00, 0x00)));
+    assert(!hasColor(f, 118, 95, 125, 105, vnns::rgba(0xFF, 0x00, 0x00)));
+    vnns_set_glyph_function(nullptr, nullptr);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -519,5 +541,6 @@ int main() {
     testSelectFirstUpSelectsLast();
     testVolumeRespectsChVol();
     testLuaQuotedDoubleQuotes();
+    testTickLayersOnlyStepsMspDraw();
     return 0;
 }
