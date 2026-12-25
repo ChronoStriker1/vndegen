@@ -531,7 +531,7 @@ static void read_table(const u8 *p, u32 slots, u8 *seen) {
 
 static bool preserve_unreadable(AG *g, const char *path) {
     char real[2048];
-    if (ag_path_resolve(path, real, sizeof real) <= 0) return true;
+    if (ag_casepath_resolve(path, real, sizeof real) <= 0) return true;
     char backup[2120];
     snprintf(backup, sizeof backup, "%s.unreadable", real);
     for (int n = 1; access(backup, F_OK) == 0 && n < 1000; n++)
@@ -788,7 +788,7 @@ static int op_meta(AG *g) {
     snprintf(name, sizeof name, "SAVE%02d.DAT", arg_i(g, 2));
     char *p = save_path(g, name);
     char real[2048];
-    FILE *f = ag_path_resolve(p, real, sizeof real) > 0 ? fopen(real, "rb") : NULL;
+    FILE *f = ag_casepath_resolve(p, real, sizeof real) > 0 ? fopen(real, "rb") : NULL;
     free(p);
     if (!f) { arg_set_i(g, 1, 1); return OP_NEXT; }
     u8 h[0x124];
@@ -861,7 +861,7 @@ static int op_restore_continue(AG *g) {
 
 static int unlink_save(const char *path) {
     char real[2048];
-    if (ag_path_resolve(path, real, sizeof real) <= 0) return -1;
+    if (ag_casepath_resolve(path, real, sizeof real) <= 0) return -1;
     int r = unlink(real);
     if (r == 0) ag_casepath_changed(real);
     return r;
