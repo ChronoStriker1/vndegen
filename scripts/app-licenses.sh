@@ -49,6 +49,7 @@ cp "$kit/Sources/CAGE/third_party/LICENSE-stb.txt" "$part/stb_truetype and stb_v
 cp "$kit/Sources/CAGE/third_party/LICENSE-dr_libs.txt" "$part/dr_wav (Eushully AGE WAV).txt"
 cp "$kit/Sources/CSmileGame/third_party/LICENSE-stb.txt" "$part/stb_image, stb_truetype and stb_vorbis (Smile Game Builder images, text and Ogg).txt"
 cp "$kit/Sources/CSmileGame/third_party/LICENSE-ufbx.txt" "$part/ufbx (Smile Game Builder models).txt"
+cp "$kit/Sources/CSystemAoi/third_party/LICENSE-stb.txt" "$part/stb_truetype and stb_vorbis (SystemAoi text and Ogg).txt"
 if diff -rq "$part" "$out" >/dev/null 2>&1; then
   rm -rf "$part"
 else
