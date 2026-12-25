@@ -740,6 +740,49 @@ static void test_shop_blocks_selling_bench_equipped(void) {
     sa_test_free(s);
 }
 
+static void test_shop_hover_over_100_items(void) {
+    SA *s = sa_test_new();
+    table_init(&s->equip.items, 120, 35);
+    for (int i = 0; i < 120; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Item%03d", i);
+        table_set_int(&s->equip.items, i, 0, i + 1);
+        table_set_text(&s->equip.items, i, 1, name);
+        table_set_int(&s->equip.items, i, 3, -1);
+        table_set_int(&s->equip.items, i, 7, 0);
+        table_set_int(&s->equip.items, i, 9, 100);
+        table_set_text(&s->equip.items, i, 32, "");
+        table_set_text(&s->equip.items, i, 33, "");
+    }
+    s->vm.c[C_MONEY] = 10000;
+    sa_party_add_item(&s->party, 1, 5);
+
+    sa_shop_open(s);
+    sa_shop_wheel(s, -100);
+
+    s->mouseX = 241 + 10;
+    s->mouseY = 74 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(s->shop.focus == 100);
+    assert(s->shop.trade[0] == 0);
+
+    s->mouseX = 693 + 10;
+    s->mouseY = 74 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(s->shop.trade[100] == 1);
+    assert(s->shop.trade[0] == 0);
+
+    s->mouseX = 837 + 10;
+    s->mouseY = 74 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(s->shop.trade[100] == 0);
+
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -752,6 +795,7 @@ int main(int argc, char **argv) {
     test_equip_scroll();
     test_key_ignored_when_backlog_open();
     test_shop_blocks_selling_bench_equipped();
+    test_shop_hover_over_100_items();
     printf("satest: all passed\n");
     return 0;
 }
