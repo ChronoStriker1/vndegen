@@ -273,6 +273,8 @@ static void test_sheet_facing(const char *dir) {
             CHECK(found);
         }
         save_free(&d);
+    } else {
+        CHECK(false);
     }
     free(data);
     close_game(g, tmp);
@@ -435,6 +437,8 @@ static void test_pictures_restored(const char *dir) {
             CHECK(d.pictures[i].size == len && memcmp(d.pictures[i].body, want, (size_t)len) == 0);
         }
         save_free(&d);
+    } else {
+        CHECK(false);
     }
     close_game(g, tmp);
 }
