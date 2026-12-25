@@ -782,7 +782,7 @@ void VM::run(size_t untilFrames) {
                     for (int32_t v : drop) releaseElem(*heap[s].page, v);
                 } else {
                     for (size_t k = old; k < size_t(n); k++) {
-                        int32_t v = et == T_STRING ? newString() : et == T_STRUCT ? newStruct(es) : 0;
+                        int32_t v = et == T_STRING ? newString() : et == T_STRUCT ? newStruct(es) : et == 63 ? newDelegate() : 0;
                         heap[s].page->v.push_back(v);
                     }
                 }

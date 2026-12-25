@@ -152,11 +152,45 @@ void implementedOpcodes() {
     check(g->v[6] == 28, "LI_* assignment ops yield 28, got " + std::to_string(g->v[6]));
 }
 
+void delegateArrayRealloc() {
+    Ain ain;
+    ain.globals.push_back({"dgs", {67, -1, 1}});
+    ain.globals.push_back({"marker", {T_INT, -1, 0}});
+    ain.globals.push_back({"count", {T_INT, -1, 0}});
+    ain.functions.resize(2);
+    Code c;
+    ain.functions[1].name = "main";
+    ain.functions[1].address = c.func(1);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {77}); c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {1}); c.op(OP_A_ALLOC);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {2}); c.op(OP_PUSH, {1}); c.op(OP_A_REALLOC);
+    c.op(OP_SH_GLOBALREF, {0}); c.op(OP_PUSH, {1}); c.op(OP_REF);
+    c.op(OP_PUSH, {-1}); c.op(OP_PUSH, {1}); c.op(OP_DG_ADD);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {2});
+    c.op(OP_SH_GLOBALREF, {0}); c.op(OP_PUSH, {1}); c.op(OP_REF); c.op(OP_DG_NUMOF);
+    c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_A_FREE);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1}); c.op(OP_SH_GLOBALREF, {1}); c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_RETURN);
+    c.op(OP_ENDFUNC, {1});
+    ain.code = c.b;
+    ain.mainFunction = 1;
+
+    VM vm(std::move(ain));
+    vm.start();
+    vm.call(1, {});
+    check(vm.valid(vm.globalPage) && vm.page(vm.globalPage) != nullptr, "globals page stays alive after A_REALLOC and A_FREE on delegate array");
+    if (!vm.valid(vm.globalPage) || !vm.page(vm.globalPage)) return;
+    check(vm.page(vm.globalPage)->v[2] == 1, "grown delegate array element is a live delegate, got count " + std::to_string(vm.page(vm.globalPage)->v[2]));
+    check(vm.page(vm.globalPage)->v[1] == 77, "globals remain intact after delegate array free");
+}
+
 }  // namespace
 
 int main() {
     arrayByValue();
     implementedOpcodes();
+    delegateArrayRealloc();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
