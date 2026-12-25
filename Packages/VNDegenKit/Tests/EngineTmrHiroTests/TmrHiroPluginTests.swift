@@ -82,3 +82,17 @@ import VNCore
         #expect(!vnth_probe(root.path, &title, title.count))
     }
 }
+
+@Suite struct TmrHiroInputRouterTests {
+    @Test func accumulatesFractionalTrackpadScrollNotches() {
+        var router = TmrHiroInputRouter()
+        #expect(router.scroll(notches: 0.4) == [])
+        #expect(router.scroll(notches: 0.4) == [])
+        #expect(router.scroll(notches: 0.4) == [.wheel(1)])
+        #expect(router.scroll(notches: 0.4) == [])
+        #expect(router.scroll(notches: 0.4) == [.wheel(1)])
+        #expect(router.scroll(notches: -0.4) == [])
+        #expect(router.scroll(notches: -0.4) == [])
+        #expect(router.scroll(notches: -0.4) == [.wheel(-1)])
+    }
+}
