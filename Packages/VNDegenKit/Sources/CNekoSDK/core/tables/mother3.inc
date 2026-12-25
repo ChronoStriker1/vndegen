@@ -1,6 +1,39 @@
 // Haha Sannin to Ana Asobi's menus, a raw string that tables.cpp includes and menuTable() hands out.
 // Test Game 88.
 const char kMother3[] = R"(
+block nav
+button nav_save obj\e004_000.bmp 1152 93 10 5 0
+button nav_load obj\e004_000.bmp 1152 135 10 5 1
+button nav_cg obj\e004_000.bmp 1152 177 10 5 2
+button nav_scene obj\e004_000.bmp 1152 219 10 5 3
+button nav_music obj\e004_000.bmp 1152 261 10 5 4
+button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
+button nav_config obj\e004_000.bmp 1152 345 10 5 6
+button nav_title obj\e004_000.bmp 1152 387 10 5 7
+button nav_quit obj\e004_000.bmp 1152 471 10 5 8
+button back obj\e004_000.bmp 1152 513 10 5 9
+endblock
+
+block config_band
+# The dark band the PC draws across the bottom of each Config page, over its help too, measured under Wine against
+# obj\h000_000.bmp on all three pages: a multiply that comes in over eight rows and turns slightly blue to the bottom.
+band 643 255 255 255
+band 644 251 251 251
+band 645 245 245 245
+band 646 235 235 235
+band 647 223 223 224
+band 648 211 212 213
+band 649 206 207 208
+band 650 200 202 203
+band 651 196 198 199
+band 652 193 195 196
+band 660 191 195 197
+band 670 189 195 198
+band 685 186 195 200
+band 700 183 194 201
+band 719 182 194 202
+endblock
+
 screen title
 pic obj\d000_000.bmp 0 -128
 pic obj\d002_000.bmp 0 558
@@ -46,16 +79,7 @@ button page7 obj\e006_000.bmp 630 34 10 5 7
 button page8 obj\e006_000.bmp 680 34 10 5 8
 button page9 obj\e006_000.bmp 730 34 10 5 9
 button page10 obj\e006_001.bmp 782 34 1 5 0
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 
 screen save
 pic obj\e000_000.bmp 0 0
@@ -83,16 +107,7 @@ button page7 obj\e006_000.bmp 630 34 10 5 7
 button page8 obj\e006_000.bmp 680 34 10 5 8
 button page9 obj\e006_000.bmp 730 34 10 5 9
 button page10 obj\e006_001.bmp 782 34 1 5 0
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 
 screen cg
 pic obj\f000_000.bmp 0 0 tab 0
@@ -141,16 +156,7 @@ button gtab0 obj\f002_000.bmp 8 654 4 5 0
 button gtab2 obj\f002_000.bmp 288 654 4 5 2
 button gtab1 obj\f002_000.bmp 568 654 4 5 1
 button gtab3 obj\f002_000.bmp 848 654 4 5 3
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 
 screen scene
 pic obj\f000_000.bmp 0 0 tab 0
@@ -183,16 +189,7 @@ button gtab0 obj\f002_000.bmp 8 654 4 5 0
 button gtab2 obj\f002_000.bmp 288 654 4 5 2
 button gtab1 obj\f002_000.bmp 568 654 4 5 1
 button gtab3 obj\f002_000.bmp 848 654 4 5 3
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 
 screen music
 hover 343 676 534 708 obj\g006_000.bmp 868 669 8 7
@@ -222,35 +219,10 @@ button track9 obj\g002_000.bmp 560 301 13 5 9
 button track10 obj\g002_000.bmp 560 358 13 5 10
 button track11 obj\g002_000.bmp 560 415 13 5 11
 button track12 obj\g002_000.bmp 560 472 13 5 12
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 
 screen config
-# The dark band the PC draws across the bottom of each Config page, over its help too, measured under Wine against
-# obj\h000_000.bmp on all three pages: a multiply that comes in over eight rows and turns slightly blue to the bottom.
-band 643 255 255 255
-band 644 251 251 251
-band 645 245 245 245
-band 646 235 235 235
-band 647 223 223 224
-band 648 211 212 213
-band 649 206 207 208
-band 650 200 202 203
-band 651 196 198 199
-band 652 193 195 196
-band 660 191 195 197
-band 670 189 195 198
-band 685 186 195 200
-band 700 183 194 201
-band 719 182 194 202
+use config_band
 # Help shown over each settings group, its edges found to the pixel under Wine by moving the pointer across them.
 hover 399 203 559 261 obj\h004_000.bmp 350 669 9 4
 hover 221 203 387 261 obj\h004_000.bmp 350 669 9 3
@@ -271,16 +243,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 833 32 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 919 32 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1005 32 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 radio screen 0 obj\h006_000.bmp 172 93 2 5 0
 radio screen 1 obj\h006_000.bmp 294 93 2 5 1
 # The window sizes, 1280x720, 1024x576 and 800x450, then 1280x960, 1024x768 and 800x600: here they pick the frame's shape,
@@ -317,23 +280,7 @@ radio express 1 obj\h014_000.bmp 656 597 2 5 0
 radio express 0 obj\h014_000.bmp 818 597 2 5 1
 
 screen config2
-# The dark band the PC draws across the bottom of each Config page, over its help too, measured under Wine against
-# obj\h000_000.bmp on all three pages: a multiply that comes in over eight rows and turns slightly blue to the bottom.
-band 643 255 255 255
-band 644 251 251 251
-band 645 245 245 245
-band 646 235 235 235
-band 647 223 223 224
-band 648 211 212 213
-band 649 206 207 208
-band 650 200 202 203
-band 651 196 198 199
-band 652 193 195 196
-band 660 191 195 197
-band 670 189 195 198
-band 685 186 195 200
-band 700 183 194 201
-band 719 182 194 202
+use config_band
 # Help shown over each settings group, its edges found to the pixel under Wine by moving the pointer across them.
 hover 584 291 804 346 obj\h004_002.bmp 362 669 6 5
 hover 584 87 807 147 obj\h004_002.bmp 362 669 6 0
@@ -354,16 +301,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 833 32 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 919 32 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1005 32 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 radio text 0 obj\h016_000.bmp 64 122 4 5 0
 radio auto 0 obj\h016_000.bmp 64 200 4 5 0
 radio text 1 obj\h016_000.bmp 186 122 4 5 1
@@ -396,23 +334,7 @@ step waittime -1 obj\h010_000.bmp 119 570 2 5 0
 step waittime 1 obj\h010_000.bmp 469 570 2 5 1
 
 screen config3
-# The dark band the PC draws across the bottom of each Config page, over its help too, measured under Wine against
-# obj\h000_000.bmp on all three pages: a multiply that comes in over eight rows and turns slightly blue to the bottom.
-band 643 255 255 255
-band 644 251 251 251
-band 645 245 245 245
-band 646 235 235 235
-band 647 223 223 224
-band 648 211 212 213
-band 649 206 207 208
-band 650 200 202 203
-band 651 196 198 199
-band 652 193 195 196
-band 660 191 195 197
-band 670 189 195 198
-band 685 186 195 200
-band 700 183 194 201
-band 719 182 194 202
+use config_band
 # Help shown over each settings group, its edges found to the pixel under Wine by moving the pointer across them.
 hover 585 88 806 146 obj\h004_003.bmp 372 669 8 6
 hover 46 88 560 159 obj\h004_003.bmp 372 669 8 0
@@ -432,16 +354,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 833 32 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 919 32 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1005 32 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1152 93 10 5 0
-button nav_load obj\e004_000.bmp 1152 135 10 5 1
-button nav_cg obj\e004_000.bmp 1152 177 10 5 2
-button nav_scene obj\e004_000.bmp 1152 219 10 5 3
-button nav_music obj\e004_000.bmp 1152 261 10 5 4
-button nav_sprites obj\e004_000.bmp 1152 303 10 5 5
-button nav_config obj\e004_000.bmp 1152 345 10 5 6
-button nav_title obj\e004_000.bmp 1152 387 10 5 7
-button nav_quit obj\e004_000.bmp 1152 471 10 5 8
-button back obj\e004_000.bmp 1152 513 10 5 9
+use nav
 slider master obj\h009_000.bmp 154 128
 number master obj\h011_000.bmp 415 100
 step master -1 obj\h010_000.bmp 119 130 2 5 0
