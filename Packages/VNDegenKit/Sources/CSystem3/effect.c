@@ -91,18 +91,18 @@ static void put_pixel(S3 *s, const S3Effect *e, int x, int y, size_t from, u32 k
 }
 
 // Effect 10 grows the whole source from the centre of the rectangle.
-static void draw_zoom(S3 *s, const S3Effect *e, int step) {
+static void draw_zoom(S3 *s, const S3Effect *e, int step, u32 keyColor) {
     int rw = e->w * step / e->steps, rh = e->h * step / e->steps;
     if (rw < 1 || rh < 1) return;
     int ox = (e->w - rw) / 2, oy = (e->h - rh) / 2;
     for (int y = 0; y < rh; y++)
         for (int x = 0; x < rw; x++)
-            put_pixel(s, e, ox + x, oy + y, (size_t)(y * e->h / rh) * e->w + (size_t)(x * e->w / rw), 0);
+            put_pixel(s, e, ox + x, oy + y, (size_t)(y * e->h / rh) * e->w + (size_t)(x * e->w / rw), keyColor);
 }
 
 static void draw_step(S3 *s, const S3Effect *e, int step) {
-    if (e->number == 10) { draw_zoom(s, e, step); return; }
     u32 keyColor = e->src32 && e->key >= 0 ? s3_rgb(s, e->key) : 0;
+    if (e->number == 10) { draw_zoom(s, e, step, keyColor); return; }
     for (int y = 0; y < e->h; y++)
         for (int x = 0; x < e->w; x++)
             if (arrived(e, x, y, step)) put_pixel(s, e, x, y, (size_t)y * e->w + x, keyColor);

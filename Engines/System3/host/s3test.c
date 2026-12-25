@@ -237,12 +237,33 @@ static void test_num_text_wide_width(const char *root) {
     vns3_close(g);
 }
 
+static void test_zoom_effect_key_color(void) {
+    S3 s;
+    memset(&s, 0, sizeof s);
+    s3_gfx_init(&s, 16, 16, 24);
+    s.pal[5][0] = 0x11; s.pal[5][1] = 0x22; s.pal[5][2] = 0x33;
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            s.dib.p32[y * 16 + x] = x == 0 ? 0x000000u : x == 1 ? 0x112233u : 0xff0000u;
+            s.dib.p32[y * 16 + 8 + x] = 0x00ff00u;
+        }
+    }
+    check(s3_effect_start(&s, 0, 0, 4, 4, 8, 0, 10, 1, 5), "zoom effect starts");
+    check(s3_effect_update(&s, true), "zoom effect finishes");
+    check(s.dib.p32[8] == 0x000000u, "zoom effect draws black when key is non-black");
+    check(s.dib.p32[9] == 0x00ff00u, "zoom effect skips key colour");
+    check(s.dib.p32[10] == 0xff0000u, "zoom effect draws non-key colour");
+    s3_effect_free(&s);
+    free(s.dib.p32);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
     test_v_keeps_b3_save_flag(argv[1]);
     test_save30_palbank_roundtrip(argv[1]);
     test_num_text_wide_width(argv[1]);
+    test_zoom_effect_key_color();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
