@@ -192,13 +192,17 @@ func (s *airPlaySession) connect() (airPlayReply, error) {
 	if s.info.RequiredPairingCredential() != airplay.PairingCredentialNone {
 		return s.ask(false)
 	}
-	if err := s.client.Pair(s.ctx, ""); err != nil {
-		if err := s.dial(); err != nil {
-			return airPlayReply{}, err
+	if err := s.client.Pair(s.ctx, ""); err == nil {
+		reply, err := s.start()
+		var status *airplay.HTTPStatusError
+		if !errors.As(err, &status) {
+			return reply, err
 		}
-		return s.ask(false)
 	}
-	return s.start()
+	if err := s.dial(); err != nil {
+		return airPlayReply{}, err
+	}
+	return s.ask(false)
 }
 
 func (s *airPlaySession) ask(password bool) (airPlayReply, error) {
@@ -216,12 +220,14 @@ func (s *airPlaySession) enter(code string) (airPlayReply, error) {
 		}
 		return s.start()
 	}
-	s.client.SetPassword(code)
-	if s.info.RequiredPairingCredential() != airplay.PairingCredentialPassword {
-		code = ""
-	}
 	if err := s.client.Pair(s.ctx, code); err != nil {
-		return airPlayReply{}, err
+		if err := s.dial(); err != nil {
+			return airPlayReply{}, err
+		}
+		s.client.SetPassword(code)
+		if err := s.client.PairWithCode(s.ctx, code); err != nil {
+			return airPlayReply{}, err
+		}
 	}
 	return s.start()
 }

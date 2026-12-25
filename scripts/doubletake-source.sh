@@ -21,6 +21,8 @@ for file in "$work"/internal/airplay/*.go; do
     *) mv "$file" "$work/module/airplay/" ;;
   esac
 done
+sed -i '' -e 's/hostname, _ := os.Hostname()/hostname := "VNDegen"/' -e '/^	"os"$/d' "$work/module/airplay/pairing.go"
+grep -q 'hostname := "VNDegen"' "$work/module/airplay/pairing.go"
 cp "$ours"/*.go "$work/module/airplay/"
 cp "$ours/go.mod" "$work/module/"
 echo "$stamp" > "$work/module/.stamp"
