@@ -484,15 +484,8 @@ static int count_side(Battle *b, bool enemy) {
     return n;
 }
 
-static bool in_area(Battle *b, const Fighter *f, int aim) {
+static bool in_area(const Fighter *f, int aim) {
     if (f->enemy) {
-        int edge = -1;
-        for (int i = 0; i < b->count; i++) {
-            const Fighter *o = &b->f[i];
-            if (!o->enemy || !alive(o)) continue;
-            if (aim == AIM_RIGHTMOST && o->gridCell > edge) edge = o->gridCell;
-            if (aim == AIM_LEFTMOST && (edge < 0 || o->gridCell < edge)) edge = o->gridCell;
-        }
         switch (aim) {
         case AIM_FRONT: return f->gridRow == 2;
         case AIM_MIDDLE: return f->gridRow == 1;
@@ -500,8 +493,6 @@ static bool in_area(Battle *b, const Fighter *f, int aim) {
         case AIM_RIGHT: return f->gridCell >= 3;
         case AIM_CENTRE: return f->gridCell == 2;
         case AIM_LEFT: return f->gridCell <= 1;
-        case AIM_RIGHTMOST:
-        case AIM_LEFTMOST: return f->gridCell == edge;
         default: return true;
         }
     }
@@ -510,11 +501,9 @@ static bool in_area(Battle *b, const Fighter *f, int aim) {
     case AIM_FRONT: return f->slot >= PARTY_FRONT;
     case AIM_MIDDLE: return false;
     case AIM_BACK: return f->slot < PARTY_FRONT;
-    case AIM_RIGHT:
-    case AIM_RIGHTMOST: return k == 2;
+    case AIM_RIGHT: return k == 2;
     case AIM_CENTRE: return k == 1;
-    case AIM_LEFT:
-    case AIM_LEFTMOST: return k == 0;
+    case AIM_LEFT: return k == 0;
     default: return true;
     }
 }
@@ -525,7 +514,7 @@ static int candidates(Battle *b, bool enemySide, int aim, const bool *taken, int
         for (int i = 0; i < b->count; i++) {
             Fighter *f = &b->f[i];
             if (f->enemy != enemySide || !alive(f) || (taken && taken[i])) continue;
-            if (!pass && !in_area(b, f, aim)) continue;
+            if (!pass && !in_area(f, aim)) continue;
             list[n++] = i;
         }
     return n;
@@ -1308,7 +1297,7 @@ static void draw_board(Battle *b, u32 *fb) {
     for (int s = 0; s < PARTY_SLOTS; s++) {
         Fighter probe = {.slot = s};
         if (!ordering) frames[s] = TILE_PLAIN;
-        else if (b->picker == PICK_TARGET) frames[s] = allySide && in_area(b, &probe, aim) ? TILE_YELLOW : TILE_PLAIN;
+        else if (b->picker == PICK_TARGET) frames[s] = allySide && in_area(&probe, aim) ? TILE_YELLOW : TILE_PLAIN;
         else if (b->picker == PICK_ACTION && b->pickSlot == s) frames[s] = TILE_YELLOW;
         else if (b->picker == PICK_TILE) frames[s] = swap_target(b, b->pickSlot) == s ? TILE_YELLOW : TILE_BLUE;
         else frames[s] = TILE_BLUE;
@@ -1328,7 +1317,7 @@ static void draw_board(Battle *b, u32 *fb) {
             Fighter probe = {.enemy = true, .gridRow = r, .gridCell = c};
             int cx, cy;
             tile_center(&probe, &cx, &cy);
-            bool lit = ordering && aim >= 0 && !allySide && in_area(b, &probe, aim);
+            bool lit = ordering && aim >= 0 && !allySide && in_area(&probe, aim);
             sa_party_draw_tile(b->party, fb, cx, cy, lit ? TILE_YELLOW : TILE_PLAIN);
         }
     int order[BATTLE_FIGHTERS], ys[BATTLE_FIGHTERS];
