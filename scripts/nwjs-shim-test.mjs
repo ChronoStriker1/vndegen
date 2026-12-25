@@ -194,6 +194,13 @@ try {
         assert.deepEqual({ ...shimPathMod.parse(sample) }, nodePath.posix.parse(sample), sample);
     }
 
+    for (const hex of ['6869', 'ffd8', '6869z0', 'abc']) {
+        assert.deepEqual(Array.from(ShimBuffer.from(hex, 'hex')), Array.from(Buffer.from(hex, 'hex')), hex);
+    }
+    const hexFile = nodePath.join(root, 'hex.bin');
+    shimFs.writeFileSync(hexFile, 'ffd8', 'hex');
+    assert.deepEqual(nodeFs.readFileSync(hexFile), Buffer.from('ffd8', 'hex'));
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });

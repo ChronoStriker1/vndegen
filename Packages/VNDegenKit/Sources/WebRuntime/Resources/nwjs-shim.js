@@ -142,6 +142,15 @@
             if (typeof value === 'string') {
                 if (encoding === 'base64') return new Buffer(Uint8Array.from(atob(value), (c) => c.charCodeAt(0)));
                 if (encoding === 'latin1' || encoding === 'binary') return new Buffer(Uint8Array.from(value, (c) => c.charCodeAt(0) & 255));
+                if (encoding === 'hex') {
+                    const out = [];
+                    for (let i = 0; i + 1 < value.length; i += 2) {
+                        const pair = value.slice(i, i + 2);
+                        if (!/^[0-9a-fA-F]{2}$/.test(pair)) break;
+                        out.push(parseInt(pair, 16));
+                    }
+                    return new Buffer(out);
+                }
                 return new Buffer(new TextEncoder().encode(value));
             }
             return new Buffer(value);
