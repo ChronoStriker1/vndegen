@@ -33,6 +33,7 @@ static SG *new_game(const char *dir) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-t", .audioRate = 44100};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) {
         fprintf(stderr, "open %s: %s\n", dir, err);
         return NULL;
@@ -207,7 +208,8 @@ int main(void) {
         test_prison_blank_last_line(colette);
         test_battle_skills_are_learned_list(colette);
         test_fallen_hero_lies_dim(colette);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

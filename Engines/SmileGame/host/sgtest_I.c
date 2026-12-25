@@ -37,6 +37,7 @@ static SG *open_game(const char *dir, char *tmp) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = tmp, .audioRate = 44100, .logPath = getenv("SGI_LOG")};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
     return g;
 }
@@ -273,6 +274,8 @@ static void test_sheet_facing(const char *dir) {
             CHECK(found);
         }
         save_free(&d);
+    } else {
+        CHECK(false);
     }
     free(data);
     close_game(g, tmp);
@@ -435,6 +438,8 @@ static void test_pictures_restored(const char *dir) {
             CHECK(d.pictures[i].size == len && memcmp(d.pictures[i].body, want, (size_t)len) == 0);
         }
         save_free(&d);
+    } else {
+        CHECK(false);
     }
     close_game(g, tmp);
 }

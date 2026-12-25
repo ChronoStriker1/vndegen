@@ -205,7 +205,7 @@ Model *model_load(SG *g, const char *path) {
     int ncap = 256;
     rig->nrm = sg_alloc(sizeof(float) * 9 * (size_t)ncap);
     rig->corner = sg_alloc(sizeof(int) * 3 * (size_t)ncap);
-    uint32_t idx[64];
+    uint32_t idx[186];
     for (size_t ni = 0; ni < scene->nodes.count; ni++) {
         ufbx_node *node = scene->nodes.data[ni];
         ufbx_mesh *mesh = node->mesh;
@@ -243,8 +243,8 @@ Model *model_load(SG *g, const char *path) {
         }
         for (size_t fi = 0; fi < mesh->faces.count; fi++) {
             ufbx_face face = mesh->faces.data[fi];
-            if (face.num_indices > 64) continue;
-            uint32_t nt = ufbx_triangulate_face(idx, 64, mesh, face);
+            if (face.num_indices < 3 || face.num_indices > 64) continue;
+            uint32_t nt = ufbx_triangulate_face(idx, 186, mesh, face);
             ufbx_material *mat = NULL;
             if (mesh->face_material.count) {
                 uint32_t mi = mesh->face_material.data[fi];

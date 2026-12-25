@@ -556,7 +556,7 @@ void party_add_hero(SG *g, Guid hero) {
     if (!h) return;
     Member *m = &p->members[p->count++];
     member_init(&g->b.tables, m, h);
-    for (int i = 0; i < h->skillCount && m->learnedCount < 16; i++)
+    for (int i = 0; i < h->skillCount && m->learnedCount < MEMBER_MAX_SKILLS; i++)
         if (h->skills[i].level <= m->level) m->learned[m->learnedCount++] = h->skills[i].skill;
 }
 

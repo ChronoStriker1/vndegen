@@ -268,13 +268,15 @@ const CommandDef *command_def(const Tables *t, Guid id);
 int grow_stat(const GrowStat *s, int level);
 int exp_for_level(int level);
 
+enum { MEMBER_MAX_SKILLS = 64 };
+
 typedef struct Member {
     Guid hero;
     i32 level, exp, hp, mp;
     i32 maxHp, maxMp, stat[STAT_COUNT];
     Guid equip[SLOT_COUNT];
     u8 state;
-    Guid learned[16];
+    Guid learned[MEMBER_MAX_SKILLS];
     int learnedCount;
 } Member;
 
@@ -353,6 +355,8 @@ bool sgb_quit(SG *g);
 bool menu_result(SG *g);
 void inn_open(SG *g, int price, bool faceDown);
 const char *menu_page(SG *g);
+void menu_config_get(SG *g, int *bgm, int *se, int *speed);
+void menu_config_set(SG *g, int bgm, int se, int speed);
 void sgb_sound(SG *g, int which);
 
 #endif

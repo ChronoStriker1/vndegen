@@ -418,7 +418,7 @@ static void back_to_previous(Battle *b) {
     int pm = prev_member(b, b->member - 1);
     if (pm < 0) return;
     b->member = pm;
-    b->plan[pm].kind = ACT_NONE;
+    b->plan[pm] = (Plan){pm, ACT_NONE, -1, NULL, NULL, false};
     b->cmdCursor = 0;
     build_commands(b);
 }
@@ -772,7 +772,11 @@ static void apply_item(Battle *b, Fighter *t, const ItemDef *it) {
     int hp = it->hp + t->maxHp * it->hpPercent / 100;
     int mp = it->mp + t->maxMp * it->mpPercent / 100;
     if (it->revive && t->hp <= 0) t->hp = 1;
+    u8 cures = 0;
+    for (int i = 0; i < 5; i++)
+        if (it->cure[i]) cures |= (u8)(1u << i);
     if (t->hp > 0) {
+        cure(b, t, cures);
         t->hp += hp;
         if (t->hp > t->maxHp) t->hp = t->maxHp;
     }
@@ -852,7 +856,7 @@ static void learn_levels(const HeroDef *h, Member *m, int from, int to) {
         if (h->skills[i].level <= from || h->skills[i].level > to) continue;
         bool dup = false;
         for (int k = 0; k < m->learnedCount && !dup; k++) dup = guid_eq(m->learned[k], h->skills[i].skill);
-        if (!dup && m->learnedCount < 16) m->learned[m->learnedCount++] = h->skills[i].skill;
+        if (!dup && m->learnedCount < MEMBER_MAX_SKILLS) m->learned[m->learnedCount++] = h->skills[i].skill;
     }
 }
 
@@ -1053,6 +1057,8 @@ static void choose_command(Battle *b) {
     switch (kind) {
     case CMD_KIND_ATTACK:
         p->kind = ACT_ATTACK;
+        p->skill = NULL;
+        p->item = NULL;
         b->targetCursor = first_target(b, true);
         set_phase(b, PH_TARGET);
         break;
@@ -1238,6 +1244,7 @@ void battle_seed(SG *g, u32 seed) {
     if (s < 0) return;
     registry[s].seed = seed;
     registry[s].seeded = true;
+    registry[s].enc.rng = seed;
     if (registry[s].b) registry[s].b->rng = seed;
 }
 

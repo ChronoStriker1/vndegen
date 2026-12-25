@@ -94,6 +94,7 @@ static void draw_cell(SG *g, const SgiFx *f, int cell, float cx, float cy, float
     int cw = f->im->w / f->cols, chh = cw;
     int sx = (cell % f->cols) * cw, sy = (cell / f->cols) * chh;
     int dw = (int)((float)cw * scale), dh = (int)((float)chh * scale);
+    if (cw <= 0 || chh <= 0 || dw <= 0 || dh <= 0) return;
     int dx = (int)cx - dw / 2, dy = (int)cy - dh / 2;
     if (!add) {
         blit(g->fb, g->w, g->h, f->im, sx, sy, cw, chh, dx, dy, dw, dh, alpha);
@@ -103,10 +104,13 @@ static void draw_cell(SG *g, const SgiFx *f, int cell, float cx, float cy, float
         int ty = dy + y;
         if (ty < 0 || ty >= g->h) continue;
         int syy = sy + y * chh / dh;
+        if (syy < 0 || syy >= f->im->h) continue;
         for (int x = 0; x < dw; x++) {
             int tx = dx + x;
             if (tx < 0 || tx >= g->w) continue;
-            u32 s = f->im->px[(size_t)syy * (size_t)f->im->w + (size_t)(sx + x * cw / dw)];
+            int sxx = sx + x * cw / dw;
+            if (sxx < 0 || sxx >= f->im->w) continue;
+            u32 s = f->im->px[(size_t)syy * (size_t)f->im->w + (size_t)sxx];
             u32 a = (s >> 24) * (u32)alpha / 255;
             if (!a) continue;
             u32 *d = &g->fb[(size_t)ty * (size_t)g->w + (size_t)tx], o = 0xff000000u;

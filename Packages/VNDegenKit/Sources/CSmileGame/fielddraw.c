@@ -1043,6 +1043,10 @@ void field_draw(SG *g) {
     r3_begin(&g->r3, g->fb, clear);
     if (!f->loaded || !v || !v->ready) return;
     pose_to_cam(&v->pose, &f->cam, g->w, g->h);
+    float ox, oy;
+    sga_shake_offset(g, &ox, &oy);
+    f->cam.cx += ox;
+    f->cam.cy += oy;
     r3_set_anim(&g->r3, (float)((v->waterMs / 125) % 8) / 8.0f);
     for (int k = 0; k < 3; k++) g->r3.tint[k] = 256;
     if (skyView) draw_sky(g, v, tint);

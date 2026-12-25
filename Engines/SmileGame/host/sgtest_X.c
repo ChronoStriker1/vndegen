@@ -83,6 +83,7 @@ int main(void) {
     test_ambient_term();
     const char *sacred = getenv("SG_SACRED");
     if (sacred) test_dragon(sacred);
+    else printf("SG_SACRED not set: Sacred checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
