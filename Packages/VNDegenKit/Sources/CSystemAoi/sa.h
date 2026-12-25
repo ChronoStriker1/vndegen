@@ -217,9 +217,9 @@ typedef struct PvmLayer {
     int range[3];
     bool hasTranslate, hasRange;
     PvmVertex *v;
-    int vcount;
+    int vcount, vcap;
     u16 *tri;
-    int tcount;
+    int tcount, tcap;
 } PvmLayer;
 
 typedef struct Pvm {

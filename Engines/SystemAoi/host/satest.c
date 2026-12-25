@@ -1135,6 +1135,30 @@ static void test_pcsave_stock_counts_bench_equipped(void) {
     rm_tree(dir);
 }
 
+static void test_pvm_nested_layer_capacity(void) {
+    char *buf = sa_alloc(65536);
+    size_t p = (size_t)snprintf(buf, 65536, "Layer(parent) {\n");
+    for (int i = 0; i < 64; i++) {
+        p += (size_t)snprintf(buf + p, 65536 - p, "  Vertex([%d,0,0],[0,1,0],[0,0])\n", i);
+        p += (size_t)snprintf(buf + p, 65536 - p, "  Face(0,0,0)\n");
+    }
+    p += (size_t)snprintf(buf + p, 65536 - p, "  Layer(child) {\n  }\n");
+    p += (size_t)snprintf(buf + p, 65536 - p, "  Vertex([64,0,0],[0,1,0],[0,0])\n  Face(0,0,0)\n}\n");
+    Pvm m;
+    assert(sa_pvm_parse(&m, (const u8 *)buf, p));
+    assert(m.count == 2);
+    assert(m.layer[0].vcount == 65);
+    assert(m.layer[0].tcount == 65);
+    assert(m.layer[0].v[64].pos[0] == 64.0f);
+    sa_pvm_free(&m);
+    free(buf);
+
+    const char *pvm2 = "Layer(parent) { Layer(child) { Vertex([1,0,0],[0,1,0],[0,0]) } Vertex([2,0,0],[0,1,0],[0,0]) }";
+    assert(sa_pvm_parse(&m, (const u8 *)pvm2, strlen(pvm2)));
+    assert(m.layer[0].vcount == 1 && m.layer[0].v[0].pos[0] == 2.0f);
+    sa_pvm_free(&m);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1155,6 +1179,7 @@ int main(int argc, char **argv) {
     test_extra_crafted_sam_vfs();
     test_extra_wheel_ignores_view_page();
     test_pcsave_stock_counts_bench_equipped();
+    test_pvm_nested_layer_capacity();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
