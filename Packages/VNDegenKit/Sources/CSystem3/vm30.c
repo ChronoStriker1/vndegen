@@ -267,16 +267,6 @@ static void e_args(S3 *s, u16 *v, int n) {
     for (int i = 0; i < n; i++) v[i] = s3_expr(s);
 }
 
-static void fade(S3 *s, bool in, bool white, int speed) {
-    memcpy(s->shownPal, s->pal, sizeof s->pal);
-    s->fadeWhite = white;
-    s->wait = S3_WAIT_FADE;
-    s->waitArg[0] = in;
-    s->waitArg[1] = 0;
-    s->waitArg[2] = (int)s->clockMs;
-    s->waitArg[3] = (speed ? speed : 1) * 16 * 1000 / 60;
-}
-
 static void cmd_y30(S3 *s, int a, int b) {
     S3State30 *t = s->s30;
     switch (a) {
@@ -288,7 +278,7 @@ static void cmd_y30(S3 *s, int a, int b) {
     case 3:
         if (b == 10000) s->y3Cancel = false;
         else if (b == 10001) s->y3Cancel = true;
-        else { s->wait = S3_WAIT_TIME; s->waitUntil = s->clockMs + (u64)b * 1000 / 60; s->waitArg[0] = s->y3Cancel; s->waitArg[1] = 0; s->pressedMask = 0; }
+        else s3_wait_ms(s, (u32)b * 1000 / 60, s->y3Cancel);
         return;
     case 4: s->rand = s->rand * 1103515245u + 12345u; s3_var_set(s, 0, b <= 1 ? 0 : (u16)(1 + (s->rand >> 16) % b)); return;
     case 7: { S3Win w = s->msgWin[b > 0 && b < 128 ? b : 1]; s3_fill(s, w.x, w.y, w.w, w.h, s->msgBg); return; }
@@ -306,9 +296,9 @@ static void cmd_y30(S3 *s, int a, int b) {
     }
     case 30: t->srcScreen = b == 1; return;
     case 31: t->dstScreen = b == 1; return;
-    case 40: case 42: fade(s, true, false, b); return;
-    case 41: fade(s, false, false, b); return;
-    case 43: fade(s, false, true, b); return;
+    case 40: case 42: s3_start_fade(s, true, false, b ? b : 1, false); return;
+    case 41: s3_start_fade(s, false, false, b ? b : 1, false); return;
+    case 43: s3_start_fade(s, false, true, b ? b : 1, false); return;
     case 46: s->pcMode = b & 7; return;
     case 230: s->msgClearOnSelect = b != 0; return;
     case 231: s3_var_set(s, 1, 640); s3_var_set(s, 2, b == 1 ? 480 : 400); s3_var_set(s, 3, 256); return;
