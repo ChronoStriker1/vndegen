@@ -737,6 +737,80 @@ static void test_entry18(void) {
     rm_rf(dir);
 }
 
+static void test_entry19(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    size_t on = 0;
+    u8 *ogg = ag_read_file(AG_TEST_OGG, &on);
+    check(ogg && on > 0, "entry19 read test ogg");
+
+    u32 codeFade[] = {
+        0x1d5,
+        0xc4, 0, 1,
+        0xc2, 0, 5000, 0, 100,
+        0xc8, 0, 500,
+        0x2,
+    };
+    u32 codeHist[] = {
+        0x1d5,
+        0xc4, 0, 1,
+        0x1bd, 0, 1,
+        0xc8, 0, 500,
+        0x2,
+    };
+    u32 codeSched[] = {
+        0x1d5,
+        0xc4, 0, 1,
+        0x2c0, 0, 1, 0, 0, 0, 20,
+        0xc8, 0, 500,
+        0x2,
+    };
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    size_t sn = 0;
+
+    u8 *sc = make_script(codeFade, sizeof codeFade / sizeof codeFade[0], &sn);
+    ResItem it1[] = {{"SYSTEM4.BIN", sc, sn}, {"V1.OGG", ogg, on}};
+    write_game(dir, "Test AGE", it1, 2, NULL, 0);
+    free(sc);
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry19 fade open");
+    if (n) {
+        vnage_frame(n, 16);
+        check(age_mix_peak(n, 1024) == 0.0f, "entry19 muted voice stays silent after bgm fade");
+        vnage_close(n);
+    }
+
+    sc = make_script(codeHist, sizeof codeHist / sizeof codeHist[0], &sn);
+    ResItem it2[] = {{"SYSTEM4.BIN", sc, sn}, {"V1.OGG", ogg, on}};
+    write_game(dir, "Test AGE", it2, 2, NULL, 0);
+    free(sc);
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry19 hist open");
+    if (n) {
+        vnage_frame(n, 16);
+        check(age_mix_peak(n, 1024) > 0.05f, "entry19 history voice replay is audible after mute-next");
+        vnage_close(n);
+    }
+
+    sc = make_script(codeSched, sizeof codeSched / sizeof codeSched[0], &sn);
+    ResItem it3[] = {{"SYSTEM4.BIN", sc, sn}, {"V1.OGG", ogg, on}};
+    write_game(dir, "Test AGE", it3, 2, NULL, 0);
+    free(sc);
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry19 sched open");
+    if (n) {
+        vnage_frame(n, 16);
+        vnage_frame(n, 32);
+        check(age_mix_peak(n, 1024) > 0.05f, "entry19 scheduled voice is audible after mute-next");
+        vnage_close(n);
+    }
+
+    free(ogg);
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -751,6 +825,7 @@ int main(void) {
     test_entry15();
     test_entry17();
     test_entry18();
+    test_entry19();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

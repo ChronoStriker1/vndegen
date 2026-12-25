@@ -28,7 +28,7 @@ typedef struct Voice {
     int channels, rate;
     double step, pos;
     int16_t cur[2], next[2];
-    bool primed, loop, done, playing;
+    bool primed, loop, done, playing, muted;
     int16_t buf[4096];
     int bufLen, bufPos;
 } Voice;
@@ -118,7 +118,7 @@ void mixer_mix(Mixer *m, float *out, int frames, bool paused) {
             if (!read_frame(v, v->cur) || !read_frame(v, v->next)) { v->done = true; continue; }
             v->primed = true;
         }
-        float g = m->gain[c] / 32768.0f;
+        float g = v->muted ? 0 : m->gain[c] / 32768.0f;
         for (int i = 0; i < frames; i++) {
             float f = (float)v->pos;
             out[i * 2] += ((float)v->cur[0] + ((float)v->next[0] - (float)v->cur[0]) * f) * g;
@@ -206,7 +206,6 @@ static void apply_gains(AG *g) {
         int r = route_of(c);
         float v = s->route[r] ? bp_gain(s->vol[r]) * master : 0;
         if (c == 11) v *= s->bgmLevel;
-        if (c == 12 && s->muteNext) v = 0;
         s->mixer->gain[c] = v;
     }
     s->mixer->movieGain = s->route[4] ? bp_gain(s->vol[4]) * master : 0;
@@ -402,8 +401,7 @@ static int op_voice(AG *g) {
     hist_voice(g, s->lastVoice, 0);
     if (g->in.skip) return OP_NEXT;
     Voice *v = load_id(g, (u32)s->lastVoice);
-    apply_gains(g);
-    if (v) { set_voice(g, 12, v); start(g, 12, false); }
+    if (v) { v->muted = s->muteNext; set_voice(g, 12, v); start(g, 12, false); }
     s->muteNext = false;
     return OP_NEXT;
 }
