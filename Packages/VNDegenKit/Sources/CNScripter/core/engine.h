@@ -166,6 +166,8 @@ struct SystemUi {
     // input's window and field size, in the units its arguments use (4/3 of a pixel); 0 for the PC's default.
     int dlgW = 0, dlgH = 0, fieldW = 0, fieldH = 0;
     int rowTop = 0, rowH = 0, boxX = 0, boxW = 0;
+    int scroll = 0, visibleRows = 0;
+    std::array<int, 4> prevRect = {0, 0, 0, 0}, nextRect = {0, 0, 0, 0};
     std::vector<std::array<int, 4>> buttons;  // where the dialogs drew each item, x y w h, for the pointer
     // The wait the screen interrupted, restored when it closes.
     WaitKind prevWait = WaitKind::None;

@@ -283,11 +283,78 @@ static void testRngSeeding() {
     assert(a.num_[1] != b.num_[1]);
 }
 
+static void testSaveMenuScrolling() {
+    TempDir dir("vnns-savemenu-scroll");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\nsavenumber 20\ngame\n*start\nclick\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    engine.openSaveLoad(true);
+    assert(engine.step(16));
+    assert(engine.ui_);
+    assert(engine.ui_->rowTop >= 0);
+    assert(engine.ui_->rowTop + engine.ui_->rowH <= engine.height());
+    int visible = (engine.height() - engine.ui_->rowTop) / engine.ui_->rowH;
+    assert(visible >= 1);
+    assert(engine.ui_->rowTop >= 32);
+    engine.key(VNNS_KEY_UP, true);
+    engine.key(VNNS_KEY_UP, false);
+    assert(engine.step(16));
+    assert(engine.ui_->hover == 19);
+    engine.key(VNNS_KEY_RETURN, true);
+    engine.key(VNNS_KEY_RETURN, false);
+    assert(engine.step(16));
+    assert(fs::exists(dir.path / "save20.dat"));
+
+    engine.openSaveLoad(true);
+    assert(engine.step(16));
+    assert(engine.ui_->rowTop >= 0);
+    engine.wheel(-20);
+    assert(engine.step(16));
+    int lastRowY = engine.ui_->rowTop + (engine.ui_->visibleRows - 1) * engine.ui_->rowH + 4;
+    assert(lastRowY >= 0 && lastRowY < engine.height());
+    engine.mouseMove(engine.ui_->boxX + 40, lastRowY);
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    assert(engine.step(16));
+    assert(!engine.ui_);
+
+    engine.openSaveLoad(true);
+    assert(engine.step(16));
+    assert(engine.ui_->nextRect[2] > 0);
+    engine.mouseMove(engine.ui_->nextRect[0] + 4, engine.ui_->nextRect[1] + 4);
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    assert(engine.step(16));
+    assert(engine.ui_ && engine.ui_->scroll > 0);
+    int slot19Row = 18 - engine.ui_->scroll;
+    assert(slot19Row >= 0 && slot19Row < engine.ui_->visibleRows);
+    int slot19Y = engine.ui_->rowTop + slot19Row * engine.ui_->rowH + 4;
+    engine.mouseMove(engine.ui_->boxX + 40, slot19Y);
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    assert(engine.step(16));
+    assert(fs::exists(dir.path / "save19.dat"));
+
+    engine.openSaveLoad(true);
+    assert(engine.step(16));
+    int slot1Y = engine.ui_->rowTop + 4;
+    assert(slot1Y >= 0 && slot1Y < engine.height());
+    engine.mouseMove(engine.ui_->boxX + 40, slot1Y);
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    assert(engine.step(16));
+    assert(fs::exists(dir.path / "save1.dat"));
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
     testLoopBgmSaveRoundTrip();
     testResetClearsWaveAndLogTags();
     testRngSeeding();
+    testSaveMenuScrolling();
     return 0;
 }
