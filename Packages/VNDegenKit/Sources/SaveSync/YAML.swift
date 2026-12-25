@@ -76,7 +76,7 @@ extension YAML {
         init(_ lines: [Line]) { self.lines = lines }
 
         init(_ text: String) {
-            lines = text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { offset, raw in
+            lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" }).enumerated().compactMap { offset, raw in
                 let raw = raw.hasSuffix("\r") ? raw.dropLast() : raw
                 let body = raw.drop { $0 == " " }
                 if body.isEmpty || body.hasPrefix("#") || body == "---" || body == "..." { return nil }
