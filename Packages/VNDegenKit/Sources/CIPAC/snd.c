@@ -9,18 +9,8 @@
 #define DRWAV_PRIVATE static
 #include "third_party/dr_wav.h"
 
-typedef struct Voice {
-    u8 *data;
-    drwav wav;
-    int channels;
-    double step, pos;
-    int16_t cur[2], next[2];
-    bool primed;
-    bool loop;
-    float gain, target, delta;
-    bool stopAtZero;
-    bool done;
-} Voice;
+#define VNVOICE_HAS_DRWAV
+#include "../../../../Engines/Shared/vnvoice.h"
 
 struct Mixer {
     int rate;
@@ -37,72 +27,20 @@ Mixer *mixer_new(int rate) {
     return m;
 }
 
-static void voice_free(Voice *v) {
-    if (!v) return;
-    drwav_uninit(&v->wav);
-    free(v->data);
-    free(v);
-}
-
 void mixer_free(Mixer *m) {
     if (!m) return;
-    for (int i = 0; i < CH_COUNT; i++) voice_free(m->v[i]);
+    for (int i = 0; i < CH_COUNT; i++) vnvoice_free_one(m->v[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
-}
-
-static bool read_frame(Voice *v, int16_t out[2]) {
-    int16_t f[8];
-    if (drwav_read_pcm_frames_s16(&v->wav, 1, f) != 1) {
-        if (!v->loop || drwav_seek_to_pcm_frame(&v->wav, 0) != DRWAV_TRUE || drwav_read_pcm_frames_s16(&v->wav, 1, f) != 1) return false;
-    }
-    out[0] = f[0];
-    out[1] = v->channels > 1 ? f[1] : f[0];
-    return true;
 }
 
 void mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     memset(out, 0, sizeof(float) * (size_t)frames * 2);
     if (!m || paused) return;
     pthread_mutex_lock(&m->lock);
-    for (int c = 0; c < CH_COUNT; c++) {
-        Voice *v = m->v[c];
-        if (!v || v->done) continue;
-        if (!v->primed) {
-            if (!read_frame(v, v->cur) || !read_frame(v, v->next)) {
-                v->done = true;
-                continue;
-            }
-            v->primed = true;
-        }
-        float vol = m->chanVol[c];
-        for (int i = 0; i < frames; i++) {
-            if (v->gain != v->target) {
-                v->gain += v->delta;
-                if ((v->delta > 0 && v->gain >= v->target) || (v->delta < 0 && v->gain <= v->target) || v->delta == 0) v->gain = v->target;
-                if (v->gain <= 0 && v->stopAtZero) {
-                    v->done = true;
-                    break;
-                }
-            }
-            float f = (float)v->pos, g = v->gain * vol / 32768.0f;
-            out[i * 2] += ((float)v->cur[0] + ((float)v->next[0] - (float)v->cur[0]) * f) * g;
-            out[i * 2 + 1] += ((float)v->cur[1] + ((float)v->next[1] - (float)v->cur[1]) * f) * g;
-            v->pos += v->step;
-            while (v->pos >= 1.0) {
-                v->pos -= 1.0;
-                v->cur[0] = v->next[0];
-                v->cur[1] = v->next[1];
-                if (!read_frame(v, v->next)) {
-                    v->done = true;
-                    break;
-                }
-            }
-            if (v->done) break;
-        }
-    }
+    for (int c = 0; c < CH_COUNT; c++) vnvoice_mix(m->v[c], m->chanVol[c], out, frames);
     pthread_mutex_unlock(&m->lock);
-    for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
+    vnvoice_clamp(out, frames);
 }
 
 static u8 *wst_to_wav(const u8 *d, size_t n, size_t *outSize) {
@@ -154,6 +92,7 @@ static Voice *voice_open(IP *t, u8 *data, size_t size, const char *what) {
         free(v);
         return NULL;
     }
+    v->isWav = true;
     v->channels = (int)v->wav.channels;
     v->step = (double)v->wav.sampleRate / (double)t->audioRate;
     v->gain = v->target = 1;
@@ -165,7 +104,7 @@ static void install(IP *t, int ch, Voice *v) {
     Voice *old = t->mixer->v[ch];
     t->mixer->v[ch] = v;
     pthread_mutex_unlock(&t->mixer->lock);
-    voice_free(old);
+    vnvoice_free_one(old);
 }
 
 static float fade_delta(IP *t, int speed) {
