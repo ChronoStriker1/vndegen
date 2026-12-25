@@ -1,10 +1,16 @@
 #include <assert.h>
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__SANITIZE_ADDRESS__)
+size_t __sanitizer_get_current_allocated_bytes(void);
+#elif defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 #include "pj.h"
 
@@ -432,11 +438,72 @@ static void test_save_roundtrip_and_unreadable_backup(void) {
     remove_tree(dir);
 }
 
+static size_t live_alloc_bytes(void) {
+#if defined(__SANITIZE_ADDRESS__)
+    return __sanitizer_get_current_allocated_bytes();
+#elif defined(__GLIBC__)
+    return mallinfo2().uordblks;
+#else
+    return 0;
+#endif
+}
+
+static void test_intro_retires_off_audio_thread(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-intro");
+    u8 scenario[0x20 + 4];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    scenario[0x20] = 1;
+    scenario[0x23] = 0x01;
+    u8 text[16];
+    make_minimal_text(text);
+    size_t introSize = 0, bodySize = 0;
+    u8 *intro = make_wav(64, 44100, 4000, &introSize);
+    u8 *body = make_wav(4096, 44100, 20000, &bodySize);
+    Entry entries[] = {
+        {"scenario.dat", scenario, sizeof scenario},
+        {"textdata.bin", text, sizeof text},
+        {"intro.wav", intro, introSize},
+        {"body.wav", body, bodySize},
+    };
+    char arc[128], saveDir[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    write_pac(arc, entries, 4);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.audioRate = 44100;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 1;
+    char err[256] = {0};
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *pj = (PJ *)v;
+    pj_play_intro(pj, CH_BGM, 0, "intro.wav", "body.wav");
+    float out[256 * 2];
+    size_t before = live_alloc_bytes();
+    vnpjadv_audio(v, out, 256);
+    size_t after = live_alloc_bytes();
+    assert(fabsf(out[0]) > 0.08f && fabsf(out[0]) < 0.2f);
+    assert(fabsf(out[200 * 2]) > 0.5f && fabsf(out[200 * 2]) < 0.7f);
+    assert(after == before);
+    assert(pj_playing(pj, CH_BGM, 0));
+    assert(live_alloc_bytes() < before);
+    vnpjadv_close(v);
+    free(intro);
+    free(body);
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
     test_image_cache_evicts_full_slots();
     test_restart_minigame_no_uaf();
     test_pause_release_outside_button_silent();
     test_save_roundtrip_and_unreadable_backup();
+    test_intro_retires_off_audio_thread();
     return 0;
 }

@@ -37,6 +37,7 @@ struct Mixer {
     int rate;
     pthread_mutex_t lock;
     Voice *v[SLOTS];
+    Voice *retired;
     float chanVol[CH_COUNT];
 };
 
@@ -67,6 +68,7 @@ static void voice_free(Voice *v) {
 void pj_mixer_free(Mixer *m) {
     if (!m) return;
     for (int i = 0; i < SLOTS; i++) voice_free(m->v[i]);
+    voice_free(m->retired);
     pthread_mutex_destroy(&m->lock);
     free(m);
 }
@@ -114,7 +116,7 @@ static bool read_frame(Voice *v, int16_t out[2]) {
 void pj_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     memset(out, 0, sizeof(float) * (size_t)frames * 2);
     if (!m || paused) return;
-    pthread_mutex_lock(&m->lock);
+    if (pthread_mutex_trylock(&m->lock) != 0) return;
     for (int s = 0; s < SLOTS; s++) {
         int i = 0;
         while (i < frames) {
@@ -123,8 +125,8 @@ void pj_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
             if (v->done) {
                 if (v->then && !v->stopAtZero) {
                     m->v[s] = v->then;
-                    v->then = NULL;
-                    voice_free(v);
+                    v->then = m->retired;
+                    m->retired = v;
                     continue;
                 }
                 break;
@@ -243,10 +245,12 @@ static void install(PJ *p, int ch, int slot, Voice *v) {
         return;
     }
     pthread_mutex_lock(&p->mix->lock);
-    Voice *gone = p->mix->v[s];
+    Voice *gone = p->mix->v[s], *retired = p->mix->retired;
     p->mix->v[s] = v;
+    p->mix->retired = NULL;
     pthread_mutex_unlock(&p->mix->lock);
     voice_free(gone);
+    voice_free(retired);
 }
 
 void pj_play(PJ *p, int ch, int slot, const char *name, bool loop) {
@@ -268,22 +272,30 @@ void pj_stop(PJ *p, int ch, int slot, int fadeMs) {
     if (!p->mix || s < 0) return;
     pthread_mutex_lock(&p->mix->lock);
     fade_out(p, p->mix->v[s], fadeMs);
+    Voice *retired = p->mix->retired;
+    p->mix->retired = NULL;
     pthread_mutex_unlock(&p->mix->lock);
+    voice_free(retired);
 }
 
 void pj_set_volume(PJ *p, int ch, float v) {
     if (!p->mix || ch < 0 || ch >= CH_COUNT) return;
     pthread_mutex_lock(&p->mix->lock);
     p->mix->chanVol[ch] = v < 0 ? 0 : v > 1 ? 1 : v;
+    Voice *retired = p->mix->retired;
+    p->mix->retired = NULL;
     pthread_mutex_unlock(&p->mix->lock);
+    voice_free(retired);
 }
 
 bool pj_playing(PJ *p, int ch, int slot) {
     int s = slot_index(ch, slot);
     if (!p->mix || s < 0) return false;
     pthread_mutex_lock(&p->mix->lock);
-    Voice *v = p->mix->v[s];
+    Voice *v = p->mix->v[s], *retired = p->mix->retired;
     bool r = v && (!v->done || v->then) && !v->stopAtZero;
+    p->mix->retired = NULL;
     pthread_mutex_unlock(&p->mix->lock);
+    voice_free(retired);
     return r;
 }
