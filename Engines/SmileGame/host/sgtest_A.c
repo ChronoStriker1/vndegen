@@ -48,75 +48,6 @@ static bool upto(SG *g, const char *text, int maxPresses) {
     return false;
 }
 
-static int vk_of(char d) {
-    switch (d) {
-    case 'U': return VK_UP;
-    case 'D': return VK_DOWN;
-    case 'L': return VK_LEFT;
-    default: return VK_RIGHT;
-    }
-}
-
-static bool blocked_by_npc(SG *g, int x, int z) {
-    for (int i = 0; i < g->field.npcCount; i++)
-        if (g->field.npcs[i].visible && (int)floorf(g->field.npcs[i].x) == x && (int)floorf(g->field.npcs[i].z) == z) return true;
-    return false;
-}
-
-static bool step_ok(SG *g, int x0, int z0, int x1, int z1) { return sgi_cell_free(g, x0, z0, x1, z1, -1) && !blocked_by_npc(g, x1, z1); }
-
-static bool walk_to(SG *g, int tx, int tz) {
-    const Map *m = &g->field.map;
-    int n = m->w * m->h;
-    int *prev = malloc(sizeof(int) * (size_t)n);
-    for (int i = 0; i < n; i++) prev[i] = -2;
-    int sx = (int)floorf(g->field.player.x), sz = (int)floorf(g->field.player.z);
-    int *q = malloc(sizeof(int) * (size_t)n), qh = 0, qt = 0;
-    prev[sz * m->w + sx] = -1;
-    q[qt++] = sz * m->w + sx;
-    static const int dx[4] = {0, 1, 0, -1}, dz[4] = {-1, 0, 1, 0};
-    while (qh < qt) {
-        int c = q[qh++], cx = c % m->w, cz = c / m->w;
-        if (cx == tx && cz == tz) break;
-        for (int d = 0; d < 4; d++) {
-            int nx = cx + dx[d], nz = cz + dz[d];
-            if (nx < 0 || nz < 0 || nx >= m->w || nz >= m->h || prev[nz * m->w + nx] != -2) continue;
-            if (!step_ok(g, cx, cz, nx, nz)) continue;
-            prev[nz * m->w + nx] = c;
-            q[qt++] = nz * m->w + nx;
-        }
-    }
-    bool ok = prev[tz * m->w + tx] != -2;
-    if (!ok) printf("no path from %d,%d to %d,%d\n", sx, sz, tx, tz);
-    if (ok) {
-        int path[4096], len = 0;
-        for (int c = tz * m->w + tx; c != sz * m->w + sx && len < 4096; c = prev[c]) path[len++] = c;
-        for (int i = len - 1; i >= 0 && ok; i--) {
-            int nx = path[i] % m->w, nz = path[i] / m->w;
-            int px = (int)floorf(g->field.player.x), pz = (int)floorf(g->field.player.z);
-            int vk = nx > px ? VK_RIGHT : nx < px ? VK_LEFT : nz > pz ? VK_DOWN : VK_UP;
-            vnsmilegame_key((VNSmileGame *)g, vk, true);
-            int t = 0;
-            for (; t < 2000; t += 16) {
-                run(g, 16);
-                if (g->interp.active) break;
-                if ((int)floorf(g->field.player.x) == nx && (int)floorf(g->field.player.z) == nz && !g->field.player.moving) break;
-            }
-            vnsmilegame_key((VNSmileGame *)g, vk, false);
-            run(g, 16);
-            if (g->interp.active) break;
-            if (t >= 2000) {
-                printf("stuck at %d,%d heading %d,%d moving %d active %d\n", (int)floorf(g->field.player.x), (int)floorf(g->field.player.z), nx, nz,
-                       g->field.player.moving, g->interp.active);
-                ok = false;
-            }
-        }
-    }
-    free(prev);
-    free(q);
-    return ok;
-}
-
 static bool shot(SG *g, const char *dir, const char *name) {
     char path[1400];
     snprintf(path, sizeof path, "%s/%s.png", dir, name);
@@ -187,7 +118,7 @@ static int drive(int argc, char **argv) {
                 run(g, 100);
                 until_state(g, "field", 50);
                 if (!guid_eq(map, g->field.map.id)) break;
-                ok = walk_to(g, a, b) && (int)floorf(g->field.player.x) == a && (int)floorf(g->field.player.z) == b;
+                ok = walk_to(g, a, b, false) && (int)floorf(g->field.player.x) == a && (int)floorf(g->field.player.z) == b;
                 if (g->interp.active || !guid_eq(map, g->field.map.id)) ok = true;
             }
             if (!ok) {
@@ -352,11 +283,11 @@ static void test_colette(const char *dir) {
     CHECK(until_state(g, "field", 50));
     CHECK(party_item_count(&g->b.party, guid("e33cea40-0c59-4f76-8d89-a4ccccc40c75")) == 1);
     CHECK(g->vars[0] == 2);
-    CHECK(walk_to(g, 10, 5));
+    CHECK(walk_to(g, 10, 5, false));
     press_hold(g, VK_UP, 400);
     run(g, 2500);
     CHECK(on_map(g, "ログ", 26, 17));
-    CHECK(walk_to(g, 0, 17));
+    CHECK(walk_to(g, 0, 17, false));
     run(g, 2500);
     CHECK(until_state(g, "choice", 20));
     CHECK(g->field.map.name && strcmp(g->field.map.name, "地下牢") == 0);
@@ -370,17 +301,17 @@ static void test_colette(const char *dir) {
     CHECK(until_state(g, "field", 20));
     CHECK(on_map(g, "NO NAME", 10, 6));
     CHECK(g->field.player.dir == 2);
-    CHECK(walk_to(g, 14, 6));
+    CHECK(walk_to(g, 14, 6, false));
     press(g, VK_RIGHT);
     press(g, VK_OK);
     CHECK(upto(g, "むむ、あの女", 10));
     CHECK(until_state(g, "field", 50));
     CHECK(g->vars[0] == 3 && g->vars[2] == 2);
-    CHECK(walk_to(g, 14, 29));
+    CHECK(walk_to(g, 14, 29, false));
     run(g, 2500);
     CHECK(until_state(g, "field", 20));
     CHECK(on_map(g, "城下町", 3, 9));
-    CHECK(walk_to(g, 6, 22));
+    CHECK(walk_to(g, 6, 22, false));
     press(g, VK_RIGHT);
     press(g, VK_OK);
     CHECK(upto(g, "外にはモンスターがウヨウヨ", 10));
@@ -413,13 +344,13 @@ static void test_sacred(const char *dir) {
     CHECK(until_state(g, "field", 100));
     CHECK(on_map(g, "ルディアノ城", 35, 10));
     CHECK(g->switches[20] == 1);
-    CHECK(walk_to(g, 24, 15));
+    CHECK(walk_to(g, 24, 15, false));
     press(g, VK_UP);
     press(g, VK_OK);
     CHECK(until_state(g, "field", 100));
     CHECK(g->b.party.money == 100);
     CHECK(g->switches[21] == 1);
-    CHECK(walk_to(g, 35, 29));
+    CHECK(walk_to(g, 35, 29, false));
     press(g, VK_DOWN);
     press(g, VK_OK);
     CHECK(upto(g, "これからダンジョンへ", 10));
