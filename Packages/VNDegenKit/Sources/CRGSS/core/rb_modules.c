@@ -45,9 +45,8 @@ static VALUE f_load_data(VALUE self, VALUE path) {
 
 static VALUE f_save_data(VALUE self, VALUE obj, VALUE path) {
     (void)self;
-    char out[2048];
-    rgss_fs_write_path(StringValueCStr(path), out, sizeof out);
-    VALUE file = rb_funcall(rb_cFile, rb_intern("open"), 2, rb_str_new_cstr(out), rb_str_new_cstr("wb"));
+    StringValue(path);
+    VALUE file = rb_funcall(rb_cFile, rb_intern("open"), 2, path, rb_str_new_cstr("wb"));
     rb_funcall(rb_const_get(rb_cObject, rb_intern("Marshal")), rb_intern("dump"), 2, obj, file);
     rb_funcall(file, rb_intern("close"), 0);
     return Qnil;
