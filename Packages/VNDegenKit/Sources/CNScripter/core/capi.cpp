@@ -82,13 +82,7 @@ const char *vnns_caption(VNNSEngine *e) {
     return e->caption.c_str();
 }
 
-void vnns_audio_render(VNNSEngine *e, float *out, int frames) {
-    try {
-        e->engine->audio().render(out, frames);
-    } catch (const std::exception &) {
-        std::fill(out, out + size_t(std::max(0, frames)) * 2, 0.0f);  // a sound that can't be decoded plays silence
-    }
-}
+void vnns_audio_render(VNNSEngine *e, float *out, int frames) { e->engine->audio().render(out, frames); }
 
 static int toPixel(float v, int size) { return std::clamp(int(std::floor(v * size)), 0, size - 1); }
 

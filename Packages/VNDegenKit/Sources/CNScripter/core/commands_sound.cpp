@@ -67,7 +67,8 @@ void Engine::playSound(int channel, const std::string &name, bool loop) {
     if (!readSound(name, data)) return;
     int vol = channel == 0 ? volVoice_ : volSe_;
     if (chVol_[size_t(channel)] >= 0) vol = vol * chVol_[size_t(channel)] / 100;
-    audio_.play(channel, std::move(data), loop, vol);
+    if (!audio_.play(channel, std::move(data), loop, vol))
+        errorf("sound %s could not be played", toUtf8(name).c_str());
 }
 
 namespace {
@@ -75,7 +76,7 @@ using E = Engine;
 
 void cmdBgm(E &e, const std::string &name) {
     std::string file = e.readStr();
-    bool loop = name == "bgm" || name == "mp3loop" || name == "play" || name == "loopbgm_dummy";
+    bool loop = name == "bgm" || name == "mp3loop" || name == "play";
     e.playBgm(file, loop);
 }
 
@@ -83,7 +84,6 @@ void cmdBgmStop(E &e, const std::string &name) {
     // cdfadeout's time applies to a CD track; bgmfadeout's to the rest.
     int fade = !e.bgmName_.empty() && e.bgmName_[0] == '*' ? e.cdFadeOut_ : e.bgmFadeOut_;
     e.audio_.stop(AudioMixer::kBgm, fade);
-    e.audio_.stop(AudioMixer::kLoopBgmTail, fade);
     e.bgmName_.clear();
     e.bgmLoop_ = false;
     e.loopBgmPending_ = false;
@@ -139,7 +139,8 @@ void cmdWave(E &e, const std::string &name) {
     if (!e.readSound(file, data)) return;
     e.waveName_ = file;
     e.waveLoop_ = name == "waveloop";
-    e.audio_.play(AudioMixer::kWave, std::move(data), e.waveLoop_, e.volSe_);
+    if (!e.audio_.play(AudioMixer::kWave, std::move(data), e.waveLoop_, e.volSe_))
+        e.errorf("sound %s could not be played", toUtf8(file).c_str());
 }
 
 void cmdWaveStop(E &e, const std::string &) {
@@ -158,7 +159,6 @@ void cmdDwave(E &e, const std::string &name) {
         return;
     }
     e.playSound(ch, file, loop);
-    if (ch >= 0 && ch < 50 && loop) e.dwaveLoopName_[size_t(ch)] = file;
 }
 
 void cmdDwavePlay(E &e, const std::string &name) {
@@ -169,10 +169,7 @@ void cmdDwavePlay(E &e, const std::string &name) {
 
 void cmdDwaveStop(E &e, const std::string &) {
     int ch = e.readInt();
-    if (ch >= 0 && ch < 50) {
-        e.audio_.stop(ch);
-        e.dwaveLoopName_[size_t(ch)].clear();
-    }
+    if (ch >= 0 && ch < 50) e.audio_.stop(ch);
 }
 
 void cmdLoopBgm(E &e, const std::string &) {
@@ -185,7 +182,8 @@ void cmdLoopBgm(E &e, const std::string &) {
     e.loopBgmHead_ = head;
     e.loopBgmTail_ = loop;
     Bytes data;
-    if (e.readSound(head, data)) e.audio_.play(AudioMixer::kBgm, std::move(data), false, e.volBgm_);
+    if (e.readSound(head, data) && !e.audio_.play(AudioMixer::kBgm, std::move(data), false, e.volBgm_))
+        e.errorf("music %s could not be played", toUtf8(head).c_str());
     e.loopBgmPending_ = true;
 }
 
@@ -196,7 +194,6 @@ void cmdLoopBgmStop(E &e, const std::string &) {
     e.bgmName_.clear();
     e.bgmLoop_ = false;
     e.audio_.stop(AudioMixer::kBgm, e.bgmFadeOut_);
-    e.audio_.stop(AudioMixer::kLoopBgmTail, e.bgmFadeOut_);
 }
 
 // v123: wave "wav\123.wav"; dv123: dwave 0,"wav\123.wav"; mv123: voice\123.mp3 as a voice.
@@ -206,8 +203,10 @@ void cmdVoice(E &e, const std::string &name) {
     std::string head = name.substr(0, d), number = name.substr(d);
     if (head == "dv") e.playSound(0, "wav\\" + number + ".wav", false);
     else if (head == "v") {
+        std::string file = "wav\\" + number + ".wav";
         Bytes data;
-        if (e.readSound("wav\\" + number + ".wav", data)) e.audio_.play(AudioMixer::kWave, std::move(data), false, e.volVoice_);
+        if (e.readSound(file, data) && !e.audio_.play(AudioMixer::kWave, std::move(data), false, e.volVoice_))
+            e.errorf("sound %s could not be played", toUtf8(file).c_str());
     } else if (head == "mv") {
         e.playSound(0, "voice\\" + number + ".mp3", false);
     } else {

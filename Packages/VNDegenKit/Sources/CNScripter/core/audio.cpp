@@ -333,11 +333,6 @@ void AudioMixer::clearMovieSamples() {
     movieLast_[0] = movieLast_[1] = 0;
 }
 
-int AudioMixer::movieQueuedFrames() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return int((movie_.size() - movieRead_) / 2);
-}
-
 bool AudioMixer::popFrame(Stream &s, float *frame) {
     size_t r = s.read.load(std::memory_order_relaxed);
     if (r == s.written.load(std::memory_order_acquire)) return false;

@@ -156,7 +156,7 @@ enum class WaitKind { None, Timer, Click, Text, Effect, Button, Select, Quake, M
 struct SystemUi {
     enum Kind { Menu, YesNo, Lookback, HideWindow, TextInput } kind = Menu;
     std::string title, message;
-    std::vector<std::string> items;  // Shift-JIS
+    std::vector<std::string> items;  // in the script's encoding
     std::vector<bool> enabled;
     std::function<void(int)> onChoose;  // -1 when cancelled
     int hover = -1;
@@ -246,8 +246,6 @@ public:
     std::string readLabel();
     int readInt();
     std::string readStr();
-    std::string readColorOrStr();
-    bool peekIsStringArg();
     // A variable reference for commands that store results.
     struct VarRef {
         enum Kind { Num, Str, Array, None } kind = None;
@@ -269,7 +267,7 @@ public:
     void executeCommand(const std::string &name);
     int jumps_ = 0;               // counts cursor jumps, so a command that jumped isn't checked for leftovers
     bool continueLine_ = false;   // if/notif leave the cursor on the next command of the same line
-    void gosub(size_t returnPos, int line, int stmt, std::string_view label);
+    void gosub(size_t returnPos, int line, int stmt, std::string_view label, bool hasParams = false);
     // `return [*label]`: leaves the innermost gosub, defsub or textgosub frame. Returns false with no frame to leave.
     bool returnFromSub(const std::string &label);
     void errorf(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -331,7 +329,6 @@ public:
     bool effectSkip_ = true;
     bool effectCut_ = false;
     std::string transMode_ = "l";
-    std::unordered_set<int> windowChips_;
     bool loadImage(const std::string &tag, LoadedImage &out);
     // A background image. Backgrounds are opaque: the default transparency mode (top-left colour) doesn't apply.
     bool loadBackground(const std::string &tag, LoadedImage &out) {
@@ -351,9 +348,9 @@ public:
     std::shared_ptr<Image> screenshot_;
     void forgetImage(const std::string &file);
     void commitScene();
-    // Starts an effect from the shown frame to the pending scene. effectNo 0 commits nothing, 1 is instant.
-    void printWithEffect(int effectNo);
+    // Starts an effect from the shown frame to the pending scene.
     void printWithEffect(const Effect &e);
+    void readEffectSpec(Effect &e);
     // After an image command: ",effect" or ",type,duration[,mask]". False, with an instant effect, when absent.
     bool readEffectArgs(Effect &e);
     void renderScene(const Scene &s, Image &out, bool withWindow);
@@ -361,7 +358,6 @@ public:
     struct RunningEffect {
         Effect e;
         Image from;
-        Image to;
         ImageRef mask;
         int64_t start = 0;
         bool active = false;
@@ -394,7 +390,7 @@ public:
     bool startDllEffect(const Image &to);
     void drawDllEffect(Image &out, double t);
     int quakeAmp_ = 0, quakeX_ = 0, quakeY_ = 0, quakeKind_ = 0;  // kind: 0 quake, 1 quakex, 2 quakey
-    void drawOverlays(Image &out);  // button hover images, the click cursor, system menus
+    void drawOverlays(Image &out);  // button hover images, system menus
     int64_t quakeEnd_ = 0, quakeDuration_ = 0;
     void animateSprites();
     void applySpStr(const std::string &ctrl);
@@ -413,7 +409,6 @@ public:
     } win_;
     std::string fontName_;
     bool windowShown_ = false;
-    bool windowHiddenByEffect_ = false;
     bool textOff_ = false;  // textoff / systemcall windowerase
     bool eraseOnEffect_ = true;
     bool textHidden_ = false;   // texthide
@@ -517,7 +512,6 @@ public:
     // screen, and halved, one cell per colour. With a wrap width, a character that would pass it starts a line.
     ImageRef renderPonsString(const std::string &text, int px, int pitch, const std::vector<uint32_t> &colors, bool shadow,
                               int &cells, int wrap = 0);
-    void noteTextLineStart();      // savepoint and read-text bookkeeping at the head of a text line
     bool textBtnOff_ = false;
     int textBtnStart_ = 1;
     uint32_t linkColor_[2] = {rgba(255, 255, 0x88), rgba(0x88, 255, 255)};
@@ -536,7 +530,9 @@ public:
         bool bold = false, shadow = false;
     } spFont_;
     void textStep();
-    bool beginTextLine();
+    void beginTextLine();
+    void pauseText(int ms);
+    void pushTextGosub(const std::string &label);
     void putChar(const std::string &ch, bool isRuby = false);
     void newLine();
     void clearPage();
@@ -544,7 +540,7 @@ public:
     void drawWindow(Image &out);
     bool glyphFor(uint32_t cp, int w, int h, bool bold, const Glyph *&out);
     void drawGlyphs(Image &out, const std::string &str, int x, int y, int fw, int fh, int pitchX, uint32_t color,
-                    bool bold, bool shadow, int maxCols, int pitchY, bool aa = true);
+                    bool bold, bool shadow);
     ImageRef renderStringImage(const std::string &spec, int &cells);
     int halfAdvance() const;
     int fullAdvance() const;
@@ -664,10 +660,9 @@ public:
     int autoModeTime_ = 1000;
     bool ctrlSkip() const;
     int lastClickX_ = 0, lastClickY_ = 0;
-    int trapMode_ = 0;  // 0 off, 1 left, 2 left+right
+    int trapMode_ = 0;  // 0 off, 1 left, 2 left+right, 3 right
     bool trapStopped_ = false;
     std::string trapLabel_;
-    bool trapPending_ = false;
     bool rmode_ = true;
     std::vector<std::pair<std::string, std::string>> rmenu_;
     // insertmenu's items in order. An item whose function is "sub" opens a submenu, which holds the items one level
@@ -709,9 +704,8 @@ public:
     void serializeTail(Bytes &out, int line, int stmt);
     int savepointLine_ = 0, savepointStmt_ = 0;
     bool restoreState(const Bytes &data, std::string *error);
-    void freezeSavepoint(bool atTextHead = false);
+    void freezeSavepoint();
     void noteStatementStart(bool text);
-    bool insideTextGosub() const;
     std::vector<int> arrayOrder_;  // dim order, which saves follow
     std::vector<std::string> fileLogOrder_;
     std::vector<int> labelLogOrder_;
@@ -752,7 +746,7 @@ public:
     bool waveLoop_ = false;
     bool waveDuringSkip_ = false;  // mode_wave_demo
     std::array<int, 50> chVol_ = [] { std::array<int, 50> a{}; a.fill(-1); return a; }();
-    std::array<std::string, 50> dwaveLoaded_, dwaveLoopName_;
+    std::array<std::string, 50> dwaveLoaded_;
     std::string loopBgmHead_, loopBgmTail_;
     bool loopBgmPending_ = false;
     void playBgm(const std::string &name, bool loop);
@@ -823,6 +817,6 @@ using CommandFn = void (*)(Engine &, const std::string &name);
 const std::unordered_map<std::string, CommandFn> &commandTable();
 // Ponscripter's own commands, known only in a Ponscripter game, so an NScripter game's script reads as before.
 const std::unordered_map<std::string, CommandFn> &ponscripterCommandTable();
-void registerCommands(std::unordered_map<std::string, CommandFn> &table);
+int keyFromName(const std::string &k);
 
 }  // namespace vnns

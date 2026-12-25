@@ -187,7 +187,7 @@ void Engine::finishWait() {
     if (fn) fn();
 }
 
-// A left click during a wait jumps to the trap label, if one is set.
+// A click the trap mode accepts during a wait jumps to the trap label, if one is set.
 bool Engine::checkTrap() {
     if (!trapMode_ || trapStopped_) return false;
     bool hit = (trapMode_ != 3 && in_.click) || ((trapMode_ == 2 || trapMode_ == 3) && in_.rclick);
@@ -296,7 +296,8 @@ bool Engine::step(int ms) {
         // loopbgm's head has finished: its loop part takes over.
         loopBgmPending_ = false;
         Bytes data;
-        if (readSound(loopBgmTail_, data)) audio_.play(AudioMixer::kBgm, std::move(data), true, volBgm_);
+        if (readSound(loopBgmTail_, data) && !audio_.play(AudioMixer::kBgm, std::move(data), true, volBgm_))
+            errorf("music %s could not be played", toUtf8(loopBgmTail_).c_str());
     }
     if (endRoll_.on) stepEndRoll();
     processWait();
@@ -306,7 +307,7 @@ bool Engine::step(int ms) {
         // NSLua's animation callback runs at its interval while the game waits; returning true redraws the screen.
         luaAnimNext_ = now_ + luaAnimInterval_;
         bool redraw = false;
-        if (luaCallback("animation", -1, &redraw) && redraw) printWithEffect(1);
+        if (luaCallback("animation", -1, &redraw) && redraw) printWithEffect(Effect{1, 0, ""});
     }
     if (!ended_) runUntilBlocked();
     // A wait that started this frame may already be satisfied by this frame's click; leave that to the next frame.
