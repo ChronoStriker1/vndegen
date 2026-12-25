@@ -476,10 +476,43 @@ static void test_sacred(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
+static void test_shake(void) {
+    SG *g = bare_game();
+    g->gameDir = ".";
+    g->field.map.w = 1;
+    g->field.map.h = 1;
+    g->field.map.height = sg_alloc(sizeof(i16));
+    g->field.map.chip = sg_alloc(sizeof(i16));
+    g->field.loaded = true;
+    view_load(g);
+    Cmd cmds[] = {
+        mk(CMD_SHAKE, 0, 3, (i32[]){300, 5, 1}),
+        mk(CMD_VARIABLE, 0, 5, (i32[]){0, 1, 0, 42, 0}),
+    };
+    run_script(g, cmds, 2);
+    CHECK(g->vars[1] == 0);
+    CHECK(g->interp.active);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) > 0.1f || fabsf(g->field.cam.cy - 272.0f) > 0.1f);
+    run(g, 320);
+    CHECK(g->vars[1] == 42);
+    CHECK(!g->interp.active);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) < 0.01f && fabsf(g->field.cam.cy - 272.0f) < 0.01f);
+    Cmd nowait[] = {
+        mk(CMD_SHAKE, 0, 3, (i32[]){300, 5, 0}),
+        mk(CMD_VARIABLE, 0, 5, (i32[]){0, 2, 0, 99, 0}),
+    };
+    run_script(g, nowait, 2);
+    CHECK(g->vars[2] == 99);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) > 0.1f || fabsf(g->field.cam.cy - 272.0f) > 0.1f);
+    field_free(&g->field);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
     test_choice_cases();
+    test_shake();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");
