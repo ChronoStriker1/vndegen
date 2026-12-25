@@ -114,8 +114,9 @@ void bx_log_update(BX *b) {
     if (on(&l->up, b->mx, b->my)) l->top = clampi(l->top - 1, 0, max_top(b, l));
     else if (on(&l->down, b->mx, b->my)) l->top = clampi(l->top + 1, 0, max_top(b, l));
     else if (l->bar.img && b->mx >= l->bar.x && b->mx < l->bar.x + l->bar.img->w) {
-        int span = (l->down.y) - (l->up.y + (l->up.img ? l->up.img->h / l->up.frames : 0));
-        if (span > 0) l->top = clampi((b->my - l->up.y) * (max_top(b, l) + 1) / span, 0, max_top(b, l));
+        int top = l->up.y + (l->up.img ? l->up.img->h / l->up.frames : 0);
+        int span = l->down.y - top;
+        if (span > 0) l->top = clampi((b->my - top) * (max_top(b, l) + 1) / span, 0, max_top(b, l));
     } else if (l->hoverEntry >= 0 && l->hoverEntry < b->logCount && b->logs[l->hoverEntry].voice)
         bx_snd_play(b, CH_VOICE, RX_VOICE, b->logs[l->hoverEntry].voice, false, 0);
 }
