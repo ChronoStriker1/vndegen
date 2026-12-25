@@ -553,6 +553,7 @@ void bx_system(BX *b, const char *cmd) {
         if (v >= 0) b->globals[v] = (Val){0, !b->skipMode};
     }
     else if (!strcmp(cmd, "@title") || !strcmp(cmd, "@end")) {
+        bx_phase_reset(b);
         bx_snd_stop(b, CH_BGM, 500);
         bx_snd_loop_stop(b, CH_BGS, NULL, 0);
         bx_snd_loop_stop(b, CH_BGV, NULL, 0);
