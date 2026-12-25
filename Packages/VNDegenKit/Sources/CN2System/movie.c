@@ -14,10 +14,6 @@ struct Movie {
     struct Channel *ch;
     bool skippable;
     double clock;
-    double srcPos;
-    float *buf;
-    size_t bufCap;
-    size_t have;
     bool started, blanked;
     int newFrames;
     char *name;
@@ -44,7 +40,6 @@ static void movie_free(N2 *n, struct Movie *m) {
     if (m->ch) mixer_stream_close(n, m->ch);
     if (m->file) fclose(m->file);
     free(m->data);
-    free(m->buf);
     free(m);
 }
 
@@ -98,32 +93,8 @@ bool movie_play(N2 *n, const char *path, bool skippable) {
 static void feed_audio(N2 *n, struct Movie *m) {
     int want = n->audioRate / 4 - mixer_stream_queued(n, m->ch);
     if (want <= 0) return;
-    int ch = m->info.audio_channels;
-    double step = (double)m->info.audio_rate / n->audioRate;
-    size_t need = (size_t)(m->srcPos + want * step) + 2;
-    if (need * (size_t)ch > m->bufCap) {
-        m->bufCap = need * (size_t)ch;
-        m->buf = realloc(m->buf, sizeof(float) * m->bufCap);
-    }
-    if (m->have < need) m->have += vnvideo_read_audio(m->video, m->buf + m->have * (size_t)ch, need - m->have);
     float *out = n2_alloc(sizeof(float) * 2 * (size_t)want);
-    int frames = 0;
-    while (frames < want && (size_t)m->srcPos + 1 < m->have) {
-        size_t i = (size_t)m->srcPos;
-        float f = (float)(m->srcPos - (double)i);
-        const float *a = m->buf + i * (size_t)ch, *b = a + ch;
-        float l = a[0] + (b[0] - a[0]) * f;
-        float r = ch > 1 ? a[1] + (b[1] - a[1]) * f : l;
-        out[frames * 2] = l;
-        out[frames * 2 + 1] = r;
-        frames++;
-        m->srcPos += step;
-    }
-    size_t used = (size_t)m->srcPos;
-    if (used > m->have) used = m->have;
-    memmove(m->buf, m->buf + used * (size_t)ch, sizeof(float) * (m->have - used) * (size_t)ch);
-    m->have -= used;
-    m->srcPos -= (double)used;
+    int frames = (int)vnvideo_mix_audio(m->video, out, (size_t)want, n->audioRate, 1.0f);
     mixer_stream_write(n, m->ch, out, frames, (float)sound_kind_volume(n, 0));
     free(out);
 }

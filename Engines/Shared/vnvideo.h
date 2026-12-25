@@ -39,6 +39,8 @@ const uint8_t *vnvideo_frame(vnvideo *video, double time, int *changed);
 size_t vnvideo_read_audio(vnvideo *video, float *out, size_t frames);
 // The seconds of sound vnvideo_read_audio has handed out, the movie's clock when it has sound.
 double vnvideo_audio_time(vnvideo *video);
+size_t vnvideo_mix_audio(vnvideo *video, float *out, size_t frames, int out_rate, float volume);
+double vnvideo_mixed_time(const vnvideo *video);
 
 // Whether the movie has ended at `time`: decoding finished, its last frame is due, and its sound was handed out.
 // A looping movie never ends.

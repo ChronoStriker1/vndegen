@@ -14,9 +14,6 @@ struct YMovie {
     int newFrames;
     char name[256];
     int x, y, sx, sy, volume;
-    float *buf;
-    size_t bufCap, bufHave;
-    double resamplePos;
 };
 
 static int64_t read_movie(void *user, uint64_t offset, void *buffer, size_t length) {
@@ -35,7 +32,6 @@ static void movie_free(YMovie *m) {
     if (m->video) vnvideo_close(m->video);
     if (m->file) fclose(m->file);
     yr_file_free(&m->mem);
-    free(m->buf);
     free(m);
 }
 
@@ -134,37 +130,7 @@ void yr_movie_tick(YR *y, uint32_t ms) {
 
 void yr_movie_mix(YR *y, float *out, int frames) {
     YMovie *m = y->movie;
-    if (m && m->playing && m->info.audio_rate > 0) {
-        int ch = m->info.audio_channels;
-        if (ch <= 0) return;
-        double step = (double)m->info.audio_rate / y->audioRate;
-        size_t need = (size_t)(m->resamplePos + frames * step) + 2;
-        if (need * (size_t)ch > m->bufCap) {
-            m->bufCap = need * (size_t)ch;
-            m->buf = yr_realloc(m->buf, sizeof(float) * m->bufCap);
-        }
-        if (m->bufHave < need)
-            m->bufHave += vnvideo_read_audio(m->video, m->buf + m->bufHave * (size_t)ch, need - m->bufHave);
-        float g = (float)(m->volume / 256.0);
-        for (int f = 0; f < frames && (size_t)m->resamplePos < m->bufHave; f++) {
-            size_t k = (size_t)m->resamplePos;
-            size_t k1 = k + 1 < m->bufHave ? k + 1 : k;
-            float frac = (float)(m->resamplePos - (double)k);
-            const float *a = m->buf + k * (size_t)ch, *b = m->buf + k1 * (size_t)ch;
-            float l = a[0] + (b[0] - a[0]) * frac;
-            float r = ch > 1 ? a[1] + (b[1] - a[1]) * frac : l;
-            out[f * 2] += l * g;
-            out[f * 2 + 1] += r * g;
-            m->resamplePos += step;
-        }
-        size_t used = (size_t)m->resamplePos;
-        if (used > m->bufHave) used = m->bufHave;
-        if (used > 0) {
-            memmove(m->buf, m->buf + used * (size_t)ch, sizeof(float) * (m->bufHave - used) * (size_t)ch);
-            m->bufHave -= used;
-            m->resamplePos -= (double)used;
-        }
-    }
+    if (m && m->playing) vnvideo_mix_audio(m->video, out, (size_t)frames, y->audioRate, (float)(m->volume / 256.0));
 }
 
 int yr_cmd_movie(YCall *c, int id) {

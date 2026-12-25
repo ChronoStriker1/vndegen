@@ -1,44 +1,21 @@
 // Memory, strings, Shift-JIS and the small containers the runtime uses.
 #include "n2.h"
 
-#include <ctype.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "vnsjis.h"
 
-void *n2_alloc(size_t size) {
-    void *p = calloc(1, size ? size : 1);
-    if (!p) abort();
-    return p;
-}
-
-void *n2_grow(void *p, size_t size) {
-    p = realloc(p, size ? size : 1);
-    if (!p) abort();
-    return p;
-}
-
-char *n2_strdup(const char *s) {
-    return n2_strndup(s, strlen(s));
-}
+#define VNUTIL_PREFIX n2_
+#define VNUTIL_REALLOC n2_grow
+#define VNUTIL_IEQ n2_streq_ci
+#define VNUTIL_WANT_REALLOC
+#define VNUTIL_WANT_FMT
+#define VNUTIL_WANT_IEQ
+#define VNUTIL_WANT_HASH
+#include "../../../../Engines/Shared/vnutil.c"
 
 char *n2_strndup(const char *s, size_t n) {
     char *d = n2_alloc(n + 1);
     memcpy(d, s, n);
     return d;
-}
-
-char *n2_fmt(const char *fmt, ...) {
-    va_list ap, ap2;
-    va_start(ap, fmt);
-    va_copy(ap2, ap);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *s = n2_alloc((size_t)n + 1);
-    vsnprintf(s, (size_t)n + 1, fmt, ap2);
-    va_end(ap2);
-    return s;
 }
 
 void n2_format_frame(char *out, size_t size, const char *pat, int frame) {
@@ -81,12 +58,6 @@ void n2_format_frame(char *out, size_t size, const char *pat, int frame) {
     out[o] = 0;
 }
 
-bool n2_streq_ci(const char *a, const char *b) {
-    for (; *a && *b; a++, b++)
-        if (tolower((u8)*a) != tolower((u8)*b)) return false;
-    return *a == *b;
-}
-
 bool n2_glob(const char *p, const char *s) {
     // Iterative match with one backtrack point, enough for '*' patterns.
     const char *star = NULL, *mark = NULL;
@@ -106,12 +77,6 @@ bool n2_glob(const char *p, const char *s) {
     }
     while (*p == '*') p++;
     return *p == 0;
-}
-
-u32 n2_hash(const char *s) {
-    u32 h = 2166136261u;
-    for (; *s; s++) h = (h ^ (u32)tolower((u8)*s)) * 16777619u;
-    return h;
 }
 
 static int sjis_index(u8 lead, u8 trail) {

@@ -20,7 +20,6 @@ enum {
     QUIET_MS = 200,
     TAIL_LIMIT_MS = 10000,
     REQUEST_NONE = -1,
-    REQUEST_STOP = -2,
 };
 
 // At 0 dB a General MIDI song through TinySoundFont is about four times as loud as typical game music in Ogg or MP3,
@@ -55,7 +54,7 @@ struct vnmidi_player {
     // Set from any thread, read by render.
     _Atomic float volume, tempo;
     atomic_int transpose, loop, loop_start_ms;
-    atomic_int request;  // a seek target in ms, REQUEST_STOP, or REQUEST_NONE
+    atomic_int request;  // a seek target in ms, or REQUEST_NONE
 
     // Written by render, read from any thread.
     atomic_int position_ms, playing;
@@ -435,13 +434,7 @@ static int voices(vnmidi_player *p) { return p->synth ? tsf_active_voice_count(p
 
 int vnmidi_player_render(vnmidi_player *p, float *out, int frames) {
     int request = atomic_exchange_explicit(&p->request, REQUEST_NONE, memory_order_acquire);
-    if (request == REQUEST_STOP) {
-        if (p->synth) silence(p);
-        p->state = STOPPED;
-        p->ms = 0;
-    } else if (request >= 0) {
-        jump(p, request);
-    }
+    if (request >= 0) jump(p, request);
 
     if (!p->synth && atomic_load_explicit(&p->waiting, memory_order_acquire)) {
         memset(out, 0, (size_t)frames * 2 * sizeof(float));
@@ -562,10 +555,4 @@ void vnmidi_player_seek(vnmidi_player *player, int ms) {
     atomic_store_explicit(&player->position_ms, ms, memory_order_relaxed);
     atomic_store_explicit(&player->playing, 1, memory_order_relaxed);
     atomic_store_explicit(&player->request, ms, memory_order_release);
-}
-
-void vnmidi_player_stop(vnmidi_player *player) {
-    atomic_store_explicit(&player->position_ms, 0, memory_order_relaxed);
-    atomic_store_explicit(&player->playing, 0, memory_order_relaxed);
-    atomic_store_explicit(&player->request, REQUEST_STOP, memory_order_release);
 }

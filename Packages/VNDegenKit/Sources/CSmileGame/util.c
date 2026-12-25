@@ -1,54 +1,12 @@
 #include "sg.h"
 
-#include <stdarg.h>
-
-void *sg_alloc(size_t n) {
-    void *p = calloc(1, n ? n : 1);
-    if (!p) abort();
-    return p;
-}
-
-void *sg_realloc(void *p, size_t n) {
-    void *q = realloc(p, n ? n : 1);
-    if (!q) abort();
-    return q;
-}
-
-char *sg_strdup(const char *s) {
-    size_t n = strlen(s);
-    char *d = sg_alloc(n + 1);
-    memcpy(d, s, n);
-    return d;
-}
-
-char *sg_fmt(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *s = sg_alloc((size_t)n + 1);
-    va_start(ap, fmt);
-    vsnprintf(s, (size_t)n + 1, fmt, ap);
-    va_end(ap);
-    return s;
-}
-
-u8 *sg_read_file(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    u8 *d = sg_alloc((size_t)n + 1);
-    if (n > 0 && fread(d, 1, (size_t)n, f) != (size_t)n) {
-        free(d);
-        fclose(f);
-        return NULL;
-    }
-    fclose(f);
-    *size = (size_t)n;
-    return d;
-}
+#define VNUTIL_PREFIX sg_
+#define VNUTIL_UTF8_DECODE utf8_decode
+#define VNUTIL_WANT_REALLOC
+#define VNUTIL_WANT_FMT
+#define VNUTIL_WANT_READ_FILE
+#define VNUTIL_WANT_UTF8_DECODE_LAX
+#include "../../../../Engines/Shared/vnutil.c"
 
 void sg_log(SG *g, const char *fmt, ...) {
     if (!g || !g->log) return;
@@ -98,28 +56,6 @@ bool guid_parse(const char *s, Guid *out) {
     if (n != 32) return false;
     for (int i = 0; i < 16; i++) out->b[order[i]] = raw[i];
     return true;
-}
-
-int utf8_decode(const char *s, u32 *cp) {
-    const u8 *p = (const u8 *)s;
-    if (p[0] < 0x80) {
-        *cp = p[0];
-        return 1;
-    }
-    if ((p[0] & 0xe0) == 0xc0 && p[1]) {
-        *cp = (u32)(p[0] & 0x1f) << 6 | (p[1] & 0x3f);
-        return 2;
-    }
-    if ((p[0] & 0xf0) == 0xe0 && p[1] && p[2]) {
-        *cp = (u32)(p[0] & 0x0f) << 12 | (u32)(p[1] & 0x3f) << 6 | (p[2] & 0x3f);
-        return 3;
-    }
-    if ((p[0] & 0xf8) == 0xf0 && p[1] && p[2] && p[3]) {
-        *cp = (u32)(p[0] & 0x07) << 18 | (u32)(p[1] & 0x3f) << 12 | (u32)(p[2] & 0x3f) << 6 | (p[3] & 0x3f);
-        return 4;
-    }
-    *cp = 0xfffd;
-    return 1;
 }
 
 Rd rd_make(const u8 *p, size_t n) { return (Rd){p, p + n, false}; }

@@ -11,9 +11,7 @@ struct Movie {
     vnvideo *video;
     vnvideo_info info;
     char name[32];
-    double clock, opened, srcPos;
-    float *buf;
-    size_t bufCap, have;
+    double clock, opened;
     bool started, skippable;
     int x, y, w, h, newFrames;
     Image *frame;
@@ -37,7 +35,6 @@ static void movie_free(Movie *m) {
     if (m->video) vnvideo_close(m->video);
     if (m->file) fclose(m->file);
     image_free(m->frame);
-    free(m->buf);
     free(m);
 }
 
@@ -85,8 +82,6 @@ bool movie_play(IK *t, const char *name, int x, int y, int w, int h, bool skippa
     m->h = h > 0 ? h : t->H;
     m->skippable = skippable;
     m->opened = wall_seconds();
-    m->bufCap = 16384 * (size_t)(m->info.audio_channels > 0 ? m->info.audio_channels : 1);
-    m->buf = ik_alloc(sizeof(float) * m->bufCap);
     m->frame = image_new(m->w, m->h);
     for (int i = 0; i < m->w * m->h; i++) m->frame->px[i] = 0xff000000u;
     ik_log(t, "movie %s: %dx%d at %.2f fps, sound %d Hz", name, m->info.width, m->info.height, m->info.fps, m->info.audio_rate);
@@ -97,34 +92,7 @@ bool movie_play(IK *t, const char *name, int x, int y, int w, int h, bool skippa
 }
 
 void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
-    int ch = m->info.audio_channels;
-    if (m->info.audio_rate <= 0 || ch <= 0) return;
-    double step = (double)m->info.audio_rate / rate;
-    size_t need = (size_t)(m->srcPos + frames * step) + 2;
-    if (need * (size_t)ch > m->bufCap) {
-        m->bufCap = need * (size_t)ch;
-        m->buf = ik_realloc(m->buf, sizeof(float) * m->bufCap);
-    }
-    if (m->have < need) m->have += vnvideo_read_audio(m->video, m->buf + m->have * (size_t)ch, need - m->have);
-    bool drained = m->have < need;
-    int i = 0;
-    for (; i < frames; i++) {
-        size_t k = (size_t)m->srcPos;
-        if (drained ? k >= m->have : k + 1 >= m->have) break;
-        float f = (float)(m->srcPos - (double)k);
-        const float *a = m->buf + k * (size_t)ch;
-        const float *b = k + 1 < m->have ? a + ch : a;
-        float l = a[0] + (b[0] - a[0]) * f;
-        float r = ch > 1 ? a[1] + (b[1] - a[1]) * f : l;
-        out[i * 2] += l * vol;
-        out[i * 2 + 1] += r * vol;
-        m->srcPos += step;
-    }
-    size_t used = (size_t)m->srcPos;
-    if (used > m->have) used = m->have;
-    memmove(m->buf, m->buf + used * (size_t)ch, sizeof(float) * (m->have - used) * (size_t)ch);
-    m->have -= used;
-    m->srcPos -= (double)used;
+    vnvideo_mix_audio(m->video, out, (size_t)frames, rate, vol);
 }
 
 static double movie_time(Movie *m) { return m->info.audio_rate > 0 ? vnvideo_audio_time(m->video) : m->clock; }

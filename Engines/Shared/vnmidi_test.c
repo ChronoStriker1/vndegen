@@ -184,11 +184,11 @@ static bytes make_song(int format) {
     return out;
 }
 
-// Starts the song again from silence, so earlier notes' tails don't carry into it, and lets a volume change ramp.
 static void restart(vnmidi_player *p) {
     float buf[BLOCK * 2];
-    vnmidi_player_stop(p);
-    for (int i = 0; i < 10; i++) vnmidi_player_render(p, buf, BLOCK);
+    vnmidi_player_seek(p, vnmidi_player_length_ms(p));
+    for (int i = 0; i < 100 && vnmidi_player_playing(p); i++) vnmidi_player_render(p, buf, BLOCK);
+    vnmidi_player_render(p, buf, BLOCK);
     vnmidi_player_seek(p, 0);
 }
 
@@ -332,16 +332,13 @@ static void test_async(vnmidi_font *font, const char *font_path) {
     CHECK(af && !vnmidi_font_error(af), "async font reports before loading");
     vnmidi_player *p = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
     vnmidi_player *sought = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
-    vnmidi_player *stopped = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
     vnmidi_player *closed = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
-    CHECK(p && sought && stopped && closed, "players on a loading font");
+    CHECK(p && sought && closed, "players on a loading font");
     vnmidi_player_close(closed);
     vnmidi_font_free(af);
     vnmidi_player_set_volume(p, 0.5f);
     vnmidi_player_seek(sought, 2000);
-    vnmidi_player_stop(stopped);
     float buf[BLOCK * 2];
-    CHECK(vnmidi_player_render(stopped, buf, BLOCK) == 0 && !vnmidi_player_playing(stopped), "stopped while waiting");
     CHECK(vnmidi_player_render(p, buf, BLOCK) == BLOCK && vnmidi_player_waited(p) && !vnmidi_player_position_ms(p),
           "waiting player at %d ms", vnmidi_player_position_ms(p));
     CHECK(vnmidi_player_render(sought, buf, BLOCK) == BLOCK && vnmidi_player_position_ms(sought) == 2000,
@@ -355,13 +352,8 @@ static void test_async(vnmidi_font *font, const char *font_path) {
     audio ws = {0};
     render_after_wait(sought, &ws, RATE * 4, &waits);
     CHECK(same_audio(&ws, &rs), "seek while waiting differs");
-    CHECK(vnmidi_player_render(stopped, buf, BLOCK) == 0 && !vnmidi_player_waited(stopped), "stopped after loading");
-    vnmidi_player_seek(stopped, 2000);
-    audio wt = {0};
-    render_all(stopped, &wt, RATE * 4);
-    CHECK(same_audio(&wt, &rs), "seek after a stop while waiting differs");
-    vnmidi_player_close(p), vnmidi_player_close(sought), vnmidi_player_close(stopped);
-    free(w.data), free(ws.data), free(wt.data), free(r.data), free(rs.data);
+    vnmidi_player_close(p), vnmidi_player_close(sought);
+    free(w.data), free(ws.data), free(r.data), free(rs.data);
 
     af = vnmidi_font_load_async(font_path, NULL);
     vnmidi_player *again = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
@@ -484,22 +476,6 @@ static void builtin(const char *font_path) {
         int pos = vnmidi_player_position_ms(p);
         CHECK(pos > 2500 && pos < 2500 + 300, "loop from 2500 at %d", pos);
 
-        // Stop fades within a few ms and rewinds; a seek plays again.
-        vnmidi_player_seek(p, 500);
-        for (int i = 0; i < 20; i++) vnmidi_player_render(p, buf, BLOCK);
-        vnmidi_player_stop(p);
-        CHECK(!vnmidi_player_playing(p) && vnmidi_player_position_ms(p) == 0, "stop state");
-        audio s = {0};
-        int n = vnmidi_player_render(p, audio_reserve(&s, RATE / 10), RATE / 10);
-        s.frames = RATE / 10;
-        CHECK(n == 0, "render after stop returned %d", n);
-        CHECK(peak(s.data + (RATE / 40) * 2, RATE / 10 - RATE / 40) == 0, "sound 25 ms after stop");
-        float fade_jump, fade_typical;
-        steps(&s, 0, 64, &fade_jump, &fade_typical);
-        CHECK(fade_jump < 0.05f, "stop clicks: step %f", fade_jump);
-        vnmidi_player_seek(p, 0);
-        CHECK(vnmidi_player_render(p, buf, BLOCK) == BLOCK && vnmidi_player_playing(p), "seek after stop");
-
         // Volume scales the output; tempo doesn't change song time but halves real time.
         vnmidi_player_set_loop(p, 0, 0);
         audio full = {0}, half = {0};
@@ -532,7 +508,7 @@ static void builtin(const char *font_path) {
         vnmidi_player_set_transpose(p, 0);
 
         vnmidi_player_close(p);
-        free(a.data), free(l.data), free(s.data), free(full.data), free(half.data), free(fast.data), free(rest.data);
+        free(a.data), free(l.data), free(full.data), free(half.data), free(fast.data), free(rest.data);
 
         // Without a font: silence, an error line, and the same timing.
         p = vnmidi_player_open(NULL, song.d, song.n, RATE, error, sizeof error);
