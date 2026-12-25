@@ -459,11 +459,33 @@ static void test_face_cache(void) {
     free_bare_menu(g);
 }
 
+static void test_shop_stack_limit(void) {
+    SG *g = bare_menu_game();
+    Tables *t = &g->b.tables;
+    t->itemCount = 1;
+    t->items = sg_alloc(sizeof(ItemDef));
+    t->items[0] = (ItemDef){.id = {{50}}, .name = sg_strdup("Herb"), .price = 10, .kind = ITEM_EXPENDABLE};
+    t->text.shop[SHOP_NO_MONEY] = sg_strdup("Not enough money");
+    g->b.party.money = 500;
+    party_give_item(&g->b.party, t->items[0].id, 99);
+    Guid items[1] = {t->items[0].id};
+    i32 prices[1] = {10};
+    shop_open(g, items, prices, 1);
+    frames(g, 200);
+    keys(g, "O");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "shop-buy") == 0);
+    keys(g, "OX");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "shop") == 0);
+    CHECK(g->b.party.money == 500 && party_item_count(&g->b.party, t->items[0].id) == 99);
+    free_bare_menu(g);
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "shots") == 0) return shots(argv[2], argv[3], argv[4]);
     test_self_skill();
     test_config();
     test_face_cache();
+    test_shop_stack_limit();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette table checks skipped\n");

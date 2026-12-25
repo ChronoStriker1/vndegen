@@ -1380,9 +1380,13 @@ static void update_shop(SG *g, Menu *m) {
         if (!sg_pressed(g, KEY_OK) || !it) return;
         m->qty = 0;
         if (!sell) {
-            if (p->money < price * q || have + q > 99) {
+            if (p->money < price * q) {
                 sgb_sound(g, SND_CANCEL);
                 snprintf(m->note, sizeof m->note, "%s", T(g)->text.shop[SHOP_NO_MONEY]);
+                return;
+            }
+            if (have + q > 99) {
+                sgb_sound(g, SND_CANCEL);
                 return;
             }
             p->money -= price * q;
@@ -1421,6 +1425,10 @@ static void update_shop(SG *g, Menu *m) {
     if (!sell && p->money < m->shopPrices[c]) {
         sgb_sound(g, SND_CANCEL);
         snprintf(m->note, sizeof m->note, "%s", T(g)->text.shop[SHOP_NO_MONEY]);
+        return;
+    }
+    if (!sell && party_item_count(p, it->id) >= 99) {
+        sgb_sound(g, SND_CANCEL);
         return;
     }
     sgb_sound(g, SND_DECIDE);
