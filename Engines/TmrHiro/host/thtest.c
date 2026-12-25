@@ -68,9 +68,10 @@ static u8 *make_ini(const char *const *lines, int count, size_t *outSize) {
 typedef struct RecBuf {
     u8 *p;
     size_t n, cap;
+    u32 count;
 } RecBuf;
 
-static void rb_add(RecBuf *b, u16 cls, u16 op, const void *body, size_t len) {
+static void rb_add_ex(RecBuf *b, u16 cls, u16 op, const void *body, size_t len, bool swap) {
     size_t recSize = 4 + len;
     if (b->n + 2 + recSize > b->cap) {
         b->cap = (b->n + 2 + recSize) * 2 + 256;
@@ -80,13 +81,19 @@ static void rb_add(RecBuf *b, u16 cls, u16 op, const void *body, size_t len) {
     b->n += 2;
     wr16(b->p + b->n, cls);
     wr16(b->p + b->n + 2, op);
-    if (len) memcpy(b->p + b->n + 4, body, len);
+    const u8 *src = (const u8 *)body;
+    for (size_t i = 0; i < len; i++) b->p[b->n + 4 + i] = swap ? (u8)(src[i] >> 4 | src[i] << 4) : src[i];
     b->n += recSize;
+    b->count++;
+}
+
+static void rb_add(RecBuf *b, u16 cls, u16 op, const void *body, size_t len) {
+    rb_add_ex(b, cls, op, body, len, false);
 }
 
 static u8 *finish_script(RecBuf *b, size_t *outSize) {
     u8 *out = th_alloc(b->n + 4);
-    wr32(out, 0);
+    wr32(out, b->count);
     if (b->n) memcpy(out + 4, b->p, b->n);
     *outSize = b->n + 4;
     free(b->p);
@@ -198,12 +205,111 @@ static void test_movie_ends(void) {
     rm_tree(tmp);
 }
 
+static void test_save_roundtrip(void) {
+    char tmp[] = "/tmp/thtest-save.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {"[GAMESYSTEM]", "GAME_TITLE=SaveTest", "DEF_WINDOW_WIDTH=64", "DEF_WINDOW_HEIGHT=64"};
+    size_t sysSz = 0, stSz = 0, chSz = 0;
+    u8 *sys = make_ini(sysLines, 4, &sysSz);
+    RecBuf rb = {0};
+    static const u8 callChap[] = {0, 0, 'c', 'h', 'a', 'p', '1', 0};
+    rb_add(&rb, 0x10, 0x02, callChap, sizeof callChap);
+    rb_add(&rb, 0x00, 0x00, "After", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    u8 sidBody[2] = {7, 0};
+    rb_add_ex(&rb, 0x50, 0x14, sidBody, 2, true);
+    rb_add_ex(&rb, 0x00, 0x00, "Line one", 9, true);
+    rb_add_ex(&rb, 0x00, 0x00, "Line two", 9, true);
+    u8 *ch = finish_script(&rb, &chSz);
+    PacItem srpItems[3] = {{"_system", sys, sysSz}, {"start", st, stSz}, {"chap1", ch, chSz}};
+    CHECK(write_pac(srpPath, srpItems, 3));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    free(ch);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        vnth_frame(v, 16);
+        CHECK(strcmp(t->scene, "chap1") == 0);
+        CHECK(t->sceneId == 7);
+        CHECK(t->wait == W_TEXT);
+        CHECK(t->sp == 1);
+        t->vars[2][5] = 42;
+        t->vars[3][10] = 3;
+        snprintf(t->sceneTitle, sizeof t->sceneTitle, "Chap1");
+        snprintf(t->bgmName, sizeof t->bgmName, "bgm01");
+        int savedPc = t->savePc;
+        int savedCallerPc = t->stack[0].pc;
+        CHECK(save_slot(t, 1));
+        char badPath[300];
+        snprintf(badPath, sizeof badPath, "%s/savedata.099", saveDir);
+        u8 junk[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+        CHECK(th_write_file(badPath, junk, sizeof junk));
+        CHECK(!load_slot(t, 99));
+        size_t badSz = 0;
+        u8 *badAfter = th_read_file(badPath, &badSz);
+        CHECK(badAfter && badSz == sizeof junk && memcmp(badAfter, junk, sizeof junk) == 0);
+        free(badAfter);
+        t->sceneId = 0;
+        t->vars[2][5] = 0;
+        t->vars[3][10] = 0;
+        t->sp = 0;
+        t->sceneTitle[0] = 0;
+        t->bgmName[0] = 0;
+        CHECK(load_slot(t, 1));
+        CHECK(strcmp(t->scene, "chap1") == 0);
+        CHECK(t->pc == savedPc);
+        CHECK(t->sceneId == 7);
+        CHECK(t->sp == 1);
+        CHECK(strcmp(t->stack[0].scene, "start") == 0);
+        CHECK(t->stack[0].pc == savedCallerPc);
+        CHECK(t->vars[2][5] == 42);
+        CHECK(t->vars[3][10] == 3);
+        CHECK(strcmp(t->sceneTitle, "Chap1") == 0);
+        CHECK(strcmp(t->bgmName, "bgm01") == 0);
+        vnth_frame(v, 16);
+        CHECK(t->msgRead == true);
+        CHECK(read_flag(t, 0, savedPc, false) == false);
+        CHECK(save_slot(t, 2));
+        t->sceneId = 0;
+        t->vars[2][5] = 0;
+        t->vars[3][10] = 0;
+        t->sp = 0;
+        t->sceneTitle[0] = 0;
+        t->bgmName[0] = 0;
+        CHECK(load_slot(t, 2));
+        CHECK(strcmp(t->scene, "chap1") == 0);
+        CHECK(t->pc == savedPc);
+        CHECK(t->sceneId == 7);
+        CHECK(t->sp == 1);
+        CHECK(strcmp(t->stack[0].scene, "start") == 0);
+        CHECK(t->stack[0].pc == savedCallerPc);
+        CHECK(t->vars[2][5] == 42);
+        CHECK(t->vars[3][10] == 3);
+        CHECK(strcmp(t->sceneTitle, "Chap1") == 0);
+        CHECK(strcmp(t->bgmName, "bgm01") == 0);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
     snprintf(table, sizeof table, "%s/fonts.tsv", TH_FONTS_DIR);
     vnfont_init(table, dirs, 1);
     test_movie_ends();
+    test_save_roundtrip();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
