@@ -838,7 +838,6 @@ static void act(Battle *b, int who) {
         move_to(b, f, o->skill >= 0 && o->skill < PARTY_SLOTS ? o->skill : f->slot);
         log_line(b, name_of(b, f), false, "が位置を移動", false);
         return;
-    case ORDER_INTRUDE: return;
     case ORDER_SKILL:
         s = o->skill >= 0 && sa_table_int(&b->skills, o->skill, 13) <= f->mp ? o->skill : choose_skill(b, f, ORDER_FREE);
         break;
