@@ -39,7 +39,7 @@ typedef struct vnemote_api_v1 {
     vnemote *(*open)(const uint8_t *data, size_t size, uint32_t key, char *error, size_t errorSize);
     void (*close)(vnemote *model);
     void (*set_variable)(vnemote *model, const char *name, float value, float ticks, float easing);
-    void (*progress)(vnemote *model, float ticks);
+    int (*progress)(vnemote *model, float ticks);
     int (*build)(vnemote *model);
     const vnemote_draw *(*draws)(vnemote *model, int *count);
     const vnemote_vertex *(*vertices)(vnemote *model, int *count);

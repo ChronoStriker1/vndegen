@@ -65,7 +65,7 @@ pub struct ApiV1 {
     open: unsafe extern "C" fn(*const u8, usize, u32, *mut c_char, usize) -> *mut Model,
     close: unsafe extern "C" fn(*mut Model),
     set_variable: unsafe extern "C" fn(*mut Model, *const c_char, f32, f32, f32),
-    progress: unsafe extern "C" fn(*mut Model, f32),
+    progress: unsafe extern "C" fn(*mut Model, f32) -> c_int,
     build: unsafe extern "C" fn(*mut Model) -> c_int,
     draws: unsafe extern "C" fn(*mut Model, *mut c_int) -> *const Draw,
     vertices: unsafe extern "C" fn(*mut Model, *mut c_int) -> *const Vertex,
@@ -161,10 +161,8 @@ unsafe extern "C" fn set_variable(model: *mut Model, name: *const c_char, value:
     }
 }
 
-unsafe extern "C" fn progress(model: *mut Model, ticks: f32) {
-    if let Some(model) = model.as_mut() {
-        let _ = model.runtime.progress_ticks(ticks);
-    }
+unsafe extern "C" fn progress(model: *mut Model, ticks: f32) -> c_int {
+    model.as_mut().map_or(0, |m| m.runtime.progress_ticks(ticks).is_ok() as c_int)
 }
 
 fn corner(sprite: &EmoteStaticSprite, packed: u32) -> [f32; 4] {
