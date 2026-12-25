@@ -54,13 +54,10 @@ static YSysVar classify(const char *name) {
         { "_APPDATA_PATH", S_APPDATA_PATH }, { "_PERSONAL_PATH", S_PERSONAL_PATH }, { "_PROJECT_PATH", S_PROJECT_PATH },
         { "_SYSTEM_VERSION", S_SYSTEM_VERSION }, { "_SCREEN_COLOR", S_SCREEN_COLOR },
         { "_SCREEN_SIZE_X", S_SCREEN_SIZE_X }, { "_SCREEN_SIZE_Y", S_SCREEN_SIZE_Y },
-        { "_WINDOW_EXEC_MAX", S_WINDOW_EXEC_MAX }, { "_WINDOW_EXEC_CLOSE", S_WINDOW_EXEC_CLOSE },
-        { "_WINDOW_EXEC_CAPTION", S_WINDOW_EXEC_CAPTION }, { "_TEXT", S_TEXT }, { "_TEXT_FLAG", S_TEXT_FLAG },
-        { "_TEXT_NUM", S_TEXT_NUM }, { "_MENUCODE", S_MENUCODE }, { "_MOUSE_X", S_MOUSE_X }, { "_MOUSE_Y", S_MOUSE_Y },
-        { "_MOUSE_X2", S_MOUSE_X2 }, { "_MOUSE_Y2", S_MOUSE_Y2 }, { "_PAD_NUMBER", S_PAD_NUMBER }, { "_INP", S_INP },
-        { "_KEY_ANY", S_KEY_ANY }, { "_KEYLAST", S_KEYLAST }, { "_MOUSELAST", S_MOUSELAST }, { "_CHR", S_CHR },
-        { "_DXMODE", S_DXMODE }, { "_TINT", S_TINT }, { "_TFLT", S_TFLT }, { "_TSTR", S_TSTR },
-        { "_VARTYPE", S_VARTYPE },
+        { "_TEXT", S_TEXT }, { "_TEXT_FLAG", S_TEXT_FLAG },
+        { "_MENUCODE", S_MENUCODE }, { "_MOUSE_X", S_MOUSE_X }, { "_MOUSE_Y", S_MOUSE_Y },
+        { "_PAD_NUMBER", S_PAD_NUMBER }, { "_INP", S_INP },
+        { "_KEY_ANY", S_KEY_ANY },
     };
     for (size_t i = 0; i < sizeof plain / sizeof plain[0]; i++)
         if (!strcmp(name, plain[i].n)) return (YSysVar){ plain[i].k, 0 };
@@ -124,15 +121,7 @@ static int param_index(int n, const i64 *sub) {
 
 static i64 held_value(YR *y, int code) { return code > 0 && code < YR_CODE_COUNT ? y->held[code] : 0; }
 
-bool yr_sys_dynamic(const YSysVar *s) {
-    switch (s->kind) {
-    case S_NONE: case S_OTHER: case S_WINDOW_EXEC_MAX: case S_WINDOW_EXEC_CLOSE: case S_WINDOW_EXEC_CAPTION:
-    case S_TEXT_NUM: case S_DXMODE: case S_VARTYPE:
-        return false;
-    default:
-        return true;
-    }
-}
+bool yr_sys_dynamic(const YSysVar *s) { return s->kind != S_NONE && s->kind != S_OTHER; }
 
 YVal yr_sys_get(YR *y, YTask *t, const YSysVar *s, int n, const i64 *sub) {
     int idx = param_index(n, sub);
@@ -190,16 +179,14 @@ YVal yr_sys_get(YR *y, YTask *t, const YSysVar *s, int n, const i64 *sub) {
     case S_TEXT: return yv_str(y->text ? y->text : "");
     case S_TEXT_FLAG: return yv_str(y->textFlag ? y->textFlag : "");
     case S_MENUCODE: return yv_int(y->menuCode);
-    case S_MOUSE_X: case S_MOUSE_X2: return yv_int(y->mouseX);
-    case S_MOUSE_Y: case S_MOUSE_Y2: return yv_int(y->mouseY);
+    case S_MOUSE_X: return yv_int(y->mouseX);
+    case S_MOUSE_Y: return yv_int(y->mouseY);
     case S_PAD_NUMBER: return yv_int(0);
     case S_INP: return yv_int(held_value(y, n ? (int)sub[0] : 0));
     case S_KEY_ANY: {
         for (int c = 1; c < CODE_MOUSE; c++) if (y->held[c] > 0) return yv_int(y->held[c]);
         return yv_int(-1);
     }
-    case S_KEYLAST: return yv_int(y->lastKey);
-    case S_MOUSELAST: return yv_int(y->lastMouse);
     case S_CHR: {
         // $_CHR(n): the byte n as a one-byte string; scripts build two-byte codes from two of them.
         char b[2] = { (char)(n ? sub[0] : 0), 0 };
@@ -213,9 +200,6 @@ YVal yr_sys_get(YR *y, YTask *t, const YSysVar *s, int n, const i64 *sub) {
     case S_CODE_MOUSE: return yv_int(CODE_MOUSE + s->arg);
     case S_PAD: case S_PADNUM: return yv_int(-1);
     case S_CODE_PAD: return yv_int(CODE_PAD);
-    case S_TINT: return yv_int(t ? t->tvals.i[idx] : 0);
-    case S_TFLT: return yv_flt(t ? t->tvals.f[idx] : 0);
-    case S_TSTR: return yv_str(t && t->tvals.s[idx] ? t->tvals.s[idx] : "");
     default: break;
     }
     return yv_int(0);
@@ -264,9 +248,7 @@ void yr_input_frame(YR *y) {
     }
     // The wheel counts as pressed for the frame it turned.
     int up = CODE_MOUSE + 3, dn = CODE_MOUSE + 4;
-    y->held[up] = y->wheel > 0 ? 1 : (y->held[up] > 0 ? -1 : y->held[up]);
-    y->held[dn] = y->wheel < 0 ? 1 : (y->held[dn] > 0 ? -1 : y->held[dn]);
-    if (y->wheel > 0) y->pressCount[up]++;
-    if (y->wheel < 0) y->pressCount[dn]++;
+    if (y->wheel > 0) { y->held[up] = 1; y->pressCount[up]++; }
+    if (y->wheel < 0) { y->held[dn] = 1; y->pressCount[dn]++; }
     y->wheel = 0;
 }

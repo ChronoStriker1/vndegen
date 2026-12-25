@@ -21,7 +21,6 @@ static YLayer *layer_new(YGfx *g, YLayer *parent, const char *name, bool set) {
     l->isSet = set;
     l->e = true;
     l->a = 256;
-    l->ta = 0;
     l->fbx = l->fby = 10000;
     l->fcx = l->fcy = 5000;
     l->order = g->order++;
@@ -41,14 +40,12 @@ void yr_layer_free(YLayer *l) {
     free(l->name);
     free(l->px);
     free(l->tid);
-    free(l->mid);
     free(l->file);
     free(l);
 }
 
 void yr_layer_remove(YR *y, YLayer *l) {
     YLayer *p = l->parent;
-    if (!p) return;
     for (int i = 0; i < p->nkids; i++)
         if (p->kids[i] == l) {
             memmove(&p->kids[i], &p->kids[i + 1], sizeof(YLayer *) * (size_t)(p->nkids - i - 1));
@@ -85,15 +82,14 @@ static YLayer *child(YR *y, YLayer *p, const char *name, size_t n) {
     return NULL;
 }
 
-YLayer *yr_layer(YR *y, const char *id, bool create, bool set) {
+YLayer *yr_layer(YR *y, const char *id, bool create) {
     YGfx *g = y->gfx;
     if (!id) return NULL;
     YLayer *l = g->cur;
     const char *p = id;
     if (*p == ':') { l = g->root; p++; }
     size_t len = strlen(p);
-    bool wantSet = set || (len && p[len - 1] == '/');
-    if (!*p) return l;
+    bool wantSet = len && p[len - 1] == '/';
     while (*p) {
         if (*p == '/') { p++; continue; }
         const char *e = strchr(p, '/');
@@ -221,8 +217,6 @@ typedef struct Target {
     int cx0, cy0, cx1, cy1;   // clip
 } Target;
 
-#define mul8 yr_mul8
-
 static void blend_px(uint32_t *d, u32 sr, u32 sg, u32 sb, u32 sa, int mode) {
     // sr..sb are premultiplied by sa; all 0..255.
     u32 v = *d, dr = v & 0xff, dg = (v >> 8) & 0xff, db = (v >> 16) & 0xff, da = v >> 24;
@@ -239,30 +233,28 @@ static void blend_px(uint32_t *d, u32 sr, u32 sg, u32 sb, u32 sa, int mode) {
         r = dr > sr ? dr - sr : 0; g = dg > sg ? dg - sg : 0; b = db > sb ? db - sb : 0;
         break;
     case 3:   // multiply
-        r = mul8(dr, inv) + mul8(dr, sr); g = mul8(dg, inv) + mul8(dg, sg); b = mul8(db, inv) + mul8(db, sb);
+        r = yr_mul8(dr, inv) + yr_mul8(dr, sr); g = yr_mul8(dg, inv) + yr_mul8(dg, sg); b = yr_mul8(db, inv) + yr_mul8(db, sb);
         break;
     case 5:   // screen
-        r = dr + mul8(sr, 255 - dr); g = dg + mul8(sg, 255 - dg); b = db + mul8(sb, 255 - db);
+        r = dr + yr_mul8(sr, 255 - dr); g = dg + yr_mul8(sg, 255 - dg); b = db + yr_mul8(sb, 255 - db);
         break;
     default:
-        r = sr + mul8(dr, inv); g = sg + mul8(dg, inv); b = sb + mul8(db, inv);
+        r = sr + yr_mul8(dr, inv); g = sg + yr_mul8(dg, inv); b = sb + yr_mul8(db, inv);
         break;
     }
-    u32 a = sa + mul8(da, inv);
+    u32 a = sa + yr_mul8(da, inv);
     *d = (r > 255 ? 255 : r) | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b) << 16 | (a > 255 ? 255 : a) << 24;
 }
 
 // The transition factor (0..256) of a layer pixel from its rule image.
 static int rule_factor(const YLayer *rule, int lx, int ly, int t, int ta) {
     if (!rule || !rule->px || rule->w <= 0 || rule->h <= 0) return t >= 256 ? 256 : t <= 0 ? 0 : t;
-    int rx = lx * rule->w / (rule->w ? rule->w : 1), ry = ly;
+    int rx = lx, ry = ly;
     if (rx >= rule->w) rx = rule->w - 1;
     if (ry >= rule->h) ry = ry % rule->h;
-    if (rx < 0) rx = 0;
-    if (ry < 0) ry = 0;
     u32 p = rule->px[(size_t)ry * (size_t)rule->w + (size_t)rx];
     int r = (int)((p & 0xff) * 77 + ((p >> 8) & 0xff) * 151 + ((p >> 16) & 0xff) * 28) >> 8;
-    if (ta <= 0) return (t * 256 / 256 > r) ? 256 : 0;
+    if (ta <= 0) return t > r ? 256 : 0;
     int threshold = t * (255 + ta) / 256;
     int f = (threshold - r) * 256 / ta;
     return f < 0 ? 0 : f > 256 ? 256 : f;
@@ -270,7 +262,7 @@ static int rule_factor(const YLayer *rule, int lx, int ly, int t, int ta) {
 
 static void draw_image(YR *y, Target *dst, const YLayer *l, int ox, int oy, int k) {
     if (!l->px || l->w <= 0 || l->h <= 0 || k <= 0) return;
-    const YLayer *rule = l->tid && *l->tid ? yr_layer(y, l->tid, false, false) : NULL;
+    const YLayer *rule = l->tid && *l->tid ? yr_layer(y, l->tid, false) : NULL;
     bool useRule = rule || (l->t > 0 && l->t < 256 && l->tid && *l->tid);
     if (l->f && (l->fbx != 10000 || l->fby != 10000 || l->frz != 0 || l->fx != 0 || l->fy != 0)) {
         // Scale and rotation about the center, then the offset; sampled bilinearly from the destination side.
@@ -343,7 +335,7 @@ static void draw_image(YR *y, Target *dst, const YLayer *l, int ox, int oy, int 
             if (kk < 256) a = (a * (u32)kk) >> 8;
             if (!a) continue;
             if (a == 255 && l->mode == 0) { *d = p | 0xff000000u; continue; }
-            blend_px(d, mul8(p & 0xff, a), mul8((p >> 8) & 0xff, a), mul8((p >> 16) & 0xff, a), a, l->mode);
+            blend_px(d, yr_mul8(p & 0xff, a), yr_mul8((p >> 8) & 0xff, a), yr_mul8((p >> 16) & 0xff, a), a, l->mode);
         }
     }
 }
@@ -419,8 +411,7 @@ static void draw_set(YR *y, Target *dst, const YLayer *set, int ox, int oy, int 
 uint32_t *yr_render_set(YR *y, YLayer *set, int w, int h) {
     uint32_t *buf = yr_alloc(sizeof(uint32_t) * (size_t)(w > 0 ? w : 1) * (size_t)(h > 0 ? h : 1));
     Target t = { buf, w, h, 0, 0, w, h };
-    if (set->isSet) draw_kids(y, &t, set, 0, 0, 256);
-    else draw_image(y, &t, set, 0, 0, 256);
+    draw_kids(y, &t, set, 0, 0, 256);
     // Back to straight alpha.
     for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
         u32 p = buf[i], a = p >> 24;
@@ -432,6 +423,14 @@ uint32_t *yr_render_set(YR *y, YLayer *set, int w, int h) {
     return buf;
 }
 
+uint32_t *yr_source_pixels(YR *y, YLayer *l, int *w, int *h, bool *owned) {
+    if (!l->isSet) { *w = l->w; *h = l->h; *owned = false; return l->px; }
+    *w = l->sx > 0 ? l->sx : y->width;
+    *h = l->sy > 0 ? l->sy : y->height;
+    *owned = true;
+    return yr_render_set(y, l, *w, *h);
+}
+
 void yr_gfx_present(YR *y) {
     YGfx *g = y->gfx;
     bool changed = false;
@@ -441,7 +440,7 @@ void yr_gfx_present(YR *y) {
     }
     if (!g || !g->dirty) return;
     g->dirty = false;
-    YLayer *w0 = yr_layer(y, ":/W0", false, true);
+    YLayer *w0 = yr_layer(y, ":/W0", false);
     size_t n = (size_t)y->width * (size_t)y->height;
     for (size_t i = 0; i < n; i++) y->screen[i] = 0xff000000u;
     if (w0 && w0->e) {

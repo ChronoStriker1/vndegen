@@ -352,7 +352,6 @@ static int math(YCall *c) {
     return YR_NEXT;
 }
 
-static double fget(const YVar *v, int i) { return v->t == YT_FLT && i < (int)v->count ? v->flts[i] : 0; }
 static i64 iget(const YVar *v, int i) { return v->t == YT_INT && i < (int)v->count ? v->ints[i] : 0; }
 
 static int math3d(YCall *c) {
@@ -363,16 +362,16 @@ static int math3d(YCall *c) {
     YVar *F = rf.var;
     double x, y, zx, zy;
     if (iget(I, 7)) {
-        zx = fget(F, 16);
-        zy = fget(F, 17);
-        x = fget(F, 13) - fget(F, 18) * zx / 100;
-        y = fget(F, 14) - fget(F, 19) * zy / 100;
+        zx = F->flts[16];
+        zy = F->flts[17];
+        x = F->flts[13] - F->flts[18] * zx / 100;
+        y = F->flts[14] - F->flts[19] * zy / 100;
     } else {
-        double z = pow(2.0, (fget(F, 27) - (fget(F, 15) - fget(F, 5))) / 100.0);
-        zx = z * fget(F, 16);
-        zy = z * fget(F, 17);
-        x = (double)iget(I, 5) / 2 + fget(F, 6) + fget(F, 11) - fget(F, 3) + fget(F, 13) * z - fget(F, 18) * zx / 100;
-        y = (double)iget(I, 6) / 2 + fget(F, 7) + fget(F, 12) - fget(F, 4) + fget(F, 14) * z - fget(F, 19) * zy / 100;
+        double z = pow(2.0, (F->flts[27] - (F->flts[15] - F->flts[5])) / 100.0);
+        zx = z * F->flts[16];
+        zy = z * F->flts[17];
+        x = (double)iget(I, 5) / 2 + F->flts[6] + F->flts[11] - F->flts[3] + F->flts[13] * z - F->flts[18] * zx / 100;
+        y = (double)iget(I, 6) / 2 + F->flts[7] + F->flts[12] - F->flts[4] + F->flts[14] * z - F->flts[19] * zy / 100;
     }
     F->flts[31] = x;
     F->flts[32] = y;

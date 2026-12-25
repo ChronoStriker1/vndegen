@@ -53,9 +53,6 @@ void vny_set_paused(VNY *y, bool paused);
 // Asks the game to end; the next vny_frame returns false.
 void vny_request_quit(VNY *y);
 
-// The game's window title, in UTF-8.
-const char *vny_title(VNY *y);
-
 // A sentence describing the last problem that stopped the game, or NULL.
 const char *vny_problem(VNY *y);
 
