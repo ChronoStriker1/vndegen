@@ -60,7 +60,6 @@
 #define snd_bgm_stop ip_snd_bgm_stop
 #define snd_se ip_snd_se
 #define snd_se_stop ip_snd_se_stop
-#define snd_sys ip_snd_sys
 #define snd_voice ip_snd_voice
 #define snd_voice_playing ip_snd_voice_playing
 #define snd_voice_stop ip_snd_voice_stop
@@ -78,7 +77,6 @@
 #define text_width ip_text_width
 #define ui_draw ip_ui_draw
 #define ui_free ip_ui_free
-#define ui_init ip_ui_init
 #define ui_open ip_ui_open
 #define ui_update ip_ui_update
 #define viewer_next ip_viewer_next

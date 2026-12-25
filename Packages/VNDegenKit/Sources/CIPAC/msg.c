@@ -34,7 +34,7 @@ typedef struct WinButton {
 
 static struct {
     bool loaded;
-    Image *sheet, *map, *mask, *click;
+    Image *sheet, *map, *mask;
     int textX, textY, textW, textH;
     int plateX, plateY, plateW, plateH;
     WinButton buttons[16];
@@ -47,7 +47,6 @@ static void win_load(IP *t) {
     win.sheet = image_load(t, PK_PARTS, "MesWindow");
     win.map = image_load(t, PK_PARTS, "MesWindowA");
     win.mask = image_load(t, PK_PARTS, "MesWindowB");
-    win.click = image_load(t, PK_PARTS, "Click");
     if (!find_rect(win.map, 0xffff00, 0, WIN_H, &win.textX, &win.textY, &win.textW, &win.textH)) {
         win.textX = 48;
         win.textY = 65;
@@ -269,7 +268,6 @@ void msg_reset(void) {
     sel = NULL;
     image_free(win.sheet);
     image_free(win.map);
-    image_free(win.click);
     image_free(win.mask);
     memset(&win, 0, sizeof win);
 }

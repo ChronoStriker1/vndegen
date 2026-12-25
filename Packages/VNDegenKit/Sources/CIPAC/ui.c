@@ -18,7 +18,6 @@ struct UI {
     int cfgPage;
     int drag;
     int logTop;
-    int prevMode;
     Rect slotBase;
     bool hasSlotBase;
     int infoPage;
@@ -64,8 +63,6 @@ static void ui_close(IP *t) {
     t->dirty = true;
 }
 
-void ui_init(IP *t) { (void)t; }
-
 void ui_free(IP *t) { ui_close(t); }
 
 static int log_entry_rows(const LogEntry *e) {
@@ -110,8 +107,6 @@ void ui_open(IP *t, int mode) {
     ui_close(t);
     UI *u = ip_alloc(sizeof *u);
     u->hover = -1;
-    u->confirm = 0;
-    u->confirmHover = 0;
     u->infoPage = -1;
     const char *sheet = NULL, *map = NULL;
     switch (mode) {
@@ -280,13 +275,6 @@ static void slots_update(IP *t) {
     u->confirmHover = 0;
     t->dirty = true;
 }
-
-typedef struct CfgItem {
-    int id;
-    int kind;
-} CfgItem;
-
-enum { CK_TOGGLE, CK_SLIDER, CK_BUTTON };
 
 static int *slider_value(IP *t, int id) {
     switch (id) {

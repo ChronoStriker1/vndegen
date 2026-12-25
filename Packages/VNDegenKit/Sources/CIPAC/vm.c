@@ -193,16 +193,6 @@ static void obj_load(IP *t, const char *a) {
     free(d);
 }
 
-static void config_add(IP *t, const char *a) {
-    if (t->configCount >= 96) return;
-    char menu[64], item[64];
-    a = word(a, menu, sizeof menu);
-    a = word(a, item, sizeof item);
-    int v[6] = {0};
-    args_int(a, v, 6);
-    t->config[t->configCount++] = (ConfigItem){ip_strdup(menu), ip_strdup(item), v[0], v[1], v[2], v[3], v[4], v[5]};
-}
-
 static void cmd(IP *t, const char *s) {
     char name[32];
     const char *a = word(s, name, sizeof name);
@@ -223,7 +213,6 @@ static void cmd(IP *t, const char *s) {
         args_int(a, v, 1);
         t->wait = W_TIME;
         t->waitUntil = t->now + (u32)v[0] * 1000u / 60u;
-        t->waitSkippable = true;
     } else if (!strcmp(name, "SPEED")) {
         args_int(a, v, 1);
         t->speed = v[0] > 0 ? v[0] : 4;
@@ -235,13 +224,7 @@ static void cmd(IP *t, const char *s) {
     } else if (!strcmp(name, "CLICK")) {
         char r[96];
         word(a, r, sizeof r);
-        if (!strcmp(r, "!")) {
-            t->clickMap = NULL;
-            t->clickName[0] = 0;
-        } else {
-            snprintf(t->clickName, sizeof t->clickName, "%s", r);
-            t->clickMap = image_get(t, PK_BG, r);
-        }
+        t->clickMap = !strcmp(r, "!") ? NULL : image_get(t, PK_BG, r);
     } else if (!strcmp(name, "OBJ_LOAD")) {
         obj_load(t, a);
     } else if (!strcmp(name, "OBJ_POS")) {
@@ -312,15 +295,11 @@ static void cmd(IP *t, const char *s) {
     } else if (!strcmp(name, "GAMEINFO")) {
         char b[96];
         a = word(a, b, sizeof b);
-        free(t->brand);
-        t->brand = ip_strdup(b);
         a = skip_ws(a);
         if (*a) {
             free(t->title);
             t->title = ip_strdup(a);
         }
-    } else if (!strcmp(name, "CONFIG")) {
-        config_add(t, a);
     } else if (!strcmp(name, "VLIST")) {
         char p[16], sl[16], img[96];
         a = word(a, p, sizeof p);
@@ -380,7 +359,7 @@ static void cmd(IP *t, const char *s) {
         viewer_open(t, atoi(pg), value(t, var));
     } else if (!strcmp(name, "TITLE") || !strcmp(name, "DEBUGFILE") || !strcmp(name, "LABEL") || !strcmp(name, "PID") ||
                !strcmp(name, "VOICECHR") || !strcmp(name, "NAMECOLOR") || !strcmp(name, "SAVE_ID") || !strcmp(name, "URL") ||
-               !strcmp(name, "MOVIE")) {
+               !strcmp(name, "MOVIE") || !strcmp(name, "CONFIG")) {
     } else {
         char *u = ip_sjis_to_utf8(s);
         ip_log(t, "%s:%d unhandled #%s", t->sc->name, t->sc->st[t->pc - 1].line, u);

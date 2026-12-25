@@ -36,6 +36,11 @@ static int press(VNIPAC *n, int x, int y, int button) {
     return alive && run(n, 32);
 }
 
+static int pick_choice(VNIPAC *n) {
+    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
+    return press(n, 300, 156 + 12 + 28 * (pick - 1) + 14, VNIPAC_MOUSE_LEFT);
+}
+
 static void print_state(IP *t) {
     char *bg = ip_sjis_to_utf8(t->bgName);
     char *text = ip_sjis_to_utf8("");
@@ -74,7 +79,7 @@ int main(int argc, char **argv) {
     vnfont_init(table, dirs, 1);
     char log[1024];
     snprintf(log, sizeof log, "%s/ipacrun.log", argv[3]);
-    VNIPACConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .logPath = log, .audioRate = 44100, .startTime = 1700000000};
+    VNIPACConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .logPath = log, .audioRate = 44100};
     char err[512];
     VNIPAC *n = vnipac_open(&cfg, err, sizeof err);
     if (!n) {
@@ -110,8 +115,7 @@ int main(int argc, char **argv) {
             IP *t = (IP *)n;
             for (int j = 0; j < k && alive; j++) {
                 if (t->wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 300, 156 + 12 + 28 * (pick - 1) + 14, VNIPAC_MOUSE_LEFT);
+                    alive = pick_choice(n);
                     continue;
                 }
                 alive = press(n, 400, 300, VNIPAC_MOUSE_LEFT) && run(n, x);
@@ -132,8 +136,7 @@ int main(int argc, char **argv) {
             IP *t = (IP *)n;
             for (int j = 0; j < k && alive; j++) {
                 if (t->wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 300, 156 + 12 + 28 * (pick - 1) + 14, VNIPAC_MOUSE_LEFT);
+                    alive = pick_choice(n);
                     continue;
                 }
                 alive = run(n, 16);
