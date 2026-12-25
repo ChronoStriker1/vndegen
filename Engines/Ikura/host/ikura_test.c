@@ -275,6 +275,110 @@ static void test_raidy2_fresh_save_and_damaged_backup(void) {
     rm_tree(save);
 }
 
+static size_t file_size_of(const char *path) {
+    struct stat st;
+    assert(stat(path, &st) == 0);
+    return (size_t)st.st_size;
+}
+
+static void test_save_slot_compacts_on_resize(void) {
+    char game[256], save[256], sav[300], p[512];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+
+    ScrBuf sb = {0};
+    scr_u16(&sb, 0x0100, 14);
+    scr_u16(&sb, 0x0200, 29);
+    scr_u16(&sb, 0x0300, 640);
+    scr_u16(&sb, 0x0400, 512);
+    scr_u32(&sb, 0x0700, 80);
+    scr_open_save(&sb, "TEST.SAV", 50);
+    scr_op(&sb, 0x0706, NULL, 0);
+    size_t startLen = 0;
+    u8 *start = scr_finish(&sb, NULL, 0, &startLen);
+
+    ScrBuf lb = {0};
+    scr_op(&lb, 0x0003, NULL, 0);
+    size_t loadLen = 0;
+    u8 *loadSnr = scr_finish(&lb, NULL, 0, &loadLen);
+
+    MpxFile snr[] = {{"START.SNR", start, startLen}, {"LOAD.SNR", loadSnr, loadLen}};
+    u8 blank = 0;
+    MpxFile grp[] = {{"BLANK.GGP", &blank, 1}};
+    snprintf(p, sizeof p, "%s/SNR", game);
+    write_archive(p, "SNR", snr, 2);
+    snprintf(p, sizeof p, "%s/GRP", game);
+    write_archive(p, "GRP", grp, 1);
+    free(start);
+    free(loadSnr);
+
+    VNIkuraConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
+    char err[256] = "";
+    VNIkura *v = vnikura_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IK *t = (IK *)v;
+    assert(vnikura_frame(v, 20));
+    t->resumeSc = t->sc;
+    t->resumeLabel = 0;
+
+    u8 slot0[4], slot1[4];
+    wr32(slot0, 0);
+    wr32(slot1, 1);
+
+    t->vars[10] = 42;
+    t->flags[2] = 0x3c;
+    t->save.haveSnap = false;
+    assert(save_exec(t, 0x0a06, slot1, 4));
+
+    t->vars[10] = 77;
+    t->flags[2] = 0x11;
+    t->save.haveSnap = false;
+    assert(save_exec(t, 0x0a06, slot0, 4));
+    snprintf(sav, sizeof sav, "%s/TEST.SAV", save);
+    size_t baseSize = file_size_of(sav);
+
+    for (int round = 0; round < 4; round++) {
+        for (int b = 0; b < 5; b++) {
+            t->buttons[b].made = true;
+            t->buttons[b].type = 1;
+            t->buttons[b].x = 10 * b;
+            t->buttons[b].y = 20;
+            t->buttons[b].w = 30;
+            t->buttons[b].h = 40;
+            t->buttons[b].mode = 1;
+        }
+        t->vars[10] = 99;
+        t->save.haveSnap = false;
+        assert(save_exec(t, 0x0a06, slot0, 4));
+
+        for (int b = 0; b < 5; b++) memset(&t->buttons[b], 0, sizeof(Button));
+        t->vars[10] = 77;
+        t->save.haveSnap = false;
+        assert(save_exec(t, 0x0a06, slot0, 4));
+    }
+    size_t finalSize = file_size_of(sav);
+    assert(finalSize == baseSize);
+
+    for (int pass = 0; pass < 2; pass++) {
+        t->vars[10] = 0;
+        t->flags[2] = 0;
+        assert(save_exec(t, 0x0a07, slot1, 4));
+        assert(t->vars[10] == 42 && t->flags[2] == 0x3c);
+        if (pass == 0) {
+            t->save.haveSnap = false;
+            assert(save_exec(t, 0x0a06, slot1, 4));
+        }
+        t->vars[10] = 0;
+        t->flags[2] = 0;
+        assert(save_exec(t, 0x0a07, slot0, 4));
+        assert(t->vars[10] == 77 && t->flags[2] == 0x11);
+    }
+
+    vnikura_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IK_FONTS_DIR};
     char table[1024];
@@ -282,6 +386,7 @@ int main(void) {
     vnfont_init(table, dirs, 1);
     test_short_sound_movie_ends();
     test_raidy2_fresh_save_and_damaged_backup();
+    test_save_slot_compacts_on_resize();
     printf("ikura_test ok\n");
     return 0;
 }

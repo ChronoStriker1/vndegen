@@ -154,15 +154,76 @@ static void write_save(IK *t, const u8 *d, size_t n) {
     else ik_log(t, "can't write %s", t->save.path);
 }
 
+static bool global_span(const u8 *d, size_t n, u32 *at, u32 *len);
+static bool read_span(const u8 *d, size_t n, u32 *at, int *units);
+
+static bool compact_slot(u8 **d, size_t *n, int targetSlot, const u8 *blk, size_t len) {
+    const u8 *src = *d;
+    size_t sn = *n;
+    u32 slots = rd32(src);
+    if (!slots || slots > 1000 || TABLE + 4 * (size_t)slots > sn || targetSlot < 0 || (u32)targetSlot >= slots) return false;
+    size_t base = HEAD_SIZE;
+    if (TABLE + 4 * (size_t)slots > base) base = TABLE + 4 * (size_t)slots;
+    u32 gat, glen;
+    if (global_span(src, sn, &gat, &glen) && (size_t)gat + glen > base) base = (size_t)gat + glen;
+    u32 rat;
+    int runits;
+    if (read_span(src, sn, &rat, &runits) && (size_t)rat + (size_t)runits * READ_UNIT > base)
+        base = (size_t)rat + (size_t)runits * READ_UNIT;
+    if (base > sn) return false;
+    u32 sat = rd32(src + 4);
+    bool moveSettings = sat >= base;
+    if (moveSettings && (sat > sn || sn - sat < SETTINGS * 4)) return false;
+    size_t total = base + (moveSettings ? SETTINGS * 4 : 0) + len;
+    for (u32 i = 0; i < slots; i++) {
+        if ((int)i == targetSlot) continue;
+        u32 at = rd32(src + TABLE + 4 * i);
+        if (!at) continue;
+        if (at < base || at > sn || sn - at < 4) return false;
+        u32 slen = rd32(src + at);
+        if (slen < STATE_AT || slen > sn - at) return false;
+        total += slen;
+    }
+    u8 *out = ik_alloc(total);
+    memcpy(out, src, base);
+    size_t pos = base;
+    if (moveSettings) {
+        wr32(out + 4, (u32)pos);
+        memcpy(out + pos, src + sat, SETTINGS * 4);
+        pos += SETTINGS * 4;
+    }
+    for (u32 i = 0; i < slots; i++) {
+        if ((int)i == targetSlot) {
+            wr32(out + TABLE + 4 * i, (u32)pos);
+            memcpy(out + pos, blk, len);
+            pos += len;
+        } else {
+            u32 at = rd32(src + TABLE + 4 * i);
+            if (!at) continue;
+            u32 slen = rd32(src + at);
+            wr32(out + TABLE + 4 * i, (u32)pos);
+            memcpy(out + pos, src + at, slen);
+            pos += slen;
+        }
+    }
+    free(*d);
+    *d = out;
+    *n = pos;
+    return true;
+}
+
 static void store_block(u8 **d, size_t *n, u32 headField, const u8 *blk, size_t len) {
     u32 at = rd32(*d + headField);
-    u32 old = at && at + 4 <= *n ? (headField >= TABLE ? rd32(*d + at) : (u32)len) : 0;
-    if (!at || old != len || at + len > *n) {
-        at = (u32)*n;
-        *d = ik_realloc(*d, *n + len);
-        *n += len;
-        wr32(*d + headField, at);
+    u32 old = at && at <= *n && *n - at >= 4 ? (headField >= TABLE ? rd32(*d + at) : (u32)len) : 0;
+    if (at && old == len && len <= *n - at) {
+        memcpy(*d + at, blk, len);
+        return;
     }
+    if (headField >= TABLE && at && compact_slot(d, n, (int)((headField - TABLE) / 4), blk, len)) return;
+    at = (u32)*n;
+    *d = ik_realloc(*d, *n + len);
+    *n += len;
+    wr32(*d + headField, at);
     memcpy(*d + at, blk, len);
 }
 
