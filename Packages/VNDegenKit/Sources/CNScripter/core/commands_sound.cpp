@@ -110,10 +110,10 @@ void cmdVolume(E &e, const std::string &name) {
         e.audio_.setVolume(AudioMixer::kBgm, v);
     } else if (name.find("voice") != std::string::npos) {
         e.volVoice_ = v;
-        e.audio_.setVolume(0, v);
+        e.audio_.setVolume(0, e.chVol_[0] >= 0 ? v * e.chVol_[0] / 100 : v);
     } else {
         e.volSe_ = v;
-        for (int c = 1; c < 50; c++) e.audio_.setVolume(c, v);
+        for (int c = 1; c < 50; c++) e.audio_.setVolume(c, e.chVol_[size_t(c)] >= 0 ? v * e.chVol_[size_t(c)] / 100 : v);
         e.audio_.setVolume(AudioMixer::kWave, v);
     }
 }

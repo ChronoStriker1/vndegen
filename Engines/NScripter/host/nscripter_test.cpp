@@ -460,6 +460,33 @@ static void testSelectFirstUpSelectsLast() {
     assert(engine.selectHover_ == 2);
 }
 
+static void testVolumeRespectsChVol() {
+    TempDir dir("vnns-chvol");
+    writeWav(dir.path / "tone.wav", 44100, 44100, 16384);
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "dwaveloop 1,\"tone.wav\"\n"
+           "chvol 1,50\n"
+           "sevol 80\n"
+           "click\n"
+           "dwavestop 1\n"
+           "dwaveloop 0,\"tone.wav\"\n"
+           "chvol 0,50\n"
+           "voicevol 80\n"
+           "click\nend\n";
+    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    std::string err;
+    assert(engine.start(&err));
+    assert(engine.step(16));
+    float sePeak = renderPeak(engine.audio_);
+    assert(sePeak > 0.15f && sePeak < 0.25f);
+    engine.mouseButton(1, true);
+    engine.mouseButton(1, false);
+    assert(engine.step(16));
+    float voicePeak = renderPeak(engine.audio_);
+    assert(voicePeak > 0.15f && voicePeak < 0.25f);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -471,5 +498,6 @@ int main() {
     testStopFadeAtZeroGain();
     testTextExBtnInitialHover();
     testSelectFirstUpSelectsLast();
+    testVolumeRespectsChVol();
     return 0;
 }
