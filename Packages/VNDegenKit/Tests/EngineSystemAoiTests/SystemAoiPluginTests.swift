@@ -65,8 +65,8 @@ private func folder(_ name: String) throws -> URL {
 @Suite struct SystemAoiInputTests {
     @Test func controlHeldSkips() {
         var router = SystemAoiInputRouter()
-        #expect(router.hostKey(hidUsage: 224, pressed: true) == [.skip(true)])
-        #expect(router.hostKey(hidUsage: 224, pressed: false) == [.skip(false)])
+        #expect(router.hostKey(hidUsage: 224, pressed: true) == [.key(SystemAoiSession.skipKey, down: true)])
+        #expect(router.hostKey(hidUsage: 224, pressed: false) == [.key(SystemAoiSession.skipKey, down: false)])
         #expect(router.hostKey(hidUsage: 40, pressed: true) == [.key(0x0d, down: true)])
     }
 
@@ -74,8 +74,8 @@ private func folder(_ name: String) throws -> URL {
         let control = KeyboardKey(key: "Control", code: "ControlLeft", keyCode: 17)
         #expect(SystemAoiPlugin().defaultControlChanges[.x] == .key(control))
         var router = SystemAoiInputRouter()
-        #expect(router.translate(.key(control, pressed: true)) { $0 } == [.skip(true)])
-        #expect(router.translate(.key(control, pressed: false)) { $0 } == [.skip(false)])
+        #expect(router.translate(.key(control, pressed: true)) { $0 } == [.key(SystemAoiSession.skipKey, down: true)])
+        #expect(router.translate(.key(control, pressed: false)) { $0 } == [.key(SystemAoiSession.skipKey, down: false)])
     }
 }
 

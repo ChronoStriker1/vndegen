@@ -21,7 +21,8 @@ final class SystemAoiSession: EngineSession {
     private var engine: OpaquePointer? { driver.engine }
     private let launch: GameLaunch
     private let root: URL
-    private var router = SystemAoiInputRouter()
+    nonisolated static let skipKey: Int32 = 0x11
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
 
@@ -102,16 +103,16 @@ final class SystemAoiSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [SystemAoiInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
+            case .key(Self.skipKey, let down): vnsystemaoi_set_skip(engine, down)
             case let .key(code, down): vnsystemaoi_key(engine, code, down)
             case let .mouseButton(button, down): vnsystemaoi_mouse_button(engine, button, down)
             case let .mouseMove(p):
                 vnsystemaoi_mouse_move(engine, Int32(p.x * frameSize.width), Int32(p.y * frameSize.height))
             case let .wheel(n): vnsystemaoi_wheel(engine, Int32(n))
-            case let .skip(on): vnsystemaoi_set_skip(engine, on)
             }
         }
     }
@@ -135,3 +136,5 @@ final class SystemAoiSession: EngineSession {
         await driver.waitUntilStopped()
     }
 }
+
+typealias SystemAoiInputRouter = WindowsInputRouter
