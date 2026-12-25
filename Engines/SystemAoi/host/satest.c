@@ -1053,6 +1053,13 @@ static void test_carry_write_failure_logged(void) {
     rm_tree(dir);
 }
 
+static void test_failed_resume_clears_flag(void) {
+    SA *s = sa_test_new();
+    sa_exp_resume(s, 99, 99, 0, 0, DIR_N, false);
+    assert(!s->exp.resuming);
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1069,6 +1076,7 @@ int main(int argc, char **argv) {
     test_sidecar_roundtrip_and_truncation();
     test_crystal_bounds();
     test_carry_write_failure_logged();
+    test_failed_resume_clears_flag();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);

@@ -828,7 +828,10 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
 static void enter(SA *s, int dungeon, int floor, bool autosave) {
     Expedition *e = &s->exp;
     bool fresh = !e->active;
-    if (!load_floor(s, dungeon, floor, autosave)) return;
+    if (!load_floor(s, dungeon, floor, autosave)) {
+        e->resuming = false;
+        return;
+    }
     static const int first[] = {HOOK_SETUP, HOOK_DUNGEON, HOOK_FLOOR}, next[] = {HOOK_FLOOR}, resumed[] = {HOOK_DUNGEON};
     if (e->resuming || fresh) s->vm.c[C_EXP_GROUP] = 0;
     if (e->resuming) run_hooks(s, resumed, 1, AFTER_WALK);
