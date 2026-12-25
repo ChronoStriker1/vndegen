@@ -46,15 +46,7 @@ nonisolated public struct BrowserAssetsPack: Sendable {
     /// The member at `path`, relative to the pack with forward slashes. Names match exactly, or else ignoring case, as
     /// `GameFolder` does on disk. `.` and `..` resolve lexically and may not climb out of the pack.
     func member(_ path: String) -> AsarArchive.Member? {
-        var parts: [Substring] = []
-        for part in path.split(separator: "/") where part != "." {
-            if part == ".." {
-                guard !parts.isEmpty else { return nil }
-                parts.removeLast()
-            } else {
-                parts.append(part)
-            }
-        }
+        guard let parts = GameFolder.normalize(path.split(separator: "/")) else { return nil }
         let key = parts.joined(separator: "/")
         guard let slice = members[key] ?? folded[key.lowercased()].flatMap({ members[$0] }) else { return nil }
         return .packed(offset: slice.offset, size: slice.length)

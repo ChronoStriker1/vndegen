@@ -556,9 +556,6 @@ private struct MouseControls: View {
             send(.pointer(PointerEvent(phase: .moved, location: cursor)))
         case let .press(phase):
             send(.pointer(PointerEvent(phase: phase, location: cursor)))
-        case let .drag(delta):
-            moveCursor(by: delta)
-            send(.pointer(PointerEvent(phase: .moved, location: cursor)))
         case let .click(button):
             send(.pointer(PointerEvent(phase: .began, location: cursor, button: button)))
             send(.pointer(PointerEvent(phase: .ended, location: cursor, button: button)))
@@ -577,7 +574,6 @@ enum TrackpadGesture {
     case move(CGVector)
     /// Touch and hold, then drag, holds the primary button down.
     case press(PointerEvent.Phase)
-    case drag(CGVector)
     case click(PointerEvent.Button)
     /// Points, positive when the content should scroll down, as with a natural-scrolling trackpad.
     case scroll(Double)
@@ -647,7 +643,7 @@ private struct TrackpadSurface: UIViewRepresentable {
             let point = recognizer.location(in: recognizer.view)
             switch recognizer.state {
             case .began: handle(.press(.began))
-            case .changed: handle(.drag(normalized(point.x - last.x, point.y - last.y)))
+            case .changed: handle(.move(normalized(point.x - last.x, point.y - last.y)))
             case .ended: handle(.press(.ended))
             case .cancelled, .failed: handle(.press(.cancelled))
             default: break

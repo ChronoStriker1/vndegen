@@ -349,7 +349,6 @@ try:
         shutil.rmtree(os.path.join(base, "extras"))
         case._remove(os.path.join(base, "Game", "Images", "Runtime.png"))
         print(label, "checked")
-    case.uninstall()
 finally:
     case.uninstall()
     shutil.rmtree(work)

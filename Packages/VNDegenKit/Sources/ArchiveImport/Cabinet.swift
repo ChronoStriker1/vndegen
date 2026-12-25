@@ -19,21 +19,9 @@ nonisolated public struct Cabinet: Sendable, Equatable {
     let start: Int64
     let dataReserve: Int
 
-    public var byteCount: Int64 { files.reduce(0) { $0 + $1.size } }
-
     public var directories: [String] {
         var seen = Set<String>()
-        var result: [String] = []
-        for file in files {
-            var parts = file.path.split(separator: "/").dropLast()
-            var chain: [String] = []
-            while !parts.isEmpty {
-                chain.append(parts.joined(separator: "/"))
-                parts = parts.dropLast()
-            }
-            for folder in chain.reversed() where seen.insert(folder).inserted { result.append(folder) }
-        }
-        return result
+        return files.flatMap { EnigmaPack.folders(above: $0.path) }.filter { seen.insert($0).inserted }
     }
 
     init(_ url: URL, at start: Int64) throws(EnigmaPack.Failure) {
@@ -44,24 +32,16 @@ nonisolated public struct Cabinet: Sendable, Equatable {
             throw .damaged(error.localizedDescription)
         }
         defer { try? handle.close() }
-        let size = Int64((try? handle.seekToEnd()) ?? 0)
-        func bytes(_ offset: Int64, _ count: Int) throws(EnigmaPack.Failure) -> [UInt8] {
-            guard offset >= 0, count >= 0, offset <= size, Int64(count) <= size - offset,
-                  (try? handle.seek(toOffset: UInt64(offset))) != nil,
-                  let data = try? handle.read(upToCount: count), data.count == count else {
-                throw .damaged("the cabinet is cut short")
-            }
-            return [UInt8](data)
-        }
+        let reader = EnigmaPack.Reader(handle, cutShort: "the cabinet is cut short")
 
-        let header = try bytes(start, 36)
+        let header = try reader.bytes(at: start, count: 36)
         guard header.starts(with: Array("MSCF".utf8)) else { throw .notAPack }
         let flags = header.u16(30)
         guard flags & 3 == 0 else { throw .unsupported("a cabinet split across several files") }
         var cursor = start + 36
         var folderReserve = 0, dataReserve = 0
         if flags & 4 != 0 {
-            let reserve = try bytes(cursor, 4)
+            let reserve = try reader.bytes(at: cursor, count: 4)
             folderReserve = Int(reserve[2])
             dataReserve = Int(reserve[3])
             cursor += 4 + Int64(reserve.u16(0))
@@ -69,22 +49,21 @@ nonisolated public struct Cabinet: Sendable, Equatable {
         let folderCount = Int(header.u16(26)), fileCount = Int(header.u16(28))
         var folders: [Folder] = []
         for _ in 0..<folderCount {
-            let record = try bytes(cursor, 8)
+            let record = try reader.bytes(at: cursor, count: 8)
             folders.append(Folder(dataOffset: start + Int64(record.u32(0)), blockCount: Int(record.u16(4)), compression: record.u16(6)))
             cursor += 8 + Int64(folderReserve)
         }
         cursor = start + Int64(header.u32(16))
         var files: [File] = []
         for _ in 0..<fileCount {
-            let record = try bytes(cursor, 16)
+            let record = try reader.bytes(at: cursor, count: 16)
             let folder = Int(record.u16(8))
             guard folder < folders.count else { throw .unsupported("a file continued from another cabinet") }
             var name: [UInt8] = []
             var at = cursor + 16
             while true {
-                guard at < size else { throw .damaged("the cabinet is cut short") }
-                let chunk = try bytes(at, Int(min(256, size - at)))
-                guard !chunk.isEmpty else { throw .damaged("the cabinet is cut short") }
+                guard at < reader.size else { throw .damaged("the cabinet is cut short") }
+                let chunk = try reader.bytes(at: at, count: Int(min(256, reader.size - at)))
                 if let end = chunk.firstIndex(of: 0) {
                     name += chunk[..<end]
                     break

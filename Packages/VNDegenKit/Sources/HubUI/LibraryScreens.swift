@@ -17,7 +17,6 @@ import AppKit
 private struct ScreenHeader: View {
     @Environment(\.hubMetrics) private var metrics
     let title: String
-    var detail: String?
 
     var body: some View {
         HStack(spacing: 16) {
@@ -26,9 +25,6 @@ private struct ScreenHeader: View {
                     .accessibilityLabel("Back")
             }
             Text(title).font(.display(metrics.isCompact ? 24 : 30))
-            if let detail {
-                Text(detail).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.tertiaryText)
-            }
             Spacer()
         }
         .padding(.leading, metrics.topRowPadding(.leading))

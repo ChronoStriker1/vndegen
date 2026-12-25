@@ -6,16 +6,11 @@
 #include <string.h>
 #include <zlib.h>
 
-#define local static
 #define zmemcpy memcpy
 #define ZALLOC(strm, items, size) (*((strm)->zalloc))((strm)->opaque, (items), (size))
 #define ZFREE(strm, addr) (*((strm)->zfree))((strm)->opaque, (voidpf)(addr))
-#define Assert(cond, msg)
-#define Trace(x)
 #define Tracev(x)
 #define Tracevv(x)
-#define Tracec(c, x)
-#define Tracecv(c, x)
 
 static inline __attribute__((unused)) voidpf zcalloc(voidpf opaque, unsigned items, unsigned size) {
     (void)opaque;

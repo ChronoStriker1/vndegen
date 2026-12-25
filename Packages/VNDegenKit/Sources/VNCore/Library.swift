@@ -1,9 +1,7 @@
 import Foundation
 import Observation
 import Synchronization
-#if canImport(os)
 import os
-#endif
 
 /// Where the library lives on disk.
 public struct LibraryPaths: Sendable {
@@ -260,9 +258,7 @@ public final class LibraryStore {
     }
 
     private func artworkFailed(_ name: String, keeping old: String?, slot: ArtworkSlot, for id: GameID, reason: String) {
-        #if canImport(os)
         Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("artwork \(name, privacy: .public) save failed: \(reason, privacy: .public)")
-        #endif
         if records[id]?.artwork[slot] == name { update(id) { $0.artwork[slot] = old } }
     }
 
@@ -709,9 +705,7 @@ struct StoredList<Element: Codable & Sendable & Identifiable & Equatable>: Senda
     }
 
     private func report(_ error: any Error) {
-        #if canImport(os)
         Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("\(url.lastPathComponent, privacy: .public) save failed: \(error.localizedDescription, privacy: .public)")
-        #endif
     }
 
     private static func stamp(_ url: URL) -> Stamp? {

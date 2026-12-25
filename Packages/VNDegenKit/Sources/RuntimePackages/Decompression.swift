@@ -66,7 +66,6 @@ final class LZMA1Decoder: Decompressor {
 final class LZMA2Decoder: Decompressor {
     private var state = CLzma2Dec()
     private var started = false
-    private var finished = false
     private let allocator = ISzAlloc(Alloc: { _, size in malloc(size) }, Free: { _, address in free(address) })
 
     deinit {
@@ -89,7 +88,6 @@ final class LZMA2Decoder: Decompressor {
             consumed = 1
             started = true
         }
-        guard !finished else { return (consumed, 0, true) }
         var inSize = input.count - consumed
         var outSize = output.count
         var status = LZMA_STATUS_NOT_SPECIFIED
@@ -99,8 +97,7 @@ final class LZMA2Decoder: Decompressor {
                                  LZMA_FINISH_ANY, &status)
         }
         guard result == SZ_OK else { throw RuntimeInstallError.corrupt("LZMA2 data error \(result)") }
-        finished = status == LZMA_STATUS_FINISHED_WITH_MARK
-        return (consumed + inSize, outSize, finished)
+        return (consumed + inSize, outSize, status == LZMA_STATUS_FINISHED_WITH_MARK)
     }
 }
 

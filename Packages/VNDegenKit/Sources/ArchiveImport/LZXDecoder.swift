@@ -307,7 +307,6 @@ nonisolated final class LZXDecoder {
 }
 
 nonisolated private final class Huffman {
-    private let symbols: Int
     private let tableBits: Int
     private var table: [UInt32]
     private var counts = [Int](repeating: 0, count: 17)
@@ -316,7 +315,6 @@ nonisolated private final class Huffman {
     private var sorted: [Int]
 
     init(symbols: Int, tableBits: Int) {
-        self.symbols = symbols
         self.tableBits = tableBits
         table = [UInt32](repeating: 0, count: 1 << tableBits)
         sorted = [Int](repeating: 0, count: symbols)
@@ -357,7 +355,6 @@ nonisolated private final class Huffman {
     func lookup(_ peek: Int) -> (Int, Int)? {
         let entry = table[peek >> (16 - tableBits)]
         if entry != 0 { return (Int(entry & 0xFFFF), Int(entry >> 16)) }
-        guard tableBits < 16 else { return nil }
         for bitsUsed in (tableBits + 1)...16 {
             let code = peek >> (16 - bitsUsed)
             let k = code - firstCode[bitsUsed]

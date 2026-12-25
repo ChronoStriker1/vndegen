@@ -23,7 +23,7 @@ public enum Rclone {
     /// `call` with raw JSON in and out.
     public static func call(_ method: String, json input: Data) async throws -> Data {
         _ = initialized
-        let id = nextID.next()
+        let id = nextID.withLock { $0 += 1; return $0 }
         // A call cancelled before it starts never reaches rclone. Once begun, it always runs, and a cancel that arrives
         // from here on reaches it, even one that came between this check and the handler.
         try Task.checkCancellation()
@@ -57,12 +57,7 @@ public enum Rclone {
     }
 
     private static let initialized: Void = VNDRcloneInitialize()
-    private static let nextID = Counter()
-
-    private final class Counter: Sendable {
-        private let value = Mutex(Int64(0))
-        func next() -> Int64 { value.withLock { $0 += 1; return $0 } }
-    }
+    private static let nextID = Mutex(Int64(0))
 }
 
 /// An rc call that failed, with rclone's own message.

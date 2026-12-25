@@ -3,7 +3,7 @@ import VNCore
 
 /// The steps for creating, changing, or removing a passcode.
 nonisolated struct PasscodeFlow: Equatable {
-    enum Purpose: String, Identifiable { case create, change, remove; var id: Self { self } }
+    enum Purpose { case create, change, remove }
     enum Step: Equatable { case current, new, confirm(String) }
     enum Outcome: Equatable {
         case next

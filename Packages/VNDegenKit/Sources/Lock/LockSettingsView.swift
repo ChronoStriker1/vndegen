@@ -96,7 +96,6 @@ public final class LockSettingsModel {
 public struct LockSettingsView: View {
     @State private var model: LockSettingsModel
 
-    public init(lock: LockService) { _model = State(initialValue: LockSettingsModel(lock: lock)) }
     public init(model: LockSettingsModel) { _model = State(initialValue: model) }
 
     private var lock: LockService { model.lock }

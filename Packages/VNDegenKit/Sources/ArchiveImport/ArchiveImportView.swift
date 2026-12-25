@@ -231,11 +231,6 @@ public struct ArchiveImportView: View {
 
     @State private var model: ArchiveImportModel
 
-    /// `initialSelection` starts the flow with files already chosen, such as ones dropped on `ArchiveDropTarget`.
-    public init(gamesRoot: URL, initialSelection: [URL] = [], onFinish: @escaping (String?) -> Void) {
-        self.init(model: ArchiveImportModel(gamesRoot: gamesRoot), initialSelection: initialSelection, onFinish: onFinish)
-    }
-
     /// For hosts that forward controller input to `model`.
     public init(model: ArchiveImportModel, initialSelection: [URL] = [], onFinish: @escaping (String?) -> Void) {
         _model = State(initialValue: model)
@@ -529,14 +524,9 @@ private struct StepView: View {
                         .foregroundStyle(ImportTheme.tertiaryText)
                 }
             }
-            .tint(ImportTheme.accent)
             .padding(12)
-            .background {
-                let focused = model.isFocused(.addOnToggle)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(focused ? ImportTheme.accent.opacity(0.32) : .clear)
-                    .strokeBorder(focused ? .white : .clear, lineWidth: 2.5)
-            }
+            .background { if model.isFocused(.addOnToggle) { FocusRowBackground() } }
+            .tint(ImportTheme.accent)
             .padding(.horizontal, -12)
             .id(ArchiveImportModel.Control.addOnToggle)
         }
@@ -550,15 +540,9 @@ private struct StepView: View {
                         .foregroundStyle(ImportTheme.tertiaryText)
                 }
             }
-            .tint(ImportTheme.accent)
             .padding(12)
-            .background {
-                // A Toggle has no button style, so its focus ring is drawn around the row.
-                let focused = model.isFocused(.deleteToggle)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(focused ? ImportTheme.accent.opacity(0.32) : .clear)
-                    .strokeBorder(focused ? .white : .clear, lineWidth: 2.5)
-            }
+            .background { if model.isFocused(.deleteToggle) { FocusRowBackground() } }
+            .tint(ImportTheme.accent)
             .padding(.horizontal, -12)
             .id(ArchiveImportModel.Control.deleteToggle)
         }

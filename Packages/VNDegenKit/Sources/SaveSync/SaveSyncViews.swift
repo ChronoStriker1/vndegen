@@ -203,7 +203,6 @@ let oldServerNote = "Save sync now connects to your Ludusavi share over SMB, the
 public struct SaveSyncSettingsView: View {
     @State private var model: SaveSyncSettingsModel
 
-    public init(service: SaveSyncService) { _model = State(initialValue: SaveSyncSettingsModel(service: service)) }
     public init(model: SaveSyncSettingsModel) { _model = State(initialValue: model) }
 
     private var service: SaveSyncService { model.service }
@@ -595,10 +594,6 @@ public final class GameSavesModel {
 /// the game page, styled like `SaveSyncSettingsView`.
 public struct GameSavesView: View {
     @State private var model: GameSavesModel
-
-    public init(service: SaveSyncService, game: GameID) {
-        _model = State(initialValue: GameSavesModel(service: service, game: game))
-    }
 
     /// `onSetUp` opens the Ludusavi settings, which the view offers while no share is set up.
     public init(model: GameSavesModel, onSetUp: (() -> Void)? = nil) {

@@ -202,10 +202,6 @@ final class WebGameSession: NSObject, EngineSession {
         let shim = try Self.shimSource(for: game, alwaysFocused: Self.ignoresOcclusion)
         let fonts = try Self.fontScript(preload: game.preloadFonts)
         let ogg = game.decodesOgg ? [try Self.oggScript()] : []
-        // Version 0.2.0 transcoded Ogg to AAC files here.
-        Task.detached(priority: .background) {
-            try? FileManager.default.removeItem(at: URL.cachesDirectory.appendingPathComponent("TranscodedAudio"))
-        }
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(schemeHandler, forURLScheme: GameFolder.scheme)
         configuration.mediaTypesRequiringUserActionForPlayback = []

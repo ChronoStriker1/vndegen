@@ -24,8 +24,6 @@ struct archive_entry;
 static const mode_t AE_IFREG = 0100000;
 static const mode_t AE_IFDIR = 0040000;
 
-const char *archive_version_details(void);
-
 struct archive *archive_read_new(void);
 int archive_read_free(struct archive *);
 int archive_read_support_format_zip_seekable(struct archive *);

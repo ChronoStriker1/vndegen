@@ -20,7 +20,7 @@ if [ "$platform" = bundle ]; then
     mkdir -p build/alpha/universal-mac
     lipo -create build/alpha/{mac,mac-x86}/vpx/libvpx.a -output build/alpha/universal-mac/libvpx.a
     headers="$root/build/alpha/headers"
-    python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$headers"
+    rm -rf "$headers"
     mkdir -p "$headers/vpx"
     cp Engines/Shared/third_party/libvpx/vpx/*.h "$headers/vpx/"
     xcodebuild -create-xcframework -output "$artifact_stage/outputs/VPX.xcframework" \

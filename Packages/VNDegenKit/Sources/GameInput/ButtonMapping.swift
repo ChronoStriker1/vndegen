@@ -278,7 +278,6 @@ nonisolated extension ControlAction {
         }
     }
 
-    /// Every action a button can take, in the order the mapping editor lists them.
     public static let gamepadChoices: [ControlAction] = ControlInput.allCases.map(ControlAction.gamepad)
     public static let mouseChoices: [ControlAction] = [.click(.primary), .click(.secondary), .wheel(.up), .wheel(.down)]
         + PointerDirection.allCases.map(ControlAction.mouseMove)

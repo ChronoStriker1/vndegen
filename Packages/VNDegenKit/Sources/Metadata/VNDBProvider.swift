@@ -4,7 +4,7 @@ import VNCore
 /// VNDB's Kana API. No key. The documented limit is 200 requests per 5 minutes, so requests go out 1.5 s apart.
 struct VNDBProvider: MetadataProvider {
     private static let api = URL(string: "https://api.vndb.org/kana/")!
-    private static let detailFields = "title,description,released,rating,image.url,image.thumbnail,image.sexual,"
+    private static let detailFields = "title,description,released,rating,image.url,image.thumbnail,"
         + "developers.name,tags.name,tags.rating,tags.category,tags.spoiler,screenshots.url,screenshots.thumbnail,screenshots.sexual"
 
     private let http: HTTP
@@ -98,7 +98,6 @@ private struct VN: Decodable {
         /// Absent in search results, which only ask for the thumbnail.
         var url: URL?
         var thumbnail: URL?
-        var sexual: Double?
     }
     struct Named: Decodable { var name: String }
     struct Tag: Decodable {

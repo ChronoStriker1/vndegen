@@ -278,8 +278,8 @@ public final class FrameView: FrameHostBaseView {
     override public func rightMouseDragged(with event: NSEvent) { pointer(.moved, event, .secondary) }
     override public func rightMouseUp(with event: NSEvent) { pointer(.ended, event, .secondary) }
 
-    /// A mouse wheel reports lines, one to a notch; a trackpad reports points, about ten to a notch. Both report how
-    /// content should move, positive for down, so the sign flips.
+    /// A mouse wheel reports lines, one to a notch; a trackpad reports points, about ten to a notch. Positive already
+    /// means away from the player.
     override public func scrollWheel(with event: NSEvent) {
         let notches = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10 : event.scrollingDeltaY
         onScroll?(notches)

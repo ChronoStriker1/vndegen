@@ -55,10 +55,7 @@ nonisolated enum DroppedFiles {
     }
 
     static func discard(_ urls: [URL]) {
-        for copy in Set(urls.compactMap(ownedCopy)) {
-            try? FileManager.default.removeItem(at: copy)
-            importLog.notice("Deleted the copy \(copy.lastPathComponent, privacy: .public)")
-        }
+        discardStale(Array(Set(urls.compactMap(ownedCopy))))
     }
 
     @MainActor private static func url(from provider: NSItemProvider, copyingInto folder: URL) async -> URL? {
