@@ -28,6 +28,8 @@ vnmidi_font *vnmidi_font_load(const char *path, char *error, size_t error_size);
 vnmidi_font *vnmidi_font_load_fallback(const char *path, const char *fallback, char *error, size_t error_size);
 // Releases the font. Players opened from it keep its samples until they close, so this may come before their close.
 void vnmidi_font_free(vnmidi_font *font);
+vnmidi_font *vnmidi_font_load_async(const char *path, const char *fallback);
+const char *vnmidi_font_error(vnmidi_font *font);
 
 // Opens a player for the MIDI file in `data`, which may be freed after the call. The player starts at the beginning
 // and plays when rendered, once, without looping. `font` may be NULL: the player then renders silence but keeps
@@ -39,6 +41,7 @@ vnmidi_player *vnmidi_player_open(vnmidi_font *font, const void *data, size_t si
 void vnmidi_player_close(vnmidi_player *player);
 // Why the player is silent, in one line, or NULL when it has a font.
 const char *vnmidi_player_error(const vnmidi_player *player);
+int vnmidi_player_waited(const vnmidi_player *player);
 
 // Writes `frames` frames of interleaved stereo float to `out`. Returns `frames` while the song plays, and fewer once it
 // ends or is stopped within the call: the frames after that are silent, and later calls return 0. A song that doesn't

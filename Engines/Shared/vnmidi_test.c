@@ -295,6 +295,116 @@ static void test_no_bank0_program0(const char *font_path) {
     free(data);
 }
 
+static size_t render_after_wait(vnmidi_player *p, audio *a, size_t max_frames, int *waits) {
+    *waits = 0;
+    for (;;) {
+        float *out = audio_reserve(a, BLOCK);
+        int n = vnmidi_player_render(p, out, BLOCK);
+        if (!vnmidi_player_waited(p)) {
+            a->frames += BLOCK;
+            return (size_t)n + (n < BLOCK ? 0 : render_all(p, a, max_frames));
+        }
+        (*waits)++;
+        CHECK(n == BLOCK && peak(out, BLOCK) == 0, "waiting render returned %d", n);
+        CHECK(vnmidi_player_playing(p) && !vnmidi_player_error(p), "waiting state");
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+    }
+}
+
+static int same_audio(const audio *x, const audio *y) {
+    return x->frames == y->frames && !memcmp(x->data, y->data, x->frames * 2 * sizeof(float));
+}
+
+static void test_async(vnmidi_font *font, const char *font_path) {
+    bytes song = make_song(1);
+    vnmidi_player *ref = vnmidi_player_open(font, song.d, song.n, RATE, NULL, 0);
+    vnmidi_player_set_volume(ref, 0.5f);
+    audio r = {0};
+    size_t ref_played = render_all(ref, &r, RATE * 8);
+    vnmidi_player_close(ref);
+    ref = vnmidi_player_open(font, song.d, song.n, RATE, NULL, 0);
+    vnmidi_player_seek(ref, 2000);
+    audio rs = {0};
+    render_all(ref, &rs, RATE * 4);
+    vnmidi_player_close(ref);
+
+    vnmidi_font *af = vnmidi_font_load_async(font_path, NULL);
+    CHECK(af && !vnmidi_font_error(af), "async font reports before loading");
+    vnmidi_player *p = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    vnmidi_player *sought = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    vnmidi_player *stopped = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    vnmidi_player *closed = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    CHECK(p && sought && stopped && closed, "players on a loading font");
+    vnmidi_player_close(closed);
+    vnmidi_font_free(af);
+    vnmidi_player_set_volume(p, 0.5f);
+    vnmidi_player_seek(sought, 2000);
+    vnmidi_player_stop(stopped);
+    float buf[BLOCK * 2];
+    CHECK(vnmidi_player_render(stopped, buf, BLOCK) == 0 && !vnmidi_player_playing(stopped), "stopped while waiting");
+    CHECK(vnmidi_player_render(p, buf, BLOCK) == BLOCK && vnmidi_player_waited(p) && !vnmidi_player_position_ms(p),
+          "waiting player at %d ms", vnmidi_player_position_ms(p));
+    CHECK(vnmidi_player_render(sought, buf, BLOCK) == BLOCK && vnmidi_player_position_ms(sought) == 2000,
+          "waiting player sought to %d ms", vnmidi_player_position_ms(sought));
+    int waits;
+    audio w = {0};
+    size_t played = render_after_wait(p, &w, RATE * 8, &waits);
+    printf("async font: waited %d blocks\n", waits);
+    CHECK(waits > 0, "player never waited for the font");
+    CHECK(played == ref_played && same_audio(&w, &r), "async output differs: %zu of %zu frames", played, ref_played);
+    audio ws = {0};
+    render_after_wait(sought, &ws, RATE * 4, &waits);
+    CHECK(same_audio(&ws, &rs), "seek while waiting differs");
+    CHECK(vnmidi_player_render(stopped, buf, BLOCK) == 0 && !vnmidi_player_waited(stopped), "stopped after loading");
+    vnmidi_player_seek(stopped, 2000);
+    audio wt = {0};
+    render_all(stopped, &wt, RATE * 4);
+    CHECK(same_audio(&wt, &rs), "seek after a stop while waiting differs");
+    vnmidi_player_close(p), vnmidi_player_close(sought), vnmidi_player_close(stopped);
+    free(w.data), free(ws.data), free(wt.data), free(r.data), free(rs.data);
+
+    af = vnmidi_font_load_async(font_path, NULL);
+    vnmidi_player *again = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    audio w2 = {0};
+    render_after_wait(again, &w2, RATE, &waits);
+    vnmidi_player_close(again);
+    const char *error = vnmidi_font_error(af);
+    CHECK(error && !error[0], "async font error: '%s'", error ? error : "(loading)");
+    again = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    render_after_wait(again, &w2, RATE, &waits);
+    CHECK(waits == 0, "player waited for a loaded font");
+    vnmidi_player_close(again);
+    vnmidi_font_free(af);
+    free(w2.data);
+
+    af = vnmidi_font_load_async(__FILE__, font_path);
+    p = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    audio f = {0};
+    render_after_wait(p, &f, RATE * 2, &waits);
+    error = vnmidi_font_error(af);
+    CHECK(error && strstr(error, "isn't a SoundFont") && strstr(error, "instead"), "async fallback: '%s'", error);
+    CHECK(peak(f.data, f.frames) > 0.05f && !vnmidi_player_error(p), "async fallback is silent");
+    vnmidi_player_close(p);
+    vnmidi_font_free(af);
+    free(f.data);
+
+    af = vnmidi_font_load_async("/nonexistent/x.sf2", NULL);
+    p = vnmidi_player_open(af, song.d, song.n, RATE, NULL, 0);
+    audio q = {0};
+    played = render_after_wait(p, &q, RATE * 20, &waits);
+    error = vnmidi_font_error(af);
+    CHECK(error && strstr(error, "x.sf2"), "async missing font: '%s'", error);
+    CHECK(vnmidi_player_error(p) && peak(q.data, q.frames) == 0, "async missing font player");
+    CHECK(played >= RATE * 4 && played < RATE * 4 + BLOCK * 2, "async missing font played %zu frames", played);
+    vnmidi_player_close(p);
+    vnmidi_font_free(af);
+    free(q.data);
+
+    af = vnmidi_font_load_async(font_path, NULL);
+    vnmidi_font_free(af);
+    free(song.d);
+}
+
 static void builtin(const char *font_path) {
     char error[200] = "";
     CHECK(!vnmidi_font_load("/nonexistent/x.sf2", error, sizeof error), "loaded a missing font");
@@ -478,6 +588,8 @@ static void builtin(const char *font_path) {
 
     CHECK(!vnmidi_player_open(font, "MThd", 4, RATE, error, sizeof error) && error[0], "short file opened");
     CHECK(!vnmidi_player_open(font, "RIFF0000WAVEfmt ", 16, RATE, error, sizeof error), "non-MIDI opened");
+
+    test_async(font, font_path);
 
     // A player outlives the font it came from.
     bytes song = make_song(1);
