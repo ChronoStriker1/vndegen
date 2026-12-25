@@ -4,7 +4,6 @@ import SwiftUI
 import VNCore
 import GameInput
 import HubUI
-import EngineRPGMaker
 import notify
 #if canImport(UIKit)
 import UIKit
@@ -39,7 +38,6 @@ import QuartzCore
 ///   notifyutil -p vndegen.app.snapshot   writes the main window to the -snapshot path now, macOS only. See -snapshot
 ///   notifyutil -p vndegen.app.fillsheet   types "Mac comment" into the open sheet's text field and presses OK, macOS only
 ///   -forceOrientation landscape   rotates the window scene, for simulators that have no Simulator app to rotate them
-///   -fakeSession YES         RPG Maker MZ games start a placeholder session instead of the real runtime
 ///   -rgss-ruby <file>        RPG Maker XP, VX and VX Ace games run the Ruby file once their scripts have loaded, through
 ///                            the runtime's vnrgss_run_ruby, and log what it gives ("rgss-ruby" in the app log)
 ///   -frameMonitor YES        logs frame pacing once a second ("FRAMES" in the app log), iOS only. Sessions of the native runtimes
@@ -496,61 +494,7 @@ enum DemoLibrary {
         }
     }
 }
-/// Stands in for the RPG Maker MZ runtime so the player screen, its overlay, and orientation can be tested before the
-/// real runtime exists. It shows the game title, the view's shape, and the last controller event.
-nonisolated struct FakeSessionPlugin: EnginePlugin {
-    var descriptor: EngineDescriptor {
-        EngineDescriptor(id: .rpgMakerMZ, displayName: "RPG Maker MZ (fake session)", shortName: "MZ", platforms: [.macOS, .iOS])
-    }
-
-    func detect(_ probe: FolderProbe) -> EngineMatch? { RPGMakerPlugin(.mz).detect(probe) }
-
-    @MainActor func makeSession(_ launch: GameLaunch) throws -> any EngineSession { FakeSession(launch) }
-}
-
-final class FakeSession: EngineSession {
-    let view: PlatformView
-    private let label: FakeSessionLabel
-
-    init(_ launch: GameLaunch) {
-        label = FakeSessionLabel(title: launch.game.metadata?.title ?? launch.game.title)
-        view = label
-    }
-
-    func send(_ event: ControllerEvent) { label.lastEvent = "\(event)" }
-    func setPaused(_ paused: Bool) { label.paused = paused }
-    func terminate() {}
-}
-
 #if canImport(UIKit)
-final class FakeSessionLabel: UILabel {
-    let title: String
-    var lastEvent = "none" { didSet { refresh() } }
-    var paused = false { didSet { refresh() } }
-
-    init(title: String) {
-        self.title = title
-        super.init(frame: .zero)
-        backgroundColor = UIColor(red: 0.1, green: 0.25, blue: 0.4, alpha: 1)
-        textColor = .white
-        textAlignment = .center
-        numberOfLines = 0
-        font = .monospacedSystemFont(ofSize: 18, weight: .semibold)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        refresh()
-    }
-
-    private func refresh() {
-        let shape = bounds.width > bounds.height ? "landscape" : "portrait"
-        text = "FAKE SESSION\n\(title)\n\(Int(bounds.width)) x \(Int(bounds.height)) \(shape)\(paused ? "\npaused" : "")\nlast event: \(lastEvent)"
-    }
-}
-
 /// Logs frame pacing from a display link: frames per second, hitches (frames that took over 1.5 intervals), and the worst frame.
 final class FrameMonitor: NSObject {
     static let shared = FrameMonitor()
@@ -587,31 +531,6 @@ final class FrameMonitor: NSObject {
             worst = 0
             windowStart = now
         }
-    }
-}
-#else
-final class FakeSessionLabel: NSTextField {
-    let title: String
-    var lastEvent = "none" { didSet { refresh() } }
-    var paused = false { didSet { refresh() } }
-
-    init(title: String) {
-        self.title = title
-        super.init(frame: .zero)
-        isEditable = false
-        isBordered = false
-        drawsBackground = true
-        backgroundColor = NSColor(red: 0.1, green: 0.25, blue: 0.4, alpha: 1)
-        textColor = .white
-        alignment = .center
-        font = .monospacedSystemFont(ofSize: 18, weight: .semibold)
-        refresh()
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    private func refresh() {
-        stringValue = "FAKE SESSION\n\(title)\(paused ? "\npaused" : "")\nlast event: \(lastEvent)"
     }
 }
 #endif

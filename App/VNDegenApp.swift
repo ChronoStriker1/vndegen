@@ -85,10 +85,6 @@ let engines: [any EnginePlugin] = {
     FontPack.configure { runtimes.installedFolder(for: $0) }
     // The MIDI SoundFont the player chose in Settings, kept with the library's other support files.
     MIDISoundFont.configure(support: libraryPaths.support)
-    #if DEBUG
-    // Registered first, so it wins the MZ engine ID over the real runtime.
-    if UserDefaults.standard.bool(forKey: "fakeSession") { engines.insert(FakeSessionPlugin(), at: 0) }
-    #endif
     return engines
 }()
 
