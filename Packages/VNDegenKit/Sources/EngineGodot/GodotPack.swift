@@ -85,7 +85,7 @@ nonisolated struct GodotPack: Equatable, Sendable {
     init?(contentsOf url: URL, executable: URL? = nil) {
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
-        guard let offset = Self.findPack(file), let pack = Self.read(file, at: offset, executable: executable) else { return nil }
+        guard let offset = Self.findPack(file, url: url), let pack = Self.read(file, at: offset, executable: executable) else { return nil }
         self = pack
     }
 
@@ -102,20 +102,16 @@ nonisolated struct GodotPack: Equatable, Sendable {
         self.files = files
     }
 
-    private static func findPack(_ file: FileHandle) -> UInt64? {
+    private static func findPack(_ file: FileHandle, url: URL) -> UInt64? {
         guard let start = file.readUInt32(at: 0) else { return nil }
         if start == magic { return 0 }
         // A Godot 4 executable keeps its pack in a section named "pck". Signed executables have data after the pack, so
         // the section is the reliable way to find it.
-        if start & 0xFFFF == 0x5A4D, let pe = file.readUInt32(at: 0x3C).map(UInt64.init), file.readUInt32(at: pe) == 0x0000_4550,
-           let sections = file.readUInt16(at: pe + 6), let optionalSize = file.readUInt16(at: pe + 20) {
-            for index in 0..<UInt64(sections) {
-                let header = pe + 24 + UInt64(optionalSize) + index * 40
-                guard let name = file.read(at: header, count: 8), name == Data("pck".utf8) + Data(count: 5),
-                      let rawOffset = file.readUInt32(at: header + 20) else { continue }
+        if let exe = WindowsExecutable(url) {
+            for section in exe.sections where section.name == "pck" {
                 // The header can start a few bytes in, as Godot's own search allows.
-                for skip in 0..<UInt64(8) where file.readUInt32(at: UInt64(rawOffset) + skip) == magic {
-                    return UInt64(rawOffset) + skip
+                for skip in 0..<UInt64(8) where file.readUInt32(at: section.fileOffset + skip) == magic {
+                    return section.fileOffset + skip
                 }
             }
         }
