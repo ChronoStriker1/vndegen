@@ -78,6 +78,8 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
         free(t);
         return NULL;
     }
+    for (int i = 0; i < t->store.skippedCount; i++)
+        ip_log(t, "skipped unreadable archive %s", t->store.skipped[i]);
     game_info(&t->store, NULL, &t->title);
     if (!t->title) t->title = ip_strdup("");
     t->W = 800;
