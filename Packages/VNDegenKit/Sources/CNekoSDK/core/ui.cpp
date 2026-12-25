@@ -95,6 +95,43 @@ ImageRef scaled(const Image &from, int percent) {
     return to;
 }
 
+std::string expandBlocks(const char *table, const std::function<void(const std::string &)> &warn) {
+    std::map<std::string, std::vector<std::string>> blocks;
+    std::vector<std::string> out;
+    std::istringstream in(table);
+    std::string line, current;
+    while (std::getline(in, line)) {
+        auto w = words(line);
+        if (!current.empty()) {
+            if (!w.empty() && w[0] == "endblock") current.clear();
+            else blocks[current].push_back(line);
+            continue;
+        }
+        if (w.size() >= 2 && w[0] == "block") {
+            current = w[1];
+            blocks[current].clear();
+        } else {
+            out.push_back(line);
+        }
+    }
+    std::string expanded;
+    auto emit = [&](auto &self, const std::vector<std::string> &lines, int depth) -> void {
+        if (depth > 8) return;
+        for (const std::string &l : lines) {
+            auto w = words(l);
+            if (w.size() >= 2 && w[0] == "use") {
+                if (auto it = blocks.find(w[1]); it != blocks.end()) self(self, it->second, depth + 1);
+                else warn("Menu table names a missing block: " + w[1]);
+            } else {
+                expanded += l;
+                expanded += '\n';
+            }
+        }
+    };
+    emit(emit, out, 0);
+    return expanded;
+}
+
 }  // namespace
 
 void drawPicture(Canvas &out, const Picture &p, float towardX, float towardY) {
@@ -143,7 +180,7 @@ void drawButtonHelp(Canvas &out, const Button &b) {
 std::map<std::string, Screen> parseScreens(const char *table, Images &images, const std::function<void(const std::string &)> &warn) {
     std::map<std::string, Screen> screens;
     Screen *screen = nullptr;
-    std::istringstream in(table);
+    std::istringstream in(expandBlocks(table, warn));
     std::string line;
     auto image = [&](const std::string &path) {
         ImageRef ref = images.get(path);

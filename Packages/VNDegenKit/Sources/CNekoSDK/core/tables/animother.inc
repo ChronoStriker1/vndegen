@@ -2,6 +2,64 @@
 // Test Game 92's menus start from Ore o Hoshigaru Tsuma to Gibo's, the same template, and are fitted to the PC game's
 // screens one by one.
 const char kAniMother[] = R"(
+block nav
+button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
+button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
+button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
+button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
+button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
+button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
+button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
+button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
+button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
+button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+endblock
+
+block gallery_bg
+# The galleries' room, and each tab's two mothers, standing sprites the exe reads from sc.pak (traced under Wine),
+# 73 pixels further left a tab.
+pic obj\f000_001.bmp 0 0
+pic sc\sc_001_002_000_001_002.bmp -324 -58 tab 0
+pic sc\sc_000_002_000_001_005.bmp 617 -65 tab 0
+pic sc\sc_001_002_000_001_000.bmp -397 -58 tab 1
+pic sc\sc_000_002_000_001_000.bmp 544 -65 tab 1
+pic sc\sc_001_002_000_001_005.bmp -470 -58 tab 2
+pic sc\sc_000_002_000_001_002.bmp 471 -65 tab 2
+# The side panel is the left edge of the room h000, the exe's own placement, which it reads for every menu (traced under
+# Wine), and a frame of bars lies over the top and bottom.
+pic obj\h000_000.bmp 1138 0 part 0 0 142 720
+pic obj\e001_000.bmp 0 0
+endblock
+
+block gallery_cells
+cellhide
+cellsheet obj\f003_000.bmp
+cellsize 186 156
+cellthumb 10 29
+cell 279 82
+cell 478 82
+cell 677 82
+cell 279 245
+cell 478 245
+cell 677 245
+cell 279 408
+cell 478 408
+cell 677 408
+celllabel obj\e008_000.bmp -2 8
+celldigits obj\e008_001.bmp 28 3 3 18
+endblock
+
+block gallery_nav
+gallerytabs 1
+cellshift 0 80
+cellshift 2 -80
+button page0 obj\e006_000.bmp 282 34 10 5 0
+button gtab0 obj\f002_000.bmp 8 654 3 5 0
+button gtab1 obj\f002_000.bmp 384 654 3 5 1
+button gtab2 obj\f002_000.bmp 760 654 3 5 2
+use nav
+endblock
+
 screen title
 pic sys_5\obj\d000_000.bmp 0 -110
 pic sys_5\obj\d002_000.bmp 0 558
@@ -53,16 +111,7 @@ button page7 obj\e006_000.bmp 632 34 10 5 7
 button page8 obj\e006_000.bmp 682 34 10 5 8
 button page9 obj\e006_000.bmp 732 34 10 5 9
 button page10 obj\e006_001.bmp 782 34 1 5 0
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 
 screen save
 helplast
@@ -95,16 +144,7 @@ button page7 obj\e006_000.bmp 632 34 10 5 7
 button page8 obj\e006_000.bmp 682 34 10 5 8
 button page9 obj\e006_000.bmp 732 34 10 5 9
 button page10 obj\e006_001.bmp 782 34 1 5 0
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 
 screen cg
 helplast
@@ -136,53 +176,11 @@ viewerbutton hide obj\l001_000.bmp 1240 588 2 0 help 0
 viewernumber index obj\j002_000.bmp 926 630 13 2
 viewernumber total obj\j002_001.bmp 966 648 11 2
 viewerauto 8000 0
-# The galleries' room, and each tab's two mothers, standing sprites the exe reads from sc.pak (traced under Wine),
-# 73 pixels further left a tab.
-pic obj\f000_001.bmp 0 0
-pic sc\sc_001_002_000_001_002.bmp -324 -58 tab 0
-pic sc\sc_000_002_000_001_005.bmp 617 -65 tab 0
-pic sc\sc_001_002_000_001_000.bmp -397 -58 tab 1
-pic sc\sc_000_002_000_001_000.bmp 544 -65 tab 1
-pic sc\sc_001_002_000_001_005.bmp -470 -58 tab 2
-pic sc\sc_000_002_000_001_002.bmp 471 -65 tab 2
-# The side panel is the left edge of the room h000, the exe's own placement, which it reads for every menu (traced under
-# Wine), and a frame of bars lies over the top and bottom.
-pic obj\h000_000.bmp 1138 0 part 0 0 142 720
-pic obj\e001_000.bmp 0 0
+use gallery_bg
 pic sys_5\obj\f001_000.bmp 0 0 1 3 0 0
-cellhide
-cellsheet obj\f003_000.bmp
-cellsize 186 156
-cellthumb 10 29
-cell 279 82
-cell 478 82
-cell 677 82
-cell 279 245
-cell 478 245
-cell 677 245
-cell 279 408
-cell 478 408
-cell 677 408
-celllabel obj\e008_000.bmp -2 8
-celldigits obj\e008_001.bmp 28 3 3 18
+use gallery_cells
 cellcount obj\f004_000.bmp obj\f004_001.bmp 100 125 128 141
-gallerytabs 1
-cellshift 0 80
-cellshift 2 -80
-button page0 obj\e006_000.bmp 282 34 10 5 0
-button gtab0 obj\f002_000.bmp 8 654 3 5 0
-button gtab1 obj\f002_000.bmp 384 654 3 5 1
-button gtab2 obj\f002_000.bmp 760 654 3 5 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use gallery_nav
 
 screen anime
 helplast
@@ -211,103 +209,19 @@ viewerbutton hide obj\l001_000.bmp 1240 588 2 0 help 0
 viewernumber index obj\j002_000.bmp 926 630 13 2
 viewernumber total obj\j002_001.bmp 966 648 11 2
 viewerauto 8000 0
-# The galleries' room, and each tab's two mothers, standing sprites the exe reads from sc.pak (traced under Wine),
-# 73 pixels further left a tab.
-pic obj\f000_001.bmp 0 0
-pic sc\sc_001_002_000_001_002.bmp -324 -58 tab 0
-pic sc\sc_000_002_000_001_005.bmp 617 -65 tab 0
-pic sc\sc_001_002_000_001_000.bmp -397 -58 tab 1
-pic sc\sc_000_002_000_001_000.bmp 544 -65 tab 1
-pic sc\sc_001_002_000_001_005.bmp -470 -58 tab 2
-pic sc\sc_000_002_000_001_002.bmp 471 -65 tab 2
-# The side panel is the left edge of the room h000, the exe's own placement, which it reads for every menu (traced under
-# Wine), and a frame of bars lies over the top and bottom.
-pic obj\h000_000.bmp 1138 0 part 0 0 142 720
-pic obj\e001_000.bmp 0 0
+use gallery_bg
 pic sys_5\obj\f001_000.bmp 0 0 1 3 0 2
-cellhide
-cellsheet obj\f003_000.bmp
-cellsize 186 156
-cellthumb 10 29
-cell 279 82
-cell 478 82
-cell 677 82
-cell 279 245
-cell 478 245
-cell 677 245
-cell 279 408
-cell 478 408
-cell 677 408
-celllabel obj\e008_000.bmp -2 8
-celldigits obj\e008_001.bmp 28 3 3 18
-gallerytabs 1
-cellshift 0 80
-cellshift 2 -80
-button page0 obj\e006_000.bmp 282 34 10 5 0
-button gtab0 obj\f002_000.bmp 8 654 3 5 0
-button gtab1 obj\f002_000.bmp 384 654 3 5 1
-button gtab2 obj\f002_000.bmp 760 654 3 5 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use gallery_cells
+use gallery_nav
 
 screen scene
 helplast
 selectedlook
-# The galleries' room, and each tab's two mothers, standing sprites the exe reads from sc.pak (traced under Wine),
-# 73 pixels further left a tab.
-pic obj\f000_001.bmp 0 0
-pic sc\sc_001_002_000_001_002.bmp -324 -58 tab 0
-pic sc\sc_000_002_000_001_005.bmp 617 -65 tab 0
-pic sc\sc_001_002_000_001_000.bmp -397 -58 tab 1
-pic sc\sc_000_002_000_001_000.bmp 544 -65 tab 1
-pic sc\sc_001_002_000_001_005.bmp -470 -58 tab 2
-pic sc\sc_000_002_000_001_002.bmp 471 -65 tab 2
-# The side panel is the left edge of the room h000, the exe's own placement, which it reads for every menu (traced under
-# Wine), and a frame of bars lies over the top and bottom.
-pic obj\h000_000.bmp 1138 0 part 0 0 142 720
-pic obj\e001_000.bmp 0 0
+use gallery_bg
 pic sys_5\obj\f001_000.bmp 0 0 1 3 0 1
-cellhide
-cellsheet obj\f003_000.bmp
-cellsize 186 156
-cellthumb 10 29
-cell 279 82
-cell 478 82
-cell 677 82
-cell 279 245
-cell 478 245
-cell 677 245
-cell 279 408
-cell 478 408
-cell 677 408
-celllabel obj\e008_000.bmp -2 8
-celldigits obj\e008_001.bmp 28 3 3 18
+use gallery_cells
 cellcount obj\f004_000.bmp obj\f004_001.bmp 100 125 128 141
-gallerytabs 1
-cellshift 0 80
-cellshift 2 -80
-button page0 obj\e006_000.bmp 282 34 10 5 0
-button gtab0 obj\f002_000.bmp 8 654 3 5 0
-button gtab1 obj\f002_000.bmp 384 654 3 5 1
-button gtab2 obj\f002_000.bmp 760 654 3 5 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use gallery_nav
 
 screen music
 helplast
@@ -344,16 +258,7 @@ button track4 obj\g002_000.bmp 599 164 8 5 4
 button track5 obj\g002_000.bmp 599 267 8 5 5
 button track6 obj\g002_000.bmp 599 370 8 5 6
 button track7 obj\g002_000.bmp 599 473 8 5 7
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 
 screen config
 helplast
@@ -381,16 +286,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 816 33 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 910 33 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1004 33 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 radio screen 0 obj\h006_000.bmp 172 91 2 5 0
 radio screen 1 obj\h006_000.bmp 294 91 2 5 1
 pic obj\h007_000.bmp 172 133 6 5 0 4
@@ -449,16 +345,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 816 33 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 910 33 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1004 33 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 radio text 0 obj\h016_000.bmp 64 122 4 5 0
 radio auto 0 obj\h016_000.bmp 64 200 4 5 0
 radio text 1 obj\h016_000.bmp 186 122 4 5 1
@@ -523,16 +410,7 @@ button tab3 obj\h003_000.bmp 544 25 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 816 33 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 910 33 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 1004 33 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save sys_5\obj\e004_000.bmp 1152 93 10 5 0 help sys_5\obj\e005_000.bmp 868 45 1 10 0 0
-button nav_load sys_5\obj\e004_000.bmp 1152 135 10 5 1 help sys_5\obj\e005_000.bmp 868 87 1 10 0 1
-button nav_cg sys_5\obj\e004_000.bmp 1152 177 10 5 2 help sys_5\obj\e005_000.bmp 868 129 1 10 0 2
-button nav_scene sys_5\obj\e004_000.bmp 1152 219 10 5 3 help sys_5\obj\e005_000.bmp 868 171 1 10 0 3
-button nav_anime sys_5\obj\e004_000.bmp 1152 261 10 5 4 help sys_5\obj\e005_000.bmp 868 213 1 10 0 4
-button nav_music sys_5\obj\e004_000.bmp 1152 303 10 5 5 help sys_5\obj\e005_000.bmp 868 255 1 10 0 5
-button nav_config sys_5\obj\e004_000.bmp 1152 345 10 5 6 help sys_5\obj\e005_000.bmp 868 297 1 10 0 6
-button nav_title sys_5\obj\e004_000.bmp 1152 387 10 5 7 help sys_5\obj\e005_000.bmp 868 339 1 10 0 7
-button nav_quit sys_5\obj\e004_000.bmp 1152 429 10 5 8 help sys_5\obj\e005_000.bmp 868 381 1 10 0 8
-button back sys_5\obj\e004_000.bmp 1152 513 10 5 9 help sys_5\obj\e005_000.bmp 868 465 1 10 0 9
+use nav
 slider master obj\h009_000.bmp 154 128
 number master obj\h011_000.bmp 415 100
 step master -1 obj\h010_000.bmp 119 130 2 5 0

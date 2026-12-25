@@ -1,6 +1,29 @@
 // Horny Elves and a Moral Orc's menus, a raw string that tables.cpp includes and menuTable() hands out.
 // Horny Elves and a Moral Orc (Test Game 89), 1280x720, measured under Wine.
 const char kMoralOrc[] = R"(
+block nav
+button nav_save obj\f002_000.bmp 666 6 8 5 0
+button nav_load obj\f002_000.bmp 791 6 8 5 1
+button nav_cg obj\f002_000.bmp 916 6 8 5 2
+button nav_scene obj\f002_000.bmp 1041 6 8 5 3
+button nav_music obj\f002_000.bmp 704 51 8 5 4
+button nav_config obj\f002_000.bmp 829 51 8 5 5
+button nav_title obj\f002_000.bmp 954 51 8 5 6
+button nav_quit obj\f002_000.bmp 1079 51 8 5 7
+button back obj\f002_001.bmp 1195 11 1 5 0
+endblock
+
+block config_header
+pic obj\f001_000.bmp 0 0
+pic obj\i002_000.bmp 19 0
+button tab obj\i004_000.bmp 1148 132 3 5 0
+button tab2 obj\i004_000.bmp 1148 192 3 5 1
+button tab3 obj\i004_000.bmp 1148 252 3 5 2
+button cfg_defaults obj\i003_000.bmp 1148 347 3 5 0
+button cfg_undo obj\i003_000.bmp 1148 407 3 5 1
+button cfg_apply obj\i003_000.bmp 1148 467 3 5 2
+endblock
+
 screen title
 pic obj\c000_000.bmp 0 0
 pic obj\d000_000.bmp 384 0
@@ -45,15 +68,7 @@ button page7 obj\f009_000.bmp 1213 447 10 5 7
 button page8 obj\f009_000.bmp 1151 497 10 5 8
 button page9 obj\f009_000.bmp 1213 531 10 5 9
 button page10 obj\f009_001.bmp 1155 605 1 5 0
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use nav
 
 screen save
 pic obj\f000_000.bmp 0 0
@@ -83,15 +98,7 @@ button page8 obj\f009_000.bmp 1151 497 10 5 8
 button page9 obj\f009_000.bmp 1213 531 10 5 9
 pageoff 10
 button page10 obj\f009_001.bmp 1155 605 1 5 0
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use nav
 
 
 screen cg
@@ -170,15 +177,7 @@ button gtab2 obj\g004_000.bmp 389 570 5 5 2
 # Fiona's tab shows once the script that names her, ep_011_001_000, has been read to its end, as on the PC.
 button gtab3 obj\g004_000.bmp 541 570 5 5 3 ifread scr\ep_011_001_000.txt
 button gtab4 obj\g004_000.bmp 693 570 5 5 4
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use nav
 
 screen scene
 # The PC draws a character beside the cards, from sprite parts the runtime doesn't build yet.
@@ -224,15 +223,7 @@ button gtab2 obj\g004_000.bmp 389 570 5 5 2
 # Fiona's tab shows once the script that names her, ep_011_001_000, has been read to its end, as on the PC.
 button gtab3 obj\g004_000.bmp 541 570 5 5 3 ifread scr\ep_011_001_000.txt
 button gtab4 obj\g004_000.bmp 693 570 5 5 4
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use nav
 
 screen music
 nolithelp
@@ -285,36 +276,13 @@ button music_stop obj\h003_000.bmp 685 659 7 5 3 help obj\h006_000.bmp 522 268 1
 button music_next obj\h003_000.bmp 745 659 7 5 4 help obj\h006_000.bmp 387 388 1 8 0 4
 button music_repeat obj\h003_000.bmp 805 659 7 5 5 help obj\h006_000.bmp 606 388 1 8 0 5
 button music_shuffle obj\h003_000.bmp 865 659 7 5 6 help obj\h006_000.bmp 123 388 1 8 0 6
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use nav
 
 screen config
 pic obj\i000_000.bmp 0 0
 pic obj\i006_000.bmp 18 122
-pic obj\f001_000.bmp 0 0
-pic obj\i002_000.bmp 19 0
-button tab obj\i004_000.bmp 1148 132 3 5 0
-button tab2 obj\i004_000.bmp 1148 192 3 5 1
-button tab3 obj\i004_000.bmp 1148 252 3 5 2
-button cfg_defaults obj\i003_000.bmp 1148 347 3 5 0
-button cfg_undo obj\i003_000.bmp 1148 407 3 5 1
-button cfg_apply obj\i003_000.bmp 1148 467 3 5 2
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use config_header
+use nav
 # Resolution and choosing the window size at start have no meaning here.
 radio screen 0 obj\i007_000.bmp 172 151 2 5 0
 radio screen 1 obj\i007_000.bmp 294 151 2 5 1
@@ -348,23 +316,8 @@ pic obj\i012_000.bmp 603 373 8 5 7 4
 screen config2
 pic obj\i000_000.bmp 0 0
 pic obj\i013_000.bmp 18 122
-pic obj\f001_000.bmp 0 0
-pic obj\i002_000.bmp 19 0
-button tab obj\i004_000.bmp 1148 132 3 5 0
-button tab2 obj\i004_000.bmp 1148 192 3 5 1
-button tab3 obj\i004_000.bmp 1148 252 3 5 2
-button cfg_defaults obj\i003_000.bmp 1148 347 3 5 0
-button cfg_undo obj\i003_000.bmp 1148 407 3 5 1
-button cfg_apply obj\i003_000.bmp 1148 467 3 5 2
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use config_header
+use nav
 radio text 0 obj\i014_000.bmp 64 182 4 5 0
 radio auto 0 obj\i014_000.bmp 64 260 4 5 0
 radio text 1 obj\i014_000.bmp 186 182 4 5 1
@@ -400,23 +353,8 @@ pic obj\i000_000.bmp 0 0
 # the PC under Wine.
 pic obj\i118_000.bmp 18 122 unlessread scr\ep_011_001_000.txt
 pic obj\i018_000.bmp 18 122 ifread scr\ep_011_001_000.txt
-pic obj\f001_000.bmp 0 0
-pic obj\i002_000.bmp 19 0
-button tab obj\i004_000.bmp 1148 132 3 5 0
-button tab2 obj\i004_000.bmp 1148 192 3 5 1
-button tab3 obj\i004_000.bmp 1148 252 3 5 2
-button cfg_defaults obj\i003_000.bmp 1148 347 3 5 0
-button cfg_undo obj\i003_000.bmp 1148 407 3 5 1
-button cfg_apply obj\i003_000.bmp 1148 467 3 5 2
-button nav_save obj\f002_000.bmp 666 6 8 5 0
-button nav_load obj\f002_000.bmp 791 6 8 5 1
-button nav_cg obj\f002_000.bmp 916 6 8 5 2
-button nav_scene obj\f002_000.bmp 1041 6 8 5 3
-button nav_music obj\f002_000.bmp 704 51 8 5 4
-button nav_config obj\f002_000.bmp 829 51 8 5 5
-button nav_title obj\f002_000.bmp 954 51 8 5 6
-button nav_quit obj\f002_000.bmp 1079 51 8 5 7
-button back obj\f002_001.bmp 1195 11 1 5 0
+use config_header
+use nav
 slider master obj\i010_000.bmp 155 188
 number master obj\f012_000.bmp 415 159
 step master -1 obj\i010_001.bmp 119 190 2 5 0

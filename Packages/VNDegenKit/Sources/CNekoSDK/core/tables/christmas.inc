@@ -1,6 +1,18 @@
 // Yarinaoshi no Christmas's menus, a raw string that tables.cpp includes and menuTable() hands out.
 // Test Game 97.
 const char kChristmas[] = R"(
+block nav
+button nav_save obj\e003_000.bmp 1190 95 9 5 0
+button nav_load obj\e003_000.bmp 1190 136 9 5 1
+button nav_cg obj\e003_000.bmp 1190 177 9 5 2
+button nav_scene obj\e003_000.bmp 1190 218 9 5 3
+button nav_music obj\e003_000.bmp 1190 259 9 5 4
+button nav_config obj\e003_000.bmp 1190 300 9 5 5
+button nav_title obj\e003_000.bmp 1190 341 9 5 6
+button nav_quit obj\e003_000.bmp 1190 382 9 5 7
+button back obj\e003_000.bmp 1190 464 9 5 8
+endblock
+
 screen title
 pic obj\d000_000.bmp 0 0
 pic obj\d002_000.bmp 596 457
@@ -47,15 +59,7 @@ button page7 obj\e006_000.bmp 1097 20 10 5 7
 button page8 obj\e006_000.bmp 1129 20 10 5 8
 button page9 obj\e006_000.bmp 1161 20 10 5 9
 button page10 obj\e006_001.bmp 1194 20 1 5 0
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 
 screen save
 pic obj\e000_000.bmp 0 0
@@ -88,15 +92,7 @@ button page7 obj\e006_000.bmp 1097 20 10 5 7
 button page8 obj\e006_000.bmp 1129 20 10 5 8
 button page9 obj\e006_000.bmp 1161 20 10 5 9
 button page10 obj\e006_001.bmp 1194 20 1 5 0
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 screen cg
 # The CG viewer's panel, measured under Wine.
 viewer obj\j000_000.bmp 0 569
@@ -139,15 +135,7 @@ celllabel obj\e008_000.bmp 10 15
 celldigits obj\e008_001.bmp 38 10 2 14
 cellcount obj\f003_000.bmp obj\f003_001.bmp 100 128 134 149
 button page0 obj\e006_000.bmp 874 20 10 5 0
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 
 screen scene
 pic obj\f000_001.bmp 0 0
@@ -167,15 +155,7 @@ celllabel obj\e008_000.bmp 10 15
 celldigits obj\e008_001.bmp 38 10 2 14
 cellcount obj\f003_000.bmp obj\f003_001.bmp 100 128 134 149
 button page0 obj\e006_000.bmp 874 20 10 5 0
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 
 screen music
 pic obj\g000_000.bmp 0 0
@@ -197,15 +177,7 @@ button music_stop obj\g004_000.bmp 1037 16 7 5 3
 button music_next obj\g004_000.bmp 1078 16 7 5 4
 button music_repeat obj\g004_000.bmp 1119 16 7 5 5
 button music_shuffle obj\g004_000.bmp 1160 16 7 5 6
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 
 screen dialog
 pic obj\i000_000.bmp 0 197 1 8 0 0
@@ -227,15 +199,7 @@ button tab3 obj\h003_000.bmp 840 19 3 5 2
 button cfg_defaults obj\h002_000.bmp 1007 19 3 5 0
 button cfg_undo obj\h002_000.bmp 1093 19 3 5 1
 button cfg_apply obj\h002_000.bmp 1179 19 3 5 2
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 radio screen 0 obj\h006_000.bmp 172 91 2 5 0
 radio screen 1 obj\h006_000.bmp 294 91 2 5 1
 pic obj\h007_000.bmp 172 133 6 5 0 4
@@ -280,15 +244,7 @@ button tab3 obj\h003_000.bmp 840 19 3 5 2
 button cfg_defaults obj\h002_000.bmp 1007 19 3 5 0
 button cfg_undo obj\h002_000.bmp 1093 19 3 5 1
 button cfg_apply obj\h002_000.bmp 1179 19 3 5 2
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 radio text 0 obj\h016_000.bmp 64 122 4 5 0
 radio text 1 obj\h016_000.bmp 186 122 4 5 1
 radio text 2 obj\h016_000.bmp 308 122 4 5 2
@@ -330,15 +286,7 @@ button tab3 obj\h003_000.bmp 840 19 3 5 2
 button cfg_defaults obj\h002_000.bmp 1007 19 3 5 0
 button cfg_undo obj\h002_000.bmp 1093 19 3 5 1
 button cfg_apply obj\h002_000.bmp 1179 19 3 5 2
-button nav_save obj\e003_000.bmp 1190 95 9 5 0
-button nav_load obj\e003_000.bmp 1190 136 9 5 1
-button nav_cg obj\e003_000.bmp 1190 177 9 5 2
-button nav_scene obj\e003_000.bmp 1190 218 9 5 3
-button nav_music obj\e003_000.bmp 1190 259 9 5 4
-button nav_config obj\e003_000.bmp 1190 300 9 5 5
-button nav_title obj\e003_000.bmp 1190 341 9 5 6
-button nav_quit obj\e003_000.bmp 1190 382 9 5 7
-button back obj\e003_000.bmp 1190 464 9 5 8
+use nav
 slider master obj\h009_000.bmp 155 128
 number master obj\h011_000.bmp 415 100
 step master -1 obj\h010_000.bmp 119 130 2 5 0

@@ -1,6 +1,26 @@
 // Test Game 83, Funbag Fantasy 2. Its story order is in the exe; the flow below was traced under Wine, which scene
 // scripts the PC reads through each route and what its saves at each choice hold. Picture names and numbers only.
 const char kFunbag2[] = R"(
+block room
+# The room behind the menus is one of the 15 the exe lists, picked afresh each time a screen opens, at 46 percent.
+pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
+pic dim 0 0 alpha 138
+pic obj\e001_000.bmp 1103 0
+pic obj\e000_000.bmp 0 0
+endblock
+
+block nav
+button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
+button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
+button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
+button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
+button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
+button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
+button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
+button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
+button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+endblock
+
 # Measured under Wine: the art with "Click Any Mouse Button" until a click, then the menu. The menu's help is a circle
 # 143 pixels above the button under the pointer. Start opens Prologue and Main Story in the first two rows once the
 # prologue has been read (global 2), and Extra its three galleries in its own rows; the main buttons go while one is open.
@@ -37,11 +57,7 @@ flow story
 after 2
 
 screen load
-# The room behind the menus is one of the 15 the exe lists, picked afresh each time a screen opens, at 46 percent.
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 1 0
 slots obj\e002_000.bmp 60 99 510 119 5 2 1
 slotthumb 29 10
@@ -66,22 +82,10 @@ button page6 obj\e001_003.bmp 780 31 10 5 6
 button page7 obj\e001_003.bmp 842 31 10 5 7
 button page8 obj\e001_003.bmp 904 31 10 5 8
 button page9 obj\e001_003.bmp 966 31 10 5 9
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 
 screen save
-# The room behind the menus is one of the 15 the exe lists, picked afresh each time a screen opens, at 46 percent.
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 0 0
 slots obj\e002_000.bmp 60 99 510 119 5 2 1
 slotthumb 29 10
@@ -106,15 +110,7 @@ button page6 obj\e001_003.bmp 780 31 10 5 6
 button page7 obj\e001_003.bmp 842 31 10 5 7
 button page8 obj\e001_003.bmp 904 31 10 5 8
 button page9 obj\e001_003.bmp 966 31 10 5 9
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 
 screen defaults
 parts scroll particles
@@ -156,10 +152,7 @@ squarewindow 0
 # Config, one page, measured under Wine. Its help is a circle above or below the row under the pointer. The screen's
 # colour depth and resolution, and asking for the resolution at start, are drawn disabled, as VNDegen sizes the window.
 screen config
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 5 0
 pic obj\h001_000.bmp 24 89
 pic obj\h002_000.bmp 24 454
@@ -168,15 +161,7 @@ pic obj\h004_000.bmp 560 259
 button cfg_defaults obj\h000_000.bmp 736 31 3 5 0 help obj\h000_001.bmp 696 86 3 1 0 0
 button cfg_undo obj\h000_000.bmp 856 31 3 5 1 help obj\h000_001.bmp 816 86 3 1 1 0
 button cfg_apply obj\h000_000.bmp 976 31 3 5 2 help obj\h000_001.bmp 936 86 3 1 2 0
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 radio screen 0 obj\h001_001.bmp 264 124 10 5 0
 radio screen 1 obj\h001_001.bmp 381 124 10 5 1
 pic obj\h001_001.bmp 264 152 10 5 2 4
@@ -300,10 +285,7 @@ hovercols 576 574 1080 628 obj\h004_002.bmp 555 407 7 6
 # The CG gallery, measured under Wine: a tab for each heroine and one for the rest, each with her figure at the left,
 # twelve cards a page.
 screen cg
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 2 0
 pic sc\sc_000_000_000.bmp -80 0 tab 0
 pic sc\sc_000_001_000.bmp -60 0 tab 1
@@ -311,15 +293,7 @@ pic sc\sc_000_002_000.bmp -450 0 tab 2
 pic sc\sc_000_003_000.bmp -140 0 tab 3
 pic sc\sc_000_004_000.bmp -80 0 tab 4
 pic obj\f002_000.bmp -170 0 tab 5
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 button gtab0 obj\f001_000.bmp 31 540 6 5 0
 button gtab1 obj\f001_000.bmp 139 540 6 5 1
 button gtab2 obj\f001_000.bmp 247 540 6 5 2
@@ -349,10 +323,7 @@ cell 602 541
 cell 842 541
 
 screen scene
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 3 0
 pic sc\sc_000_000_000.bmp -80 0 tab 0
 pic sc\sc_000_001_000.bmp -60 0 tab 1
@@ -360,15 +331,7 @@ pic sc\sc_000_002_000.bmp -450 0 tab 2
 pic sc\sc_000_003_000.bmp -140 0 tab 3
 pic sc\sc_000_004_000.bmp -80 0 tab 4
 pic obj\f002_000.bmp -170 0 tab 5
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 button gtab0 obj\f001_000.bmp 31 540 6 5 0
 button gtab1 obj\f001_000.bmp 139 540 6 5 1
 button gtab2 obj\f001_000.bmp 247 540 6 5 2
@@ -402,10 +365,7 @@ replayflow scr\ep_01_07_02.txt replay3
 
 # The music screen, measured under Wine: the tracks in three columns, the player under them and its volume at the left.
 screen music
-pic bg\bg_000_000_000.bmp 0 0 more bg\bg_000_000_000.bmp,bg\bg_000_001_000.bmp,bg\bg_000_002_000.bmp,bg\bg_000_003_000.bmp,bg\bg_000_004_000.bmp,bg\bg_000_005_000.bmp,bg\bg_000_006_000.bmp,bg\bg_000_008_000.bmp,bg\bg_000_009_000.bmp,bg\bg_000_017_000.bmp,bg\bg_000_018_000.bmp,bg\bg_000_020_000.bmp,bg\bg_000_022_000.bmp,bg\bg_000_023_000.bmp,bg\bg_000_025_000.bmp random
-pic dim 0 0 alpha 138
-pic obj\e001_000.bmp 1103 0
-pic obj\e000_000.bmp 0 0
+use room
 pic obj\e000_001.bmp 22 18 6 1 4 0
 pic obj\g000_000.bmp 15 93
 pic obj\g001_000.bmp 283 495
@@ -414,15 +374,7 @@ pic obj\g003_000.bmp 397 591
 slider music obj\g002_002.bmp 191 627
 knob music obj\g002_001.bmp 186 625 1.08
 hover 135 591 366 684 obj\g003_002.bmp 8 470 8 1 7 0
-button nav_save obj\e001_001.bmp 1114 61 9 5 0 help obj\e001_002.bmp 947 15 9 1 0 0
-button nav_load obj\e001_001.bmp 1114 131 9 5 1 help obj\e001_002.bmp 947 85 9 1 1 0
-button nav_cg obj\e001_001.bmp 1114 201 9 5 2 help obj\e001_002.bmp 947 155 9 1 2 0
-button nav_scene obj\e001_001.bmp 1114 271 9 5 3 help obj\e001_002.bmp 947 225 9 1 3 0
-button nav_music obj\e001_001.bmp 1114 341 9 5 4 help obj\e001_002.bmp 947 295 9 1 4 0
-button nav_config obj\e001_001.bmp 1114 411 9 5 5 help obj\e001_002.bmp 947 365 9 1 5 0
-button nav_title obj\e001_001.bmp 1114 481 9 5 6 help obj\e001_002.bmp 947 435 9 1 6 0
-button nav_quit obj\e001_001.bmp 1114 551 9 5 7 help obj\e001_002.bmp 947 505 9 1 7 0
-button back obj\e001_001.bmp 1114 639 9 5 8 help obj\e001_002.bmp 947 593 9 1 8 0
+use nav
 button track0 obj\g000_001.bmp 163 108 18 5 0
 button track1 obj\g000_001.bmp 163 155 18 5 1
 button track2 obj\g000_001.bmp 163 202 18 5 2

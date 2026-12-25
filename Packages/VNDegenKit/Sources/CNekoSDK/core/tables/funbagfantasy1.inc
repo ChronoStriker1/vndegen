@@ -1,6 +1,30 @@
 // Test Game 82, Funbag Fantasy (MangaGamer's English release, 2016). The oldest layout: backgrounds, CGs and standing
 // pictures by commands 10 to 14, and its story order in the exe, traced under Wine (`screen story`).
 const char kFunbagFantasy1[] = R"(
+block nav
+button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
+button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
+button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
+button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
+button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
+button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
+button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
+button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
+button back obj\d005_001.bmp 1178 31 9 5 8
+endblock
+
+block staffroll_credits
+pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
+pic obj\n002_001.bmp 22 720 move 7790 60
+pic obj\n002_002.bmp 22 1382 move 7790 60
+pic obj\n002_003.bmp 22 1733 move 7790 60
+pic obj\n002_004.bmp 22 2171 move 7790 60
+pic bg\B100_000.bmp 0 0 fadein 55000 750
+pic obj\n001_000.bmp 1008 586 fadein 59300 1000
+pic bg\bg_w.bmp 0 0 fadeout 700 2200
+pic bg\bg_w.bmp 0 0 fadein 70100 1700
+endblock
+
 screen title
 # Measured under Wine: the art with "Click to begin" until a click, then the menu. New Game opens Prologue and Main
 # Story once an ending is seen (global 2), and Bonus its galleries; each item's help balloon stands above it.
@@ -54,15 +78,7 @@ button page6 obj\d002_000.bmp 751 25 10 5 6
 button page7 obj\d002_000.bmp 813 25 10 5 7
 button page8 obj\d002_000.bmp 875 25 10 5 8
 button page9 obj\d002_000.bmp 937 25 10 5 9
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 
 screen save
 pic obj\d000_000.bmp 0 0
@@ -91,15 +107,7 @@ button page6 obj\d002_000.bmp 751 25 10 5 6
 button page7 obj\d002_000.bmp 813 25 10 5 7
 button page8 obj\d002_000.bmp 875 25 10 5 8
 button page9 obj\d002_000.bmp 937 25 10 5 9
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 
 screen cg
 pic obj\d000_000.bmp 0 0
@@ -162,15 +170,7 @@ cell 842 541
 button page0 obj\d002_000.bmp 379 25 10 5 0
 button page1 obj\d002_000.bmp 441 25 10 5 1
 button page2 obj\d002_000.bmp 503 25 10 5 2
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 viewer obj\g000_000.bmp 0 632
 viewerbutton prevvar obj\g000_001.bmp 26 678 2 0 help 0
 viewerbutton nextvar obj\g000_001.bmp 244 678 2 1 help 1
@@ -241,15 +241,7 @@ cell 602 541
 cell 842 541
 button page0 obj\d002_000.bmp 379 25 10 5 0
 button page1 obj\d002_000.bmp 441 25 10 5 1
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 
 screen music
 pic obj\d000_000.bmp 0 0
@@ -280,15 +272,7 @@ button music_next obj\f003_000.bmp 595 539 7 5 4 help obj\f005_000.bmp 569 422 8
 button music_all obj\f003_000.bmp 653 539 7 5 5 help obj\f005_000.bmp 627 422 8 1 5 0
 button music_random obj\f003_000.bmp 711 539 7 5 6 help obj\f005_000.bmp 685 422 8 1 6 0
 slider music obj\f004_001.bmp 357 625
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 
 screen config
 # One page, measured under Wine. Option cells are 101x24: row 0 off, 2 on, 4 disabled.
@@ -302,15 +286,7 @@ pic obj\h004_000.bmp 560 259
 button cfg_defaults obj\i005_002.bmp 767 32 3 5 0 help obj\i005_004.bmp 752 86 3 1 0 0
 button cfg_undo obj\i005_002.bmp 867 32 3 5 1 help obj\i005_004.bmp 852 86 3 1 1 0
 button cfg_apply obj\i005_002.bmp 967 32 3 5 2 help obj\i005_004.bmp 952 86 3 1 2 0
-button nav_save obj\d005_001.bmp 1178 132 9 5 0 help obj\d006_000.bmp 1058 107 8 1 0 0
-button nav_load obj\d005_001.bmp 1178 202 9 5 1 help obj\d006_000.bmp 1058 177 8 1 1 0
-button nav_cg obj\d005_001.bmp 1178 272 9 5 2 help obj\d006_000.bmp 1058 247 8 1 2 0
-button nav_scene obj\d005_001.bmp 1178 342 9 5 3 help obj\d006_000.bmp 1058 317 8 1 3 0
-button nav_music obj\d005_001.bmp 1178 412 9 5 4 help obj\d006_000.bmp 1058 387 8 1 4 0
-button nav_config obj\d005_001.bmp 1178 482 9 5 5 help obj\d006_000.bmp 1058 457 8 1 5 0
-button nav_title obj\d005_001.bmp 1178 552 9 5 6 help obj\d006_000.bmp 1058 527 8 1 6 0
-button nav_quit obj\d005_001.bmp 1178 622 9 5 7 help obj\d006_000.bmp 1058 597 8 1 7 0
-button back obj\d005_001.bmp 1178 31 9 5 8
+use nav
 radio screen 0 obj\h001_001.bmp 264 124 10 5 0
 radio screen 1 obj\h001_001.bmp 381 124 10 5 1
 # Screen mode (colour depth) and resolution do nothing here; drawn as the PC draws them.
@@ -438,15 +414,7 @@ pic obj\n000_008.bmp 401 0
 pic obj\n000_009.bmp 401 0 fadein 14600 750
 pic obj\n000_010.bmp 401 0 fadein 26500 750
 pic obj\n000_011.bmp 401 0 fadein 38100 750
-pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
-pic obj\n002_001.bmp 22 720 move 7790 60
-pic obj\n002_002.bmp 22 1382 move 7790 60
-pic obj\n002_003.bmp 22 1733 move 7790 60
-pic obj\n002_004.bmp 22 2171 move 7790 60
-pic bg\B100_000.bmp 0 0 fadein 55000 750
-pic obj\n001_000.bmp 1008 586 fadein 59300 1000
-pic bg\bg_w.bmp 0 0 fadeout 700 2200
-pic bg\bg_w.bmp 0 0 fadein 70100 1700
+use staffroll_credits
 
 screen staffroll_ss
 length 71800
@@ -456,15 +424,7 @@ pic obj\n000_000.bmp 401 0
 pic obj\n000_001.bmp 401 0 fadein 14600 750
 pic obj\n000_002.bmp 401 0 fadein 26500 750
 pic obj\n000_003.bmp 401 0 fadein 38100 750
-pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
-pic obj\n002_001.bmp 22 720 move 7790 60
-pic obj\n002_002.bmp 22 1382 move 7790 60
-pic obj\n002_003.bmp 22 1733 move 7790 60
-pic obj\n002_004.bmp 22 2171 move 7790 60
-pic bg\B100_000.bmp 0 0 fadein 55000 750
-pic obj\n001_000.bmp 1008 586 fadein 59300 1000
-pic bg\bg_w.bmp 0 0 fadeout 700 2200
-pic bg\bg_w.bmp 0 0 fadein 70100 1700
+use staffroll_credits
 
 screen staffroll_lc
 length 71800
@@ -474,15 +434,7 @@ pic obj\n000_004.bmp 401 0
 pic obj\n000_005.bmp 401 0 fadein 14600 750
 pic obj\n000_006.bmp 401 0 fadein 26500 750
 pic obj\n000_007.bmp 401 0 fadein 38100 750
-pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
-pic obj\n002_001.bmp 22 720 move 7790 60
-pic obj\n002_002.bmp 22 1382 move 7790 60
-pic obj\n002_003.bmp 22 1733 move 7790 60
-pic obj\n002_004.bmp 22 2171 move 7790 60
-pic bg\B100_000.bmp 0 0 fadein 55000 750
-pic obj\n001_000.bmp 1008 586 fadein 59300 1000
-pic bg\bg_w.bmp 0 0 fadeout 700 2200
-pic bg\bg_w.bmp 0 0 fadein 70100 1700
+use staffroll_credits
 
 screen staffroll_rk
 length 71800
@@ -492,15 +444,7 @@ pic obj\n000_012.bmp 401 0
 pic obj\n000_013.bmp 401 0 fadein 14600 750
 pic obj\n000_014.bmp 401 0 fadein 26500 750
 pic obj\n000_015.bmp 401 0 fadein 38100 750
-pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
-pic obj\n002_001.bmp 22 720 move 7790 60
-pic obj\n002_002.bmp 22 1382 move 7790 60
-pic obj\n002_003.bmp 22 1733 move 7790 60
-pic obj\n002_004.bmp 22 2171 move 7790 60
-pic bg\B100_000.bmp 0 0 fadein 55000 750
-pic obj\n001_000.bmp 1008 586 fadein 59300 1000
-pic bg\bg_w.bmp 0 0 fadeout 700 2200
-pic bg\bg_w.bmp 0 0 fadein 70100 1700
+use staffroll_credits
 
 screen staffroll_zh
 length 71800
@@ -510,15 +454,7 @@ pic obj\n000_016.bmp 401 0
 pic obj\n000_017.bmp 401 0 fadein 14600 750
 pic obj\n000_018.bmp 401 0 fadein 26500 750
 pic obj\n000_019.bmp 401 0 fadein 38100 750
-pic obj\n002_000.bmp 81 240 move 7790 60 fadein 3000 3000
-pic obj\n002_001.bmp 22 720 move 7790 60
-pic obj\n002_002.bmp 22 1382 move 7790 60
-pic obj\n002_003.bmp 22 1733 move 7790 60
-pic obj\n002_004.bmp 22 2171 move 7790 60
-pic bg\B100_000.bmp 0 0 fadein 55000 750
-pic obj\n001_000.bmp 1008 586 fadein 59300 1000
-pic bg\bg_w.bmp 0 0 fadeout 700 2200
-pic bg\bg_w.bmp 0 0 fadein 70100 1700
+use staffroll_credits
 
 screen log
 # 82 has no log screen: BackText shows the backlog in the message window, a line further back each press, in init.ini's

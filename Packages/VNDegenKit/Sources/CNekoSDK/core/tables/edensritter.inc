@@ -1,4 +1,43 @@
 const char kEdensRitterShared[] = R"(
+block nav
+button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
+button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
+button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
+button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
+button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
+button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
+button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
+button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
+button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+endblock
+
+block gallery_cells
+cellsheet obj\f001_000.bmp 8
+cellsize 202 154
+cellthumb 26 40
+cell 450 100
+cell 666 100
+cell 882 100
+cell 450 268
+cell 666 268
+cell 882 268
+cell 450 436
+cell 666 436
+cell 882 436
+celllabel obj\e006_001.bmp 16 15
+celldigits obj\e006_000.bmp 50 10 3 18
+gallerytabs 0
+cellhide
+button page0 obj\e001_000.bmp 534 626 11 5 0
+button page1 obj\e001_000.bmp 590 626 11 5 1
+button page2 obj\e001_000.bmp 646 626 11 5 2
+button gtab0 obj\f005_001.bmp 124 564 4 5 0
+button gtab1 obj\f005_001.bmp 230 564 4 5 1
+button gtab2 obj\f005_001.bmp 83 621 4 5 2
+button gtab3 obj\f005_001.bmp 189 621 4 5 3
+use nav
+endblock
+
 screen load
 pic obj\e000_000.bmp 0 0
 pic obj\e000_001.bmp 0 0
@@ -31,15 +70,7 @@ button page7 obj\e001_000.bmp 815 632 11 5 7
 button page8 obj\e001_000.bmp 871 632 11 5 8
 button page9 obj\e001_000.bmp 927 632 11 5 9
 button page10 obj\e001_000.bmp 983 632 11 5 10
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use nav
 
 screen save
 pic obj\e000_000.bmp 0 0
@@ -73,15 +104,7 @@ button page7 obj\e001_000.bmp 815 632 11 5 7
 button page8 obj\e001_000.bmp 871 632 11 5 8
 button page9 obj\e001_000.bmp 927 632 11 5 9
 button page10 obj\e001_000.bmp 983 632 11 5 10
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use nav
 
 screen dialog
 dim 0
@@ -164,15 +187,7 @@ button music_shuffle obj\i003_001.bmp 826 631 7 5 6 help obj\i004_000.bmp 790 68
 slider music obj\i003_002.bmp 903 652
 number music obj\i003_003.bmp 955 633 12
 hover 900 625 1000 670 obj\i004_000.bmp 790 683 8 7
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use nav
 )";
 const char kEdensRitter1[] = R"(
 screen title
@@ -204,15 +219,7 @@ pic obj\j000_000.bmp -19 -3
 button cfg_defaults obj\j001_000.bmp 1010 60 3 5 0 help obj\j001_001.bmp 790 683 1 3 0 0
 button cfg_undo obj\j001_000.bmp 1010 143 3 5 1 help obj\j001_001.bmp 790 683 1 3 0 1
 button cfg_apply obj\j001_000.bmp 1010 226 3 5 2 help obj\j001_001.bmp 790 683 1 3 0 2
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use nav
 radio screen 0 obj\j005_000.bmp 187 67 3 5 0
 radio screen 1 obj\j005_000.bmp 289 67 3 5 1
 radio screen 2 obj\j005_000.bmp 391 67 3 5 2
@@ -396,38 +403,7 @@ pic obj\e004_000.bmp 1117 0
 pic obj\f005_000.bmp 0 560 1 2 0 0
 pic obj\f005_000.bmp 0 617 1 2 0 1
 pic obj\f000_000.bmp -19 -3 1 4 0 0
-cellsheet obj\f001_000.bmp 8
-cellsize 202 154
-cellthumb 26 40
-cell 450 100
-cell 666 100
-cell 882 100
-cell 450 268
-cell 666 268
-cell 882 268
-cell 450 436
-cell 666 436
-cell 882 436
-celllabel obj\e006_001.bmp 16 15
-celldigits obj\e006_000.bmp 50 10 3 18
-gallerytabs 0
-cellhide
-button page0 obj\e001_000.bmp 534 626 11 5 0
-button page1 obj\e001_000.bmp 590 626 11 5 1
-button page2 obj\e001_000.bmp 646 626 11 5 2
-button gtab0 obj\f005_001.bmp 124 564 4 5 0
-button gtab1 obj\f005_001.bmp 230 564 4 5 1
-button gtab2 obj\f005_001.bmp 83 621 4 5 2
-button gtab3 obj\f005_001.bmp 189 621 4 5 3
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use gallery_cells
 
 screen scene
 selectedlook
@@ -445,40 +421,22 @@ pic obj\e004_000.bmp 1117 0
 pic obj\f005_000.bmp 0 560 1 2 0 0
 pic obj\f005_000.bmp 0 617 1 2 0 1
 pic obj\f000_000.bmp -19 -3 1 4 0 3
-cellsheet obj\f001_000.bmp 8
-cellsize 202 154
-cellthumb 26 40
-cell 450 100
-cell 666 100
-cell 882 100
-cell 450 268
-cell 666 268
-cell 882 268
-cell 450 436
-cell 666 436
-cell 882 436
-celllabel obj\e006_001.bmp 16 15
-celldigits obj\e006_000.bmp 50 10 3 18
-gallerytabs 0
-cellhide
-button page0 obj\e001_000.bmp 534 626 11 5 0
-button page1 obj\e001_000.bmp 590 626 11 5 1
-button page2 obj\e001_000.bmp 646 626 11 5 2
-button gtab0 obj\f005_001.bmp 124 564 4 5 0
-button gtab1 obj\f005_001.bmp 230 564 4 5 1
-button gtab2 obj\f005_001.bmp 83 621 4 5 2
-button gtab3 obj\f005_001.bmp 189 621 4 5 3
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use gallery_cells
 )";
 const char kEdensRitter2[] = R"(
+block config_nav
+pic obj\e002_000.bmp 0 0
+pic obj\e004_000.bmp 1117 0
+pic obj\j000_000.bmp 0 0
+button tab obj\j002_000.bmp 455 25 3 5 0 help obj\j002_001.bmp 717 683 1 3 0 0
+button tab2 obj\j002_000.bmp 538 25 3 5 1 help obj\j002_001.bmp 717 683 1 3 0 1
+button tab3 obj\j002_000.bmp 621 25 3 5 2 help obj\j002_001.bmp 717 683 1 3 0 2
+button cfg_defaults obj\j001_000.bmp 839 25 3 5 0 help obj\j001_001.bmp 790 683 1 3 0 0
+button cfg_undo obj\j001_000.bmp 922 25 3 5 1 help obj\j001_001.bmp 790 683 1 3 0 1
+button cfg_apply obj\j001_000.bmp 1005 25 3 5 2 help obj\j001_001.bmp 790 683 1 3 0 2
+use nav
+endblock
+
 screen title
 pic obj\c000_000.bmp 0 -720
 pic obj\d002_000.bmp 0 424
@@ -518,24 +476,7 @@ selectedlook
 pic obj\e000_000.bmp 0 0
 pic obj\e000_001.bmp 0 0
 pic obj\j004_000.bmp 15 115
-pic obj\e002_000.bmp 0 0
-pic obj\e004_000.bmp 1117 0
-pic obj\j000_000.bmp 0 0
-button tab obj\j002_000.bmp 455 25 3 5 0 help obj\j002_001.bmp 717 683 1 3 0 0
-button tab2 obj\j002_000.bmp 538 25 3 5 1 help obj\j002_001.bmp 717 683 1 3 0 1
-button tab3 obj\j002_000.bmp 621 25 3 5 2 help obj\j002_001.bmp 717 683 1 3 0 2
-button cfg_defaults obj\j001_000.bmp 839 25 3 5 0 help obj\j001_001.bmp 790 683 1 3 0 0
-button cfg_undo obj\j001_000.bmp 922 25 3 5 1 help obj\j001_001.bmp 790 683 1 3 0 1
-button cfg_apply obj\j001_000.bmp 1005 25 3 5 2 help obj\j001_001.bmp 790 683 1 3 0 2
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use config_nav
 hover 16 116 536 156 obj\j003_000.bmp 417 683 8 0
 hover 16 158 536 228 obj\j003_000.bmp 417 683 8 1
 hover 16 232 185 294 obj\j003_000.bmp 417 683 8 2
@@ -580,24 +521,7 @@ selectedlook
 pic obj\e000_000.bmp 0 0
 pic obj\e000_001.bmp 0 0
 pic obj\j013_000.bmp 15 115
-pic obj\e002_000.bmp 0 0
-pic obj\e004_000.bmp 1117 0
-pic obj\j000_000.bmp 0 0
-button tab obj\j002_000.bmp 455 25 3 5 0 help obj\j002_001.bmp 717 683 1 3 0 0
-button tab2 obj\j002_000.bmp 538 25 3 5 1 help obj\j002_001.bmp 717 683 1 3 0 1
-button tab3 obj\j002_000.bmp 621 25 3 5 2 help obj\j002_001.bmp 717 683 1 3 0 2
-button cfg_defaults obj\j001_000.bmp 839 25 3 5 0 help obj\j001_001.bmp 790 683 1 3 0 0
-button cfg_undo obj\j001_000.bmp 922 25 3 5 1 help obj\j001_001.bmp 790 683 1 3 0 1
-button cfg_apply obj\j001_000.bmp 1005 25 3 5 2 help obj\j001_001.bmp 790 683 1 3 0 2
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use config_nav
 hover 16 116 536 195 obj\j003_001.bmp 724 683 3 0
 hover 16 196 536 270 obj\j003_001.bmp 724 683 3 1
 hover 16 560 536 636 obj\j003_001.bmp 724 683 3 2
@@ -637,24 +561,7 @@ selectedlook
 pic obj\e000_000.bmp 0 0
 pic obj\e000_001.bmp 0 0
 pic obj\j018_000.bmp 15 115
-pic obj\e002_000.bmp 0 0
-pic obj\e004_000.bmp 1117 0
-pic obj\j000_000.bmp 0 0
-button tab obj\j002_000.bmp 455 25 3 5 0 help obj\j002_001.bmp 717 683 1 3 0 0
-button tab2 obj\j002_000.bmp 538 25 3 5 1 help obj\j002_001.bmp 717 683 1 3 0 1
-button tab3 obj\j002_000.bmp 621 25 3 5 2 help obj\j002_001.bmp 717 683 1 3 0 2
-button cfg_defaults obj\j001_000.bmp 839 25 3 5 0 help obj\j001_001.bmp 790 683 1 3 0 0
-button cfg_undo obj\j001_000.bmp 922 25 3 5 1 help obj\j001_001.bmp 790 683 1 3 0 1
-button cfg_apply obj\j001_000.bmp 1005 25 3 5 2 help obj\j001_001.bmp 790 683 1 3 0 2
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use config_nav
 hover 16 116 536 190 obj\j003_003.bmp 417 683 8 0
 hover 16 194 536 268 obj\j003_003.bmp 417 683 8 1
 hover 16 272 536 346 obj\j003_003.bmp 417 683 8 2
@@ -740,38 +647,7 @@ pic obj\e004_000.bmp 1117 0
 pic obj\f005_000.bmp 0 560 1 2 0 0
 pic obj\f005_000.bmp 0 617 1 2 0 1
 pic obj\f000_000.bmp -19 -3 1 4 0 0
-cellsheet obj\f001_000.bmp 8
-cellsize 202 154
-cellthumb 26 40
-cell 450 100
-cell 666 100
-cell 882 100
-cell 450 268
-cell 666 268
-cell 882 268
-cell 450 436
-cell 666 436
-cell 882 436
-celllabel obj\e006_001.bmp 16 15
-celldigits obj\e006_000.bmp 50 10 3 18
-gallerytabs 0
-cellhide
-button page0 obj\e001_000.bmp 534 626 11 5 0
-button page1 obj\e001_000.bmp 590 626 11 5 1
-button page2 obj\e001_000.bmp 646 626 11 5 2
-button gtab0 obj\f005_001.bmp 124 564 4 5 0
-button gtab1 obj\f005_001.bmp 230 564 4 5 1
-button gtab2 obj\f005_001.bmp 83 621 4 5 2
-button gtab3 obj\f005_001.bmp 189 621 4 5 3
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use gallery_cells
 
 screen scene
 selectedlook
@@ -787,36 +663,5 @@ pic obj\e004_000.bmp 1117 0
 pic obj\f005_000.bmp 0 560 1 2 0 0
 pic obj\f005_000.bmp 0 617 1 2 0 1
 pic obj\f000_000.bmp -19 -3 1 4 0 3
-cellsheet obj\f001_000.bmp 8
-cellsize 202 154
-cellthumb 26 40
-cell 450 100
-cell 666 100
-cell 882 100
-cell 450 268
-cell 666 268
-cell 882 268
-cell 450 436
-cell 666 436
-cell 882 436
-celllabel obj\e006_001.bmp 16 15
-celldigits obj\e006_000.bmp 50 10 3 18
-gallerytabs 0
-cellhide
-button page0 obj\e001_000.bmp 534 626 11 5 0
-button page1 obj\e001_000.bmp 590 626 11 5 1
-button page2 obj\e001_000.bmp 646 626 11 5 2
-button gtab0 obj\f005_001.bmp 124 564 4 5 0
-button gtab1 obj\f005_001.bmp 230 564 4 5 1
-button gtab2 obj\f005_001.bmp 83 621 4 5 2
-button gtab3 obj\f005_001.bmp 189 621 4 5 3
-button nav_save obj\e004_001.bmp 1102 34 9 5 0 help obj\e004_002.bmp 900 683 1 9 0 0
-button nav_load obj\e004_001.bmp 1102 88 9 5 1 help obj\e004_002.bmp 900 683 1 9 0 1
-button nav_cg obj\e004_001.bmp 1102 142 9 5 2 help obj\e004_002.bmp 900 683 1 9 0 2
-button nav_scene obj\e004_001.bmp 1102 196 9 5 3 help obj\e004_002.bmp 900 683 1 9 0 3
-button nav_music obj\e004_001.bmp 1102 250 9 5 4 help obj\e004_002.bmp 900 683 1 9 0 4
-button nav_config obj\e004_001.bmp 1102 304 9 5 5 help obj\e004_002.bmp 900 683 1 9 0 5
-button nav_title obj\e004_001.bmp 1102 358 9 5 6 help obj\e004_002.bmp 900 683 1 9 0 6
-button nav_quit obj\e004_001.bmp 1102 412 9 5 7 help obj\e004_002.bmp 900 683 1 9 0 7
-button back obj\e004_001.bmp 1102 617 9 5 8 help obj\e004_002.bmp 900 683 1 9 0 8
+use gallery_cells
 )";

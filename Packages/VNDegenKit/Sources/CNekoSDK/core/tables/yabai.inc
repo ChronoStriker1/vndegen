@@ -2,6 +2,40 @@
 // Wine: five truths, each an interrogation hub (the yabaiplay part) and a vote (the lead's yabaivote), then one of three
 // endings. Comments over scenes are the yabai part's, the question tree yabaitree's.
 const char kYabai1[] = R"(
+block frame
+pic bg\bg_001_000_000_000_000.bmp 0 0
+pic obj\d000_000.bmp 0 0
+pic obj\e000_001.bmp 0 628
+pic obj\d000_001.bmp 0 0
+pic obj\e000_000.bmp 0 0
+endblock
+
+block nav
+button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
+button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
+button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
+button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
+button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
+button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
+button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
+button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
+button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+endblock
+
+block config_header
+use frame
+pic obj\e001_000.bmp 0 0 6 1 5 0
+pic obj\h001_000.bmp 385 66
+numbercells 13
+button tab obj\h001_001.bmp 392 73 4 5 0
+button tab2 obj\h001_001.bmp 525 73 4 5 1
+button tab3 obj\h001_001.bmp 658 73 4 5 2
+button tab4 obj\h001_001.bmp 791 73 4 5 3
+button cfg_apply obj\h000_000.bmp 1122 100 3 5 0 help obj\h000_001.bmp 1058 26 3 1 0 0
+button cfg_undo obj\h000_000.bmp 1122 158 3 5 1 help obj\h000_001.bmp 1058 84 3 1 1 0
+button cfg_defaults obj\h000_000.bmp 1122 216 3 5 2 help obj\h000_001.bmp 1058 142 3 1 2 0
+endblock
+
 screen defaults
 parts yabai yabaiplay yabaitree yabaivote
 # The message window's plate and its Menu tab stay over the hub and the vote, as on the PC.
@@ -89,11 +123,7 @@ flow mainstory
 # Load and save, measured on the PC's load screen: six cards three across, ten pages, the nav bar along the bottom.
 screen load
 selectedlook
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
+use frame
 pic obj\e001_000.bmp 0 0 6 1 1 0
 slots obj\e004_000.bmp 90 144 371 224 2 3 1
 slotthumb 13 13
@@ -119,25 +149,13 @@ button page6 obj\e003_001.bmp 998 68 10 5 6
 button page7 obj\e003_001.bmp 1048 68 10 5 7
 button page8 obj\e003_001.bmp 1098 68 10 5 8
 button page9 obj\e003_001.bmp 1148 68 10 5 9
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 button pageprev obj\e003_000.bmp 22 331 2 5 0
 button pagenext obj\e003_000.bmp 1218 331 2 5 1
 
 screen save
 selectedlook
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
+use frame
 pic obj\e001_000.bmp 0 0 6 1 0 0
 slots obj\e004_000.bmp 90 144 371 224 2 3 1
 slotthumb 13 13
@@ -163,15 +181,7 @@ button page6 obj\e003_001.bmp 998 68 10 5 6
 button page7 obj\e003_001.bmp 1048 68 10 5 7
 button page8 obj\e003_001.bmp 1098 68 10 5 8
 button page9 obj\e003_001.bmp 1148 68 10 5 9
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 button pageprev obj\e003_000.bmp 22 331 2 5 0
 button pagenext obj\e003_000.bmp 1218 331 2 5 1
 
@@ -179,11 +189,7 @@ button pagenext obj\e003_000.bmp 1218 331 2 5 1
 # bottom, eight cards a page, and the tab's heroine standing at the right (the others' panel for the last tab).
 screen cg
 selectedlook
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
+use frame
 pic obj\e001_000.bmp 0 0 6 1 2 0
 # The tab's heroine stands over the top bar and stops at the bottom one.
 pic sc\sc_000_000_000_000_000.bmp 850 0 part 0 0 500 628 tab 0
@@ -229,15 +235,7 @@ cell 762 337
 button page0 obj\e003_001.bmp 698 68 10 5 0
 button page1 obj\e003_001.bmp 748 68 10 5 1
 button page2 obj\e003_001.bmp 798 68 10 5 2
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 
 screen scene
 selectedlook
@@ -245,11 +243,7 @@ selectedlook
 replaychapters
 # A replay comes back to the tab and page its card is on, as the PC does.
 replaykeeps
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
+use frame
 pic obj\e001_000.bmp 0 0 6 1 3 0
 # The tab's heroine stands over the top bar and stops at the bottom one.
 pic sc\sc_000_000_000_000_000.bmp 850 0 part 0 0 500 628 tab 0
@@ -278,15 +272,7 @@ cell 762 337
 button page0 obj\e003_001.bmp 698 68 10 5 0
 button page1 obj\e003_001.bmp 748 68 10 5 1
 button page2 obj\e003_001.bmp 798 68 10 5 2
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 
 # Music, measured on the PC under Wine: eleven tracks down three columns, each listed once heard, and the player bar.
 # With nothing playing a track is only chosen and Play starts it. The volume knob runs 1.9 pixels to a unit (60 at
@@ -294,11 +280,7 @@ button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8
 screen music
 selectedlook
 trackselects
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
+use frame
 pic obj\e001_000.bmp 0 0 6 1 4 0
 pic obj\g000_000.bmp 87 141
 pic obj\g002_000.bmp 88 503
@@ -323,46 +305,16 @@ button music_stop obj\g002_002.bmp 1002 512 7 5 3
 button music_next obj\g002_002.bmp 1053 512 7 5 4 help obj\g002_003.bmp 958 430 8 1 4 0
 button music_repeat obj\g002_002.bmp 1104 512 7 5 5 help obj\g002_003.bmp 1009 430 8 1 5 0
 button music_shuffle obj\g002_002.bmp 1155 512 7 5 6 help obj\g002_003.bmp 1060 430 8 1 6 0
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 
 # Config, measured on the PC under Wine: four tabs over one frame, with the side arrows going round them. Each row's help
 # stands 69 above it at x 218 while the pointer is in the row's band (found by moving the pointer across its edges).
 # Screen mode, colours and resolutions are the PC window's own and are drawn as the PC showed them.
 screen config
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
-pic obj\e001_000.bmp 0 0 6 1 5 0
-pic obj\h001_000.bmp 385 66
-numbercells 13
-button tab obj\h001_001.bmp 392 73 4 5 0
-button tab2 obj\h001_001.bmp 525 73 4 5 1
-button tab3 obj\h001_001.bmp 658 73 4 5 2
-button tab4 obj\h001_001.bmp 791 73 4 5 3
-button cfg_apply obj\h000_000.bmp 1122 100 3 5 0 help obj\h000_001.bmp 1058 26 3 1 0 0
-button cfg_undo obj\h000_000.bmp 1122 158 3 5 1 help obj\h000_001.bmp 1058 84 3 1 1 0
-button cfg_defaults obj\h000_000.bmp 1122 216 3 5 2 help obj\h000_001.bmp 1058 142 3 1 2 0
+use config_header
 button tab4 obj\e003_000.bmp 22 331 2 5 0
 button tab2 obj\e003_000.bmp 1218 331 2 5 1
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 pic obj\h002_000.bmp 214 128
 radio screen 0 obj\h002_001.bmp 557 163 10 5 0
 radio screen 1 obj\h002_001.bmp 671 163 10 5 1
@@ -403,32 +355,10 @@ hovercols 219 506 1045 532 obj\h003_000.bmp 218 438 9 7
 hovercols 219 542 1045 568 obj\h003_000.bmp 218 474 9 8
 
 screen config2
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
-pic obj\e001_000.bmp 0 0 6 1 5 0
-pic obj\h001_000.bmp 385 66
-numbercells 13
-button tab obj\h001_001.bmp 392 73 4 5 0
-button tab2 obj\h001_001.bmp 525 73 4 5 1
-button tab3 obj\h001_001.bmp 658 73 4 5 2
-button tab4 obj\h001_001.bmp 791 73 4 5 3
-button cfg_apply obj\h000_000.bmp 1122 100 3 5 0 help obj\h000_001.bmp 1058 26 3 1 0 0
-button cfg_undo obj\h000_000.bmp 1122 158 3 5 1 help obj\h000_001.bmp 1058 84 3 1 1 0
-button cfg_defaults obj\h000_000.bmp 1122 216 3 5 2 help obj\h000_001.bmp 1058 142 3 1 2 0
+use config_header
 button tab obj\e003_000.bmp 22 331 2 5 0
 button tab3 obj\e003_000.bmp 1218 331 2 5 1
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 pic obj\h004_000.bmp 214 128
 knob text obj\g002_001.bmp 321 205 6
 number text obj\e004_001.bmp 896 166 blank
@@ -451,32 +381,10 @@ hovercols 219 258 1045 343 obj\h005_000.bmp 218 189 3 1
 hovercols 219 353 1045 439 obj\h005_000.bmp 218 284 3 2
 
 screen config3
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
-pic obj\e001_000.bmp 0 0 6 1 5 0
-pic obj\h001_000.bmp 385 66
-numbercells 13
-button tab obj\h001_001.bmp 392 73 4 5 0
-button tab2 obj\h001_001.bmp 525 73 4 5 1
-button tab3 obj\h001_001.bmp 658 73 4 5 2
-button tab4 obj\h001_001.bmp 791 73 4 5 3
-button cfg_apply obj\h000_000.bmp 1122 100 3 5 0 help obj\h000_001.bmp 1058 26 3 1 0 0
-button cfg_undo obj\h000_000.bmp 1122 158 3 5 1 help obj\h000_001.bmp 1058 84 3 1 1 0
-button cfg_defaults obj\h000_000.bmp 1122 216 3 5 2 help obj\h000_001.bmp 1058 142 3 1 2 0
+use config_header
 button tab2 obj\e003_000.bmp 22 331 2 5 0
 button tab4 obj\e003_000.bmp 1218 331 2 5 1
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 pic obj\h006_000.bmp 214 128
 radio skipall 0 obj\h006_001.bmp 557 163 9 5 0
 radio skipall 1 obj\h006_001.bmp 671 163 9 5 1
@@ -495,32 +403,10 @@ hovercols 219 271 1045 297 obj\h007_000.bmp 218 202 4 2
 hovercols 219 307 1045 333 obj\h007_000.bmp 218 238 4 3
 
 screen config4
-pic bg\bg_001_000_000_000_000.bmp 0 0
-pic obj\d000_000.bmp 0 0
-pic obj\e000_001.bmp 0 628
-pic obj\d000_001.bmp 0 0
-pic obj\e000_000.bmp 0 0
-pic obj\e001_000.bmp 0 0 6 1 5 0
-pic obj\h001_000.bmp 385 66
-numbercells 13
-button tab obj\h001_001.bmp 392 73 4 5 0
-button tab2 obj\h001_001.bmp 525 73 4 5 1
-button tab3 obj\h001_001.bmp 658 73 4 5 2
-button tab4 obj\h001_001.bmp 791 73 4 5 3
-button cfg_apply obj\h000_000.bmp 1122 100 3 5 0 help obj\h000_001.bmp 1058 26 3 1 0 0
-button cfg_undo obj\h000_000.bmp 1122 158 3 5 1 help obj\h000_001.bmp 1058 84 3 1 1 0
-button cfg_defaults obj\h000_000.bmp 1122 216 3 5 2 help obj\h000_001.bmp 1058 142 3 1 2 0
+use config_header
 button tab3 obj\e003_000.bmp 22 331 2 5 0
 button tab obj\e003_000.bmp 1218 331 2 5 1
-button nav_save obj\e002_000.bmp 51 637 9 5 0 help obj\e002_001.bmp 2 556 9 1 0 0
-button nav_load obj\e002_000.bmp 181 637 9 5 1 help obj\e002_001.bmp 134 556 9 1 1 0
-button nav_cg obj\e002_000.bmp 311 637 9 5 2 help obj\e002_001.bmp 266 556 9 1 2 0
-button nav_scene obj\e002_000.bmp 441 637 9 5 3 help obj\e002_001.bmp 398 556 9 1 3 0
-button nav_music obj\e002_000.bmp 571 637 9 5 4 help obj\e002_001.bmp 530 556 9 1 4 0
-button nav_config obj\e002_000.bmp 701 637 9 5 5 help obj\e002_001.bmp 662 556 9 1 5 0
-button nav_title obj\e002_000.bmp 831 637 9 5 6 help obj\e002_001.bmp 794 556 9 1 6 0
-button nav_quit obj\e002_000.bmp 961 637 9 5 7 help obj\e002_001.bmp 926 556 9 1 7 0
-button back obj\e002_000.bmp 1091 637 9 5 8 help obj\e002_001.bmp 1058 556 9 1 8 0
+use nav
 pic obj\h008_000.bmp 214 128
 # The test buttons play what the PC plays (the files it opened under Wine).
 knob master obj\g002_001.bmp 351 177 6

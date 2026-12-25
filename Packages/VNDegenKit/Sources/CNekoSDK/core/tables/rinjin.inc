@@ -3,6 +3,18 @@
 // with a blinking prompt until a click, then a dimmed main menu whose gallery entry opens a submenu beside it, measured
 // under Wine.
 const char kRinjin[] = R"(
+block nav
+button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
+button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
+button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
+button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
+button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
+button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
+button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
+button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
+button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+endblock
+
 screen title
 menustages
 backclosessubmenu
@@ -80,15 +92,7 @@ button page7 obj\e006_000.bmp 760 26 10 5 7
 button page8 obj\e006_000.bmp 810 26 10 5 8
 button page9 obj\e006_000.bmp 860 26 10 5 9
 button page10 obj\e006_001.bmp 910 26 1 5 0
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 
 screen save
 helplast
@@ -125,15 +129,7 @@ button page7 obj\e006_000.bmp 760 26 10 5 7
 button page8 obj\e006_000.bmp 810 26 10 5 8
 button page9 obj\e006_000.bmp 860 26 10 5 9
 button page10 obj\e006_001.bmp 910 26 1 5 0
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 
 screen cg
 helplast
@@ -207,15 +203,7 @@ button gtab1 obj\f003_000.bmp 231 601 2 5 1
 # 拘り表現 and 通常表現, Config's こだわり表現.
 button express1 obj\f004_000.bmp 231 655 2 5 0
 button express0 obj\f004_000.bmp 311 655 2 5 1
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 
 screen scene
 helplast
@@ -259,15 +247,7 @@ button gtab1 obj\f003_000.bmp 231 601 2 5 1
 # 拘り表現 and 通常表現, Config's こだわり表現.
 button express1 obj\f004_000.bmp 231 655 2 5 0
 button express0 obj\f004_000.bmp 311 655 2 5 1
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 
 screen music
 helplast
@@ -298,15 +278,7 @@ button track6 obj\g002_000.bmp 551 181 10 5 6
 button track7 obj\g002_000.bmp 551 267 10 5 7
 button track8 obj\g002_000.bmp 551 353 10 5 8
 button track9 obj\g002_000.bmp 551 439 10 5 9
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 
 screen config
 helplast
@@ -333,15 +305,7 @@ button tab3 obj\h003_000.bmp 456 37 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 799 27 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 895 27 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 991 27 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 radio screen 0 obj\h006_000.bmp 172 95 3 5 0
 radio screen 1 obj\h006_000.bmp 294 95 3 5 1
 # FULL 16 is full screen in 16-bit colour on the PC, here the same full screen.
@@ -401,15 +365,7 @@ button tab3 obj\h003_000.bmp 456 37 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 799 27 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 895 27 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 991 27 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 radio text 0 obj\h016_000.bmp 64 126 4 5 0
 radio auto 0 obj\h016_000.bmp 64 204 4 5 0
 radio text 1 obj\h016_000.bmp 186 126 4 5 1
@@ -465,15 +421,7 @@ button tab3 obj\h003_000.bmp 456 37 3 5 2 help obj\h003_001.bmp 830 669 1 3 0 2
 button cfg_defaults obj\h002_000.bmp 799 27 3 5 0 help obj\h002_001.bmp 882 669 1 3 0 0
 button cfg_undo obj\h002_000.bmp 895 27 3 5 1 help obj\h002_001.bmp 882 669 1 3 0 1
 button cfg_apply obj\h002_000.bmp 991 27 3 5 2 help obj\h002_001.bmp 882 669 1 3 0 2
-button nav_save obj\e004_000.bmp 1172 94 9 5 0 help obj\e005_000.bmp 948 666 1 9 0 0
-button nav_load obj\e004_000.bmp 1172 135 9 5 1 help obj\e005_000.bmp 948 666 1 9 0 1
-button nav_cg obj\e004_000.bmp 1172 176 9 5 2 help obj\e005_000.bmp 948 666 1 9 0 2
-button nav_scene obj\e004_000.bmp 1172 217 9 5 3 help obj\e005_000.bmp 948 666 1 9 0 3
-button nav_music obj\e004_000.bmp 1172 258 9 5 4 help obj\e005_000.bmp 948 666 1 9 0 4
-button nav_config obj\e004_000.bmp 1172 299 9 5 5 help obj\e005_000.bmp 948 666 1 9 0 5
-button nav_title obj\e004_000.bmp 1172 340 9 5 6 help obj\e005_000.bmp 948 666 1 9 0 6
-button nav_quit obj\e004_000.bmp 1172 381 9 5 7 help obj\e005_000.bmp 948 666 1 9 0 7
-button back obj\e004_000.bmp 1172 463 9 5 8 help obj\e005_000.bmp 948 666 1 9 0 8
+use nav
 # Six volumes, each with its mute, measured under Wine.
 slider master obj\h009_000.bmp 154 128
 number master obj\h011_000.bmp 415 100

@@ -1,4 +1,16 @@
 const char kFunbagGaiden[] = R"(
+block nav
+button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
+button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
+button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
+button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
+button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
+button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
+button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
+button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
+button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+endblock
+
 screen title
 menustages
 startmenu 2
@@ -56,15 +68,7 @@ button page6 obj\e001_000.bmp 759 37 10 5 6
 button page7 obj\e001_000.bmp 819 37 10 5 7
 button page8 obj\e001_000.bmp 879 37 10 5 8
 button page9 obj\e001_000.bmp 939 37 10 5 9
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 
 screen save
 askerlit
@@ -94,15 +98,7 @@ button page6 obj\e001_000.bmp 759 37 10 5 6
 button page7 obj\e001_000.bmp 819 37 10 5 7
 button page8 obj\e001_000.bmp 879 37 10 5 8
 button page9 obj\e001_000.bmp 939 37 10 5 9
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 
 screen dialog
 dim 161
@@ -139,15 +135,7 @@ pic obj\h004_000.bmp 558 266
 button cfg_defaults obj\h005_000.bmp 490 44 3 5 0 help obj\h006_005.bmp 490 78 3 1 0 0
 button cfg_undo obj\h005_000.bmp 640 44 3 5 1 help obj\h006_005.bmp 640 78 3 1 1 0
 button cfg_apply obj\h005_000.bmp 790 44 3 5 2 help obj\h006_005.bmp 790 78 3 1 2 0
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 radio screen 0 obj\h001_001.bmp 257 127 12 5 0
 radio screen 1 obj\h001_001.bmp 376 127 12 5 1
 pic obj\h001_001.bmp 257 155 12 5 2 4
@@ -270,15 +258,7 @@ pic obj\f000_000.bmp 26 25
 button page0 obj\f002_000.bmp 399 37 3 5 0
 button page1 obj\f002_000.bmp 459 37 3 5 1
 button page2 obj\f002_000.bmp 519 37 3 5 2
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 button gtab0 obj\f001_001.bmp 17 91 10 5 0
 button gtab1 obj\f001_001.bmp 17 151 10 5 1
 button gtab2 obj\f001_001.bmp 17 211 10 5 2
@@ -315,15 +295,7 @@ pic obj\f000_001.bmp 26 25
 button page0 obj\f002_000.bmp 399 37 3 5 0
 button page1 obj\f002_000.bmp 459 37 3 5 1
 button page2 obj\f002_000.bmp 519 37 3 5 2
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 button gtab0 obj\f001_001.bmp 17 91 10 5 0
 button gtab1 obj\f001_001.bmp 17 151 10 5 1
 button gtab2 obj\f001_001.bmp 17 211 10 5 2
@@ -366,15 +338,7 @@ pic obj\g003_000.bmp 343 575
 pic obj\g004_000.bmp 106 570
 slider music obj\g004_001.bmp 166 614
 knob music obj\g004_002.bmp 166 615 1
-button back obj\e003_001.bmp 1116 44 1 5 0 help obj\e004_000.bmp 1110 106 1 1 0 0
-button nav_save obj\e003_002.bmp 1116 280 8 5 0 help obj\e004_001.bmp 1110 106 8 1 0 0
-button nav_load obj\e003_002.bmp 1116 330 8 5 1 help obj\e004_001.bmp 1110 106 8 1 1 0
-button nav_cg obj\e003_002.bmp 1116 380 8 5 2 help obj\e004_001.bmp 1110 106 8 1 2 0
-button nav_scene obj\e003_002.bmp 1116 430 8 5 3 help obj\e004_001.bmp 1110 106 8 1 3 0
-button nav_music obj\e003_002.bmp 1116 480 8 5 4 help obj\e004_001.bmp 1110 106 8 1 4 0
-button nav_config obj\e003_002.bmp 1116 530 8 5 5 help obj\e004_001.bmp 1110 106 8 1 5 0
-button nav_title obj\e003_002.bmp 1116 580 8 5 6 help obj\e004_001.bmp 1110 106 8 1 6 0
-button nav_quit obj\e003_002.bmp 1116 630 8 5 7 help obj\e004_001.bmp 1110 106 8 1 7 0
+use nav
 button track0 obj\g001_001.bmp 211 162 1 5 0
 button track1 obj\g001_002.bmp 211 202 1 5 0
 button track2 obj\g001_003.bmp 211 242 1 5 0
