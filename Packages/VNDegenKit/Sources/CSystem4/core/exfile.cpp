@@ -1,4 +1,5 @@
 #include "exfile.h"
+#include "bytereader.h"
 
 #include <cstring>
 #include <fstream>
@@ -20,18 +21,7 @@ void exUnscramble(uint8_t *d, size_t n) {
 constexpr int kMaxDepth = 64;  // nested tables and tree levels
 
 // Reads the plain data. Every read is bounds-checked; a damaged file fails the load rather than reading past it.
-struct Reader {
-    const std::vector<uint8_t> &d;
-    size_t p = 0;
-    bool bad = false;
-
-    uint32_t u32() {
-        if (d.size() - p < 4) { bad = true; p = d.size(); return 0; }
-        uint32_t v;
-        std::memcpy(&v, d.data() + p, 4);
-        p += 4;
-        return v;
-    }
+struct Reader : ByteReader {
     float f32() {
         uint32_t u = u32();
         float f;
@@ -41,17 +31,11 @@ struct Reader {
     // A string: u32 length, then that many bytes (zero padded to 4); the text ends at the first NUL.
     std::string str() {
         uint32_t n = u32();
-        if (n > d.size() - p) { bad = true; p = d.size(); return {}; }
-        std::string s(reinterpret_cast<const char *>(d.data() + p), n);
-        p += n;
+        if (n > d.size() - i) { bad = true; i = d.size(); return {}; }
+        std::string s(reinterpret_cast<const char *>(d.data() + i), n);
+        i += n;
         s.resize(std::strlen(s.c_str()));
         return s;
-    }
-    // A count of items at least `size` bytes each.
-    uint32_t count(size_t size) {
-        uint32_t n = u32();
-        if (n > (d.size() - p) / size) { bad = true; p = d.size(); return 0; }
-        return n;
     }
 };
 
@@ -181,14 +165,14 @@ bool ExFile::load(const std::string &path, std::string &error) {
     uLongf out = usize;
     if (uncompress(plain.data(), &out, packed, csize) != Z_OK || out != usize) { error = "damaged DATA chunk"; return false; }
 
-    Reader r{plain};
-    while (r.p < plain.size()) {
+    Reader r{{plain}};
+    while (r.i < plain.size()) {
         int type = int(r.u32());
         uint32_t size = r.u32();
-        size_t start = r.p;
+        size_t start = r.i;
         if (r.bad || size > plain.size() - start) { error = "damaged entry"; return false; }
         auto v = std::make_unique<ExValue>();
-        if (!entry(r, type, *v, 0) || r.p != start + size) { error = "damaged entry " + v->name; return false; }
+        if (!entry(r, type, *v, 0) || r.i != start + size) { error = "damaged entry " + v->name; return false; }
         byName_.emplace(v->name, v.get());
         entries_.push_back(std::move(v));
     }
