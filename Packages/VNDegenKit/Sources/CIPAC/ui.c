@@ -63,6 +63,44 @@ void ui_init(IP *t) { (void)t; }
 
 void ui_free(IP *t) { ui_close(t); }
 
+static int log_entry_rows(const LogEntry *e) {
+    char *joined = e->name ? ip_fmt("%s%s", e->name, e->text) : ip_fmt("%s", e->text);
+    int n;
+    u32 *cps = text_decode(joined, &n);
+    free(joined);
+    int x = e->name ? 28 : 68, rows = 1;
+    bool ruby = false;
+    for (int k = 0; k < n; k++) {
+        u32 cp = cps[k];
+        if (cp == '~') continue;
+        if (cp == '$') {
+            ruby = !ruby;
+            continue;
+        }
+        if (ruby) continue;
+        if (cp == '\n' || x > 740) {
+            rows++;
+            x = 68;
+            if (cp == '\n') continue;
+        }
+        x += text_wide(cp) ? 19 : 10;
+    }
+    free(cps);
+    return rows;
+}
+
+static int log_max_top(IP *t) {
+    if (t->logCount <= 0) return 0;
+    int rows = 0, top = t->logCount;
+    while (top > 0) {
+        int r = log_entry_rows(&t->logs[top - 1]);
+        if (rows && rows + r > 21) break;
+        rows += r;
+        top--;
+    }
+    return top;
+}
+
 void ui_open(IP *t, int mode) {
     ui_close(t);
     UI *u = ip_alloc(sizeof *u);
@@ -85,7 +123,7 @@ void ui_open(IP *t, int mode) {
         if (mode == UI_EXIT) t->quit = true;
         return;
     }
-    if (mode == UI_LOG) u->logTop = t->logCount > 20 ? t->logCount - 20 : 0;
+    if (mode == UI_LOG) u->logTop = log_max_top(t);
     t->ui = u;
     t->uiMode = mode;
     t->dirty = true;
@@ -417,12 +455,13 @@ static void log_update(IP *t) {
         return;
     }
     if (t->wheel) {
-        u->logTop = clampi(u->logTop - t->wheel, 0, t->logCount > 0 ? t->logCount - 1 : 0);
-        if (t->wheel < 0 && u->logTop >= t->logCount - 20 + 1) {
+        int maxTop = log_max_top(t);
+        if (t->wheel < 0 && u->logTop >= maxTop) {
             t->wheel = 0;
             ui_close(t);
             return;
         }
+        u->logTop = clampi(u->logTop - t->wheel, 0, maxTop);
         t->wheel = 0;
         t->dirty = true;
     }

@@ -112,6 +112,67 @@ static void test_skip_read_only_mode(void) {
     rm_tree(save);
 }
 
+static void write_ies(const char *path, int w, int h, u32 rgb) {
+    size_t px = (size_t)w * (size_t)h;
+    size_t n = 0x420 + px * 3;
+    u8 *d = ip_alloc(n);
+    memcpy(d, "IES2", 4);
+    wr32(d + 8, (u32)w);
+    wr32(d + 12, (u32)h);
+    wr32(d + 16, 24);
+    for (size_t i = 0; i < px; i++) {
+        d[0x420 + i * 3] = (u8)(rgb & 0xff);
+        d[0x420 + i * 3 + 1] = (u8)(rgb >> 8 & 0xff);
+        d[0x420 + i * 3 + 2] = (u8)(rgb >> 16 & 0xff);
+    }
+    write_bytes(path, d, n);
+    free(d);
+}
+
+static void test_backlog_reaches_newest_multiline(void) {
+    char game[256], save[256], p[512];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
+    snprintf(p, sizeof p, "%s/DATA/PARTS", game);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/DATA/PARTS/rireki.IES", game);
+    write_ies(p, 30, 600, 0x000000);
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    t->logs = ip_alloc(sizeof(LogEntry) * 40);
+    t->logCount = 40;
+    for (int i = 0; i < 39; i++) t->logs[i].text = ip_strdup(" \n ");
+    t->logs[39].text = ip_strdup("A\nB");
+
+    memset(t->screen, 0, sizeof(u32) * (size_t)t->W * (size_t)t->H);
+    ui_open(t, UI_LOG);
+    assert(t->uiMode == UI_LOG);
+    ui_draw(t);
+    int lit = 0;
+    for (int i = 0; i < t->W * t->H; i++)
+        if ((t->screen[i] & 0xffffff) > 0x404040) lit++;
+    assert(lit > 0);
+
+    t->wheel = 1;
+    ui_update(t);
+    assert(t->uiMode == UI_LOG);
+    t->wheel = -1;
+    ui_update(t);
+    assert(t->uiMode == UI_LOG);
+    t->wheel = -1;
+    ui_update(t);
+    assert(t->uiMode == UI_NONE);
+
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -119,6 +180,7 @@ int main(void) {
     vnfont_init(table, dirs, 1);
     test_blit_part_offscreen_opaque();
     test_skip_read_only_mode();
+    test_backlog_reaches_newest_multiline();
     printf("ipac_test ok\n");
     return 0;
 }
