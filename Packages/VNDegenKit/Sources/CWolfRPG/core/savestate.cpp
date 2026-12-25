@@ -679,7 +679,7 @@ void Game::restorePictures(const SaveFile &s, Encoding enc) {
         auto &colour = v35 ? sp.v9fA : sp.b;
         int colourAt = v35 ? 0 : 3;
         p.generation = ++generation_;
-        p.anchor = sp.unknown3 <= 5 ? sp.unknown3 : 0;
+        p.anchor = sp.unknown3 <= 6 ? sp.unknown3 : 0;
         p.blend = blend >= 0 && blend <= 3 ? blend : 0;
         p.pattern = std::max(1, pattern);
         p.x.set(sp.a[0], 0);

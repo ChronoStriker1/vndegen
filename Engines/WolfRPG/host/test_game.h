@@ -93,16 +93,16 @@ struct CmdSpec {
 };
 
 inline void writeMinimalGame(const std::filesystem::path &root, const std::vector<CmdSpec> &autorunCmds = {},
-                             int mapW = 30, int mapH = 25, int heroX = 10, int heroY = 10) {
+                             int mapW = 30, int mapH = 25, int heroX = 10, int heroY = 10, bool utf8 = true) {
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "Data" / "BasicData");
     std::filesystem::create_directories(root / "Data" / "MapData");
     std::ofstream(root / "Game.exe").put('x');
 
     Writer gd;
-    gd.raw({0x00, 'W', 0, 0, 'O', 'L', 0, 'F', 'M', 'U'});
-    gd.u32(10);
-    gd.raw({32, 4, 4, 0, 60, 0, 0, 3, 0, 0});
+    gd.raw({0x00, 'W', 0, 0, 'O', 'L', 0, 'F', 'M', uint8_t(utf8 ? 'U' : 0)});
+    gd.u32(22);
+    gd.raw({32, 4, 4, 0, 60, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
     gd.u32(9);
     for (int i = 0; i < 9; i++) gd.str("");
     gd.u32(0);
