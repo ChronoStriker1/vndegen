@@ -242,6 +242,32 @@ void arrayCopyDelegatesAndSubArrays() {
     check(live == 5, "no leaked slots after A_COPY and A_FREE: " + std::to_string(live) + " live, want 5");
 }
 
+void lockPeekReset() {
+    auto runOnce = [] {
+        Ain ain;
+        ain.globals.push_back({"locked", {T_INT, -1, 0}});
+        ain.functions.resize(2);
+        Code c;
+        ain.functions[1].name = "main";
+        ain.functions[1].address = c.func(1);
+        c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_CALLSYS, {3}); c.op(OP_ASSIGN); c.op(OP_POP);
+        c.op(OP_RETURN);
+        c.op(OP_ENDFUNC, {1});
+        ain.code = c.b;
+        ain.mainFunction = 1;
+        VM vm(std::move(ain));
+        vm.start();
+        vm.call(1, {});
+        return vm.page(vm.globalPage)->v[0];
+    };
+    HllState::resetAll();
+    int32_t first = runOnce();
+    HllState::resetAll();
+    int32_t second = runOnce();
+    check(first == 1 && second == 1, "LockPeek resets across games via S4_HLL_RESET, got " +
+                                         std::to_string(first) + " then " + std::to_string(second));
+}
+
 }  // namespace
 
 int main() {
@@ -249,6 +275,7 @@ int main() {
     implementedOpcodes();
     delegateArrayRealloc();
     arrayCopyDelegatesAndSubArrays();
+    lockPeekReset();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

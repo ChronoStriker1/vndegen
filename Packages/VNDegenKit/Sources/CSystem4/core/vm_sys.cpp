@@ -13,6 +13,7 @@ namespace s4 {
 
 namespace {
 int lockCount = 0;
+S4_HLL_RESET { lockCount = 0; }
 }
 
 void VM::callSys(int32_t n) {
