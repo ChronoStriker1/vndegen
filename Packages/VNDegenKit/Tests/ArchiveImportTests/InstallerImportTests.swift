@@ -4,18 +4,6 @@ import TestSupport
 import Testing
 @testable import ArchiveImport
 
-private var fm: FileManager { .default }
-
-private func scratch() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("installerimport-\(UUID().uuidString)", isDirectory: true)
-    try fm.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
-private func tree(_ folder: URL) -> [String] {
-    (fm.enumerator(atPath: folder.path)?.allObjects as? [String] ?? []).sorted()
-}
-
 private func base(sliced: Bool = false) -> SyntheticGOGInstaller.Built {
     SyntheticGOGInstaller.make(appName: "Orc Game - Flags", entries: [
         SyntheticGOGInstaller.info(name: "Orc Game: Flags", gameId: "100", rootGameId: "100"),
@@ -34,26 +22,6 @@ private func put(_ built: SyntheticGOGInstaller.Built, as stem: String, in folde
     try built.setup.write(to: setup)
     if let slice = built.slice { try slice.write(to: folder.appendingPathComponent("\(stem)-1.bin")) }
     return setup
-}
-
-@MainActor
-private func waitForImport(_ importer: ArchiveImporter) async throws {
-    let deadline = ContinuousClock.now + .seconds(30)
-    while importer.step == .extracting || importer.step == .opening {
-        try #require(ContinuousClock.now < deadline, "import finished in time")
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    await importer.cleanedUp()
-}
-
-private func run(_ tool: String, _ arguments: [String]) throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: tool)
-    process.arguments = arguments
-    process.standardOutput = FileHandle.nullDevice
-    try process.run()
-    process.waitUntilExit()
-    try #require(process.terminationStatus == 0, "\(tool) \(arguments)")
 }
 
 @Test func groupsAnInstallerWithItsPartsAndAddOnBesideIt() throws {
@@ -125,7 +93,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     await importer.choose([setup])
     importer.startImport()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished, "\(importer.step)")
+    #expect(importer.step.isFinished, "\(importer.step)")
     #expect(tree(games.appendingPathComponent("Pack Game")) == ["Pack Game.exe", "Pack Game.pck", "goggame-300.info", "webcache.zip"])
 }
 
@@ -158,7 +126,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     importer.includeAddOns = false
     importer.startImport()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished)
+    #expect(importer.step.isFinished)
     #expect((try? fm.contentsOfDirectory(atPath: games.path))?.sorted() == [".importing", "Orc Game - Flags", "setup_orc_game_unrated_1.0_(42).exe"])
 }
 
@@ -180,7 +148,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     #expect(importer.nestedSource?.isInstaller == true)
     importer.extractNested()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished, "\(importer.errorMessage ?? "")")
+    #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(tree(games.appendingPathComponent("Orc Game - Flags")) == ["Orc Game.exe", "data.xp3", "goggame-100.info"])
     #expect(tree(games.appendingPathComponent(".importing")).isEmpty)
 }
@@ -203,7 +171,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     #expect(importer.step == .nested(fileName: "setup_orc_game_1.0_(42).exe"))
     importer.extractNested()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished, "\(importer.errorMessage ?? "")")
+    #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(tree(games.appendingPathComponent("My Orcs")) == ["Orc Game.exe", "data.xp3", "goggame-100.info"])
 }
 
@@ -234,7 +202,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     importer.folderName = "Orc Game 2"
     importer.startImport()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished, "\(importer.errorMessage ?? "")")
+    #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(tree(existing) == ["keep.txt"])
     #expect(tree(games.appendingPathComponent("Orc Game 2")) == ["Orc Game.exe", "data.xp3", "goggame-100.info"])
 }
@@ -255,7 +223,7 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     #expect(importer.folderName == "Disc Game")
     importer.startImport()
     try await waitForImport(importer)
-    #expect(importer.step.isInstallerFinished, "\(importer.errorMessage ?? "")")
+    #expect(importer.step.isFinished, "\(importer.errorMessage ?? "")")
     #expect(tree(games.appendingPathComponent("Disc Game")).contains("game/nscript.dat"))
 }
 
@@ -265,8 +233,4 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     let listed = LocalArchives.scan([folder])
     #expect(listed.map(\.fileName) == ["setup_orc_game_1.0_(42).exe"])
     #expect(listed.first?.parts == 2)
-}
-
-private extension ArchiveImporter.Step {
-    var isInstallerFinished: Bool { if case .finished = self { true } else { false } }
 }

@@ -1,9 +1,7 @@
 import Foundation
-import TestSupport
 import Testing
 @testable import ArchiveImport
 
-private var fm: FileManager { .default }
 private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
 private let lzxCabinet = (try? Data(contentsOf: fixtures.appendingPathComponent("lzx.cab"))) ?? Data()
 private let expectedFiles = [
@@ -13,52 +11,13 @@ private let expectedFiles = [
     "zero": Data(count: 33000),
 ]
 
-private func scratch() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("vxacecab-\(UUID().uuidString)", isDirectory: true)
-    try fm.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
-private func tree(_ folder: URL) -> [String] {
-    (fm.enumerator(atPath: folder.path)?.allObjects as? [String] ?? []).sorted()
-}
-
-@MainActor
-private func waitForImport(_ importer: ArchiveImporter) async throws {
-    let deadline = ContinuousClock.now + .seconds(30)
-    while importer.step == .extracting || importer.step == .opening {
-        try #require(ContinuousClock.now < deadline, "import finished in time")
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    await importer.cleanedUp()
-}
-
-private func le32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
-
 private func selfExtractor(marker: String = "Software\\Enterbrain\\RPGVX2", cabinet: Data = lzxCabinet, cabinetSize: Int? = nil) -> Data {
-    var pe = Data(count: 0x400)
-    pe[0] = 0x4d
-    pe[1] = 0x5a
-    pe.replaceSubrange(0x3c..<0x40, with: le32(0x40))
-    pe.replaceSubrange(0x40..<0x44, with: Data("PE\0\0".utf8))
-    pe[0x46] = 1
-    pe.replaceSubrange(0x68..<0x6c, with: le32(0x200))
-    pe.replaceSubrange(0x6c..<0x70, with: le32(0x200))
+    var pe = minimalPE()
     let utf16 = Data(marker.utf16.flatMap { [UInt8($0 & 0xff), UInt8($0 >> 8)] })
     pe.replaceSubrange(0x200..<(0x200 + utf16.count), with: utf16)
     var body = cabinet
     if let cabinetSize { body.replaceSubrange(8..<12, with: le32(UInt32(cabinetSize))) }
     return pe + body
-}
-
-private func run(_ tool: String, _ arguments: [String]) throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: tool)
-    process.arguments = arguments
-    process.standardOutput = FileHandle.nullDevice
-    try process.run()
-    process.waitUntilExit()
-    try #require(process.terminationStatus == 0, "\(tool) \(arguments)")
 }
 
 @Test func recognizesRPGMakerVXAcesSelfExtractor() throws {
