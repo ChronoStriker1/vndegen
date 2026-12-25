@@ -179,6 +179,10 @@ bool Engine::chooseWindowMenuItem(size_t index) {
     case MenuMark::ReadSkipOn:
         kidokuSkip_ = true;
         kidokuOn_ = true;
+        if (kidoku_.empty()) {
+            if (!readFile(saveFilePath("kidoku.dat"), kidoku_) || kidoku_.empty())
+                kidoku_.assign(script_.kidokuSize(), 0);
+        }
         break;
     case MenuMark::SlowText:
     case MenuMark::NormalText:

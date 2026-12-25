@@ -528,6 +528,37 @@ static void testTickLayersOnlyStepsMspDraw() {
     vnns_set_glyph_function(nullptr, nullptr);
 }
 
+static void testKidokuOnMenuLoadsKidoku() {
+    TempDir dir("vnns-kidoku-menu");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ninsertmenu \"ReadOnly\",KIDOKUON\ngame\n*start\n"
+           "click\n`Hello`\\\nclick\nend\n";
+    size_t textPos = 0;
+    {
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        assert(engine.chooseWindowMenuItem(0));
+        assert(!engine.kidoku_.empty());
+        engine.mouseButton(1, true);
+        engine.mouseButton(1, false);
+        textPos = engine.script().lineStart(5);
+        for (int i = 0; i < 10 && !engine.isRead(textPos); i++) assert(engine.step(200));
+        assert(engine.isRead(textPos));
+        engine.saveSystemData();
+    }
+    assert(fs::exists(dir.path / "kidoku.dat"));
+    {
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        assert(engine.chooseWindowMenuItem(0));
+        assert(engine.isRead(textPos));
+    }
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -542,5 +573,6 @@ int main() {
     testVolumeRespectsChVol();
     testLuaQuotedDoubleQuotes();
     testTickLayersOnlyStepsMspDraw();
+    testKidokuOnMenuLoadsKidoku();
     return 0;
 }
