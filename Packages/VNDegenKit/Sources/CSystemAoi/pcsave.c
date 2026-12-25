@@ -858,6 +858,8 @@ bool sa_pcsave_write(SA *s, const char *path) {
         int used = 0;
         for (int sl = 0; sl < PARTY_SLOTS; sl++)
             if (p->unit[sl] && p->equip[sl] == p->itemId[i]) used++;
+        for (int j = 0; j < p->benchCount; j++)
+            if (p->bench[j].unit && p->bench[j].equip == p->itemId[i]) used++;
         size_t o = STOCK_AT + (size_t)n++ * 12;
         put(img, o, p->itemId[i]);
         put(img, o + 4, p->itemCount[i] - used);

@@ -1101,6 +1101,40 @@ static void test_extra_wheel_ignores_view_page(void) {
     sa_test_free(s);
 }
 
+static void test_pcsave_stock_counts_bench_equipped(void) {
+    char dir[] = "/tmp/satest-stock-XXXXXX";
+    assert(mkdtemp(dir));
+    SA *s1 = sa_test_new();
+    SA *s2 = sa_test_new();
+    init_many_units(s1, 2);
+    init_many_units(s2, 2);
+    sa_party_new_game(&s1->party, &s1->vfs);
+    assert(sa_party_join(&s1->party, &s1->vfs, "u2"));
+    sa_party_add_item(&s1->party, 100, 2);
+    s1->party.bench[0].equip = 100;
+
+    char *path = sa_fmt("%s/save.dat", dir);
+    assert(sa_pcsave_write(s1, path));
+    size_t packedSize = 0, rawSize = 0;
+    u8 *packed = sa_read_file(path, &packedSize);
+    assert(packed != NULL);
+    u8 *img = vnsystemaoi_unpack(packed, packedSize, &rawSize);
+    assert(img != NULL && rawSize == 1128076);
+    assert(rd32(img + 1004728 + 0) == 100);
+    assert(rd32(img + 1004728 + 4) == 1);
+    assert(rd32(img + 1004728 + 8) == 1);
+    free(img);
+    free(packed);
+
+    assert(sa_pcsave_read(s2, path));
+    assert_parties_equal(&s1->party, &s2->party);
+
+    free(path);
+    sa_test_free(s1);
+    sa_test_free(s2);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1120,6 +1154,7 @@ int main(int argc, char **argv) {
     test_failed_resume_clears_flag();
     test_extra_crafted_sam_vfs();
     test_extra_wheel_ignores_view_page();
+    test_pcsave_stock_counts_bench_equipped();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
