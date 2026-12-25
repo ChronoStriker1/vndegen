@@ -1,21 +1,14 @@
 // Parses a Wolf RPG Editor game's Data folder and prints what it holds, with a count of every event command code.
 #include "data.h"
+#include "../host_io.h"
 #include "reader.h"
 
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
 #include <map>
 
 namespace fs = std::filesystem;
 using namespace wolf;
-
-static std::vector<uint8_t> readFile(const fs::path &p) {
-    std::ifstream f(p, std::ios::binary);
-    if (!f) throw FormatError("cannot open " + p.string());
-    return {std::istreambuf_iterator<char>(f), {}};
-}
 
 static void dump(const Commands &cmds) {
     for (auto &c : cmds) {
