@@ -411,11 +411,78 @@ static void test_data_save_only_plays_done_on_success(void) {
     rm_tree(dir);
 }
 
+static void test_museum_does_not_corrupt_map_autosave_mode(void) {
+    char tmpl[] = "/tmp/bsx_museum_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    const u8 cgDat[3] = {0, 0, 0};
+    char *cgPath = bx_fmt("%s/cg.dat", dir);
+    assert(bx_write_file(cgPath, cgDat, sizeof cgDat));
+    free(cgPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(40, 20, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+
+    bx_phase_start(b, PH_TITLE);
+    assert(bx_museum_open(b));
+    b->rclick = true;
+    bx_museum_update(b);
+    assert(b->phase == PH_TITLE);
+
+    bx_phase_end(b);
+    bx_phase_start(b, PH_CUSTOM_MAP);
+    bx_autosave(b);
+
+    char *slot0 = bx_save_path(b, 0);
+    size_t sz = 0;
+    u8 *raw = bx_read_file(slot0, &sz);
+    assert(raw != NULL);
+    u32 infoLen = rd32(raw + 32);
+    u32 mode = rd32(raw + 36 + infoLen + 0x24);
+    free(raw);
+    free(slot0);
+    assert(mode == 9);
+
+    bx_phase_reset(b);
+    assert(bx_load_slot(b, 0));
+    assert(b->phase == PH_CUSTOM_MAP);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
     test_config_title_from_custom_map_returns_to_title();
     test_data_save_only_plays_done_on_success();
+    test_museum_does_not_corrupt_map_autosave_mode();
     printf("all bsx tests passed\n");
     return 0;
 }
