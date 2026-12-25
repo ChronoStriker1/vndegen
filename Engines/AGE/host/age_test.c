@@ -396,12 +396,46 @@ static void test_entry4(void) {
     rm_rf(rtDir);
 }
 
+static void test_entry5(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    u32 code[] = {
+        0xb4, 0, 1, 0, 0,
+        0xb4, 0, 2, 0, 1,
+        0xbf, 0, 1,
+        0x2,
+    };
+    const u8 badWav[] = "NOT-WAV-OR-OGG";
+    const u8 badOgg[] = "OggS-truncated";
+    size_t sn = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    ResItem items[] = {
+        {"SYSTEM4.BIN", sc, sn},
+        {"BADWAV.WAV", badWav, sizeof badWav},
+        {"BADOGG.OGG", badOgg, sizeof badOgg},
+        {"BGM001.OGG", badWav, sizeof badWav},
+    };
+    write_game(dir, "Test AGE", items, 4, NULL, 0);
+    free(sc);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry5 open");
+    if (n) {
+        vnage_frame(n, 16);
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
     test_entry2();
     test_entry3();
     test_entry4();
+    test_entry5();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -172,13 +172,13 @@ static Voice *voice_memory(u8 *data, size_t size) {
     if (size >= 4 && !memcmp(data, "OggS", 4)) {
         int err = 0;
         v->ogg = stb_vorbis_open_memory(data, (int)size, &err, NULL);
-        if (!v->ogg) { voice_free(v); return NULL; }
+        if (!v->ogg) { v->data = NULL; voice_free(v); return NULL; }
         stb_vorbis_info info = stb_vorbis_get_info(v->ogg);
         v->channels = 2;
         v->rate = (int)info.sample_rate;
         return v;
     }
-    if (!drwav_init_memory(&v->wav, data, size, NULL)) { voice_free(v); return NULL; }
+    if (!drwav_init_memory(&v->wav, data, size, NULL)) { v->data = NULL; voice_free(v); return NULL; }
     v->isWav = true;
     v->channels = v->wav.channels;
     v->rate = (int)v->wav.sampleRate;
