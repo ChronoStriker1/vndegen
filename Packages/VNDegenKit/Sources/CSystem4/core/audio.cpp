@@ -186,7 +186,7 @@ void Audio::play(int h) {
     p.paused = false;
     if (p.fadeLen == 0) p.volume = 1.0f;
 }
-void Audio::stop(int h) { WITH(h); it->second->playing = false; }
+void Audio::stop(int h) { WITH(h); it->second->playing = false; it->second->fadeLen = 0; }
 void Audio::pause(int h, bool v) { WITH(h); it->second->paused = v; }
 bool Audio::playing(int h) { WITH(h) false; return it->second->playing; }
 bool Audio::paused(int h) { WITH(h) false; return it->second->paused; }
@@ -274,7 +274,7 @@ void Audio::renderMix(float *out, int frames) {
                 }
             }
             float l, r;
-            if (!p.next(l, r)) { p.playing = false; break; }
+            if (!p.next(l, r)) { p.playing = false; p.fadeLen = 0; break; }
             float v = p.volume * group;
             out[i * 2] += l * v;
             out[i * 2 + 1] += r * v;

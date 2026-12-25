@@ -138,6 +138,29 @@ void testDamagedWavChunkOverflow() {
     check(audio.open(bad) == 0, "damaged WAV with 0xFFFFFFF8 chunk size fails cleanly without hanging");
 }
 
+void testFadeResetOnStopAndEnd() {
+    Audio audio;
+    int h = audio.open(makeConstantWav(22050, 16384));
+    audio.play(h);
+    audio.fade(h, 2000, 0, true);
+    std::vector<float> buf(26460 * 2, 0.0f);
+    audio.render(buf.data(), 11025);
+    audio.stop(h);
+    audio.play(h);
+    std::vector<float> out(64 * 2, 0.0f);
+    audio.render(out.data(), 64);
+    check(!audio.fading(h), "play after stop does not resume old fade");
+    check(std::fabs(out[10] - 0.5f) < 0.01f, "play after stop starts at full volume, got " + std::to_string(out[10]));
+
+    audio.fade(h, 2000, 0, true);
+    audio.render(buf.data(), 26460);
+    check(!audio.playing(h), "short sound ends naturally");
+    audio.play(h);
+    audio.render(out.data(), 64);
+    check(!audio.fading(h), "play after natural end does not resume old fade");
+    check(std::fabs(out[10] - 0.5f) < 0.01f, "play after natural end starts at full volume, got " + std::to_string(out[10]));
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -149,6 +172,7 @@ int main(int argc, char **argv) {
     testMixerDefault(argv[1]);
     testMasterVolume(argv[1]);
     testDamagedWavChunkOverflow();
+    testFadeResetOnStopAndEnd();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
