@@ -451,6 +451,62 @@ void testCommonSystemDataSkipUnchangedAndRoundtrip(const std::string &dir) {
           "roundtrip CommonSystemData matches every field");
 }
 
+void writeTinyMpeg(const std::string &path) {
+    std::vector<uint8_t> mpeg = {
+        0x00, 0x00, 0x01, 0xBA, 0x21, 0x00, 0x01, 0x00, 0x01, 0x80, 0x00, 0x01,
+        0x00, 0x00, 0x01, 0xE0, 0x00, 0x99,
+        0x21, 0x00, 0x01, 0x00, 0x01,
+        0x00, 0x00, 0x01, 0xB3, 0x01, 0x00, 0x10, 0x15, 0xFF, 0xFF, 0xE0, 0x28,
+    };
+    mpeg.resize(mpeg.size() + 136, 0);
+    mpeg.insert(mpeg.end(), {0x00, 0x00, 0x01, 0xB9});
+    save::writeFile(path, mpeg.data(), mpeg.size());
+}
+
+std::string readTextFile(const std::string &path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), {});
+}
+
+void testMovieClosedOnQuit(const std::string &dir) {
+    std::string sub = dir + "/movie_quit";
+    fs::create_directories(sub);
+    writeTinyMpeg(sub + "/tiny.alm");
+    std::string logA = sub + "/logA.txt", logB = sub + "/logB.txt";
+    fs::remove(logA);
+    fs::remove(logB);
+
+    {
+        Game gA(GameConfig{sub, sub, logA});
+        gA.noThread = true;
+        std::string err;
+        gA.start(err);
+        gA.vm = std::make_unique<VM>(Ain{});
+        gA.vm->rootDir = gA.vm->saveDir = sub;
+        check(callHll("DrawMovie2.Load", {{HllArg::Str, 0, 0, 0, "tiny.alm"}}) == 1, "tiny movie loads");
+        gA.step(100);
+        check(callHll("DrawMovie2.Run", {}) == 1, "tiny movie starts");
+        gA.step(100);
+        HllState::finishAll();
+        check(callHll("DrawMovie2.IsEnd", {}) == 1, "movie is closed on quit (S4_HLL_FINISH)");
+    }
+    std::string textA = readTextFile(logA);
+    check(textA.find("movie: closed after 0 s of game time") != std::string::npos,
+          "quitting game logs its own movie close figures");
+
+    {
+        Game gB(GameConfig{sub, sub, logB});
+        gB.noThread = true;
+        std::string err;
+        gB.start(err);
+        gB.vm = std::make_unique<VM>(Ain{});
+        gB.vm->rootDir = gB.vm->saveDir = sub;
+    }
+    std::string textB = readTextFile(logB);
+    check(textB.find("movie: closed") == std::string::npos,
+          "next game log contains no stale movie close figures, got: " + textB);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -471,6 +527,7 @@ int main(int argc, char **argv) {
     testMultiSpriteTextStyleRedraw(argv[1]);
     testAfaFactoryLoadArchiveBadFile(argv[1]);
     testCommonSystemDataSkipUnchangedAndRoundtrip(argv[1]);
+    testMovieClosedOnQuit(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
