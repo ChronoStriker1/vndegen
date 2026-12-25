@@ -16,7 +16,9 @@ void Surface::create(int width, int height, bool alpha) {
 }
 
 void Surface::fill(int x, int y, int fw, int fh, int r, int g, int b, int a) {
-    int x0 = std::max(0, x), y0 = std::max(0, y), x1 = std::min(w, x + fw), y1 = std::min(h, y + fh);
+    if (fw <= 0 || fh <= 0) return;
+    int x0 = std::max(0, x), y0 = std::max(0, y);
+    int x1 = int(std::min<int64_t>(w, int64_t(x) + fw)), y1 = int(std::min<int64_t>(h, int64_t(y) + fh));
     for (int yy = y0; yy < y1; yy++)
         for (int xx = x0; xx < x1; xx++) {
             uint8_t *p = at(xx, yy);

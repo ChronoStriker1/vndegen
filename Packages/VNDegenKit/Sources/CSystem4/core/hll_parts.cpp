@@ -799,7 +799,6 @@ bool getPart(const std::vector<int32_t> &in, size_t &i, int &n, Part &p) {
                 !take({&sp.sx, &sp.sy, &sp.sw, &sp.sh}) || kind < Step::Create || kind > Step::DrawCG)
                 return false;
             sp.kind = Step::Kind(kind);
-            if (sp.w < 0 || sp.h < 0 || sp.w > kMaxSide || sp.h > kMaxSide) return false;
             st.steps.push_back(std::move(sp));
         }
         if (!take({&hasBuilt})) return false;

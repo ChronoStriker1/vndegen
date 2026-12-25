@@ -295,6 +295,46 @@ void testPartsGettersDoNotCreate(const std::string &dir) {
     check(callHll("PartsEngine.IsExist", {{HllArg::Int, 502}}) == 0, "GetPartsCGName does not create part 502");
 }
 
+void testPartsSaveLoadExtremeSteps(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    g.screenW = 16;
+    g.screenH = 16;
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+
+    callHll("PartsEngine.Parts_AddCreateToPartsConstructionProcess", {{HllArg::Int, 10}, {HllArg::Int, 8}, {HllArg::Int, 8}, {HllArg::Int, 1}});
+    callHll("PartsEngine.Parts_AddFillToPartsConstructionProcess",
+            {{HllArg::Int, 10}, {HllArg::Int, 0}, {HllArg::Int, 0}, {HllArg::Int, 8}, {HllArg::Int, 8},
+             {HllArg::Int, 100}, {HllArg::Int, 150}, {HllArg::Int, 200}, {HllArg::Int, 1}});
+    callHll("PartsEngine.Parts_AddFillToPartsConstructionProcess",
+            {{HllArg::Int, 10}, {HllArg::Int, 0}, {HllArg::Int, 0}, {HllArg::Int, -1}, {HllArg::Int, 4},
+             {HllArg::Int, 10}, {HllArg::Int, 20}, {HllArg::Int, 30}, {HllArg::Int, 1}});
+    callHll("PartsEngine.Parts_AddFillToPartsConstructionProcess",
+            {{HllArg::Int, 10}, {HllArg::Int, 0}, {HllArg::Int, 0}, {HllArg::Int, 9000}, {HllArg::Int, 4},
+             {HllArg::Int, 10}, {HllArg::Int, 20}, {HllArg::Int, 30}, {HllArg::Int, 1}});
+    callHll("PartsEngine.Parts_BuildPartsConstructionProcess", {{HllArg::Int, 10}, {HllArg::Int, 1}});
+
+    int32_t arr1 = g.vm->newPage(PageKind::Array, -1, 0);
+    check(callHll("PartsEngine.Save", {{HllArg::Int, arr1}}) == 1, "PartsEngine.Save succeeds with negative/oversize steps");
+    std::vector<int32_t> saved1 = g.vm->page(arr1)->v;
+
+    callHll("PartsEngine.ReleaseAll", {});
+    check(callHll("PartsEngine.Load", {{HllArg::Int, arr1}}) == 1, "PartsEngine.Load accepts saved negative/oversize steps");
+    check(callHll("PartsEngine.Parts_GetPartsWidth", {{HllArg::Int, 10}, {HllArg::Int, 1}}) == 8 &&
+              callHll("PartsEngine.Parts_GetPartsHeight", {{HllArg::Int, 10}, {HllArg::Int, 1}}) == 8,
+          "loaded part keeps 8x8 built surface");
+
+    int32_t arr2 = g.vm->newPage(PageKind::Array, -1, 0);
+    check(callHll("PartsEngine.Save", {{HllArg::Int, arr2}}) == 1, "roundtrip PartsEngine.Save succeeds");
+    check(g.vm->page(arr2)->v == saved1, "roundtrip PartsEngine save matches every field");
+    callHll("PartsEngine.ReleaseAll", {});
+    check(callHll("PartsEngine.Load", {{HllArg::Int, arr2}}) == 1, "second PartsEngine.Load succeeds");
+
+    int32_t bad = g.vm->newPage(PageKind::Array, -1, 2);
+    check(callHll("PartsEngine.Load", {{HllArg::Int, bad}}) == 0, "corrupt PartsEngine array fails Load");
+    check(callHll("PartsEngine.IsExist", {{HllArg::Int, 10}}) == 1, "failed Load preserves existing parts");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -310,6 +350,7 @@ int main(int argc, char **argv) {
     testGlobalSaveDelegatesAndRefs(argv[1]);
     testPartsLoopCancelledBySetPartsCG(argv[1]);
     testPartsGettersDoNotCreate(argv[1]);
+    testPartsSaveLoadExtremeSteps(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
