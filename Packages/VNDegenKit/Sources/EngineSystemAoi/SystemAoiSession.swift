@@ -28,13 +28,7 @@ final class SystemAoiSession: EngineSession {
     init(_ launch: GameLaunch, root: URL) {
         self.launch = launch
         self.root = root
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "SAFRAMES", setPaused: { vnsystemaoi_set_paused($0, $1) }, close: { engine in
-            if let problem = vnsystemaoi_problem(engine) {
-                systemAoiLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vnsystemaoi_close(engine)
-        }, onExit: launch.onExit)
+        driver = FrameDriver(pacingTag: "SAFRAMES", setPaused: { vnsystemaoi_set_paused($0, $1) }, close: { vnsystemaoi_close($0) }, onExit: launch.onExit)
         view = driver.view
         frameView.onReady = { [weak self] in self?.start() }
         frameView.onPointer = { [weak self] event in

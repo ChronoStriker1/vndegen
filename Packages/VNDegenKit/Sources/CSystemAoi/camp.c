@@ -122,8 +122,6 @@ static const struct {
 } buttonAt[BUTTONS] = {{396, 598, true}, {602, 598, true}, {396, 657, true}, {602, 655, true},
                        {808, 597, false}, {808, 627, false}, {808, 657, false}, {808, 687, false}};
 
-#define NO_EDGE 0xffffffffu
-
 void sa_camp_init(SA *s) {
     Camp *c = &s->camp;
     memset(c, 0, sizeof *c);
@@ -139,8 +137,6 @@ void sa_camp_free(SA *s) {
     memset(c, 0, sizeof *c);
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 int sa_camp_points(const SA *s) { return s->vm.c[C_SGP] > 0 ? s->vm.c[C_SGP] : 0; }
 
 static bool sgp_open(const SA *s, int row) {
@@ -154,19 +150,19 @@ static int hit(SA *s, int x, int y) {
     Camp *c = &s->camp;
     if (c->skillPage) return skill_hit(s, x, y);
     if (c->confirm >= 0) {
-        if (in(x, y, RUN_X, CONFIRM_BTN_Y, RUN_W, BACK_H)) return HOVER_RUN;
-        if (in(x, y, CANCEL_X, CONFIRM_BTN_Y, BACK_W, BACK_H)) return HOVER_CANCEL;
+        if (sa_in(x, y, RUN_X, CONFIRM_BTN_Y, RUN_W, BACK_H)) return HOVER_RUN;
+        if (sa_in(x, y, CANCEL_X, CONFIRM_BTN_Y, BACK_W, BACK_H)) return HOVER_CANCEL;
         return 0;
     }
     if (c->sgpOpen) {
-        if (in(x, y, SGP_BACK_X, SGP_BACK_Y, BACK_W, BACK_H)) return HOVER_SGP_BACK;
+        if (sa_in(x, y, SGP_BACK_X, SGP_BACK_Y, BACK_W, BACK_H)) return HOVER_SGP_BACK;
         for (int i = 0; i < SGP_ROWS && i < c->sgp.rows; i++)
-            if (in(x, y, SGP_ROW_X + i / SGP_PER_COL * SGP_ROW_DX, SGP_ROW_Y + i % SGP_PER_COL * SGP_ROW_DY, SGP_ROW_W, SGP_ROW_H)) return HOVER_SGP_ROW + i;
+            if (sa_in(x, y, SGP_ROW_X + i / SGP_PER_COL * SGP_ROW_DX, SGP_ROW_Y + i % SGP_PER_COL * SGP_ROW_DY, SGP_ROW_W, SGP_ROW_H)) return HOVER_SGP_ROW + i;
         return 0;
     }
-    if (in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
     for (int i = 0; i < BUTTONS; i++)
-        if (in(x, y, buttonAt[i].x, buttonAt[i].y, buttonAt[i].big ? BIG_W : SMALL_W, buttonAt[i].big ? BIG_H : SMALL_H)) return HOVER_BUTTON + i;
+        if (sa_in(x, y, buttonAt[i].x, buttonAt[i].y, buttonAt[i].big ? BIG_W : SMALL_W, buttonAt[i].big ? BIG_H : SMALL_H)) return HOVER_BUTTON + i;
     return 0;
 }
 
@@ -190,13 +186,9 @@ static void draw_stock(SA *s, u32 *fb) {
     }
 }
 
-static void halve(u32 *fb) {
-    for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) fb[i] = 0xff000000u | (fb[i] >> 1 & 0x7f7f7fu);
-}
-
 static void draw_sgp(SA *s, u32 *fb) {
     Camp *c = &s->camp;
-    halve(fb);
+    sa_battle_shade(fb, SA_W * SA_H);
     sa_blit(fb, c->art[ART_SGP], SGP_X, SGP_Y);
     char t[16];
     snprintf(t, sizeof t, "%d", sa_camp_points(s));
@@ -217,7 +209,7 @@ static void draw_sgp(SA *s, u32 *fb) {
     sa_font_set_spacing(1);
     sa_blit_rect(fb, c->art[ART_SGP_BACK], 0, c->hover == HOVER_SGP_BACK ? BACK_H : 0, BACK_W, BACK_H, SGP_BACK_X, SGP_BACK_Y);
     if (c->confirm < 0) return;
-    halve(fb);
+    sa_battle_shade(fb, SA_W * SA_H);
     sa_blit(fb, c->art[ART_CONFIRM], CONFIRM_X, CONFIRM_Y);
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
@@ -235,13 +227,6 @@ typedef struct CampSkill {
     int member, row;
 } CampSkill;
 
-static int skill_row(const SA *s, const char *name) {
-    const Table *k = &s->battle.skills;
-    for (int i = 0; i < k->rows; i++)
-        if (!strcmp(sa_table_text(k, i, 1), name)) return i;
-    return -1;
-}
-
 static bool usable_here(const SA *s, int r) {
     const char *attribute = sa_table_text(&s->battle.skills, r, 14);
     return !strcmp(attribute, "回復");
@@ -255,19 +240,11 @@ static int camp_skills(SA *s, Member *ms, int *count, CampSkill *out) {
         if (u < 0) continue;
         bool fixed = !strncmp(sa_table_text(&s->party.units, u, 41), "固定／", strlen("固定／"));
         for (int k = 0; k < 8 && n < SK_ROWS && (!fixed || k < 1); k++) {
-            int r = skill_row(s, sa_table_text(&s->party.units, u, 41 + k * 3));
+            int r = sa_row_by_text(&s->battle.skills, 1, sa_table_text(&s->party.units, u, 41 + k * 3));
             if (r >= 0 && usable_here(s, r)) out[n++] = (CampSkill){m, r};
         }
     }
     return n;
-}
-
-static const char *attribute_order[] = {"斬", "打", "射", "無", "光", "闇", "火", "水", "土", "風", "雷", "回", "異"};
-
-static int icon_index(const char *attribute) {
-    for (int i = 0; i < 13; i++)
-        if (!strncmp(attribute, attribute_order[i], strlen(attribute_order[i]))) return i;
-    return 3;
 }
 
 static void wrap_lines(u32 *fb, const char *t, int x, int y) {
@@ -289,7 +266,7 @@ static void skill_row_draw(SA *s, u32 *fb, const Member *ms, const CampSkill *k,
     const Table *t = &s->battle.skills;
     sa_blit_rect(fb, c->art[ART_SK_ROW], 0, frame * SK_ROW_H, SK_ROW_W, SK_ROW_H, x, y);
     const Image *icons = c->art[ART_ICONS];
-    if (icons) sa_blit_rect(fb, icons, 0, icon_index(sa_table_text(t, k->row, 14)) * 20, 20, 20, x + SK_ICON_DX, y + SK_ICON_DY);
+    if (icons) sa_blit_rect(fb, icons, 0, sa_card_icon(sa_table_text(t, k->row, 14)) * 20, 20, 20, x + SK_ICON_DX, y + SK_ICON_DY);
     sa_text_draw(fb, SA_W, SA_H, sa_table_text(t, k->row, 1), -1, x + SK_NAME_DX, y + SK_NAME_DY, 16, 0x000000, NO_EDGE);
     int u = sa_party_unit_row(&s->party, ms[k->member].unit);
     sa_text_draw(fb, SA_W, SA_H, sa_table_text(&s->party.units, u, 2), -1, x + SK_OWNER_DX, y + SK_NAME_DY, 16, 0x000000, NO_EDGE);
@@ -305,7 +282,7 @@ static void draw_skills(SA *s, u32 *fb) {
     Member ms[PARTY_SLOTS + PARTY_BENCH];
     CampSkill list[SK_ROWS];
     int count, n = camp_skills(s, ms, &count, list);
-    halve(fb);
+    sa_battle_shade(fb, SA_W * SA_H);
     sa_blit(fb, c->art[ART_SK_LIST], SK_X, SK_Y);
     for (int i = 0; i < 3; i++) sa_blit_rect(fb, c->art[ART_SK_TAB0 + i], 0, 0, SK_TAB_W, SK_TAB_H, SK_TAB_X + i * SK_TAB_DX, SK_TAB_Y);
     sa_font_set_spacing(0);
@@ -319,8 +296,8 @@ static void draw_skills(SA *s, u32 *fb) {
         card = &ms[k->member];
         for (int i = 0; i < n; i++) skill_row_draw(s, fb, ms, &list[i], SK_X, SK_ROW_Y + i * SK_ROW_H, i == c->skillPick ? 3 : 0);
         sa_blit_rect(fb, c->art[ART_SK_BACK], 0, 0, BACK_W, BACK_H, BACK_X, BACK_Y);
-        halve(fb);
-        halve(fb);
+        sa_battle_shade(fb, SA_W * SA_H);
+        sa_battle_shade(fb, SA_W * SA_H);
         int frames[PARTY_SLOTS] = {0};
         if (c->hover >= HOVER_SK_UNIT && c->hover < HOVER_SK_UNIT + PARTY_SLOTS) frames[c->hover - HOVER_SK_UNIT] = TILE_LIT;
         sa_party_draw_board(&s->party, fb, sa_dungeon_platform(&s->dungeon), SK_BOARD_DX, SK_BOARD_DY, frames);
@@ -364,27 +341,27 @@ static void cast_on(SA *s, int slot) {
 static int skill_hit(SA *s, int x, int y) {
     Camp *c = &s->camp;
     if (c->skillPick < 0) {
-        if (in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_SK_BACK;
+        if (sa_in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_SK_BACK;
         Member ms[PARTY_SLOTS + PARTY_BENCH];
         CampSkill list[SK_ROWS];
         int count, n = camp_skills(s, ms, &count, list);
         for (int i = 0; i < n; i++)
-            if (in(x, y, SK_X, SK_ROW_Y + i * SK_ROW_H, SK_ROW_W, SK_ROW_H)) return HOVER_SK_ROW + i;
+            if (sa_in(x, y, SK_X, SK_ROW_Y + i * SK_ROW_H, SK_ROW_W, SK_ROW_H)) return HOVER_SK_ROW + i;
         return 0;
     }
-    if (in(x, y, SK_USE_BACK_X, SK_USE_BACK_Y, BACK_W, BACK_H)) return HOVER_SK_BACK;
+    if (sa_in(x, y, SK_USE_BACK_X, SK_USE_BACK_Y, BACK_W, BACK_H)) return HOVER_SK_BACK;
     for (int slot = 0; slot < PARTY_SLOTS; slot++) {
         if (!s->party.unit[slot]) continue;
         int cx, cy;
         sa_party_tile_center(slot, HUD_BOARD_X + SK_BOARD_DX, HUD_BOARD_Y + SK_BOARD_DY, &cx, &cy);
-        if (in(x, y, cx - UNIT_HIT_W / 2, cy - UNIT_HIT_H, UNIT_HIT_W, UNIT_HIT_H + UNIT_HIT_FOOT)) return HOVER_SK_UNIT + slot;
+        if (sa_in(x, y, cx - UNIT_HIT_W / 2, cy - UNIT_HIT_H, UNIT_HIT_W, UNIT_HIT_H + UNIT_HIT_FOOT)) return HOVER_SK_UNIT + slot;
     }
     return 0;
 }
 
 static void draw_backdrop(SA *s, u32 *fb) {
     sa_dungeon_draw(&s->dungeon, fb);
-    halve(fb);
+    sa_battle_shade(fb, SA_W * SA_H);
     s->party.sgp = sa_camp_points(s);
     sa_dungeon_draw_frame(&s->dungeon, fb, &s->party, s->vm.c[C_RANK_MAX]);
     s->party.sgp = -1;
@@ -473,10 +450,7 @@ static void use_sgp(SA *s, int row) {
     if (!sa_exp_special(s, sa_table_int(&c->sgp, row, 0), sa_table_int(&c->sgp, row, 4), sa_table_int(&c->sgp, row, 5))) return;
     s->vm.c[C_SGP] -= cost;
     sa_log(s, "special: %s", sa_table_text(&c->sgp, row, 1));
-    if (s->mode != MODE_CAMP) {
-        c->active = false;
-        return;
-    }
+    if (s->mode != MODE_CAMP) c->active = false;
 }
 
 static void press(SA *s, int button) {

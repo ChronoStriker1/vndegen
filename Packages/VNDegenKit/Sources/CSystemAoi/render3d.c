@@ -179,28 +179,13 @@ void r3_tri(R3 *r, const R3Vert *v, const Image *tex) {
     for (int i = 1; i + 1 < n; i++) raster(r, &s[0], &s[i], &s[i + 1], tex);
 }
 
-Image *sa_bmp_decode_alpha(const u8 *d, size_t n) {
-    if (n < 54 || d[0] != 'B' || d[1] != 'M' || (d[28] | d[29] << 8) != 32) return NULL;
-    u32 off = rd32(d + 10);
-    int w = (int)rd32(d + 18), h = (int)rd32(d + 22);
-    bool flip = h > 0;
-    if (h < 0) h = -h;
-    if (w <= 0 || h <= 0 || off + (size_t)w * (size_t)h * 4 > n) return NULL;
-    Image *im = sa_image_new(w, h);
-    for (int y = 0; y < h; y++) {
-        const u8 *row = d + off + (size_t)w * 4 * (size_t)(flip ? h - 1 - y : y);
-        for (int x = 0; x < w; x++) im->px[(size_t)y * w + x] = (u32)row[x * 4 + 3] << 24 | (u32)row[x * 4] << 16 | (u32)row[x * 4 + 1] << 8 | row[x * 4 + 2];
-    }
-    return im;
-}
-
-Image *sa_bmp_decode(const u8 *d, size_t n) {
+Image *sa_bmp_decode(const u8 *d, size_t n, bool alpha) {
     if (n < 54 || d[0] != 'B' || d[1] != 'M') return NULL;
     u32 off = rd32(d + 10);
     int w = (int)rd32(d + 18), h = (int)rd32(d + 22), bpp = d[28] | d[29] << 8;
     bool flip = h > 0;
     if (h < 0) h = -h;
-    if (w <= 0 || h <= 0 || (bpp != 24 && bpp != 32)) return NULL;
+    if (w <= 0 || h <= 0 || (alpha ? bpp != 32 : bpp != 24 && bpp != 32)) return NULL;
     size_t stride = ((size_t)w * (size_t)(bpp / 8) + 3) & ~(size_t)3;
     if (off + stride * (size_t)h > n) return NULL;
     Image *im = sa_image_new(w, h);
@@ -208,9 +193,11 @@ Image *sa_bmp_decode(const u8 *d, size_t n) {
         const u8 *row = d + off + stride * (size_t)(flip ? h - 1 - y : y);
         for (int x = 0; x < w; x++) {
             const u8 *p = row + (size_t)x * (size_t)(bpp / 8);
-            im->px[(size_t)y * w + x] = 0xff000000u | (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
+            u32 a = alpha ? (u32)p[3] << 24 : 0xff000000u;
+            im->px[(size_t)y * w + x] = a | (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
         }
     }
+    if (alpha) return im;
     u32 key = im->px[0];
     size_t same = 0, total = (size_t)w * (size_t)h;
     for (size_t i = 0; i < total; i++) same += im->px[i] == key;

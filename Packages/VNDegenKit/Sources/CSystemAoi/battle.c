@@ -11,7 +11,6 @@ enum {
     ART_GAUGE,
     ART_LOG,
     ART_NONE_ACTION,
-    ART_NONE_TARGET,
     ART_HP,
     ART_MP,
     ART_SLOT,
@@ -31,17 +30,14 @@ enum {
     ART_MODE0 = ART_NAMED,
     ART_AIM0 = ART_MODE0 + 7,
     ART_SIDE0 = ART_AIM0 + AIM_COUNT,
-    ART_COUNT = ART_SIDE0 + 12,
 };
 
 static const char *const artNames[ART_NAMED] = {
     "bat_a00.agf", "bat_j01.agf", "bat_j00.agf", "bat_l00.agf", "bat_l01.agf", "bat_p00.agf", "bat_m00.agf",
-    "bat_f99.agf", "bat_h99.agf", "bat_k01.agf", "bat_k02.agf", "bat_j02.agf", "bat_k03.agf", "bat_e01.agf",
+    "bat_f99.agf", "bat_k01.agf", "bat_k02.agf", "bat_j02.agf", "bat_k03.agf", "bat_e01.agf",
     "bat_e02.agf", "bat_e03.agf", "bat_g01.agf", "bat_g02.agf", "bat_g03.agf", "pun_d00.agf", "bat_p01.agf", "bat_p02.agf",
     "bat_n00.agf", "bat_k00.agf",
 };
-
-static const char *const iconOrder[] = {"斬", "打", "射", "無", "光", "闇", "火", "水", "土", "風", "雷", "回", "異"};
 
 static const int pickModes[] = {ORDER_FREE, ORDER_ATTACK, ORDER_DEFEND, ORDER_SUPPORT, ORDER_SWAP, ORDER_FLEE};
 static const int pickAims[] = {AIM_FRONT, AIM_MIDDLE, AIM_BACK, AIM_RIGHT, AIM_CENTRE, AIM_LEFT};
@@ -151,8 +147,6 @@ enum {
     PLACE_FIT = 125,
 };
 
-#define NO_EDGE 0xffffffffu
-
 static const int sideY[12] = {414, 434, 474, 494, 514, 554, 574, 594, 634, 654, 674, 694};
 
 static const struct {
@@ -176,27 +170,7 @@ typedef struct Note {
 static void opening(Battle *b);
 static void finish_check(Battle *b);
 
-static const char *text_of(const Table *t, int row, int col) { return sa_table_text(t, row, col); }
-
-static int row_by_text(const Table *t, int col, const char *s) {
-    for (int r = 0; r < t->rows; r++)
-        if (!strcmp(text_of(t, r, col), s)) return r;
-    return -1;
-}
-
-static int ability_extra(const Table *abilities, const char *name) {
-    for (int r = 0; r < abilities->rows; r++)
-        if (!strcmp(sa_table_text(abilities, r, 1), name)) return sa_table_int(abilities, r, 5);
-    return 0;
-}
-
 void sa_battle_unit_stats(const Battle *b, int row, int level, int *out) { sa_party_unit_stats(b->party, row, level, out); }
-
-static int ability_value(const Table *abilities, const char *name) {
-    for (int r = 0; r < abilities->rows; r++)
-        if (!strcmp(sa_table_text(abilities, r, 1), name)) return sa_table_int(abilities, r, 4);
-    return 0;
-}
 
 void sa_battle_position_bonus(const Battle *b, int n, const int *unitRow, const int *gridRow, const int *gridCol, int (*delta)[10]) {
     static const struct {
@@ -206,9 +180,9 @@ void sa_battle_position_bonus(const Battle *b, int n, const int *unitRow, const 
     const Table *u = &b->party->units, *a = &b->party->abilities;
     for (int i = 0; i < n; i++) memset(delta[i], 0, sizeof delta[i]);
     for (int i = 0; i < n; i++) {
-        const char *name = text_of(u, unitRow[i], 34), *slash = strstr(name, "／");
+        const char *name = sa_table_text(u, unitRow[i], 34), *slash = strstr(name, "／");
         if (!slash) continue;
-        int value = ability_value(a, name);
+        int value = sa_ability_col(a, name, 4);
         const char *range = slash + strlen("／");
         for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
             if (strncmp(name, kinds[k].stat, strlen(kinds[k].stat))) continue;
@@ -288,15 +262,6 @@ void sa_battle_free(Battle *b) {
     memset(b, 0, sizeof *b);
 }
 
-static u32 rnd(Battle *b) {
-    b->rng ^= b->rng << 13;
-    b->rng ^= b->rng >> 17;
-    b->rng ^= b->rng << 5;
-    return b->rng;
-}
-
-static int range(Battle *b, int lo, int hi) { return hi <= lo ? lo : lo + (int)(rnd(b) % (u32)(hi - lo + 1)); }
-
 static bool board_has(const Battle *b, int col) { return b->boardSize != 1 || (col >= 1 && col <= 3); }
 
 static void add_enemy(Battle *b, Vfs *vfs, int r, int row, int col) {
@@ -317,7 +282,7 @@ static void add_enemy(Battle *b, Vfs *vfs, int r, int row, int col) {
 static void pick_from_list(Battle *b, const char *list, char *out, size_t size) {
     int n = 1;
     for (const char *p = list; *p; p++) n += *p == '|';
-    int k = (int)(rnd(b) % (u32)n);
+    int k = (int)(sa_rng_next(&b->rng) % (u32)n);
     const char *p = list;
     while (k-- > 0) p = strchr(p, '|') + 1;
     const char *e = strchr(p, '|');
@@ -338,25 +303,25 @@ static void roll_cells(Battle *b, int g, int *cells) {
         int base = 18 + i * 8;
         bool used[GRID_COLS] = {false};
         for (int c = 0; c < GRID_COLS; c++) {
-            const char *k = text_of(&b->groups, g, base + c);
-            int r = *k && strcmp(k, "*") ? row_by_text(&b->party->units, 1, k) : -1;
+            const char *k = sa_table_text(&b->groups, g, base + c);
+            int r = *k && strcmp(k, "*") ? sa_row_by_text(&b->party->units, 1, k) : -1;
             if (r < 0) continue;
             cells[i * GRID_COLS + c] = sa_table_int(&b->party->units, r, 0);
             used[c] = true;
         }
-        const char *list = text_of(&b->groups, g, base + 5);
+        const char *list = sa_table_text(&b->groups, g, base + 5);
         if (!*list || !strcmp(list, "*")) continue;
-        int n = range(b, sa_table_int(&b->groups, g, base + 6), sa_table_int(&b->groups, g, base + 7));
+        int n = sa_rng_range(&b->rng, sa_table_int(&b->groups, g, base + 6), sa_table_int(&b->groups, g, base + 7));
         for (int j = 0; j < n; j++) {
             int avail[GRID_COLS], count = 0;
             for (int c = 0; c < GRID_COLS; c++)
                 if (!used[c] && board_has(b, c)) avail[count++] = c;
             if (!count) break;
-            int c = avail[rnd(b) % (u32)count];
+            int c = avail[sa_rng_next(&b->rng) % (u32)count];
             used[c] = true;
             char key[64];
             pick_from_list(b, list, key, sizeof key);
-            int r = row_by_text(&b->party->units, 1, key);
+            int r = sa_row_by_text(&b->party->units, 1, key);
             if (r >= 0) cells[i * GRID_COLS + c] = sa_table_int(&b->party->units, r, 0);
         }
     }
@@ -369,12 +334,11 @@ int sa_battle_board_size(const Battle *b, int party) {
 }
 
 bool sa_battle_roll(Battle *b, const char *group, u32 seed, int *cells) {
-    int g = row_by_text(&b->groups, 2, group);
+    int g = sa_row_by_text(&b->groups, 2, group);
     if (g < 0) return false;
     u32 keepRng = b->rng;
     int keepSize = b->boardSize;
     b->rng = seed ? seed : 0x9e3779b9u;
-    b->fadeMs = BATTLE_FADE_MS;
     b->boardSize = board_size(b, g);
     roll_cells(b, g, cells);
     b->rng = keepRng;
@@ -388,10 +352,6 @@ static void place_group(Battle *b, Vfs *vfs, int g, const int *preset) {
     else roll_cells(b, g, cells);
     for (int i = 0; i < BATTLE_CELLS; i++)
         if (cells[i] >= 0) add_enemy(b, vfs, sa_party_unit_row(b->party, cells[i]), GRID_ROWS - 1 - i / GRID_COLS, i % GRID_COLS);
-}
-
-bool sa_battle_start(Battle *b, Vfs *vfs, const char *group, const char *backdrop, u32 seed) {
-    return sa_battle_begin(b, vfs, group, NULL, backdrop ? sa_load_image(vfs, backdrop) : NULL, 0, seed);
 }
 
 void sa_battle_set_names(Battle *b, const char *dungeon, const char *floor) {
@@ -408,7 +368,7 @@ bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, I
     b->dungeonName[0] = b->floorName[0] = 0;
     b->rng = seed ? seed : 0x9e3779b9u;
     b->fadeMs = BATTLE_FADE_MS;
-    int g = row_by_text(&b->groups, 2, group);
+    int g = sa_row_by_text(&b->groups, 2, group);
     if (g < 0) {
         sa_image_free(backdrop);
         return false;
@@ -513,7 +473,7 @@ static void log_wrapped(Battle *b, const char *who, bool enemy, const char *rest
     if (*cut) log_line(b, "", enemy, cut, false);
 }
 
-static const char *name_of(Battle *b, const Fighter *f) { return text_of(&b->party->units, f->row, 2); }
+static const char *name_of(Battle *b, const Fighter *f) { return sa_table_text(&b->party->units, f->row, 2); }
 
 static bool alive(const Fighter *f) { return f->hp > 0; }
 
@@ -574,7 +534,7 @@ static int candidates(Battle *b, bool enemySide, int aim, const bool *taken, int
 static int pick_target(Battle *b, bool enemySide, int aim, const bool *taken) {
     int list[BATTLE_FIGHTERS];
     int n = candidates(b, enemySide, aim, taken, list);
-    return n ? list[rnd(b) % (u32)n] : -1;
+    return n ? list[sa_rng_next(&b->rng) % (u32)n] : -1;
 }
 
 static int most_hurt(Battle *b, bool enemySide, int aim) {
@@ -594,19 +554,19 @@ static bool wounded(Battle *b, bool enemySide) {
 }
 
 static int skill_row(Battle *b, const char *name) {
-    int r = row_by_text(&b->skills, 1, name);
-    return r >= 0 ? r : row_by_text(&b->skills, 2, name);
+    int r = sa_row_by_text(&b->skills, 1, name);
+    return r >= 0 ? r : sa_row_by_text(&b->skills, 2, name);
 }
 
-static bool for_allies(Battle *b, int s) { return !strncmp(text_of(&b->skills, s, 15), "味", strlen("味")); }
+static bool for_allies(Battle *b, int s) { return !strncmp(sa_table_text(&b->skills, s, 15), "味", strlen("味")); }
 
-static bool supportive(Battle *b, int s) { return !strcmp(text_of(&b->skills, s, 14), "回復") || for_allies(b, s); }
+static bool supportive(Battle *b, int s) { return !strcmp(sa_table_text(&b->skills, s, 14), "回復") || for_allies(b, s); }
 
 static int unit_skills(Battle *b, int unitRow, int level, int *rows, int *weights) {
     const Table *u = &b->party->units;
     int n = 0;
     for (int k = 0; k < 8; k++) {
-        const char *name = text_of(u, unitRow, 41 + k * 3);
+        const char *name = sa_table_text(u, unitRow, 41 + k * 3);
         if (!*name || !strcmp(name, "*") || !sa_party_unit_knows(b->party, unitRow, level, k)) continue;
         int r = skill_row(b, name);
         if (r < 0) continue;
@@ -625,13 +585,13 @@ static int choose_skill(Battle *b, Fighter *f, int mode) {
         bool support = supportive(b, r);
         if (mode == ORDER_ATTACK && support) continue;
         if (mode == ORDER_SUPPORT && !support) continue;
-        if (!strcmp(text_of(&b->skills, r, 14), "回復") && !wounded(b, f->enemy)) continue;
+        if (!strcmp(sa_table_text(&b->skills, r, 14), "回復") && !wounded(b, f->enemy)) continue;
         rows[n] = r;
         weights[n] = w[k] > 0 ? w[k] : 1;
         total += weights[n++];
     }
     if (!n) return mode == ORDER_SUPPORT ? choose_skill(b, f, ORDER_FREE) : -1;
-    int pick = (int)(rnd(b) % (u32)total);
+    int pick = (int)(sa_rng_next(&b->rng) % (u32)total);
     for (int i = 0; i < n; i++) {
         if (pick < weights[i]) return rows[i];
         pick -= weights[i];
@@ -655,7 +615,7 @@ static int hits_of(const char *target) {
 
 static int hit_count(Battle *b, const char *target) {
     int n = hits_of(target);
-    return n > 1 ? range(b, n > 3 ? n - 2 : 1, n) : 1;
+    return n > 1 ? sa_rng_range(&b->rng, n > 3 ? n - 2 : 1, n) : 1;
 }
 
 static bool behind(const Battle *b, const Fighter *t) {
@@ -678,7 +638,7 @@ static int equip_bonus(Battle *b, const Fighter *f, const char *attribute) {
     snprintf(key, sizeof key, "%.3s補正", physical(attribute) ? attribute : "魔");
     int bonus = 0;
     for (int col = 15; col <= 22; col++) {
-        const char *t = text_of(&b->items, r, col);
+        const char *t = sa_table_text(&b->items, r, col);
         const char *p = strstr(t, key);
         if (p) bonus += atoi(p + strlen(key));
     }
@@ -690,8 +650,8 @@ static int substitute(Battle *b, int target) {
     for (int i = 0; i < b->count; i++) {
         const Fighter *c = &b->f[i];
         if (i == target || c->enemy != t->enemy || !alive(c) || c->hp <= t->hp) continue;
-        if (strcmp(text_of(&b->party->units, c->row, 34), "身代わり")) continue;
-        if ((int)(rnd(b) % 100) < SUBSTITUTE_CHANCE) return i;
+        if (strcmp(sa_table_text(&b->party->units, c->row, 34), "身代わり")) continue;
+        if ((int)(sa_rng_next(&b->rng) % 100) < SUBSTITUTE_CHANCE) return i;
     }
     return -1;
 }
@@ -699,16 +659,16 @@ static int substitute(Battle *b, int target) {
 static void use_skill(Battle *b, int who, int s, int aim) {
     Fighter *f = &b->f[who];
     char line[128];
-    snprintf(line, sizeof line, "の%s", text_of(&b->skills, s, 2));
+    snprintf(line, sizeof line, "の%s", sa_table_text(&b->skills, s, 2));
     log_line(b, name_of(b, f), f->enemy, line, false);
     f->mp -= sa_table_int(&b->skills, s, 13);
-    const char *attribute = text_of(&b->skills, s, 14);
-    const char *target = text_of(&b->skills, s, 15);
+    const char *attribute = sa_table_text(&b->skills, s, 14);
+    const char *target = sa_table_text(&b->skills, s, 15);
     int lo = sa_table_int(&b->skills, s, 17), hi = sa_table_int(&b->skills, s, 18);
     if (!strcmp(attribute, "回復")) {
         int t = most_hurt(b, f->enemy, aim);
         if (t < 0) t = who;
-        int heal = range(b, lo, hi);
+        int heal = sa_rng_range(&b->rng, lo, hi);
         Fighter *tf = &b->f[t];
         tf->hp = tf->hp + heal > tf->maxHp ? tf->maxHp : tf->hp + heal;
         snprintf(line, sizeof line, "の体力が%d回復", heal);
@@ -725,12 +685,12 @@ static void use_skill(Battle *b, int who, int s, int aim) {
         taken[t] = true;
         Fighter *tf = &b->f[t];
         int accuracy = sa_table_int(&b->skills, s, 16) - tf->stat[STAT_EVASION];
-        if ((int)(rnd(b) % 100) >= accuracy) {
+        if ((int)(sa_rng_next(&b->rng) % 100) >= accuracy) {
             notes[n++] = (Note){t, -1};
             continue;
         }
         bool phys = physical(attribute);
-        int raw = range(b, lo, hi) + f->stat[phys ? STAT_ATTACK : STAT_MAGIC];
+        int raw = sa_rng_range(&b->rng, lo, hi) + f->stat[phys ? STAT_ATTACK : STAT_MAGIC];
         if (!f->enemy) raw = raw * (100 + equip_bonus(b, f, attribute)) / 100;
         int damage = raw - (phys ? tf->stat[STAT_DEFENCE] + (tf->guard ? GUARD_DEFENCE : 0) : tf->stat[STAT_RESIST]);
         if (behind(b, tf)) damage /= 2;
@@ -773,13 +733,13 @@ static int opening_blocker(Battle *b, bool targetEnemy, int *cut) {
     for (int i = 0; i < b->count; i++) {
         const Fighter *f = &b->f[i];
         if (f->enemy != targetEnemy || !alive(f)) continue;
-        const char *name = text_of(&b->party->units, f->row, 34);
+        const char *name = sa_table_text(&b->party->units, f->row, 34);
         if (!strcmp(name, "先制攻撃無効化")) {
             *cut = 100;
             return i;
         }
-        if (!strcmp(name, "先制攻撃迎撃") && (int)(rnd(b) % 100) < ability_value(&b->party->abilities, name)) {
-            *cut = ability_extra(&b->party->abilities, name);
+        if (!strcmp(name, "先制攻撃迎撃") && (int)(sa_rng_next(&b->rng) % 100) < sa_ability_col(&b->party->abilities, name, 4)) {
+            *cut = sa_ability_col(&b->party->abilities, name, 5);
             return i;
         }
     }
@@ -787,13 +747,13 @@ static int opening_blocker(Battle *b, bool targetEnemy, int *cut) {
 }
 
 static void opening_hit(Battle *b, const Opener *o) {
-    int power = ability_value(&b->party->abilities, o->ability);
+    int power = sa_ability_col(&b->party->abilities, o->ability, 4);
     if (power <= 0 || !count_side(b, !o->enemy)) return;
     log_line(b, o->name, o->enemy, "の自動攻撃", false);
     int cut = 0, blocker = opening_blocker(b, !o->enemy, &cut);
     if (blocker >= 0) {
         const Fighter *bf = &b->f[blocker];
-        log_line(b, name_of(b, bf), bf->enemy, strcmp(text_of(&b->party->units, bf->row, 34), "先制攻撃無効化") ? "が迎撃" : "が無効化", true);
+        log_line(b, name_of(b, bf), bf->enemy, strcmp(sa_table_text(&b->party->units, bf->row, 34), "先制攻撃無効化") ? "が迎撃" : "が無効化", true);
         power -= power * cut / 100;
     }
     int targets[BATTLE_FIGHTERS], n = 0, fallen[BATTLE_FIGHTERS], falls = 0;
@@ -820,17 +780,17 @@ static void opening(Battle *b) {
     int n = 0;
     for (int i = 0; i < b->count; i++) {
         const Fighter *f = &b->f[i];
-        const char *name = text_of(u, f->row, 34);
+        const char *name = sa_table_text(u, f->row, 34);
         for (size_t k = 0; k < sizeof field / sizeof field[0]; k++)
             if (alive(f) && !strcmp(name, field[k])) list[n++] = (Opener){name_of(b, f), name, f->enemy, f->stat[STAT_SPEED]};
     }
     for (int i = 0; i < b->party->benchCount; i++) {
         const Bench *m = &b->party->bench[i];
         int r = m->tile >= 0 && m->hp > 0 ? sa_party_unit_row(b->party, m->unit) : -1;
-        if (r < 0 || strcmp(text_of(u, r, 35), "忍び寄る者")) continue;
+        if (r < 0 || strcmp(sa_table_text(u, r, 35), "忍び寄る者")) continue;
         int v[10];
         sa_party_unit_stats(b->party, r, m->level > 0 ? m->level : 1, v);
-        list[n++] = (Opener){text_of(u, r, 2), "忍び寄る者", false, v[2 + STAT_SPEED] + m->trained[2 + STAT_SPEED]};
+        list[n++] = (Opener){sa_table_text(u, r, 2), "忍び寄る者", false, v[2 + STAT_SPEED] + m->trained[2 + STAT_SPEED]};
     }
     for (int i = 1; i < n; i++)
         for (int j = i; j > 0 && list[j].speed > list[j - 1].speed; j--) {
@@ -905,7 +865,7 @@ void sa_battle_roll_order(Battle *b) {
     for (int i = 0; i < b->orderCount; i++)
         for (int j = i + 1; j < b->orderCount; j++) {
             int a = b->order[i], c = b->order[j];
-            int sa = b->f[a].stat[STAT_SPEED] * 4 + (int)(rnd(b) % 4), sc = b->f[c].stat[STAT_SPEED] * 4 + (int)(rnd(b) % 4);
+            int sa = b->f[a].stat[STAT_SPEED] * 4 + (int)(sa_rng_next(&b->rng) % 4), sc = b->f[c].stat[STAT_SPEED] * 4 + (int)(sa_rng_next(&b->rng) % 4);
             if (sc > sa) {
                 b->order[i] = c;
                 b->order[j] = a;
@@ -937,11 +897,11 @@ static bool has_tag(const char *list, const char *tag) {
 int sa_item_pick(const Table *items, const char *table, u32 roll) {
     int total = 0;
     for (int r = 0; r < items->rows; r++)
-        if (has_tag(text_of(items, r, 30), table)) total += sa_table_int(items, r, 31);
+        if (has_tag(sa_table_text(items, r, 30), table)) total += sa_table_int(items, r, 31);
     if (total <= 0) return -1;
     int pick = (int)(roll % (u32)total);
     for (int r = 0; r < items->rows; r++) {
-        if (!has_tag(text_of(items, r, 30), table)) continue;
+        if (!has_tag(sa_table_text(items, r, 30), table)) continue;
         pick -= sa_table_int(items, r, 31);
         if (pick < 0) return r;
     }
@@ -949,14 +909,14 @@ int sa_item_pick(const Table *items, const char *table, u32 roll) {
 }
 
 static void drop_item(Battle *b, const char *table) {
-    int r = sa_item_pick(&b->items, table, rnd(b));
+    int r = sa_item_pick(&b->items, table, sa_rng_next(&b->rng));
     if (r < 0) return;
-    snprintf(b->gainItem, sizeof b->gainItem, "%s", text_of(&b->items, r, 1));
+    snprintf(b->gainItem, sizeof b->gainItem, "%s", sa_table_text(&b->items, r, 1));
     sa_party_add_item(b->party, sa_table_int(&b->items, r, 0), 1);
 }
 
 int sa_battle_exp_needed(const Battle *b, int unitRow, int level) {
-    int r = row_by_text(&b->lvup, 1, text_of(&b->party->units, unitRow, 19));
+    int r = sa_row_by_text(&b->lvup, 1, sa_table_text(&b->party->units, unitRow, 19));
     int base = r >= 0 ? sa_table_int(&b->lvup, r, 2) : 0;
     return base > 0 ? base + sa_table_int(&b->lvup, r, 3) * level * (level - 1) : 0;
 }
@@ -968,7 +928,7 @@ static void reward(Battle *b) {
         if (b->f[i].enemy) rows[n++] = b->f[i].row;
     sa_reward_roll(&b->reward, g, b->group, &b->party->units, rows, n, &b->rng);
     b->gainItem[0] = 0;
-    if ((int)(rnd(b) % 100) < sa_table_int(g, b->group, 65)) drop_item(b, text_of(g, b->group, 67));
+    if ((int)(sa_rng_next(&b->rng) % 100) < sa_table_int(g, b->group, 65)) drop_item(b, sa_table_text(g, b->group, 67));
     for (int i = 0; i < b->count; i++) {
         Fighter *f = &b->f[i];
         if (f->enemy || !alive(f)) continue;
@@ -1047,8 +1007,6 @@ bool sa_battle_tick(Battle *b, u32 ms) {
     return changed;
 }
 
-static bool inside(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int label_x(int slot) { return (slot >= PARTY_FRONT ? FORWARD_X : BACKS_X) + SLOT_X + slot % 3 * SLOT_PITCH; }
 
 static int box_x(int slot) { return (slot >= PARTY_FRONT ? FORWARD_X : BACKS_X) + BOX_X + slot % 3 * SLOT_PITCH; }
@@ -1124,19 +1082,19 @@ static int hit(Battle *b, int x, int y) {
     if (b->picker) {
         int px = pick_x(b), top = pick_top(b);
         for (int i = 0; i < b->pickCount; i++)
-            if (inside(x, y, px, top + i * PICK_ROW, PICK_W, PICK_ROW)) return HOVER_PICK + i;
+            if (sa_in(x, y, px, top + i * PICK_ROW, PICK_W, PICK_ROW)) return HOVER_PICK + i;
         return 0;
     }
     if (b->acting) return 0;
-    if (inside(x, y, START_X, START_Y, START_W, START_H)) return HOVER_START;
-    if (inside(x, y, AUTO_X, TOGGLE_Y, TOGGLE_W, TOGGLE_H)) return HOVER_AUTO;
-    if (inside(x, y, GAUGE_X, TOGGLE_Y, TOGGLE_W, TOGGLE_H)) return HOVER_GAUGE;
+    if (sa_in(x, y, START_X, START_Y, START_W, START_H)) return HOVER_START;
+    if (sa_in(x, y, AUTO_X, TOGGLE_Y, TOGGLE_W, TOGGLE_H)) return HOVER_AUTO;
+    if (sa_in(x, y, GAUGE_X, TOGGLE_Y, TOGGLE_W, TOGGLE_H)) return HOVER_GAUGE;
     for (int i = 0; i < 12; i++)
-        if (inside(x, y, SIDE_X, sideY[i], SIDE_W, SIDE_H)) return HOVER_SIDE + i;
+        if (sa_in(x, y, SIDE_X, sideY[i], SIDE_W, SIDE_H)) return HOVER_SIDE + i;
     for (int s = 0; s < PARTY_SLOTS; s++) {
         if (!b->party->unit[s]) continue;
-        if (inside(x, y, label_x(s), LABEL_Y, LABEL_W, LABEL_H)) return HOVER_LABEL + s * 2;
-        if (inside(x, y, label_x(s), TARGET_Y, LABEL_W, LABEL_H)) return HOVER_LABEL + s * 2 + 1;
+        if (sa_in(x, y, label_x(s), LABEL_Y, LABEL_W, LABEL_H)) return HOVER_LABEL + s * 2;
+        if (sa_in(x, y, label_x(s), TARGET_Y, LABEL_W, LABEL_H)) return HOVER_LABEL + s * 2 + 1;
     }
     return 0;
 }
@@ -1221,13 +1179,6 @@ static void draw_log(Battle *b, u32 *fb) {
     sa_font_set_spacing(1);
 }
 
-static int icon_of(Battle *b, int skill) {
-    const char *a = text_of(&b->skills, skill, 14);
-    for (size_t i = 0; i < sizeof iconOrder / sizeof iconOrder[0]; i++)
-        if (!strncmp(a, iconOrder[i], strlen(iconOrder[i]))) return (int)i;
-    return 3;
-}
-
 static void label_text(u32 *fb, const char *name, int x, int y) {
     sa_font_set_spacing(4);
     int w = sa_text_width(name, -1, SKILL_SIZE);
@@ -1237,8 +1188,8 @@ static void label_text(u32 *fb, const char *name, int x, int y) {
 
 static void draw_skill_button(Battle *b, u32 *fb, int skill, int x, int y, bool lit) {
     sa_blit_rect(fb, b->art[ART_NONE_ACTION], 0, lit ? LABEL_H : 0, LABEL_W, LABEL_H, x, y);
-    sa_blit_rect(fb, b->art[ART_ICONS], 0, icon_of(b, skill) * ICON, ICON, ICON, x - 1, y - 1);
-    label_text(fb, text_of(&b->skills, skill, 2), x, y);
+    sa_blit_rect(fb, b->art[ART_ICONS], 0, sa_card_icon(sa_table_text(&b->skills, skill, 14)) * ICON, ICON, ICON, x - 1, y - 1);
+    label_text(fb, sa_table_text(&b->skills, skill, 2), x, y);
     char n[8];
     snprintf(n, sizeof n, "%d", sa_table_int(&b->skills, skill, 13));
     sa_text_draw(fb, SA_W, SA_H, n, -1, x + LABEL_W - 4 - sa_text_width(n, -1, 14), y + 3, 14, 0xc0c0c0, NO_EDGE);
@@ -1445,13 +1396,5 @@ static void draw_screen(Battle *b, u32 *fb) {
 
 void sa_battle_draw(Battle *b, u32 *fb) {
     draw_screen(b, fb);
-    if (b->from && b->fadeMs < BATTLE_FADE_MS) {
-        u32 a = b->fadeMs * 256 / BATTLE_FADE_MS;
-        for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) {
-            u32 p = fb[i], q = b->from->px[i];
-            u32 rb = (((p & 0xff00ff) * a + (q & 0xff00ff) * (256 - a)) >> 8) & 0xff00ff;
-            u32 g = (((p & 0xff00) * a + (q & 0xff00) * (256 - a)) >> 8) & 0xff00;
-            fb[i] = 0xff000000u | rb | g;
-        }
-    }
+    if (b->from && b->fadeMs < BATTLE_FADE_MS) sa_blend_fb(fb, b->from->px, (size_t)SA_W * SA_H, b->fadeMs * 256 / BATTLE_FADE_MS);
 }

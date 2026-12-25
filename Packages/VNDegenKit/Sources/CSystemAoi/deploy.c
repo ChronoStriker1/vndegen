@@ -97,7 +97,6 @@ enum {
     DISMISS_Y = 675,
     DISMISS_W = 180,
     DISMISS_H = 27,
-    INFO_X = 9,
     INFO_RIGHT = 222,
     INFO_Y = 31,
     INFO_DY = 20,
@@ -156,8 +155,6 @@ int sa_deploy_appointed(const SA *s, const char *name) {
     return unit != s->town.placedAtOpen[k] ? unit : 0;
 }
 
-#define NO_EDGE 0xffffffffu
-
 void sa_deploy_init(Deploy *d, Vfs *vfs) {
     memset(d, 0, sizeof *d);
     for (int i = 0; i < ART_COUNT; i++) d->art[i] = sa_load_image(vfs, artNames[i]);
@@ -185,8 +182,6 @@ void sa_deploy_open(SA *s) {
     s->mode = MODE_DEPLOY;
     s->dirty = true;
 }
-
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
 
 static int main_x(int i) { return MAIN_X + i % 3 * MAIN_DX; }
 
@@ -231,38 +226,30 @@ static bool on_tile(const Image *im, int fx, int fy, int x0, int y0, int x, int 
 
 static int hit(SA *s, int x, int y) {
     Deploy *d = &s->deploy;
-    if (in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
     if (posts_open(s) && !s->camp.active)
         for (int t = TAB_LIST; t <= TAB_FORM; t++)
-            if (in(x, y, TAB_X + t * TAB_DX, TAB_Y - 1, TAB_W, TAB_H)) return HOVER_TAB + t;
+            if (sa_in(x, y, TAB_X + t * TAB_DX, TAB_Y - 1, TAB_W, TAB_H)) return HOVER_TAB + t;
     if (d->tab == TAB_LIST) {
-        if (in(x, y, DISMISS_X, DISMISS_Y, DISMISS_W, DISMISS_H)) return HOVER_DISMISS;
+        if (sa_in(x, y, DISMISS_X, DISMISS_Y, DISMISS_W, DISMISS_H)) return HOVER_DISMISS;
         for (int post = 1; post <= POST_ROWS; post++)
-            if (post_row_open(s, post) && in(x, y, PLIST_X, PLIST_ROW_Y + (post - 1) * PLIST_ROW_H, PLIST_W, PLIST_ROW_H)) return HOVER_POST + post;
-        int keys[PARTY_SLOTS + PARTY_BENCH], n = rows(s, keys);
-        for (int i = 0; i < n && i < ROWS; i++)
-            if (in(x, y, LIST_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_ROW + i;
-        return -1;
-    }
-    if (d->tab == TAB_ORG) {
-        if (in(x, y, DISMISS_X, DISMISS_Y, DISMISS_W, DISMISS_H)) return HOVER_DISMISS;
+            if (post_row_open(s, post) && sa_in(x, y, PLIST_X, PLIST_ROW_Y + (post - 1) * PLIST_ROW_H, PLIST_W, PLIST_ROW_H)) return HOVER_POST + post;
+    } else if (d->tab == TAB_ORG) {
+        if (sa_in(x, y, DISMISS_X, DISMISS_Y, DISMISS_W, DISMISS_H)) return HOVER_DISMISS;
         for (int i = 0; i < ORG_POSTS; i++)
             if (on_tile(d->art[ART_POST_TILE], 0, 0, orgTile[i].x, orgTile[i].y, x, y)) return HOVER_POST + orgTile[i].post;
         for (int i = 0; i < MAZE_TILES; i++)
             if (maze_tile_open(s, i) && on_tile(d->art[ART_MAZE_TILE], 0, 0, mazeTile[i].x, mazeTile[i].y, x, y)) return HOVER_POST + mazeTile[i].post;
-        int keys[PARTY_SLOTS + PARTY_BENCH], n = rows(s, keys);
-        for (int i = 0; i < n && i < ROWS; i++)
-            if (in(x, y, LIST_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_ROW + i;
-        return -1;
+    } else {
+        if (sa_in(x, y, FIRE_X, FIRE_Y, TILE_W, TILE_H)) return HOVER_FIRE;
+        for (int i = 0; i < 6; i++)
+            if (sa_in(x, y, main_x(i), main_y(i), TILE_W, TILE_H)) return HOVER_MAIN + i;
+        for (int i = 0; i < BENCH_SLOTS; i++)
+            if (sa_in(x, y, BENCH_X + i * BENCH_DX, BENCH_Y, TILE_W, TILE_H)) return HOVER_BENCH + i;
     }
-    if (in(x, y, FIRE_X, FIRE_Y, TILE_W, TILE_H)) return HOVER_FIRE;
-    for (int i = 0; i < 6; i++)
-        if (in(x, y, main_x(i), main_y(i), TILE_W, TILE_H)) return HOVER_MAIN + i;
-    for (int i = 0; i < BENCH_SLOTS; i++)
-        if (in(x, y, BENCH_X + i * BENCH_DX, BENCH_Y, TILE_W, TILE_H)) return HOVER_BENCH + i;
     int keys[PARTY_SLOTS + PARTY_BENCH], n = rows(s, keys);
     for (int i = 0; i < n && i < ROWS; i++)
-        if (in(x, y, LIST_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_ROW + i;
+        if (sa_in(x, y, LIST_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_ROW + i;
     return -1;
 }
 
@@ -304,7 +291,6 @@ static void apply_post(SA *s, int from, int to) {
     if (!unit || !is_post(to)) return;
     if (is_main(from)) {
         if (!sa_party_bench(p, mainSlot[from - HOVER_MAIN])) return;
-        p->bench[p->benchCount - 1].tile = -1;
     } else if (!is_post(from)) {
         int b = bench_index(s, from);
         if (b >= 0) p->bench[b].tile = -1;
@@ -331,7 +317,7 @@ static void apply(SA *s, int from, int to) {
     }
     int b = bench_index(s, from);
     if (to == HOVER_FIRE) {
-        if (is_main(from) && sa_party_bench(p, mainSlot[from - HOVER_MAIN])) p->bench[p->benchCount - 1].tile = -1;
+        if (is_main(from)) sa_party_bench(p, mainSlot[from - HOVER_MAIN]);
         else if (b >= 0) p->bench[b].tile = -1;
         return;
     }
@@ -531,22 +517,17 @@ static void draw_org(SA *s, u32 *fb) {
     int focus = is_post(d->hover) ? d->hover : is_post(d->picked) ? d->picked : -1;
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
-    if (focus > 0) {
-        int post = focus - HOVER_POST, unit = p->post[post], r = unit ? sa_party_unit_row(p, unit) : -1;
-        info_line(fb, sa_table_text(&p->positions, post, 0), INFO_Y);
-        if (r >= 0) {
-            char v[16];
-            int gov[2], tone[2];
-            sa_deploy_govern(p, unit, post, gov, tone);
-            info_line(fb, sa_table_text(&p->units, r, 2), INFO_Y + INFO_DY);
-            snprintf(v, sizeof v, "%d", gov[0]);
-            info_line(fb, v, INFO_Y + 2 * INFO_DY);
-            snprintf(v, sizeof v, "%d", gov[1]);
-            info_line(fb, v, INFO_Y + 3 * INFO_DY);
-        } else {
-            info_line(fb, "--", INFO_Y + 2 * INFO_DY);
-            info_line(fb, "--", INFO_Y + 3 * INFO_DY);
-        }
+    int post = focus > 0 ? focus - HOVER_POST : 0, unit = post ? p->post[post] : 0, r = unit ? sa_party_unit_row(p, unit) : -1;
+    if (post) info_line(fb, sa_table_text(&p->positions, post, 0), INFO_Y);
+    if (r >= 0) {
+        char v[16];
+        int gov[2], tone[2];
+        sa_deploy_govern(p, unit, post, gov, tone);
+        info_line(fb, sa_table_text(&p->units, r, 2), INFO_Y + INFO_DY);
+        snprintf(v, sizeof v, "%d", gov[0]);
+        info_line(fb, v, INFO_Y + 2 * INFO_DY);
+        snprintf(v, sizeof v, "%d", gov[1]);
+        info_line(fb, v, INFO_Y + 3 * INFO_DY);
     } else {
         info_line(fb, "--", INFO_Y + 2 * INFO_DY);
         info_line(fb, "--", INFO_Y + 3 * INFO_DY);
@@ -609,10 +590,7 @@ static void draw_list(SA *s, u32 *fb) {
     sa_card_draw(s, fb, shown, CARD_X, CARD_Y);
     if (d->tab == TAB_FORM) sa_party_draw_diorama(p, fb, s->vm.c[C_RANK_MAX], s->camp.active ? sa_dungeon_platform(&s->dungeon) : d->art[ART_PLATFORM]);
     sa_blit_rect(fb, d->art[ART_BACK], 0, d->hover == HOVER_BACK ? BTN_H : 0, BTN_W, BTN_H, BACK_X, BACK_Y);
-    int held = 0;
-    if (is_post(d->picked)) held = p->post[d->picked - HOVER_POST];
-    else if (is_main(d->picked)) held = p->unit[mainSlot[d->picked - HOVER_MAIN]];
-    else if (bench_index(s, d->picked) >= 0) held = p->bench[bench_index(s, d->picked)].unit;
+    int held = unit_of(s, d->picked);
     if (held) held_sprite(s, fb, held, s->mouseX, s->mouseY);
     if (d->overRank) {
         sa_dim(fb);

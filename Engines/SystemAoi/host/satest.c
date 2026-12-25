@@ -1212,8 +1212,8 @@ static void test_malformed_wav_no_hang(void) {
         Vfs v;
         if (!sa_vfs_open(&v, dir)) _exit(2);
         Mixer *m = sa_mixer_new(44100, &v);
-        sa_play(m, CH_SE, 0, "bad.wav", false);
-        bool playing = sa_playing(m, CH_SE, 0);
+        sa_play(m, CH_SE, "bad.wav");
+        bool playing = sa_playing(m, CH_SE);
         sa_mixer_free(m);
         sa_vfs_close(&v);
         _exit(playing ? 3 : 0);

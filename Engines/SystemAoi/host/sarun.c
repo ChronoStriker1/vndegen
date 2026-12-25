@@ -38,7 +38,6 @@ int main(int argc, char **argv) {
     movies.open = (void *(*)(VNSystemAoiMovieRead, void *, uint64_t, int, VNSystemAoiMovieInfo *, char *, size_t))vnffmovie_open;
     movies.frame = (const uint8_t *(*)(void *, double, int *, int *))vnffmovie_frame;
     movies.audio = (size_t(*)(void *, float *, size_t))vnffmovie_audio;
-    movies.seek = (void (*)(void *, double))vnffmovie_seek;
     movies.close = (void (*)(void *))vnffmovie_close;
     cfg.movies = &movies;
 #endif
