@@ -548,6 +548,7 @@ void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log);
 void backlog_forget_obj(N2 *n, Obj *o);
 void backlog_add(N2 *n, const char *text, const char *voice);
 void backlog_clear(N2 *n);
+void backlog_free(N2 *n);
 int backlog_count(N2 *n);
 Buf backlog_save(N2 *n, bool dropLast);
 void backlog_load(N2 *n, const u8 *d, size_t size);

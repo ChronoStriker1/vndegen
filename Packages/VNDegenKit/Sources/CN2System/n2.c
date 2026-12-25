@@ -338,6 +338,8 @@ void vnn2_close(VNN2 *n) {
     map_free(&n->imageCache, img_free_v);
     map_free(&n->ini, free);
     map_free(&n->pressedButtons, NULL);
+    map_free(&n->conquest, NULL);
+    backlog_free(n);
     for (int i = 0; i < n->shortcutCount; i++) free(n->shortcuts[i].script);
     if (n->mixer) mixer_free(n->mixer);
     if (n->font) font_close(n->font);

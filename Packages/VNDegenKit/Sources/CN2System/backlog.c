@@ -124,6 +124,13 @@ void backlog_clear(N2 *n) {
     free_rows(b);
 }
 
+void backlog_free(N2 *n) {
+    if (!n->backlog) return;
+    backlog_clear(n);
+    free(n->backlog);
+    n->backlog = NULL;
+}
+
 int backlog_count(N2 *n) {
     struct Backlog *b = bl(n);
     if (b->view && b->closed) return 0;
