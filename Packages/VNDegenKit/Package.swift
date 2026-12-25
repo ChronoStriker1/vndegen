@@ -226,7 +226,7 @@ let package = Package(
         .target(name: "RuntimePackages", dependencies: ["VNCore", "CLzmaDec"], exclude: ["CLzmaDec", "LICENSES.md", "LICENSE-innoextract.txt", "LICENSE-LZMA-SDK.txt"]),
         // Tests read fixtures by file path, so SwiftPM must not treat them as resources.
         // Where tests make their fixture folders. See TestFolders.
-        .target(name: "TestSupport", dependencies: ["CLzmaDec"], path: "Tests/TestSupport"),
+        .target(name: "TestSupport", dependencies: ["CLzmaDec", "VNCore"], path: "Tests/TestSupport"),
         .testTarget(name: "VNCoreTests", dependencies: ["VNCore", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "WebRuntimeTests", dependencies: ["WebRuntime", "VNCore", "FontPack", "CVNAlpha", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "EngineRPGMakerTests", dependencies: ["EngineRPGMaker", "WebRuntime", "TestSupport"], exclude: ["Fixtures"]),
@@ -271,7 +271,7 @@ let package = Package(
         .testTarget(name: "EngineUnityTests", dependencies: ["EngineUnity", "RegistryFile", "TestSupport"]),
         .testTarget(name: "RegistryFileTests", dependencies: ["RegistryFile"], exclude: ["Fixtures"]),
         .testTarget(name: "FontPackTests", dependencies: ["FontPack", "TestSupport"]),
-        .testTarget(name: "FrameHostTests", dependencies: ["FrameHost"]),
+        .testTarget(name: "FrameHostTests", dependencies: ["FrameHost", "TestSupport"]),
     ],
     cxxLanguageStandard: .cxx17
 )
