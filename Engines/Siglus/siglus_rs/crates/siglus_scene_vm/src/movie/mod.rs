@@ -1087,7 +1087,7 @@ impl MovieManager {
             state.movie.seek(timer_ms);
         }
         state.last_timer_ms = timer_ms;
-        let (fresh, _ended) = state.movie.frame(timer_ms);
+        let (fresh, ended) = state.movie.frame(timer_ms);
         let decoded_now = fresh.is_some();
         if let Some(frame) = fresh {
             state.frame = Some(Arc::new(frame));
@@ -1096,7 +1096,10 @@ impl MovieManager {
         let Some(frame) = state.frame.clone() else {
             return Ok(None);
         };
-        let total_ms = state.movie.duration_ms();
+        let total_ms = state
+            .movie
+            .duration_ms()
+            .or_else(|| (!loop_flag && ended).then(|| timer_ms.max(1)));
         let info = state.movie.info;
         Ok(Some(MovieStreamFrame {
             frame,
@@ -6299,5 +6302,94 @@ mod wmv_movie_adapter_tests {
     #[test]
     fn frame_duration_uses_median_positive_pts_delta() {
         assert_eq!(wmv_frame_duration_ms(&[0, 40, 80, 200]), Some(40));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn host_movie_without_duration_reports_total_when_decoder_ends() {
+        use super::{HostMovieApi, HostMovieInfo, MovieManager, ReadFn, set_host_movie_api};
+        use std::ffi::{c_char, c_int, c_void};
+        static PIXELS: [u8; 16] = [255; 16];
+
+        unsafe extern "C" fn mock_open(
+            _read: ReadFn,
+            _user: *mut c_void,
+            _size: u64,
+            looping: c_int,
+            info: *mut HostMovieInfo,
+            _err: *mut c_char,
+            _err_len: usize,
+        ) -> *mut c_void {
+            unsafe {
+                *info = HostMovieInfo {
+                    width: 2,
+                    height: 2,
+                    fps: 30.0,
+                    duration: 0.0,
+                    audio_rate: 0,
+                    audio_channels: 0,
+                };
+            }
+            Box::into_raw(Box::new(looping != 0)) as *mut c_void
+        }
+
+        unsafe extern "C" fn mock_frame(
+            handle: *mut c_void,
+            time: f64,
+            changed: *mut c_int,
+            ended: *mut c_int,
+        ) -> *const u8 {
+            let looping = unsafe { *(handle as *const bool) };
+            if !looping && time >= 0.5 {
+                unsafe {
+                    *changed = 0;
+                    *ended = 1;
+                }
+                return std::ptr::null();
+            }
+            unsafe {
+                *changed = 1;
+                *ended = 0;
+            }
+            PIXELS.as_ptr()
+        }
+
+        unsafe extern "C" fn mock_audio(_: *mut c_void, _: *mut f32, _: usize) -> usize {
+            0
+        }
+        unsafe extern "C" fn mock_seek(_: *mut c_void, _: f64) {}
+        unsafe extern "C" fn mock_close(handle: *mut c_void) {
+            unsafe {
+                drop(Box::from_raw(handle as *mut bool));
+            }
+        }
+
+        set_host_movie_api(HostMovieApi {
+            open: mock_open,
+            frame: mock_frame,
+            audio: mock_audio,
+            seek: mock_seek,
+            close: mock_close,
+        });
+
+        let dir = std::env::temp_dir().join(format!("siglus-host-movie-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("clip.wmv");
+        let loop_file = dir.join("loop.wmv");
+        std::fs::write(&file, b"stub").unwrap();
+        std::fs::write(&loop_file, b"stub").unwrap();
+
+        let mut mgr = MovieManager::new(dir.clone());
+        let first = mgr.poll_host_stream_frame_for_path(file.clone(), 0, false).unwrap().unwrap();
+        let finished = mgr.poll_host_stream_frame_for_path(file, 500, false).unwrap().unwrap();
+        let _ = mgr.poll_host_stream_frame_for_path(loop_file.clone(), 0, true).unwrap().unwrap();
+        let looping = mgr.poll_host_stream_frame_for_path(loop_file, 500, true).unwrap().unwrap();
+        drop(mgr);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(first.total_ms, None);
+        assert_eq!(finished.total_ms, Some(500));
+        assert_eq!(looping.total_ms, None);
     }
 }
