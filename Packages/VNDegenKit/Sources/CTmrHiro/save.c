@@ -302,6 +302,7 @@ bool load_slot(TH *t, int slot) {
     t->hudOn = t->roulette.shown = false;
     t->mini[0].shown = t->mini[1].shown = false;
     t->sp = 0;
+    t->replayDepth = 0;
     for (int k = depth < FRAME_MAX - 1 ? depth : FRAME_MAX - 1; k >= 1; k--) {
         const u8 *g = d + OFF_FRAMES + FRAME_SIZE * k;
         get_str(g, FRAME_NAME, t->stack[t->sp].scene, sizeof t->stack[t->sp].scene);

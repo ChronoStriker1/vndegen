@@ -61,6 +61,7 @@ void vm_goto(TH *t, const char *scene, const char *label) {
 
 void vm_start(TH *t, const char *scene, const char *label) {
     t->sp = 0;
+    t->replayDepth = 0;
     t->overlayCount = 0;
     t->sc = NULL;
     vm_goto(t, scene, label);

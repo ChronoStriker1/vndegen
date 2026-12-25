@@ -303,6 +303,46 @@ static void test_save_roundtrip(void) {
     rm_tree(tmp);
 }
 
+static void test_replay_depth_cleared(void) {
+    char tmp[] = "/tmp/thtest-rep.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {"[GAMESYSTEM]", "GAME_TITLE=RepTest", "DEF_WINDOW_WIDTH=64", "DEF_WINDOW_HEIGHT=64"};
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 4, &sysSz);
+    RecBuf rb = {0};
+    rb_add(&rb, 0x10, 0x00, "TITLE", 6);
+    rb_add(&rb, 0x00, 0x00, "Hello", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        vnth_frame(v, 16);
+        CHECK(save_slot(t, 1));
+        t->replayDepth = 1;
+        vm_start(t, "start", "TITLE");
+        CHECK(t->replayDepth == 0);
+        t->replayDepth = 2;
+        CHECK(load_slot(t, 1));
+        CHECK(t->replayDepth == 0);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -310,6 +350,7 @@ int main(void) {
     vnfont_init(table, dirs, 1);
     test_movie_ends();
     test_save_roundtrip();
+    test_replay_depth_cleared();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
