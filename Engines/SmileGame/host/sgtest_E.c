@@ -296,12 +296,14 @@ int main(void) {
         test_colette(colette);
         test_title_music(colette);
         test_new_game(colette, 188, 6);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     if (sacred) {
         test_sacred(sacred);
         test_title_music(sacred);
         test_new_game(sacred, 160, 1);
-    }
+    } else
+        printf("SG_SACRED not set: Sacred checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

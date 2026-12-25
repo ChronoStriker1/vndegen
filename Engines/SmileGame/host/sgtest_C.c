@@ -370,7 +370,9 @@ int main(void) {
     test_battle_item_cure();
     const char *sacred = getenv("SG_SACRED"), *colette = getenv("SG_COLETTE");
     if (sacred) test_sacred(sacred);
+    else printf("SG_SACRED not set: Sacred checks skipped\n");
     if (colette) test_colette(colette);
+    else printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

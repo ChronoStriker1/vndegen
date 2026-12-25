@@ -258,7 +258,8 @@ int main(void) {
         test_poison_bubbles(colette);
         test_vertex_colors(colette);
         test_no_shadow_under_map_objects(colette);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

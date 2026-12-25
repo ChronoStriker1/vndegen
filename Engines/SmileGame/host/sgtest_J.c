@@ -233,7 +233,8 @@ int main(void) {
         test_load_closes_menu(colette, tmp);
         test_title_continue(colette, tmp);
         test_pointer(colette, tmp);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     char cmd[128];
     snprintf(cmd, sizeof cmd, "rm -rf %s", tmp);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", tmp);

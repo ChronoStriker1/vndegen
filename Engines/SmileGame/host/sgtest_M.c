@@ -304,7 +304,8 @@ int main(void) {
         test_noon_sky_edge(colette);
         test_hall_battle_backdrop(colette);
         test_ending_sprites(colette);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -263,7 +263,8 @@ int main(void) {
         test_dragon_thunder(sacred);
         test_campfire(sacred);
         test_cave(sacred);
-    }
+    } else
+        printf("SG_SACRED not set: Sacred checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
