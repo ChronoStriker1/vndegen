@@ -82,6 +82,7 @@ Image *bx_bsg_decode(const u8 *data, size_t size);
 Image *bx_bsg_part(const u8 *data, size_t size, int index);
 Image *bx_image_load(BX *b, const char *name);
 Image *bx_image_copy(BX *b, const char *name);
+Image *bx_cfg_image(BX *b, const char *sec, const char *key, int *frames, int *x, int *y);
 void bx_image_cache_clear(BX *b);
 
 typedef struct Script {

@@ -9,7 +9,6 @@ typedef struct CBtn {
 } CBtn;
 
 typedef struct Bar {
-    bool used;
     Image *img;
     int x, y;
     CBtn minus, plus;
@@ -34,23 +33,13 @@ struct ConfigPhase {
     CBtn dssBack;
 };
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static bool cbtn_in(BX *b, const char *sec, const char *key, CBtn *bt) {
     memset(bt, 0, sizeof *bt);
     const char *v = bx_cfg_get(&b->cfg, sec, key);
     if (!v) return false;
     char name[64], f[64];
     bx_cfg_field(v, 0, name, sizeof name);
-    bt->img = own(b, name);
+    bt->img = bx_image_copy(b, name);
     bt->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
     if (bt->frames < 1) bt->frames = 1;
     bt->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
@@ -270,13 +259,12 @@ static void settings_from_vndegen_cfg(BX *b, bool all) {
                     {"voice mode", &b->set.voiceMode}, {"auto select", &b->set.autoSelect}, {"effects", &b->set.noEffects}};
         for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) *keys[i].v = bx_cfg_int(&c, "settings", keys[i].key, *keys[i].v);
         struct {
-            const char *key, *base;
+            const char *key;
             int *v;
-        } vols[] = {{"bgm", "bgm", &b->volBgm}, {"se", "se", &b->volSe}, {"bgs", "bgs", &b->volBgs}, {"bgv", "bgv", &b->volBgv},
-                    {"voice", "voice", &b->volVoice}};
+        } vols[] = {{"bgm", &b->volBgm}, {"se", &b->volSe}, {"bgs", &b->volBgs}, {"bgv", &b->volBgv}, {"voice", &b->volVoice}};
         for (size_t i = 0; i < sizeof vols / sizeof *vols; i++) {
             const char *v = bx_cfg_get(&c, "settings", vols[i].key);
-            if (v) *vols[i].v = cfg_percent(b, "default volume", vols[i].base, 0.5f) * clampi(atoi(v), 0, 100) / 100;
+            if (v) *vols[i].v = cfg_percent(b, "default volume", vols[i].key, 0.5f) * clampi(atoi(v), 0, 100) / 100;
         }
         b->volMaster = clampi(bx_cfg_int(&c, "settings", "master", b->volMaster), 0, 100);
         if (b->set.voiceMask == 0xff) b->set.voiceMask = -1;
@@ -375,7 +363,6 @@ static void bar_in(BX *b, const char *sec, Bar *bar, const char *prefix) {
     snprintf(key, sizeof key, "%s bar", prefix);
     CBtn t;
     if (!cbtn_in(b, sec, key, &t)) return;
-    bar->used = true;
     bar->img = t.img;
     bar->x = t.x;
     bar->y = t.y;
@@ -391,9 +378,9 @@ bool bx_config_open(BX *b) {
     b->config = c;
     const char *sec = "config screen";
     const char *base = bx_cfg_get(&b->cfg, sec, "config base");
-    c->base = own(b, base);
-    c->check = own(b, bx_cfg_get(&b->cfg, sec, "check mark"));
-    c->radio = own(b, bx_cfg_get(&b->cfg, sec, "radio button"));
+    c->base = bx_image_copy(b, base);
+    c->check = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "check mark"));
+    c->radio = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "radio button"));
     static const char *prefixes[BAR_COUNT] = {"speed0", "speed1", "color0", "color1", "color2", "color3", "volume0", "volume1", "volume2", "volume3", "volume4", "volume5", "volume6"};
     for (int i = 0; i < BAR_COUNT; i++) bar_in(b, sec, &c->bars[i], prefixes[i]);
     c->charCount = clampi(bx_cfg_int(&b->cfg, sec, "characters", 0), 0, 8);
@@ -408,8 +395,8 @@ bool bx_config_open(BX *b) {
     xy(b, "bgm selector pos0", c->bgmSel[0], 0, 0);
     xy(b, "bgm selector pos1", c->bgmSel[1], 0, 0);
     const char *dss = "detailed sound setting";
-    c->dssBase = own(b, bx_cfg_get(&b->cfg, dss, "base"));
-    c->dssCheck = own(b, bx_cfg_get(&b->cfg, dss, "check mark"));
+    c->dssBase = bx_image_copy(b, bx_cfg_get(&b->cfg, dss, "base"));
+    c->dssCheck = bx_image_copy(b, bx_cfg_get(&b->cfg, dss, "check mark"));
     int play[2] = {0, 0};
     bx_cfg_ints(&b->cfg, dss, "voice play", play, 2);
     c->dssPlay[0] = play[0];
@@ -464,12 +451,11 @@ static int *detail_value(BX *b, ConfigPhase *c, int i) {
 
 static void set_detail_bar(BX *b, ConfigPhase *c, int i, int mx) {
     Bar *bar = &c->dssBars[i];
-    int w = bar->img && bar->img->w > 0 ? bar->img->w : 200;
-    *detail_value(b, c, i) = clampi((mx - bar->x) * 100 / w, 0, 100);
+    *detail_value(b, c, i) = clampi((mx - bar->x) * 100 / bar->img->w, 0, 100);
 }
 
 static bool on_bar(const BX *b, const Bar *bar) {
-    return bar->used && bar->img && b->mx >= bar->x && b->mx < bar->x + bar->img->w && b->my >= bar->y && b->my < bar->y + bar->img->h;
+    return bar->img && b->mx >= bar->x && b->mx < bar->x + bar->img->w && b->my >= bar->y && b->my < bar->y + bar->img->h;
 }
 
 static void detail_update(BX *b, ConfigPhase *c) {
@@ -522,7 +508,7 @@ void bx_config_update(BX *b) {
     if (b->lPress)
         for (int i = 0; i < BAR_COUNT; i++) {
             Bar *bar = &c->bars[i];
-            if (bar->used && bar->img && b->mx >= bar->x && b->mx < bar->x + bar->img->w && b->my >= bar->y && b->my < bar->y + bar->img->h) {
+            if (on_bar(b, bar)) {
                 c->drag = i;
                 set_bar(b, c, i, b->mx);
             }
@@ -577,7 +563,7 @@ void bx_config_draw(BX *b, u32 *dst) {
     if (c->base) bx_blit(dst, b->W, b->H, c->base, c->base->x, c->base->y, 255);
     for (int i = 0; i < BAR_COUNT; i++) {
         Bar *bar = &c->bars[i];
-        if (!bar->used || !bar->img) continue;
+        if (!bar->img) continue;
         int w = bar->img->w * *bar_value(b, i) / bar_max(i);
         bx_blit_part(dst, b->W, b->H, bar->img, 0, 0, w, bar->img->h, bar->x, bar->y, 255);
         draw(b, dst, &bar->minus, on(&bar->minus, b->mx, b->my));
@@ -607,7 +593,7 @@ void bx_config_draw(BX *b, u32 *dst) {
     if (c->dssCheck && b->set.voiceMask >> c->detail & 1) bx_blit(dst, b->W, b->H, c->dssCheck, c->dssPlay[0] + 1, c->dssPlay[1] + 1, 255);
     for (int i = 0; i < 2; i++) {
         Bar *bar = &c->dssBars[i];
-        if (!bar->used) continue;
+        if (!bar->img) continue;
         bx_blit_part(dst, b->W, b->H, bar->img, 0, 0, bar->img->w * *detail_value(b, c, i) / 100, bar->img->h, bar->x, bar->y, 255);
         draw(b, dst, &bar->minus, on(&bar->minus, b->mx, b->my));
         draw(b, dst, &bar->plus, on(&bar->plus, b->mx, b->my));

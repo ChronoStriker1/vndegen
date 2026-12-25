@@ -33,13 +33,7 @@ static Image *own(BX *b, const char *key) {
     const char *v = bx_cfg_get(&b->cfg, SEC, key);
     char name[64];
     if (!v || bx_cfg_field(v, 0, name, sizeof name) <= 0) return NULL;
-    Image *im = bx_image_load(b, name);
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
+    return bx_image_copy(b, name);
 }
 
 static bool body_exists(BX *b, const char *name) {

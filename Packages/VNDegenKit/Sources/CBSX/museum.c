@@ -93,25 +93,6 @@ struct MuseumPhase {
     Strip *strip;
 };
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
-static Image *cfg_image(BX *b, const char *sec, const char *key, int *x, int *y) {
-    const char *v = bx_cfg_get(&b->cfg, sec, key);
-    char name[64], f[32];
-    if (!v || bx_cfg_field(v, 0, name, sizeof name) <= 0) return NULL;
-    *x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    *y = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    return own(b, name);
-}
-
 static int name_id(const Museum *m, const char *name) {
     if (!m || !m->hashSize) return -1;
     char low[64];
@@ -535,7 +516,7 @@ static void number_spec(BX *b, const char *sec, const char *key, Image **img, in
     const char *v = bx_cfg_get(&b->cfg, sec, key);
     char name[64], f[32];
     if (!v || bx_cfg_field(v, 0, name, sizeof name) <= 0) return;
-    *img = own(b, name);
+    *img = bx_image_copy(b, name);
     *frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? clampi(bx_eval(f, NULL), 1, 16) : 10;
     *x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
     *y = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
@@ -570,7 +551,7 @@ static void open_mode(BX *b, MuseumPhase *u, int mode) {
     const char *sec = mode_section(mode);
     if (!sec) return;
     if (mode == MM_BGM) {
-        u->over = own(b, bx_cfg_get(&b->cfg, sec, "base"));
+        u->over = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base"));
         bx_mbtn_cfg(b, &u->play, sec, "play icon", 0, 0);
         bx_mbtn_cfg(b, &u->stop, sec, "stop icon", 0, 0);
         bx_mbtn_cfg(b, &u->prev, sec, "prev icon", 0, 0);
@@ -578,7 +559,7 @@ static void open_mode(BX *b, MuseumPhase *u, int mode) {
         bx_mbtn_cfg(b, &u->volMin, sec, "min button", 0, 0);
         bx_mbtn_cfg(b, &u->volMax, sec, "max button", 0, 0);
         int x = 0, y = 0;
-        Image *bar = cfg_image(b, sec, "volume", &x, &y);
+        Image *bar = bx_cfg_image(b, sec, "volume", NULL, &x, &y);
         bx_mbar_set(&u->vol, bar, x, y, NULL);
         for (int i = 1; i <= 32 && u->trackCount < 32; i++) {
             char key[32];
@@ -592,10 +573,10 @@ static void open_mode(BX *b, MuseumPhase *u, int mode) {
         u->track = clampi(u->track, 0, u->trackCount ? u->trackCount - 1 : 0);
         return;
     }
-    u->under = own(b, bx_cfg_get(&b->cfg, sec, "under base"));
+    u->under = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "under base"));
     const char *over = bx_cfg_get(&b->cfg, sec, "base");
     u->frameCount = load_frames(b, over, u->frames, 32);
-    if (!u->frameCount) u->over = own(b, over);
+    if (!u->frameCount) u->over = bx_image_copy(b, over);
     for (int i = 0; i < 16; i++) {
         char key[32];
         snprintf(key, sizeof key, "page icon%d", i);
@@ -862,7 +843,7 @@ static void open_viewer(BX *b, MuseumPhase *u, int thumb, int variant) {
     bx_cfg_ints(&b->cfg, sec, "panel pos", pos, 2);
     v->px = pos[0];
     v->py = pos[1];
-    v->base = own(b, bx_cfg_get(&b->cfg, sec, "base"));
+    v->base = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base"));
     bx_mbtn_cfg(b, &v->prev, sec, "prev arrow", pos[0], pos[1]);
     bx_mbtn_cfg(b, &v->next, sec, "next arrow", pos[0], pos[1]);
     bx_mbtn_cfg(b, &v->cut, sec, "cut_in", pos[0], pos[1]);
@@ -874,13 +855,13 @@ static void open_viewer(BX *b, MuseumPhase *u, int thumb, int variant) {
         bx_mbtn_cfg(b, &v->detail, sec, "bgv detail", pos[0], pos[1]);
         bx_mbtn_cfg(b, &v->stop, sec, "bgv all stop", pos[0], pos[1]);
         int x = 0, y = 0, hit[4];
-        Image *bar = cfg_image(b, sec, "bgv volume", &x, &y);
+        Image *bar = bx_cfg_image(b, sec, "bgv volume", NULL, &x, &y);
         bool region = bx_cfg_ints(&b->cfg, sec, "bgv volume region", hit, 4) == 4;
         hit[0] += pos[0];
         hit[1] += pos[1];
         bx_mbar_set(&v->vol, bar, x + pos[0], y + pos[1], region ? hit : NULL);
     }
-    v->digits = own(b, bx_cfg_get(&b->cfg, sec, "number"));
+    v->digits = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "number"));
     v->digitFrames = clampi(bx_cfg_int(&b->cfg, sec, "number patterns", 10), 1, 16);
     number_pos(b, pos, "now cg no pos", "now cg no space", v->now);
     number_pos(b, pos, "all thumbs pos", "all thumbs space", v->all);
@@ -961,7 +942,7 @@ bool bx_museum_open(BX *b) {
     MuseumPhase *u = bx_alloc(sizeof *u);
     b->museumPhase = u;
     const char *sec = "museum phase";
-    u->base = own(b, bx_cfg_get(&b->cfg, sec, "base"));
+    u->base = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base"));
     int count = 0;
     for (int i = 0; i < MM_COUNT; i++) {
         char key[24];
@@ -1034,8 +1015,8 @@ static void open_list(BX *b, MuseumPhase *u) {
     Playlist *l = &u->list;
     close_list(l);
     const char *sec = "scene playlist";
-    l->base = own(b, bx_cfg_get(&b->cfg, sec, "base"));
-    l->bar = cfg_image(b, sec, "scroll bar", &l->barX, &l->barY);
+    l->base = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base"));
+    l->bar = bx_cfg_image(b, sec, "scroll bar", NULL, &l->barX, &l->barY);
     bx_mbtn_cfg(b, &l->play, sec, "play button", 0, 0);
     bx_mbtn_cfg(b, &l->close, sec, "close button", 0, 0);
     for (int i = 0; i < LISTS; i++) {
