@@ -16,33 +16,24 @@ nonisolated let wolfRPGLog = Logger(subsystem: "com.chronostriker1.vndegen", cat
 /// A Wolf RPG Editor game running on VNDegen's runtime in this process. The runtime steps once per display refresh on
 /// the main thread and draws into a CPU frame that `FrameView` shows; its sound plays through `PCMAudioOutput`. The
 /// game ending itself ends the session through `onExit`.
-final class WolfRPGSession: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
-    private let launch: GameLaunch
-    private let root: URL
+final class WolfRPGSession: FrameSession {
     private var router = WolfRPGInputRouter()
     private var wantedText = false
     private var scrolledNotches = 0.0
     private lazy var wolfCheats = WolfRPGCheats { [weak self] in self?.engine }
-    var cheats: (any CheatSession)? { wolfCheats }
+    override var cheats: (any CheatSession)? { wolfCheats }
 
     init(_ launch: GameLaunch, root: URL) {
-        self.launch = launch
-        self.root = root
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "WOLFFRAMES", setPaused: { vnwolf_set_paused($0, $1) }, close: { engine in
-            if let problem = vnwolf_problem(engine) {
-                wolfRPGLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vnwolf_stop(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
-        frameView.onReady = { [weak self] in self?.start() }
+        super.init(
+            launch,
+            root: root,
+            log: wolfRPGLog,
+            logName: "wolfrpg",
+            pacingTag: "WOLFFRAMES",
+            setPaused: { vnwolf_set_paused($0, $1) },
+            problem: { vnwolf_problem($0) },
+            close: { vnwolf_stop($0) }
+        )
         frameView.onPointer = { [weak self] event in
             guard let self else { return }
             if event.phase == .began { reopenKeyboardIfTyping() }
@@ -66,38 +57,31 @@ final class WolfRPGSession: EngineSession {
         }
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/wolfrpg.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data().write(to: logURL)
-        // MIDI music plays with the player's SoundFont from Settings, or the one the app bundles (docs/midi.md).
-        let soundFont = MIDISoundFont.url?.path ?? ""
-        let fallback = MIDISoundFont.fallbackURL?.path ?? ""
-        let started: OpaquePointer? = root.path.withCString { rootPath in
-            logURL.path.withCString { logPath in
-                soundFont.withCString { fontPath in
-                    fallback.withCString { fallbackPath in
-                        var settings = VNWolfLaunch(gameRoot: rootPath, logPath: logPath,
-                                                    soundFontPath: soundFont.isEmpty ? nil : fontPath,
-                                                    fallbackSoundFontPath: fallback.isEmpty ? nil : fallbackPath)
-                        return vnwolf_start(&settings)
+    override func start() {
+        startRuntime(
+            open: { logURL in
+                // MIDI music plays with the player's SoundFont from Settings, or the one the app bundles (docs/midi.md).
+                let soundFont = MIDISoundFont.url?.path ?? ""
+                let fallback = MIDISoundFont.fallbackURL?.path ?? ""
+                return Self.openWithError({
+                    root.path.withCString { rootPath in
+                        logURL.path.withCString { logPath in
+                            soundFont.withCString { fontPath in
+                                fallback.withCString { fallbackPath in
+                                    var settings = VNWolfLaunch(gameRoot: rootPath, logPath: logPath,
+                                                                soundFontPath: soundFont.isEmpty ? nil : fontPath,
+                                                                fallbackSoundFontPath: fallback.isEmpty ? nil : fallbackPath)
+                                    return vnwolf_start(&settings)
+                                }
+                            }
+                        }
                     }
-                }
-            }
-        }
-        guard let started else {
-            let reason = vnwolf_start_error().map { String(cString: $0) }
-            wolfRPGLog.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason ?? "unknown", privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        wolfRPGLog.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, audio: { vnwolf_audio_render($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        wolfCheats.apply(launch.game.cheats ?? CheatSettings())
-        if driver.paused { setPaused(true) }
+                }, error: { vnwolf_start_error() })
+            },
+            audio: { vnwolf_audio_render($0, $1, $2) },
+            step: { [weak self] engine, ms, link in self?.step(engine, ms, link) },
+            afterRun: { _ in wolfCheats.apply(launch.game.cheats ?? CheatSettings()) }
+        )
     }
 
     private func step(_ engine: OpaquePointer, _ ms: Int, _ link: CADisplayLink) {
@@ -142,7 +126,7 @@ final class WolfRPGSession: EngineSession {
 
     // MARK: EngineSession
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         // A controller's Confirm and Cancel finish the game's text entry, since neither types anything.
         if let engine, vnwolf_wants_text(engine) {
             let button: VirtualButton? = switch event {
@@ -162,7 +146,7 @@ final class WolfRPGSession: EngineSession {
         deliver(router.translate(event) { frame.framePoint(fromViewNormalized: $0) })
     }
 
-    func type(_ typed: TypedText) {
+    override func type(_ typed: TypedText) {
         guard let engine else { return }
         switch typed {
         case let .text(text): vnwolf_text(engine, text)
@@ -171,17 +155,9 @@ final class WolfRPGSession: EngineSession {
         }
     }
 
-    func setPaused(_ paused: Bool) {
+    override func setPaused(_ paused: Bool) {
         driver.setPaused(paused) { _ in
             if paused { deliver(router.releaseAll()) }
         }
-    }
-
-    func terminate() {
-        driver.terminate()
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
     }
 }
