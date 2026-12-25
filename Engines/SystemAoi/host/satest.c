@@ -969,6 +969,24 @@ static void test_satool_box_write_failure(const char *satool) {
     rm_tree(dir);
 }
 
+static void test_satool_wav_unwritable(const char *satool) {
+    char dir[] = "/tmp/satest-wav-XXXXXX";
+    assert(mkdtemp(dir));
+    u8 dummy[4] = {0};
+    TestFile vfsFiles[1] = {{"dummy.bin", dummy, sizeof dummy}};
+    char *vfsPath = sa_fmt("%s/box.vfs", dir);
+    write_vfs(vfsPath, vfsFiles, 1);
+    free(vfsPath);
+
+    char *badWav = sa_fmt("%s/missing-folder/out.wav", dir);
+    char *args[] = {(char *)satool, dir, "wav", "voice", badWav, NULL};
+    char out[512];
+    int rc = run_tool(satool, args, out, sizeof out);
+    assert(rc == 1);
+    free(badWav);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -986,6 +1004,7 @@ int main(int argc, char **argv) {
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
+        test_satool_wav_unwritable(satool);
     }
     printf("satest: all passed\n");
     return 0;
