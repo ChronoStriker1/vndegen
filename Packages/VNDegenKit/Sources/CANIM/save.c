@@ -1,4 +1,5 @@
 #include "anim.h"
+#include "an_casepath.h"
 
 #include <time.h>
 
@@ -88,6 +89,19 @@ static bool write_plain(const char *path, const u8 *plain, size_t size, const u8
     return ok;
 }
 
+static bool set_aside(AN *a, const char *path) {
+    char real[2048];
+    size_t n = 0;
+    u8 *raw = an_read_file(path, &n);
+    char *aside = an_fmt("%s.unreadable", path);
+    bool ok = raw && !an_file_exists(aside) && an_path_resolve(path, real, sizeof real) > 0 && rename(real, aside) == 0;
+    if (ok) an_casepath_changed(real);
+    an_log(a, "%s is damaged or can't be read: %s", path, ok ? "kept as .unreadable" : "left alone, so saving is off");
+    free(raw);
+    free(aside);
+    return ok;
+}
+
 static bool saves_load(AN *a) {
     if (a->saves) return true;
     if (a->savesFailed) return false;
@@ -101,12 +115,17 @@ static bool saves_load(AN *a) {
     size_t n = 0;
     a->saves = read_plain(p, &n, a->saveKey);
     if (!a->saves || n < (size_t)SLOT_SIZE * SLOT_COUNT) {
-        an_log(a, "can't read saves from %s (%s)", p, !a->saves ? "unreadable or corrupt" : "truncated");
-        free(p);
         free(a->saves);
         a->saves = NULL;
-        a->savesFailed = true;
-        return false;
+        bool aside = set_aside(a, p);
+        free(p);
+        if (!aside) {
+            a->savesFailed = true;
+            return false;
+        }
+        a->saves = an_alloc((size_t)SLOT_SIZE * SLOT_COUNT);
+        random_key(a->saveKey);
+        return true;
     }
     free(p);
     return true;

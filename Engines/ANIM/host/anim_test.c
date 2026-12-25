@@ -382,11 +382,27 @@ static void test_truncated_or_unreadable_save_not_overwritten_and_roundtrip(void
     assert(v != NULL);
     AN *a = (AN *)v;
     assert(vnanim_frame(v, 16));
+    assert(an_save_slot(a, 0));
+    vnanim_close(v);
+
+    char *asidePath = an_fmt("%s.unreadable", savePath);
+    size_t asideSize = 0;
+    u8 *asideBytes = an_read_file(asidePath, &asideSize);
+    assert(asideBytes != NULL && asideSize == origSize && memcmp(asideBytes, origBytes, origSize) == 0);
+    free(asideBytes);
+
+    assert(an_write_file(savePath, origBytes, origSize));
+    v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    a = (AN *)v;
+    assert(vnanim_frame(v, 16));
     assert(!an_save_slot(a, 0));
     an_auto_save(a, 8);
     assert(!an_delete_slot(a, 0));
     assert(!an_reset_saves(a));
     vnanim_close(v);
+    assert(remove(asidePath) == 0);
+    free(asidePath);
 
     size_t afterSize = 0;
     u8 *afterBytes = an_read_file(savePath, &afterSize);
