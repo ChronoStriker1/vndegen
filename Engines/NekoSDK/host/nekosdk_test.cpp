@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -547,9 +548,26 @@ void testCorruptWavChunkSizeDoesNotHang() {
     }
 }
 
+void testRandSeededOnEngineStart() {
+    std::srand(1);
+    int a = std::rand(), b = std::rand(), c = std::rand();
+    std::srand(1);
+    TempGame game("seed", {
+        {"cfg/init.ini", bytesOf("FirstFlow\tflow\\t.txt\n")},
+        {"flow/t.txt", makeScript({{0, 2, 0, {}, {}}, {2, 0, 0, {}, {}}})},
+    });
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    assert(e != nullptr);
+    int x = std::rand(), y = std::rand(), z = std::rand();
+    vnneko_stop(e);
+    assert(!(x == a && y == b && z == c));
+}
+
 }  // namespace
 
 int main() {
+    testRandSeededOnEngineStart();
     testRinjinMainStoryUsesMainFlow1();
     testSustainedShakeBlurAndLockResetOnStoryChange();
     testReplayDuringGoodTimingDoesNotPlayExtensionScripts();

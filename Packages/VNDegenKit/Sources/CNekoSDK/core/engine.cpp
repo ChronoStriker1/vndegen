@@ -10,6 +10,8 @@
 #include <chrono>
 #include <ctime>
 #include <iterator>
+#include <mutex>
+#include <random>
 #include <sstream>
 #include <dirent.h>
 #include <strings.h>
@@ -195,6 +197,8 @@ void Engine::complain(const std::string &what) {
 }
 
 bool Engine::start(const std::string &root, const std::string &dataDir, const std::string &logPath, const std::string &fontDir, std::string &error) {
+    static std::once_flag seeded;
+    std::call_once(seeded, [] { std::srand(std::random_device{}()); });
     log_ = logPath.empty() ? stderr : std::fopen(logPath.c_str(), "a");
     if (!log_) log_ = stderr;
     root_ = root;
