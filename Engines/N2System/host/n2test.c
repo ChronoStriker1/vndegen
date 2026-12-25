@@ -619,6 +619,41 @@ static void test_slot_truncated_no_leak(void) {
     close_game(&g, true);
 }
 
+static void test_sound_position_restore_and_loop(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  CreateSound(\"bgm\", BGM, \"sound/bgm/tone.ogg\");\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    copy_testdata(g.gameDir, "sound/bgm/tone.ogg", "tone.ogg");
+    VNN2 *n = open_game(&g, 48000);
+    step_frames(n, 2, 16);
+    Obj *o = obj_find(n, "bgm");
+    assert(o != NULL && o->sound != NULL);
+    u32 dur = sound_duration_ms(o->sound);
+    assert(dur >= 1950 && dur <= 2050);
+
+    SoundState st = {.kind = 0, .playing = true, .loop = false, .volume = 1000, .position = 52920u * 2u};
+    sound_set_state(n, o->sound, &st);
+    u32 pos = sound_position_ms(o->sound);
+    assert(pos >= 1150 && pos <= 1250);
+    assert(dur - pos >= 750 && dur - pos <= 850);
+
+    sound_stop(n, o->sound);
+    sound_set_loop_points(n, o->sound, 500, 1500);
+    sound_play(n, o->sound);
+    float pcm[2048];
+    for (int i = 0; i < 110; i++) {
+        vnn2_frame(n, 20);
+        vnn2_audio(n, pcm, 960);
+    }
+    u32 loopPos = sound_position_ms(o->sound);
+    assert(loopPos >= 1000 && loopPos <= 1400);
+    assert(dur > loopPos && dur - loopPos >= 500);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -638,6 +673,7 @@ static const TestCase tests[] = {
     {"icon_pattern_format", test_icon_pattern_format},
     {"shake_zero_duration_clears_offset", test_shake_zero_duration_clears_offset},
     {"slot_truncated_no_leak", test_slot_truncated_no_leak},
+    {"sound_position_restore_and_loop", test_sound_position_restore_and_loop},
 };
 
 int main(int argc, char **argv) {
