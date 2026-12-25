@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sg.h"
 
 static int failures, checks;
@@ -149,7 +149,7 @@ static bool walk_to(SG *g, int tx, int tz) {
 static void shot(SG *g, const char *dir, const char *name) {
     char path[1400];
     snprintf(path, sizeof path, "%s/%s.png", dir, name);
-    png_write(path, g->fb, g->w, g->h);
+    write_png(path, g->fb, g->w, g->h, 1, 1);
 }
 
 static void where(SG *g, const char *tag) {

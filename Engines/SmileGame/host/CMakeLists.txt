@@ -8,10 +8,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(RUNTIME ${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Sources/CSmileGame)
+set(SHARED ${CMAKE_CURRENT_SOURCE_DIR}/../../Shared)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
 add_library(smilegame STATIC ${RUNTIME_SOURCES})
-target_include_directories(smilegame PUBLIC ${RUNTIME} ${RUNTIME}/include)
+target_include_directories(smilegame PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(smilegame PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 set_source_files_properties(${RUNTIME}/ufbx_unit.c PROPERTIES COMPILE_OPTIONS "-w")
 target_compile_definitions(smilegame PRIVATE _GNU_SOURCE)

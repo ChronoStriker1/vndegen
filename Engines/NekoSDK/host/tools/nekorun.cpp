@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "vnneko.h"
+#include "hostwav.h"
 #include "hostmovies.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb/stb_image_write.h"
@@ -127,9 +128,8 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "no such node\n");
         return 1;
     }
-    FILE *wavFile = wav.empty() ? nullptr : std::fopen(wav.c_str(), "wb");
-    uint32_t wavFrames = 0;
-    if (wavFile) std::fseek(wavFile, 44, SEEK_SET);
+    HostWav wavFile = {};
+    if (!wav.empty()) hostwav_open(&wavFile, wav.c_str());
     std::vector<float> audio;
     double audioOwed = 0, sumSquares = 0;
     long loudFrames = 0, audioFrames = 0;
@@ -163,7 +163,7 @@ int main(int argc, char **argv) {
         char kind[16], payload[1024];
         while (vnneko_take_host_request(e, kind, sizeof kind, payload, sizeof payload)) std::printf("host request at %d ms: %s: %s\n", elapsed, kind, payload);
         elapsed += dt;
-        if (wavFile || true) {
+        if (wavFile.file || true) {
             audioOwed += 44100.0 * dt / 1000;
             int frames = int(audioOwed);
             audioOwed -= frames;
@@ -175,12 +175,7 @@ int main(int argc, char **argv) {
                 if (s > 1e-6) loudFrames++;
             }
             audioFrames += frames;
-            if (wavFile) {
-                std::vector<int16_t> pcm(audio.size());
-                for (size_t i = 0; i < audio.size(); i++) pcm[i] = int16_t(std::clamp(audio[i], -1.0f, 1.0f) * 32767);
-                std::fwrite(pcm.data(), 2, pcm.size(), wavFile);
-                wavFrames += uint32_t(frames);
-            }
+            hostwav_write(&wavFile, audio.data(), frames);
         }
         int w, h;
         bool changed;
@@ -271,25 +266,7 @@ int main(int argc, char **argv) {
         }
         lastCount = count;
     }
-    if (wavFile) {
-        // A plain 16-bit stereo WAV header, written once the length is known.
-        uint32_t bytes = wavFrames * 4, rate = 44100, byteRate = rate * 4, chunk = 36 + bytes, sixteen = 16;
-        uint16_t pcm = 1, channels = 2, align = 4, bits = 16;
-        std::fseek(wavFile, 0, SEEK_SET);
-        std::fwrite("RIFF", 1, 4, wavFile);
-        std::fwrite(&chunk, 4, 1, wavFile);
-        std::fwrite("WAVEfmt ", 1, 8, wavFile);
-        std::fwrite(&sixteen, 4, 1, wavFile);
-        std::fwrite(&pcm, 2, 1, wavFile);
-        std::fwrite(&channels, 2, 1, wavFile);
-        std::fwrite(&rate, 4, 1, wavFile);
-        std::fwrite(&byteRate, 4, 1, wavFile);
-        std::fwrite(&align, 2, 1, wavFile);
-        std::fwrite(&bits, 2, 1, wavFile);
-        std::fwrite("data", 1, 4, wavFile);
-        std::fwrite(&bytes, 4, 1, wavFile);
-        std::fclose(wavFile);
-    }
+    hostwav_close(&wavFile);
     const char *problem = vnneko_problem(e);
     std::printf("%s after %.1f s of game time: %s; text boxes %d; frames drawn %ld, average %.2f ms, slowest %.2f ms; sound on for %.1f s, rms %.4f; last problem: %s\n",
                 ended ? "ENDED" : "STOPPED", elapsed / 1000.0, vnneko_debug_status(e), lastCount, drawn, drawn ? totalDraw / double(drawn) : 0, slowest,

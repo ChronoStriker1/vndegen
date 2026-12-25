@@ -22,7 +22,7 @@ final class ANIMSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = ANIMInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
     private var showingPage = false
@@ -46,7 +46,7 @@ final class ANIMSession: EngineSession {
         }
         frameView.onScroll = { [weak self] notches in
             guard let self else { return }
-            deliver(router.scrollWheel(notches))
+            deliver(router.wheel(notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
             guard let self else { return }
@@ -109,7 +109,7 @@ final class ANIMSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [ANIMInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -148,7 +148,8 @@ final class ANIMSession: EngineSession {
         showingPage = true
         setPaused(true)
         let current = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        CommentPrompt.ask(current, over: view) { [weak self] text in
+        askForText(title: "Edit Comment", message: "Up to 100 letters or 50 Japanese characters, as the PC game keeps.",
+                   current: current, over: view) { [weak self] text in
             guard let self else { return }
             if let text, let engine = self.engine { vnanim_set_comment(engine, slot, text) }
             showingPage = false
@@ -181,4 +182,10 @@ final class ANIMSession: EngineSession {
     func waitUntilStopped() async {
         await driver.waitUntilStopped()
     }
+}
+
+typealias ANIMInputRouter = WindowsInputRouter
+
+nonisolated extension WindowsInputRouter {
+    mutating func scrollWheel(_ notches: Double) -> [WindowsInput] { wheel(notches) }
 }

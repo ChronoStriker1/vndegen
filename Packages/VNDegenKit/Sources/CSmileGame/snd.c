@@ -4,26 +4,8 @@
 
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
-#define stb_vorbis_close sg_stb_vorbis_close
-#define stb_vorbis_decode_memory sg_stb_vorbis_decode_memory
-#define stb_vorbis_get_comment sg_stb_vorbis_get_comment
-#define stb_vorbis_get_error sg_stb_vorbis_get_error
-#define stb_vorbis_get_file_offset sg_stb_vorbis_get_file_offset
-#define stb_vorbis_get_frame_float sg_stb_vorbis_get_frame_float
-#define stb_vorbis_get_frame_short sg_stb_vorbis_get_frame_short
-#define stb_vorbis_get_frame_short_interleaved sg_stb_vorbis_get_frame_short_interleaved
-#define stb_vorbis_get_info sg_stb_vorbis_get_info
-#define stb_vorbis_get_sample_offset sg_stb_vorbis_get_sample_offset
-#define stb_vorbis_get_samples_float sg_stb_vorbis_get_samples_float
-#define stb_vorbis_get_samples_float_interleaved sg_stb_vorbis_get_samples_float_interleaved
-#define stb_vorbis_get_samples_short sg_stb_vorbis_get_samples_short
-#define stb_vorbis_get_samples_short_interleaved sg_stb_vorbis_get_samples_short_interleaved
-#define stb_vorbis_open_memory sg_stb_vorbis_open_memory
-#define stb_vorbis_seek sg_stb_vorbis_seek
-#define stb_vorbis_seek_frame sg_stb_vorbis_seek_frame
-#define stb_vorbis_seek_start sg_stb_vorbis_seek_start
-#define stb_vorbis_stream_length_in_samples sg_stb_vorbis_stream_length_in_samples
-#define stb_vorbis_stream_length_in_seconds sg_stb_vorbis_stream_length_in_seconds
+#define STB_VORBIS_PREFIX sg_
+#include "../../../../Engines/Shared/third_party/stb_vorbis_names.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #pragma GCC diagnostic ignored "-Wunused-function"

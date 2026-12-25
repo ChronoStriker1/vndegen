@@ -3,7 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sg.h"
 
 static int failures, checks;
@@ -192,7 +192,7 @@ static void shot(SG *g, const char *out, const char *name) {
     const uint32_t *px = vnsmilegame_pixels((VNSmileGame *)g, &w, &h);
     char path[1024];
     snprintf(path, sizeof path, "%s/%s.png", out, name);
-    png_write(path, px, w, h);
+    write_png(path, px, w, h, 1, 1);
     printf("%s %s\n", name, vnsmilegame_scene((VNSmileGame *)g));
 }
 
@@ -408,7 +408,7 @@ static void test_face_cache(void) {
     CHECK(mkdtemp(tmp) != NULL);
     char *pngPath = sg_fmt("%s/one.png", tmp);
     u32 red = 0xff0000ffu;
-    CHECK(png_write(pngPath, &red, 1, 1) != 0);
+    CHECK(write_png(pngPath, &red, 1, 1, 1, 1) != 0);
     size_t pngSize = 0;
     u8 *pngData = sg_read_file(pngPath, &pngSize);
     remove(pngPath);

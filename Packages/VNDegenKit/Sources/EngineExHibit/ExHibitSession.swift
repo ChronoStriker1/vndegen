@@ -22,7 +22,7 @@ final class ExHibitSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = ExHibitInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1920, height: 1080)
     private var shownSerial: UInt32 = .max
 
@@ -111,7 +111,7 @@ final class ExHibitSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [ExHibitInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -143,3 +143,5 @@ final class ExHibitSession: EngineSession {
         await driver.waitUntilStopped()
     }
 }
+
+typealias ExHibitInputRouter = WindowsInputRouter

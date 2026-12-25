@@ -3,7 +3,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sg.h"
 
 static double now_ms(void) {
@@ -85,7 +85,11 @@ int main(int argc, char **argv) {
     free(times);
     int w, h;
     const uint32_t *px = vnsmilegame_pixels(vg, &w, &h);
-    png_write(argv[2], px, w, h);
+    if (!write_png(argv[2], px, w, h, 1, 1)) {
+        fprintf(stderr, "can't write %s\n", argv[2]);
+        vnsmilegame_close(vg);
+        return 1;
+    }
     vnsmilegame_close(vg);
     return 0;
 }

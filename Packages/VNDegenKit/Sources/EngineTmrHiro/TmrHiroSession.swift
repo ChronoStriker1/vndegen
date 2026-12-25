@@ -21,7 +21,7 @@ final class TmrHiroSession: EngineSession {
     private var engine: OpaquePointer? { driver.engine }
     private let launch: GameLaunch
     private let root: URL
-    private var router = TmrHiroInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
 
@@ -43,7 +43,7 @@ final class TmrHiroSession: EngineSession {
         }
         frameView.onScroll = { [weak self] notches in
             guard let self else { return }
-            deliver(router.scroll(notches: notches))
+            deliver(router.wheel(notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
             guard let self else { return }
@@ -102,7 +102,7 @@ final class TmrHiroSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [TmrHiroInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -133,4 +133,10 @@ final class TmrHiroSession: EngineSession {
     func waitUntilStopped() async {
         await driver.waitUntilStopped()
     }
+}
+
+typealias TmrHiroInputRouter = WindowsInputRouter
+
+nonisolated extension WindowsInputRouter {
+    mutating func scroll(notches: Double) -> [WindowsInput] { wheel(notches) }
 }

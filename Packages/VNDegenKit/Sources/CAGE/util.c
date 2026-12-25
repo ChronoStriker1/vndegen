@@ -89,7 +89,7 @@ bool ag_ieq(const char *a, const char *b) {
     return !*a && !*b;
 }
 
-extern const uint16_t ag_sjis_table[11340];
+#include "vnsjis.h"
 
 static bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
 
@@ -99,7 +99,7 @@ int ag_sjis_decode(const u8 *p, u32 *cp) {
     if (c >= 0xa1 && c <= 0xdf) { *cp = 0xff61 + (c - 0xa1); return 1; }
     if (sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
         int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-        u16 v = ag_sjis_table[lead * 189 + (p[1] - 0x40)];
+        u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
         *cp = v ? v : 0xfffd;
         return 2;
     }
@@ -135,7 +135,7 @@ char *ag_utf8_to_sjis(const char *s) {
         u16 *r = ag_alloc(sizeof(u16) * 0x10000);
         for (int lead = 0; lead < 60; lead++)
             for (int t = 0; t < 189; t++) {
-                u16 cp = ag_sjis_table[lead * 189 + t];
+                u16 cp = vn_sjis_table[lead * 189 + t];
                 if (!cp || r[cp]) continue;
                 int b1 = lead < 31 ? 0x81 + lead : 0xe0 + lead - 31;
                 r[cp] = (u16)(b1 << 8 | (0x40 + t));

@@ -22,7 +22,7 @@ final class PJADVSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = PJADVInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1920, height: 1080)
     private var shownSerial: UInt32 = .max
 
@@ -45,7 +45,7 @@ final class PJADVSession: EngineSession {
         }
         frameView.onScroll = { [weak self] notches in
             guard let self else { return }
-            deliver(router.scroll(notches: notches))
+            deliver(router.wheel(notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
             guard let self else { return }
@@ -107,7 +107,7 @@ final class PJADVSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [PJADVInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -138,4 +138,10 @@ final class PJADVSession: EngineSession {
     func waitUntilStopped() async {
         await driver.waitUntilStopped()
     }
+}
+
+typealias PJADVInputRouter = WindowsInputRouter
+
+nonisolated extension WindowsInputRouter {
+    mutating func scroll(notches: Double) -> [WindowsInput] { wheel(notches) }
 }

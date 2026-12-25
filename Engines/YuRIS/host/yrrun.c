@@ -4,6 +4,7 @@
 // The game clock starts at --time, 2026-01-01 by default, so a run replays the same way.
 #include "vnyuris.h"
 #include "vnfont.h"
+#include "hostwav.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,9 +61,8 @@ int main(int argc, char **argv) {
     if (!g) { fprintf(stderr, "open failed: %s\n", err); return 1; }
     int t = 0, frame = 16;
     long frameNo = 0;
-    FILE *wav = wavPath ? fopen(wavPath, "wb") : NULL;
-    if (wav) { unsigned char h[44] = { 0 }; fwrite(h, 1, 44, wav); }
-    long wavFrames = 0;
+    HostWav wav = {0};
+    if (wavPath) hostwav_open(&wav, wavPath);
     double owed = 0;
     float abuf[4096 * 2];
     bool alive = true;
@@ -89,14 +89,7 @@ int main(int argc, char **argv) {
             int n = owed > 4096 ? 4096 : (int)owed;
             vny_audio(g, abuf, n);
             owed -= n;
-            if (wav) {
-                for (int k = 0; k < n * 2; k++) {
-                    int v = (int)(abuf[k] * 32767);
-                    short sv = (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-                    fwrite(&sv, 2, 1, wav);
-                }
-                wavFrames += n;
-            }
+            hostwav_write(&wav, abuf, n);
         }
         // Clicks and key presses last two frames, as a quick press does.
         for (int i = 0; i < nev; i++) {
@@ -110,20 +103,7 @@ int main(int argc, char **argv) {
         t += frame;
     }
     if (final) shot(g, final);
-    if (wav) {
-        unsigned int data = (unsigned int)(wavFrames * 4), rate = (unsigned int)cfg.audioRate, br = rate * 4;
-        unsigned char h[44] = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0 };
-        unsigned int riff = data + 36;
-        memcpy(h + 4, &riff, 4);
-        memcpy(h + 24, &rate, 4);
-        memcpy(h + 28, &br, 4);
-        h[32] = 4; h[34] = 16;
-        memcpy(h + 36, "data", 4);
-        memcpy(h + 40, &data, 4);
-        fseek(wav, 0, SEEK_SET);
-        fwrite(h, 1, 44, wav);
-        fclose(wav);
-    }
+    hostwav_close(&wav);
     const char *p = vny_problem(g);
     printf("ran %d ms, %s\n", t, alive ? "running" : "ended");
     if (p) printf("problem: %s\n", p);
