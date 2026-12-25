@@ -209,3 +209,13 @@ private struct BSXScriptBuilder {
         #expect(Array(common.suffix(tail.count + 47)).prefix(tail.count) == tail[...])
     }
 }
+
+@Suite struct BSXInputTests {
+    @Test func mapsPageUpAndPageDownToVirtualKeys() {
+        #expect(BSXInputRouter.virtualKey(hidUsage: 75) == 0x21)
+        #expect(BSXInputRouter.virtualKey(hidUsage: 78) == 0x22)
+        var router = BSXInputRouter()
+        #expect(router.hostKey(hidUsage: 75, pressed: true) == [.key(0x21, down: true)])
+        #expect(router.hostKey(hidUsage: 78, pressed: true) == [.key(0x22, down: true)])
+    }
+}

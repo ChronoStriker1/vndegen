@@ -115,6 +115,8 @@ nonisolated struct BSXInputRouter {
         case 43: 0x09
         case 44: 0x20
         case 58...69: Int32(0x70 + u - 58)
+        case 75: 0x21
+        case 78: 0x22
         case 79: 0x27
         case 80: 0x25
         case 81: 0x28
