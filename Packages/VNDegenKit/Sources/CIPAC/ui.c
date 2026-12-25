@@ -217,9 +217,10 @@ static void slots_update(IP *t) {
         } else if (h == 1) {
             int slot = u->slot, mode = t->uiMode;
             if (mode == UI_SAVE) {
-                save_slot(t, slot);
-                u->infoPage = -1;
-                u->confirm = 0;
+                if (save_slot(t, slot)) {
+                    u->infoPage = -1;
+                    u->confirm = 0;
+                }
                 t->dirty = true;
             } else {
                 ui_close(t);
