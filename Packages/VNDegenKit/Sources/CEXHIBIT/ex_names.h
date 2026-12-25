@@ -8,6 +8,7 @@
 #define cfg_defaults ex_cfg_defaults
 #define cfg_load ex_cfg_load
 #define cfg_save ex_cfg_save
+#define cg_image ex_cg_image
 #define chara_actor ex_chara_actor
 #define chara_busy ex_chara_busy
 #define chara_create ex_chara_create
@@ -112,13 +113,12 @@
 #define text_advance ex_text_advance
 #define text_ascent ex_text_ascent
 #define text_block_width ex_text_block_width
+#define text_decode_sjis ex_text_decode_sjis
 #define text_descent ex_text_descent
 #define text_draw_sjis ex_text_draw_sjis
 #define text_free ex_text_free
 #define text_glyph ex_text_glyph
-#define text_width ex_text_width
 #define text_wrap_sjis ex_text_wrap_sjis
-#define ui_active ex_ui_active
 #define ui_close ex_ui_close
 #define ui_draw ex_ui_draw
 #define ui_input ex_ui_input

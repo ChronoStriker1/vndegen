@@ -408,6 +408,7 @@ void chara_move(EX *e, int chara, int pos, int ms, int ease);
 void snd_play_env(EX *e, int id, int volume);
 long vm_eval(EX *e, const char *s);
 void gfx_draw_cg(EX *e, int id, int ms);
+Image *cg_image(EX *e, int id);
 int gfx_billboard(EX *e, char *args);
 int gfx_remove_billboard(EX *e, char *args);
 bool gfx_busy(EX *e);
@@ -433,8 +434,8 @@ void text_free(EX *e);
 int text_advance(EX *e, u32 cp, int size);
 int text_ascent(EX *e, int size);
 int text_descent(EX *e, int size);
-int text_width(EX *e, const u32 *cps, int n, int size);
 void text_glyph(EX *e, u32 *dst, int dw, int dh, u32 cp, int x, int baseline, int size, u32 color, int alpha, bool italic);
+u32 *text_decode_sjis(const char *sjis, int *len, bool **italic);
 
 void msg_define(EX *e, char *args);
 void msg_wait_mark(EX *e, char *args);
@@ -510,12 +511,21 @@ void cfg_apply(EX *e);
 void cfg_defaults(EX *e);
 void cfg_load(EX *e);
 void cfg_save(EX *e);
-bool ui_active(EX *e);
 void ui_input(EX *e);
 void ui_draw(EX *e, u32 *dst);
 void ui_close(EX *e);
-void text_draw_sjis(EX *e, u32 *dst, const char *sjis, int x, int baseline, int size, u32 color, u32 shadow, int alpha);
-int text_wrap_sjis(EX *e, u32 *dst, const char *sjis, int x, int top, int width, int lineH, int size, u32 color, u32 shadow, int alpha, int maxLines);
+void text_draw_sjis(EX *e, u32 *dst, const char *sjis, int x, int baseline, int size, u32 color, int alpha);
+int text_wrap_sjis(EX *e, u32 *dst, const char *sjis, int x, int top, int width, int lineH, int size, u32 color, int alpha, int maxLines);
+
+static inline u32 blend_px(u32 d, u32 s, u32 a) {
+    if (a >= 255) return s | 0xff000000u;
+    if (!a) return d;
+    u32 ia = 255 - a;
+    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
+    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
+    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
+    return r | g << 8 | b << 16 | 0xff000000u;
+}
 
 void blit_scaled(u32 *dst, int dw, int dh, const Image *src, float sx, float sy, float sw, float sh, float dx, float dy, float dwid, float dhei, int alpha);
 void blit(u32 *dst, int dw, int dh, const Image *src, int x, int y, int alpha);

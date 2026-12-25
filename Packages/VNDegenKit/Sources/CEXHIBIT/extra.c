@@ -33,7 +33,7 @@ typedef struct SceneEntry {
 } SceneEntry;
 
 typedef struct MusicTrack {
-    int item, x, y, track;
+    int x, y, track;
     char file[64];
     Image *img;
 } MusicTrack;
@@ -84,13 +84,9 @@ static void extra_store(EX *e) {
 
 static void vndegen_seen_load(EX *e) {
     char *path = extra_path(e);
-    size_t n;
-    char *d = (char *)ex_read_file(path, &n);
+    char *text = (char *)ex_read_file(path, NULL);
     free(path);
-    if (!d) return;
-    char *text = ex_alloc(n + 1);
-    memcpy(text, d, n);
-    free(d);
+    if (!text) return;
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         bool cg = !strncmp(line, "cg", 2), sc = !strncmp(line, "scene", 5);
         if (!cg && !sc) continue;
@@ -212,13 +208,9 @@ static void parse_groups(EX *e, Extra *x) {
 
 static void parse_scenes(EX *e, Extra *x) {
     char *path = ex_game_path(e, "res/c/replay1.rnf");
-    size_t n;
-    char *d = (char *)ex_read_file(path, &n);
+    char *text = (char *)ex_read_file(path, NULL);
     free(path);
-    if (!d) return;
-    char *text = ex_alloc(n + 1);
-    memcpy(text, d, n);
-    free(d);
+    if (!text) return;
     for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         if (strncmp(line, "tn", 2) || !strchr(line, '=') || x->sceneCount >= MAX_SCENES) continue;
         char *f[8];
@@ -268,7 +260,6 @@ static void parse_tracks(EX *e, Extra *x) {
             int k = split_csv(strchr(line, '=') + 1, f, 12);
             if (k < 7) continue;
             MusicTrack *t = &x->tracks[x->trackCount++];
-            t->item = item;
             t->x = field_int(f[4]);
             t->y = field_int(f[5]);
             snprintf(t->file, sizeof t->file, "%s", f[6]);
@@ -277,14 +268,6 @@ static void parse_tracks(EX *e, Extra *x) {
         free(text);
         break;
     }
-}
-
-static Image *load(EX *e, const char *rel) { return image_load(e, rel); }
-
-static Image *cg_pic(EX *e, int id) {
-    char rel[64];
-    snprintf(rel, sizeof rel, "res/g/ev/%02d/%04d.gyu", id / 100, id);
-    return image_load(e, rel);
 }
 
 static void free_thumbs(Extra *x) {
@@ -305,12 +288,11 @@ static int page_count(Extra *x) {
     return 1;
 }
 
-static void set_tab(EX *e, Extra *x, int tab) {
+static void set_tab(Extra *x, int tab) {
     free_thumbs(x);
     x->tab = tab;
     x->page = 0;
     x->hover = -1;
-    (void)e;
 }
 
 void extra_open(EX *e, int tab) {
@@ -323,38 +305,38 @@ void extra_open(EX *e, int tab) {
     static const int bgs[3] = {330, 370, 350};
     static const char *const ovl[3] = {"res/g/sy/02/1920_2100.gyu", "res/g/sy/02/1920_2200.gyu", "res/g/sy/02/1920_2300.gyu"};
     for (int i = 0; i < 3; i++) {
-        x->bg[i] = cg_pic(e, bgs[i]);
-        x->panel[i] = load(e, ovl[i]);
+        x->bg[i] = cg_image(e, bgs[i]);
+        x->panel[i] = image_load(e, ovl[i]);
     }
-    x->bar = load(e, "res/g/sy/02/1920_2092.gyu");
-    x->tabBar = load(e, "res/g/sy/02/1920_2001.gyu");
-    x->pageBar = load(e, "res/g/sy/02/1920_2010.gyu");
-    x->musicPanel = load(e, "res/g/sy/02/1920_2390.gyu");
+    x->bar = image_load(e, "res/g/sy/02/1920_2092.gyu");
+    x->tabBar = image_load(e, "res/g/sy/02/1920_2001.gyu");
+    x->pageBar = image_load(e, "res/g/sy/02/1920_2010.gyu");
+    x->musicPanel = image_load(e, "res/g/sy/02/1920_2390.gyu");
     static const char *const tabs[4] = {"res/g/sy/02/1920_2002.gyu", "res/g/sy/02/1920_2003.gyu", "res/g/sy/02/1920_2004.gyu", "res/g/sy/02/1920_2009.gyu"};
     for (int i = 0; i < 4; i++) {
-        x->tabs[i] = load(e, tabs[i]);
+        x->tabs[i] = image_load(e, tabs[i]);
         char rel[48];
         snprintf(rel, sizeof rel, "res/g/sy/02/1920_%d.gyu", 2011 + i);
-        x->pages[i] = load(e, rel);
+        x->pages[i] = image_load(e, rel);
     }
-    for (int i = 0; i < x->trackCount; i++) x->tracks[i].img = load(e, x->tracks[i].file);
-    x->volIcon = load(e, "res/g/sy/01/1920_631.gyu");
-    x->volLabel = load(e, "res/g/sy/01/1920_630.gyu");
-    x->volL = load(e, "res/g/sy/01/1920_621l.gyu");
-    x->volR = load(e, "res/g/sy/01/1920_621r.gyu");
-    x->volTrack = load(e, "res/g/sy/01/1920_621.gyu");
-    x->volKnob = load(e, "res/g/sy/01/1920_621t.gyu");
+    for (int i = 0; i < x->trackCount; i++) x->tracks[i].img = image_load(e, x->tracks[i].file);
+    x->volIcon = image_load(e, "res/g/sy/01/1920_631.gyu");
+    x->volLabel = image_load(e, "res/g/sy/01/1920_630.gyu");
+    x->volL = image_load(e, "res/g/sy/01/1920_621l.gyu");
+    x->volR = image_load(e, "res/g/sy/01/1920_621r.gyu");
+    x->volTrack = image_load(e, "res/g/sy/01/1920_621.gyu");
+    x->volKnob = image_load(e, "res/g/sy/01/1920_621t.gyu");
     static const char *const viewBtns[3] = {"res/g/sy/03/1920_3105.gyu", "res/g/sy/03/1920_3101.gyu", "res/g/sy/03/1920_3103.gyu"};
-    for (int i = 0; i < 3; i++) x->viewBtn[i] = load(e, viewBtns[i]);
-    x->viewNum = load(e, "res/g/sy/03/1920_3114.gyu");
-    x->viewDigits = load(e, "res/g/sy/03/1920_3110.gyu");
-    x->viewNumL = load(e, "res/g/sy/03/1920_3115.gyu");
-    x->viewNumR = load(e, "res/g/sy/03/1920_3116.gyu");
-    x->viewPageL = load(e, "res/g/sy/03/1920_3127.gyu");
-    x->viewPageR = load(e, "res/g/sy/03/1920_3123.gyu");
-    x->digits = load(e, "res/g/sy/01/1920_621n.gyu");
+    for (int i = 0; i < 3; i++) x->viewBtn[i] = image_load(e, viewBtns[i]);
+    x->viewNum = image_load(e, "res/g/sy/03/1920_3114.gyu");
+    x->viewDigits = image_load(e, "res/g/sy/03/1920_3110.gyu");
+    x->viewNumL = image_load(e, "res/g/sy/03/1920_3115.gyu");
+    x->viewNumR = image_load(e, "res/g/sy/03/1920_3116.gyu");
+    x->viewPageL = image_load(e, "res/g/sy/03/1920_3127.gyu");
+    x->viewPageR = image_load(e, "res/g/sy/03/1920_3123.gyu");
+    x->digits = image_load(e, "res/g/sy/01/1920_621n.gyu");
     x->playing = -1;
-    set_tab(e, x, tab);
+    set_tab(x, tab);
     e->lPress = e->rPress = false;
 }
 
@@ -449,7 +431,7 @@ static void start_scene(EX *e, SceneEntry *s) {
 
 static void cg_show(EX *e, Extra *x) {
     image_free(x->view);
-    x->view = cg_pic(e, x->groups[x->viewGroup].cg[x->viewIdx]);
+    x->view = cg_image(e, x->groups[x->viewGroup].cg[x->viewIdx]);
 }
 
 enum { VIEW_NONE, VIEW_RETURN, VIEW_ALL, VIEW_RESET, VIEW_PREV, VIEW_NEXT, VIEW_PAGE_PREV, VIEW_PAGE_NEXT };
@@ -533,7 +515,6 @@ static void viewer_draw(Extra *x, u32 *dst) {
 
 void extra_input(EX *e) {
     Extra *x = e->extra;
-    if (!x) return;
     if (x->view) {
         viewer_input(e, x);
         return;
@@ -567,7 +548,7 @@ void extra_input(EX *e) {
         if (t == 3) {
             snd_stop(e, EX_CH_MUSIC, 300);
             close_to_title(e);
-        } else if (t != x->tab) set_tab(e, x, t);
+        } else if (t != x->tab) set_tab(x, t);
     } else if (x->tab == TAB_CG) {
         x->viewGroup = h;
         x->viewIdx = 0;
@@ -627,7 +608,7 @@ void extra_draw(EX *e, u32 *dst) {
             if (!x->thumbs[i]) {
                 char rel[48];
                 snprintf(rel, sizeof rel, "res/g/sy/tn/%04d.gyu", i);
-                x->thumbs[i] = load(e, rel);
+                x->thumbs[i] = image_load(e, rel);
             }
             int st = group_open(e, &x->groups[i]) ? (x->hover == i ? 1 : 0) : 2;
             draw_state(dst, x->thumbs[i], 3, st, CG_X + (k % 4) * CG_DX, CG_Y + (k / 4) * CG_DY);
@@ -636,7 +617,7 @@ void extra_draw(EX *e, u32 *dst) {
         for (int i = 0; i < x->sceneCount; i++) {
             SceneEntry *s = &x->scenes[i];
             if (s->page != x->page) continue;
-            if (!x->thumbs[i]) x->thumbs[i] = load(e, s->thumb);
+            if (!x->thumbs[i]) x->thumbs[i] = image_load(e, s->thumb);
             int st = seen_scene(e, s->flag) ? (x->hover == i ? 1 : 0) : 2;
             draw_state(dst, x->thumbs[i], 3, st, SCENE_X + s->x, SCENE_Y + s->y);
         }

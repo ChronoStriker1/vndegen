@@ -187,7 +187,7 @@ void msg_clear(EX *e) {
     m->embCount = m->embNext = 0;
 }
 
-static u32 *decode(const char *sjis, int *len, bool **italic) {
+u32 *text_decode_sjis(const char *sjis, int *len, bool **italic) {
     size_t n = strlen(sjis);
     u32 *out = ex_alloc(sizeof(u32) * (n + 1));
     bool *it = italic ? ex_alloc(n + 1) : NULL;
@@ -330,14 +330,14 @@ void msg_start(EX *e, Op *op) {
     free(m->name);
     m->name = NULL;
     m->nameLen = 0;
-    if (strcmp(name, "*")) m->name = decode(name, &m->nameLen, NULL);
+    if (strcmp(name, "*")) m->name = text_decode_sjis(name, &m->nameLen, NULL);
     else {
         const char *def = chara_name(e, who);
-        if (def && *def) m->name = decode(def, &m->nameLen, NULL);
+        if (def && *def) m->name = text_decode_sjis(def, &m->nameLen, NULL);
     }
     bool *it = NULL;
     int n;
-    u32 *cps = decode(text, &n, &it);
+    u32 *cps = text_decode_sjis(text, &n, &it);
     layout(e, cps, it, n);
     free(cps);
     free(it);
@@ -440,17 +440,15 @@ void msg_draw(EX *e, u32 *dst) {
                     u32 col = edge ? b->edge : (v > 230 ? 230 : v) * 0x010101u;
                     u32 a = edge ? 200 : (u32)b->alpha;
                     u32 *d = &dst[(size_t)sy * EX_W + (size_t)sx];
-                    u32 dp = *d, ia = 255 - a;
-                    u32 r = ((col & 0xff) * a + (dp & 0xff) * ia) / 255, g = ((col >> 8 & 0xff) * a + (dp >> 8 & 0xff) * ia) / 255, bl = ((col >> 16 & 0xff) * a + (dp >> 16 & 0xff) * ia) / 255;
-                    *d = r | g << 8 | bl << 16 | 0xff000000u;
+                    *d = blend_px(*d, col, a);
                 }
             }
         }
         int w = b->mask ? b->mask->w : 600, h = b->mask ? b->mask->h : 120;
-        int lines = text_wrap_sjis(e, NULL, b->text, 0, 0, 4000, BUBBLE_LINE, BUBBLE_SIZE, 0, 0, 0, 8);
+        int lines = text_wrap_sjis(e, NULL, b->text, 0, 0, 4000, BUBBLE_LINE, BUBBLE_SIZE, 0, 0, 8);
         int widest = text_block_width(e, b->text, BUBBLE_SIZE);
         int top = b->y + (h - lines * BUBBLE_LINE) / 2;
-        text_wrap_sjis(e, dst, b->text, b->x + (w - widest) / 2, top, 4000, BUBBLE_LINE, BUBBLE_SIZE, b->color, 0, balpha, 8);
+        text_wrap_sjis(e, dst, b->text, b->x + (w - widest) / 2, top, 4000, BUBBLE_LINE, BUBBLE_SIZE, b->color, balpha, 8);
     }
     if (m->ctrlShown && !m->userHidden) draw_ctrls(e, dst, 255);
     if (alpha <= 0) return;
