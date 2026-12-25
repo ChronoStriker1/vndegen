@@ -15,31 +15,22 @@ nonisolated let nekoSDKLog = Logger(subsystem: "com.chronostriker1.vndegen", cat
 /// A NekoSDK game running on VNDegen's runtime in this process. The runtime steps once per display refresh on the main
 /// thread and draws into a CPU frame that `FrameView` shows; its sound plays through `PCMAudioOutput`. The game ending
 /// itself ends the session through `onExit`.
-final class NekoSDKSession: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
-    private let launch: GameLaunch
-    private let root: URL
+final class NekoSDKSession: FrameSession {
     private var scrolledNotches = 0.0
     private var scrolledPoints = 0.0
     private var hostKeysDown: Set<Int> = []
 
     init(_ launch: GameLaunch, root: URL) {
-        self.launch = launch
-        self.root = root
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "NEKOFRAMES", setPaused: { vnneko_set_paused($0, $1) }, close: { engine in
-            if let problem = vnneko_problem(engine) {
-                nekoSDKLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vnneko_stop(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
-        frameView.onReady = { [weak self] in self?.start() }
+        super.init(
+            launch,
+            root: root,
+            log: nekoSDKLog,
+            logName: "nekosdk",
+            pacingTag: "NEKOFRAMES",
+            setPaused: { vnneko_set_paused($0, $1) },
+            problem: { vnneko_problem($0) },
+            close: { vnneko_stop($0) }
+        )
         frameView.onPointer = { [weak self] event in self?.pointer(event, at: event.location) }
         frameView.onScroll = { [weak self] notches in
             guard let self, let engine else { return }
@@ -90,38 +81,31 @@ final class NekoSDKSession: EngineSession {
         activityObservers = []
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/nekosdk.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data().write(to: logURL)
-        // The movie decoder is vnffmovie in the KiriKiri framework the app embeds. Without it the game runs with its
-        // movies left out.
-        let movies = vnneko_find_movies()
-        if movies == nil {
-            let missing = vnneko_start_error().map { String(cString: $0) } ?? "unknown"
-            nekoSDKLog.notice("movies left out: the KiriKiri framework's decoder isn't loaded (\(missing, privacy: .public))")
-        }
-        // The Windows font pack is already set up app-wide (FontPack), so the runtime is given no folder of its own.
-        let started: OpaquePointer? = root.path.withCString { rootPath in
-            logURL.path.withCString { logPath in
-                launch.dataDirectory.path.withCString { dataPath in
-                    var settings = VNNekoLaunch(gameRoot: rootPath, dataDir: dataPath, logPath: logPath, fontDir: nil, movies: movies)
-                    return vnneko_start(&settings)
+    override func start() {
+        startRuntime(
+            open: { logURL in
+                // The movie decoder is vnffmovie in the KiriKiri framework the app embeds. Without it the game runs with its
+                // movies left out.
+                let movies = vnneko_find_movies()
+                if movies == nil {
+                    let missing = vnneko_start_error().map { String(cString: $0) } ?? "unknown"
+                    nekoSDKLog.notice("movies left out: the KiriKiri framework's decoder isn't loaded (\(missing, privacy: .public))")
                 }
-            }
-        }
-        guard let started else {
-            let reason = vnneko_start_error().map { String(cString: $0) }
-            nekoSDKLog.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason ?? "unknown", privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        nekoSDKLog.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, audio: { vnneko_audio_render($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        if driver.paused { setPaused(true) }
+                // The Windows font pack is already set up app-wide (FontPack), so the runtime is given no folder of its own.
+                return Self.openWithError({
+                    root.path.withCString { rootPath in
+                        logURL.path.withCString { logPath in
+                            launch.dataDirectory.path.withCString { dataPath in
+                                var settings = VNNekoLaunch(gameRoot: rootPath, dataDir: dataPath, logPath: logPath, fontDir: nil, movies: movies)
+                                return vnneko_start(&settings)
+                            }
+                        }
+                    }
+                }, error: { vnneko_start_error() })
+            },
+            audio: { vnneko_audio_render($0, $1, $2) },
+            step: { [weak self] engine, ms, link in self?.step(engine, ms, link) }
+        )
     }
 
     private func step(_ engine: OpaquePointer, _ ms: Int, _ link: CADisplayLink) {
@@ -197,7 +181,7 @@ final class NekoSDKSession: EngineSession {
 
     // MARK: EngineSession
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         guard let engine else { return }
         switch event {
         case let .button(button, pressed):
@@ -295,17 +279,5 @@ final class NekoSDKSession: EngineSession {
         case 78: control(.pageDown, pressed)
         default: break
         }
-    }
-
-    func setPaused(_ paused: Bool) {
-        driver.setPaused(paused)
-    }
-
-    func terminate() {
-        driver.terminate()
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
     }
 }
