@@ -507,6 +507,46 @@ static void test_entry25(void) {
     free_ex(e);
 }
 
+static void test_entry26(void) {
+    size_t len = 0x24 + 8 + 4;
+    u8 *d = ex_alloc(len);
+    memcpy(d, "GYU\x1a", 4);
+    d[6] = 0x00;
+    d[7] = 0x01;
+    u32 hdr[7] = {0xffffffffu, 8, 4, 1, 4, 0, 2};
+    for (int i = 0; i < 7; i++) {
+        d[8 + i * 4] = (u8)hdr[i];
+        d[9 + i * 4] = (u8)(hdr[i] >> 8);
+        d[10 + i * 4] = (u8)(hdr[i] >> 16);
+        d[11 + i * 4] = (u8)(hdr[i] >> 24);
+    }
+    d[0x24 + 0] = 0x10; d[0x24 + 1] = 0x20; d[0x24 + 2] = 0x30;
+    d[0x24 + 8] = 0;
+    d[0x24 + 9] = 255;
+    d[0x24 + 10] = 2;
+    d[0x24 + 11] = 200;
+    Image *im = gyu_decode(d, len);
+    check(im != NULL, "entry26 short palette decodes safely");
+    if (im) {
+        check(im->px[0] == (0x30u | 0x20u << 8 | 0x10u << 16 | 0xff000000u), "entry26 valid index 0 decoded");
+        check(im->px[1] == 0xff000000u && im->px[2] == 0xff000000u, "entry26 out-of-range palette index gives black");
+        image_free(im);
+    }
+    free(d);
+
+    u8 bad[0x24] = {0};
+    memcpy(bad, "GYU\x1a", 4);
+    bad[7] = 0x01;
+    u32 bhdr[7] = {0xffffffffu, 8, 1, 1, 0, 0, 100};
+    for (int i = 0; i < 7; i++) {
+        bad[8 + i * 4] = (u8)bhdr[i];
+        bad[9 + i * 4] = (u8)(bhdr[i] >> 8);
+        bad[10 + i * 4] = (u8)(bhdr[i] >> 16);
+        bad[11 + i * 4] = (u8)(bhdr[i] >> 24);
+    }
+    check(gyu_decode(bad, sizeof bad) == NULL, "entry26 palette past file rejected");
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -519,6 +559,7 @@ int main(void) {
     test_entry23();
     test_entry24();
     test_entry25();
+    test_entry26();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
