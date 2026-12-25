@@ -772,7 +772,11 @@ static void apply_item(Battle *b, Fighter *t, const ItemDef *it) {
     int hp = it->hp + t->maxHp * it->hpPercent / 100;
     int mp = it->mp + t->maxMp * it->mpPercent / 100;
     if (it->revive && t->hp <= 0) t->hp = 1;
+    u8 cures = 0;
+    for (int i = 0; i < 5; i++)
+        if (it->cure[i]) cures |= (u8)(1u << i);
     if (t->hp > 0) {
+        cure(b, t, cures);
         t->hp += hp;
         if (t->hp > t->maxHp) t->hp = t->maxHp;
     }

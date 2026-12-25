@@ -334,9 +334,40 @@ static void test_stale_skill_cancel(void) {
     free_bare_battle(g);
 }
 
+static void test_battle_item_cure(void) {
+    SG *g = bare_battle_game();
+    Tables *t = &g->b.tables;
+    t->itemCount = 1;
+    t->items = sg_alloc(sizeof(ItemDef));
+    t->items[0] = (ItemDef){.id = {{40}}, .name = sg_strdup("Antidote"), .kind = ITEM_EXPENDABLE, .cure = {1, 1, 1, 1, 1}, .usable = {1, 1}};
+    Party *p = &g->b.party;
+    p->count = 1;
+    p->members[0].state = 1;
+    party_give_item(p, t->items[0].id, 1);
+    BattleSetup s = {0};
+    s.monsters[0] = t->monsters[0].id;
+    s.count = 1;
+    battle_seed(g, 1);
+    sg_battle_start(g, &s);
+    wait_phase(g, "command");
+    press(g, 0x28);
+    press(g, 0x28);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "list") == 0);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "ally") == 0);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "act") == 0);
+    step(g, 600);
+    CHECK(party_item_count(p, t->items[0].id) == 0);
+    CHECK(p->members[0].state == 0);
+    free_bare_battle(g);
+}
+
 int main(void) {
     test_formulas();
     test_stale_skill_cancel();
+    test_battle_item_cure();
     const char *sacred = getenv("SG_SACRED"), *colette = getenv("SG_COLETTE");
     if (sacred) test_sacred(sacred);
     if (colette) test_colette(colette);
