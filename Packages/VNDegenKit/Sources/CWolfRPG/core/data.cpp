@@ -45,8 +45,6 @@ bool convertCharacter(const char *bytes, size_t n, std::string &out) {
 
 }  // namespace
 
-// Converts Shift-JIS (code page 932) to UTF-8, one character at a time. Translated games often hold stray bytes that
-// are not valid Shift-JIS, which become U+FFFD rather than failing the whole file.
 std::string decodeTextFile(std::string raw) {
     if (raw.starts_with("\xEF\xBB\xBF")) return raw.substr(3);
     for (size_t i = 0; i < raw.size();) {
@@ -67,6 +65,8 @@ std::string decodeTextFile(std::string raw) {
     return raw;
 }
 
+// Converts Shift-JIS (code page 932) to UTF-8, one character at a time. Translated games often hold stray bytes that
+// are not valid Shift-JIS, which become U+FFFD rather than failing the whole file.
 std::string toUtf8(const std::string &raw, Encoding enc) {
     if (enc == Encoding::UTF8) return raw;
     std::string out;
@@ -219,11 +219,8 @@ GameDat parseGameDat(std::span<const uint8_t> data) {
     }
     auto at = [&](size_t i) { return i < raw.size() ? raw[i] : std::string(); };
     g.title = at(0);
-    g.serial = at(1);
-    g.encryptionKey = at(2);
     for (int i = 0; i < 4; i++) g.fonts[i] = at(3 + i);
     g.startHeroGraphic = at(7);
-    g.subtitle = at(8);
     p.r.u32();  // file size
     p.r.u32();
     uint32_t words = p.r.u32();
@@ -242,8 +239,6 @@ GameDat parseGameDat(std::span<const uint8_t> data) {
     }
     p.r.u32();
     p.r.u32();
-    auto rest = p.r.bytes(p.r.size() - p.r.pos());
-    g.randoms.assign(rest.begin(), rest.end());
     return g;
 }
 
@@ -297,15 +292,15 @@ std::vector<CommonEvent> parseCommonEvents(std::span<const uint8_t> data, bool *
             p.r.skip(size_t(m) * 4);
         }
         n = p.r.u32();
-        for (uint32_t k = 0; k < n; k++) ev.numberArgDefaults.push_back(p.r.s32());
+        p.r.skip(size_t(n) * 4);
         p.r.expect({0x90}, "common event");
         p.r.u32();  // editor color
-        for (auto &name : ev.cselfNames) name = p.str();
+        for (int k = 0; k < 100; k++) p.str();
         p.r.expect({0x91}, "common event");
         p.str();
         uint8_t ind = p.r.u8();
         if (ind == 0x92) {
-            ev.returnName = p.str();
+            p.str();
             ev.returnVariable = p.r.s32();
             p.r.expect({0x92}, "common event");
         } else if (ind != 0x91) {

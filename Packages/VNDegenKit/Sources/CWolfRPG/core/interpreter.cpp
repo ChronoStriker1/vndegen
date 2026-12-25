@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <regex>
 
 #include "images.h"
@@ -163,7 +162,6 @@ bool Game::step(Thread &t) {
             for (int i = 0; i < count; i++) {
                 int32_t leftWord = cmd.arg(1 + i);
                 int32_t leftId = leftWord & 0x00FFFFFF;
-                if (leftId < 1000000) leftId += 0;
                 int op = (leftWord >> 24) & 0xF0;
                 bool rightIsVar = ((leftWord >> 24) & 0x0F) == 1;
                 std::string left = readStr(leftId >= 1000000 ? leftId : 3000000 + leftId, t);
@@ -446,7 +444,6 @@ bool Game::step(Thread &t) {
             uint32_t f = uint32_t(cmd.arg(0));
             shake_.speed = ((f & 0xF0) >> 4) + 1;
             shake_.power = (f & 0x0F) + 1;
-            shake_.type = (f >> 8) & 0xFF;
             shake_.frames = value(cmd.arg(1), t);
             return true;
         }
@@ -481,12 +478,6 @@ bool Game::step(Thread &t) {
             transition_.elapsed = 0;
             return true;
         }
-        case 177:
-            haltNonPicture_ = true;
-            return true;
-        case 178:
-            haltNonPicture_ = false;
-            return true;
         case 174:  // back to the title
             pendingTitle_ = true;
             t.stack.clear();
@@ -593,7 +584,6 @@ void Game::setVariable(Thread &t, const Command &c) {
     // The multi-target flag (byte 2 bit 0) applies the result to the target and the next arg(4) variables.
     int32_t count = (flags >> 16) & 0x01 ? std::max(0, c.arg(4)) : 0;
     for (int32_t k = 0; k <= count; k++, target++) {
-    // Right side 2 of exactly zero with addition is how the editor writes "assign the first value".
     int32_t cur = assign == 0 ? 0 : readVar(target, t);
     int32_t out = cur;
     switch (assign) {

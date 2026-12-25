@@ -345,7 +345,6 @@ bool Game::writeSave(const fs::path &path, const SaveFile &save, std::string *er
         return true;
     } catch (const std::exception &e) {
         if (error) *error = e.what();
-        log(std::string("save failed: ") + e.what());
         return false;
     }
 }

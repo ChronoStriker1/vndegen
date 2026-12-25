@@ -124,7 +124,6 @@ bool makeShape(const std::string &name, int w, int h, Bitmap &out, float &offset
 Renderer::Renderer(const Game &game)
     : game_(game), images_(game.files(), game.log), map_(images_, game), text_(game, &images_) {}
 
-// Wolf's window skins are cut into a 3 by 3 grid: the corners stay, and the edges and middle stretch.
 double pictureAngleDegrees(const Picture &p) {
     return p.kind == PictureKind::Window ? 0 : (p.angle.value() + p.fixAngle.value()) / 10;
 }
@@ -145,6 +144,7 @@ void grayscale(Bitmap &b) {
     }
 }
 
+// Wolf's window skins are cut into a 3 by 3 grid: the corners stay, and the edges and middle stretch.
 void Renderer::drawWindow(Canvas &canvas, const Bitmap &skin, RectF d, float opacity) {
     if (skin.empty()) {
         canvas.fill(d, 0, 0, 40, uint8_t(200 * opacity));
@@ -169,11 +169,9 @@ constexpr uint64_t kFileIdleDraws = 64;
 
 void boxBlur(Bitmap &b, int radius) {
     if (b.empty() || radius <= 0) return;
-    std::vector<uint32_t> sum;
     std::vector<uint8_t> line;
     auto pass = [&](int count, int length, auto at) {
         line.resize(size_t(length) * 4);
-        sum.assign(4, 0);
         for (int i = 0; i < count; i++) {
             for (int k = 0; k < length; k++) std::memcpy(&line[size_t(k) * 4], at(i, k), 4);
             uint32_t acc[4] = {0, 0, 0, 0};
@@ -264,8 +262,8 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
 
 Renderer::CachedText &Renderer::textFor(CachedText &cached, const std::string &text, const TextStyle &style, size_t visible) {
     auto fields = [](const TextStyle &s) {
-        auto [size, color, lineSpacing, letterSpacing, shadow, unit] = s;
-        return std::tuple(size, color, lineSpacing, letterSpacing, shadow, unit);
+        auto [size, color, lineSpacing, shadow, unit] = s;
+        return std::tuple(size, color, lineSpacing, shadow, unit);
     };
     if (!cached.valid || cached.visible != visible || cached.text != text || fields(cached.style) != fields(style)) {
         cached.valid = true;
@@ -285,7 +283,6 @@ void Renderer::drawPicture(Canvas &canvas, int number, const Picture &p) {
     if (img->empty()) return;
     if (p.flickerFrames > 0 && (p.flickerFrames / std::max(1, p.flickerInterval)) % 2) return;
     float opacity = float(std::clamp(p.opacity.value() + p.fixOpacity.value(), 0.0, 255.0) / 255);
-    if (opacity <= 0) return;
     int divX = std::max(1, p.divX), divY = std::max(1, p.divY);
     int pattern = p.shownPattern();
     if (divX * divY > 1 && pattern < 1) return;

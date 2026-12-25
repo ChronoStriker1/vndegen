@@ -45,5 +45,6 @@ private:
 
 // Normalises a game path: backslashes become slashes and a leading "Data/" is dropped.
 std::string normalizePath(std::string path);
+std::vector<uint8_t> readWholeFile(const std::filesystem::path &p);
 
 }  // namespace wolf
