@@ -38,12 +38,11 @@ import VNCore
     static func archive(_ files: [(String, [UInt8])]) -> Data {
         var out = Array("SM2MPX10".utf8)
         let start = 0x20 + files.count * 0x14
-        func le(_ v: Int) -> [UInt8] { withUnsafeBytes(of: UInt32(v).littleEndian) { Array($0) } }
-        out += le(files.count) + le(start)
-        out += Array("SNR".utf8) + [UInt8](repeating: 0, count: 9) + le(0x20)
+        out += u32(files.count) + u32(start)
+        out += Array("SNR".utf8) + [UInt8](repeating: 0, count: 9) + u32(0x20)
         var body = [UInt8]()
         for (name, bytes) in files {
-            out += Array(name.utf8) + [UInt8](repeating: 0, count: 12 - name.utf8.count) + le(start + body.count) + le(bytes.count)
+            out += Array(name.utf8) + [UInt8](repeating: 0, count: 12 - name.utf8.count) + u32(start + body.count) + u32(bytes.count)
             body += bytes
         }
         return Data(out + body)
@@ -57,21 +56,23 @@ import VNCore
             code += withUnsafeBytes(of: UInt16(args.count + 4).littleEndian) { Array($0) }
             code += args
         }
-        func le(_ v: Int) -> [UInt8] { withUnsafeBytes(of: UInt32(v).littleEndian) { Array($0) } }
-        let table = labels.flatMap { le(offsets[$0]) }
-        return le(table.count) + le(code.count) + le(0) + le(0) + table + code
+        let table = labels.flatMap { u32(offsets[$0]) }
+        return u32(table.count) + u32(code.count) + u32(0) + u32(0) + table + code
     }
 
     static func u16(_ v: Int) -> [UInt8] { withUnsafeBytes(of: UInt16(v).littleEndian) { Array($0) } }
     static func u32(_ v: Int) -> [UInt8] { withUnsafeBytes(of: UInt32(truncatingIfNeeded: v).littleEndian) { Array($0) } }
     static func name(_ s: String) -> [UInt8] { Array(s.utf8) + [UInt8](repeating: 0, count: 12 - s.utf8.count) }
 
-    private func makeGame(_ start: [UInt8]) throws -> URL {
-        let root = TestFolders.root.appending(path: "ikura-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.archive([("START.SNR", start)]).write(to: root.appending(path: "SNR"))
-        try Self.archive([("BLANK.GGP", [0])]).write(to: root.appending(path: "GRP"))
+    private func makeGame(snr: [(String, [UInt8])], grp: [(String, [UInt8])] = [("BLANK.GGP", [0])]) throws -> URL {
+        let root = try TestFolders.make("ikura")
+        try Self.archive(snr).write(to: root.appending(path: "SNR"))
+        try Self.archive(grp).write(to: root.appending(path: "GRP"))
         return root
+    }
+
+    private func makeGame(_ start: [UInt8]) throws -> URL {
+        try makeGame(snr: [("START.SNR", start)])
     }
 
     private func run(_ root: URL, frames: Int) -> OpaquePointer? {
@@ -96,10 +97,7 @@ import VNCore
     @Test func probeNeedsTheStartScript() throws {
         let root = try makeGame(Self.script([(0x0000, [])]))
         #expect(vnikura_probe(root.path, nil, 0))
-        let other = TestFolders.root.appending(path: "ikura-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        try Self.archive([("TITLE.SNR", Self.script([(0x0000, [])]))]).write(to: other.appending(path: "SNR"))
-        try Self.archive([("BLANK.GGP", [0])]).write(to: other.appending(path: "GRP"))
+        let other = try makeGame(snr: [("TITLE.SNR", Self.script([(0x0000, [])]))])
         #expect(!vnikura_probe(other.path, nil, 0))
     }
 
@@ -248,10 +246,7 @@ import VNCore
             (0x0706, []),
         ])
         let close = Self.script([(0x0a03, Self.u32(512) + Self.u32(8) + Self.u32(496) + Self.u32(1)), (0x0000, [])])
-        let root = TestFolders.root.appending(path: "ikura-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.archive([("START.SNR", start), ("CLOSE.SNR", close)]).write(to: root.appending(path: "SNR"))
-        try Self.archive([("BLANK.GGP", [0])]).write(to: root.appending(path: "GRP"))
+        let root = try makeGame(snr: [("START.SNR", start), ("CLOSE.SNR", close)])
         let engine = try #require(run(root, frames: 4))
         vnikura_close(engine)
         let data = try [UInt8](Data(contentsOf: root.appending(path: "TEST.SAV")))
@@ -272,26 +267,16 @@ import VNCore
     }
 
     static func png(_ w: Int, _ h: Int, rgb: (UInt8, UInt8, UInt8)) -> [UInt8] {
-        let crcTable: [UInt32] = (0..<256).map { n in
-            (0..<8).reduce(UInt32(n)) { c, _ in c & 1 == 1 ? 0xedb8_8320 ^ (c >> 1) : c >> 1 }
-        }
         func be(_ v: Int) -> [UInt8] { withUnsafeBytes(of: UInt32(truncatingIfNeeded: v).bigEndian) { Array($0) } }
         func chunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
             let tagged = Array(type.utf8) + body
-            let crc = tagged.reduce(UInt32(0xffff_ffff)) { crcTable[Int(($0 ^ UInt32($1)) & 0xff)] ^ ($0 >> 8) } ^ 0xffff_ffff
-            return be(body.count) + tagged + be(Int(crc))
+            return be(body.count) + tagged + be(Int(SyntheticGOGInstaller.crc(tagged)))
         }
         let pixel: [UInt8] = [rgb.0, rgb.1, rgb.2, 255]
         let row: [UInt8] = [0] + Array(repeating: pixel, count: w).joined()
         let raw: [UInt8] = Array(Array(repeating: row, count: h).joined())
-        var a = 1, b = 0
-        for x in raw {
-            a = (a + Int(x)) % 65521
-            b = (b + a) % 65521
-        }
-        let zlib: [UInt8] = [0x78, 0x01, 0x01] + u16(raw.count) + u16(~raw.count & 0xffff) + raw + be(b << 16 | a)
         return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] + chunk("IHDR", be(w) + be(h) + [8, 6, 0, 0, 0])
-            + chunk("IDAT", zlib) + chunk("IEND", [])
+            + chunk("IDAT", SyntheticGOGInstaller.zlib(raw)) + chunk("IEND", [])
     }
 
     @Test func aLoadedLayerKeepsThePictureItWasBuiltFrom() throws {
@@ -308,10 +293,7 @@ import VNCore
             (0x0a06, Self.u32(3)),
             (0x0706, []),
         ], labels: [raidy2Sizes.count])
-        let root = TestFolders.root.appending(path: "ikura-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.archive([("START.SNR", play)]).write(to: root.appending(path: "SNR"))
-        try Self.archive([("DESERT", desert), ("LOGO", logo)]).write(to: root.appending(path: "GRP"))
+        let root = try makeGame(snr: [("START.SNR", play)], grp: [("DESERT", desert), ("LOGO", logo)])
         var w: Int32 = 0, h: Int32 = 0
         let live = try #require(run(root, frames: 4))
         let livePixel = try #require(vnikura_pixels(live, &w, &h))[4 * 800 + 4]
@@ -345,10 +327,7 @@ import VNCore
             (0x0d01, Self.u32(5)),
             (0x0706, []),
         ])
-        let root = TestFolders.root.appending(path: "ikura-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Self.archive([("START.SNR", start)]).write(to: root.appending(path: "SNR"))
-        try Self.archive([("T.GAN", gan)]).write(to: root.appending(path: "GRP"))
+        let root = try makeGame(snr: [("START.SNR", start)], grp: [("T.GAN", gan)])
         let engine = try #require(run(root, frames: 4))
         defer { vnikura_close(engine) }
         var w: Int32 = 0, h: Int32 = 0

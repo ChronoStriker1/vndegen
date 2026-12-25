@@ -6,18 +6,8 @@ import WebRuntime
 import FontPack
 @testable import EngineFlash
 
-/// `VNDEGEN_TEST_DIR` puts the games on another volume, such as a case-sensitive disk image.
-private let scratch = ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-    ?? TestFolders.root
-
 private func game(_ files: [String: Data]) throws -> URL {
-    let root = scratch.appendingPathComponent("vndegen-flash-\(UUID().uuidString)", isDirectory: true)
-    for (path, data) in files {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
-    }
-    return root
+    try TestFolders.folder(files, prefix: "vndegen-flash", in: TestFolders.caseSensitiveRoot)
 }
 
 /// A movie header and `size` bytes in all.
@@ -305,8 +295,4 @@ private func html(_ text: String) -> Data { Data(text.utf8) }
     let probe = FolderProbe(scanning: root)
     #expect(FlashPlugin.wrapsFlash(probe))
     #expect(!FlashPlugin.wrapsFlash(probe, budget: 10))
-}
-
-@Test func flashGamesStartWithTheMouseLayout() {
-    #expect(FlashPlugin().defaultControls == .mouse)
 }

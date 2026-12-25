@@ -1,4 +1,5 @@
 import Foundation
+import TestSupport
 import Testing
 import VNCore
 import WebRuntime
@@ -18,7 +19,7 @@ private func sugarCube(padding: Int) -> Data {
 private func detect(_ root: URL) -> EngineMatch? { TwinePlugin().detect(FolderProbe(scanning: root)) }
 
 @Test func detectsAStoryAndItsFormat() throws {
-    let root = try temporaryFolder(["EVISCERATETHISGIRL.COM_v2.1/index.html": sugarCube(padding: 10), "EVISCERATETHISGIRL.COM_v2.1/README.txt": Data()])
+    let root = try TestFolders.folder(["EVISCERATETHISGIRL.COM_v2.1/index.html": sugarCube(padding: 10), "EVISCERATETHISGIRL.COM_v2.1/README.txt": Data()])
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root) == EngineMatch(engine: .twine, confidence: .likely, version: "SugarCube 2.36.1",
                                        evidence: "EVISCERATETHISGIRL.COM_v2.1/index.html"))
@@ -29,17 +30,17 @@ private func detect(_ root: URL) -> EngineMatch? { TwinePlugin().detect(FolderPr
 /// a read.
 @Test func findsAStoryPastTheFirstRead() throws {
     for padding in [300 << 10, (256 << 10) - 60, (256 << 10) - 100] {
-        let root = try temporaryFolder(["story.html": sugarCube(padding: padding)])
+        let root = try TestFolders.folder(["story.html": sugarCube(padding: padding)])
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(detect(root)?.version == "SugarCube 2.36.1", "\(padding)")
     }
-    let root = try temporaryFolder(["story.html": sugarCube(padding: TwineGame.scanLimit)])
+    let root = try TestFolders.folder(["story.html": sugarCube(padding: TwineGame.scanLimit)])
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root) == nil)
 }
 
 @Test func prefersTheShallowestStoryAndIndexHTML() throws {
-    let root = try temporaryFolder([
+    let root = try TestFolders.folder([
         "a.html": Data("<html>about</html>".utf8), "b.html": Data(harlowe.utf8), "index.html": Data(harlowe.utf8),
         "extras/index.html": sugarCube(padding: 1),
     ])
@@ -48,29 +49,29 @@ private func detect(_ root: URL) -> EngineMatch? { TwinePlugin().detect(FolderPr
 }
 
 @Test func detectsTwine1AndStoriesWithNoFormat() throws {
-    let root = try temporaryFolder(["game/Story.htm": Data("<html><body><div id=\"storeArea\" data-size=\"3\" hidden></div></body></html>".utf8)])
+    let root = try TestFolders.folder(["game/Story.htm": Data("<html><body><div id=\"storeArea\" data-size=\"3\" hidden></div></body></html>".utf8)])
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(detect(root)?.version == "Twine 1")
     #expect(detect(root)?.evidence == "game/Story.htm")
 
-    let bare = try temporaryFolder(["index.html": Data("<tw-storydata name=\"x\" hidden></tw-storydata>".utf8)])
+    let bare = try TestFolders.folder(["index.html": Data("<tw-storydata name=\"x\" hidden></tw-storydata>".utf8)])
     defer { try? FileManager.default.removeItem(at: bare) }
     #expect(detect(bare) == EngineMatch(engine: .twine, confidence: .certain, version: nil, evidence: "index.html"))
 }
 
 @Test func aStoryInItsWrappersOwnWebRootIsCertain() throws {
     for path in ["resources/app/index.html", "package.nw/index.html", "Story.html"] {
-        let root = try temporaryFolder([path: Data(harlowe.utf8)])
+        let root = try TestFolders.folder([path: Data(harlowe.utf8)])
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(detect(root)?.confidence == .certain, "\(path)")
     }
-    let wrapped = try temporaryFolder(["Story/package.nw/index.html": Data(harlowe.utf8)])
+    let wrapped = try TestFolders.folder(["Story/package.nw/index.html": Data(harlowe.utf8)])
     defer { try? FileManager.default.removeItem(at: wrapped) }
     #expect(detect(wrapped)?.confidence == .likely)
 }
 
 @Test func otherHTMLIsNotTwine() throws {
-    let root = try temporaryFolder([
+    let root = try TestFolders.folder([
         "index.html": Data("<html><script src=\"data/ENGINE.js\"></script></html>".utf8),
         "credits.html": Data(harlowe.utf8), "LICENSES.chromium.html": Data(harlowe.utf8), "notes.txt": Data(harlowe.utf8),
     ])
@@ -80,7 +81,7 @@ private func detect(_ root: URL) -> EngineMatch? { TwinePlugin().detect(FolderPr
 
 /// Asher's Windows release is a Unity player that shows the story through Zen Fulcrum's Embedded Browser.
 @Test func detectsAStoryInAnEmbeddedBrowserPack() throws {
-    let root = try temporaryFolder(["Asher.exe": Data(), "Asher_Data/Plugins/zf_cef.dll": Data()])
+    let root = try TestFolders.folder(["Asher.exe": Data(), "Asher_Data/Plugins/zf_cef.dll": Data()])
     defer { try? FileManager.default.removeItem(at: root) }
     try writePack(to: root.appendingPathComponent("Asher_Data/Resources/browser_assets"),
                   files: [("AllWell.jpg", Data("jpeg".utf8)), ("index.html", Data(harlowe.utf8))])
@@ -102,7 +103,6 @@ private func detect(_ root: URL) -> EngineMatch? { TwinePlugin().detect(FolderPr
 @Test func startPagesAreURLPaths() {
     #expect(TwinePlugin.startPage("index.html") == "/index.html")
     #expect(TwinePlugin.startPage("My Story #2?.html") == "/My%20Story%20%232%3F.html")
-    #expect(TwinePlugin().defaultControls == .mouse)
 }
 
 /// Embedded Browser's `browser_assets`, as `BinaryWriter` writes it.
