@@ -529,13 +529,7 @@ void Engine::pollSystemUi() {
         int r = (mouseY_ - ui.rowTop) / ui.rowH;
         if (r < visible && ui.scroll + r < n) hover = ui.scroll + r;
     }
-    if (in_.mouseMoved) {
-        ui.keyboard = false;
-        if (hover != ui.hover) {
-            ui.hover = hover;
-            sceneDirty_ = true;
-        }
-    }
+    if (in_.mouseMoved) ui.keyboard = false;
     for (int k : in_.keys) {
         if (ui.kind == SystemUi::Menu && maxScroll > 0 && (k == VNNS_KEY_PAGEUP || k == VNNS_KEY_PAGEDOWN)) {
             int nextScroll = std::clamp(ui.scroll + (k == VNNS_KEY_PAGEDOWN ? visible : -visible), 0, maxScroll);
@@ -565,6 +559,10 @@ void Engine::pollSystemUi() {
             closeUi(ui.kind == SystemUi::YesNo ? 1 : -1);
             return;
         }
+    }
+    if (!ui.keyboard && hover != ui.hover) {
+        ui.hover = hover;
+        sceneDirty_ = true;
     }
     if (in_.rclick) {
         closeUi(ui.kind == SystemUi::YesNo ? 1 : -1);

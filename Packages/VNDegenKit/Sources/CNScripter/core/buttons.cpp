@@ -613,6 +613,7 @@ void Engine::startSelect(SelectMode mode) {
         newLine();
     }
     selectHover_ = -1;
+    keyboardSelect_ = false;
     wait_ = WaitKind::Select;
     composeFrame();
 }
@@ -635,10 +636,7 @@ bool Engine::pollSelect() {
             hover = int(i);
     }
     int prevHover = selectHover_;
-    if (in_.mouseMoved) {
-        keyboardSelect_ = false;
-        selectHover_ = hover;
-    }
+    if (in_.mouseMoved) keyboardSelect_ = false;
     for (int k : in_.keys) {
         int dir = k == VNNS_KEY_DOWN ? 1 : k == VNNS_KEY_UP ? -1 : 0;
         if (!dir) continue;
@@ -652,6 +650,7 @@ bool Engine::pollSelect() {
         selectHover_ = h;
         keyboardSelect_ = true;
     }
+    if (!keyboardSelect_) selectHover_ = hover;
     if (selectHover_ != prevHover) {
         for (size_t i = selectFirst_; i < page_.size(); i++) {
             bool on = selectHover_ >= 0 && i >= selectChars_[size_t(selectHover_)].first &&
