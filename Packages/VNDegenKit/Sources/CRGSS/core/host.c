@@ -217,7 +217,6 @@ void host_input(HostInput *out) {
         if (S.mouseLatched[i]) out->mouse[i] = true;
         S.mouseLatched[i] = false;
     }
-    S.input.wheel = 0;
     pthread_mutex_unlock(&lock);
 }
 
@@ -390,12 +389,6 @@ void vnrgss_mouse_button(int button, bool down) {
     pthread_mutex_lock(&lock);
     S.input.mouse[button] = down;
     if (down) S.mouseLatched[button] = true;
-    pthread_mutex_unlock(&lock);
-}
-
-void vnrgss_wheel(float notches) {
-    pthread_mutex_lock(&lock);
-    S.input.wheel += notches;
     pthread_mutex_unlock(&lock);
 }
 

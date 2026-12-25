@@ -16,7 +16,6 @@ typedef struct {
     bool keys[HOST_KEY_COUNT]; // by libretro key code
     float mouseX, mouseY;      // 0..1 over the frame
     bool mouse[3];
-    float wheel;               // notches since the last read
 } HostInput;
 
 // Runs one game on the game thread, from Game.ini to its end. Defined by the Ruby side (game.c).
