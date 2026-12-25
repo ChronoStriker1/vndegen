@@ -290,5 +290,28 @@ struct StoreIndex: Sendable {
             }
         }
         steamLibrary = libraries.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key
+        matches = StoreMatches(games)
+    }
+
+    var matches = StoreMatches()
+}
+
+struct StoreMatches: Sendable {
+    private var first: [[String: String]] = [[:], [:], [:], [:]]
+
+    init() {}
+
+    init(_ games: [String: String]) {
+        for (folder, title) in games { add(folder, title: title) }
+    }
+
+    mutating func add(_ folder: String, title: String) {
+        let keys = [LudusaviTitle.normalize(title), LudusaviTitle.normalize(folder), LudusaviTitle.letters(title), LudusaviTitle.letters(folder)]
+        for (slot, key) in keys.enumerated() where first[slot][key].map({ folder < $0 }) ?? true { first[slot][key] = folder }
+    }
+
+    func folder(matching title: String) -> String? {
+        let normalized = LudusaviTitle.normalize(title), letters = LudusaviTitle.letters(title)
+        return first[0][normalized] ?? first[1][normalized] ?? first[2][letters] ?? first[3][letters]
     }
 }

@@ -91,6 +91,7 @@ public final class SaveSyncService {
     public var needsShare: Bool { settings.droppedOldServer && settings.server == nil }
     /// Game folder in the store to its Ludusavi title.
     public private(set) var storeGames: [String: String] = [:]
+    @ObservationIgnored private var storeMatches = StoreMatches()
     public var autoBackup: Bool {
         get { settings.autoBackup }
         set { settings.autoBackup = newValue; saveSettings() }
@@ -300,6 +301,7 @@ public final class SaveSyncService {
             settings.synced = [:]
             discardMirror()
             storeGames = [:]
+            storeMatches = StoreMatches()
         }
         saveSettings()
         foundGames = nil
@@ -315,6 +317,7 @@ public final class SaveSyncService {
         if let kind = forgotten?.remote.kind { try? ServerPassword.save(nil, for: kind, in: directory) }
         discardMirror()
         storeGames = [:]
+        storeMatches = StoreMatches()
         foundGames = nil
         connection = .notSetUp
     }
@@ -388,6 +391,7 @@ public final class SaveSyncService {
 
     private func apply(_ index: StoreIndex) {
         storeGames = index.games
+        storeMatches = index.matches
         steamLibrary = index.steamLibrary
     }
 
@@ -436,12 +440,7 @@ public final class SaveSyncService {
 
     /// Ludusavi's normalized titles first, then letters and digits only. Mapping titles before folder names.
     private func storeFolder(matching title: String) -> String? {
-        let sorted = storeGames.sorted { $0.key < $1.key }
-        for key in [LudusaviTitle.normalize, LudusaviTitle.letters] {
-            let wanted = key(title)
-            if let hit = sorted.first(where: { key($0.value) == wanted }) ?? sorted.first(where: { key($0.key) == wanted }) { return hit.key }
-        }
-        return nil
+        storeMatches.folder(matching: title)
     }
 
     /// Picks the Ludusavi game folder by hand, or nil to match automatically.
@@ -576,7 +575,13 @@ public final class SaveSyncService {
             return (report, SyncRecord(folder: folder, latest: latest, saves: saves))
         }
         record(synced, for: id)
-        if !match.inStore { storeGames[match.folder] = match.title }
+        if !match.inStore {
+            if storeGames.updateValue(match.title, forKey: match.folder) == nil {
+                storeMatches.add(match.folder, title: match.title)
+            } else {
+                storeMatches = StoreMatches(storeGames)
+            }
+        }
         await readMirroredMapping(match.folder)
         log.info("backed up \(id.rawValue): \(report.backup ?? "already current")")
         return report
