@@ -11,7 +11,7 @@ nonisolated enum LZString {
     /// 1.3 drops, so 1.3 can't always read it.
     static func compressToBase64(_ text: String) -> String {
         var bytes = Data()
-        for unit in compress(Array(text.utf16), bitsPerChar: 16, character: { UInt16($0) }) {
+        for unit in compress(Array(text.utf16)) {
             bytes.append(UInt8(unit >> 8))
             bytes.append(UInt8(unit & 0xff))
         }
@@ -28,10 +28,10 @@ nonisolated enum LZString {
             guard let value = values[unit] else { return nil }
             digits.append(value)
         }
-        return decompress(digits, resetValue: 32).map { String(decoding: $0, as: UTF16.self) }
+        return decompress(digits).map { String(decoding: $0, as: UTF16.self) }
     }
 
-    private static func compress(_ input: [UInt16], bitsPerChar: Int, character: (Int) -> UInt16) -> [UInt16] {
+    private static func compress(_ input: [UInt16]) -> [UInt16] {
         var dictionary: [[UInt16]: Int] = [:]
         var toCreate: Set<[UInt16]> = []
         var w: [UInt16] = []
@@ -43,9 +43,9 @@ nonisolated enum LZString {
             var bits = bits
             for _ in 0..<count {
                 value = (value << 1) | (bits & 1)
-                if position == bitsPerChar - 1 {
+                if position == 15 {
                     position = 0
-                    out.append(character(value))
+                    out.append(UInt16(value))
                     value = 0
                 } else {
                     position += 1
@@ -101,8 +101,8 @@ nonisolated enum LZString {
         // Pads the last character with zero bits.
         while true {
             value <<= 1
-            if position == bitsPerChar - 1 {
-                out.append(character(value))
+            if position == 15 {
+                out.append(UInt16(value))
                 break
             }
             position += 1
@@ -110,10 +110,10 @@ nonisolated enum LZString {
         return out
     }
 
-    private static func decompress(_ input: [Int], resetValue: Int) -> [UInt16]? {
+    private static func decompress(_ input: [Int]) -> [UInt16]? {
         var dictionary: [[UInt16]] = [[0], [1], [2]]
         var enlargeIn = 4, numBits = 3
-        var value = input[0], position = resetValue, index = 1
+        var value = input[0], position = 32, index = 1
 
         func read(_ count: Int) -> Int {
             var bits = 0, power = 1
@@ -121,7 +121,7 @@ nonisolated enum LZString {
                 let bit = value & position
                 position >>= 1
                 if position == 0 {
-                    position = resetValue
+                    position = 32
                     value = index < input.count ? input[index] : 0
                     index += 1
                 }
