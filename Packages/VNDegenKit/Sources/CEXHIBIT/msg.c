@@ -81,8 +81,10 @@ void msg_ctrl_define(EX *e, char *args) {
     char *raw = ex_strdup(args);
     char *f[40];
     int n = split_csv(args, f, 40);
-    if (n < 7) return;
-    if (e->msg.ctrlCount >= EX_CTRLS) return;
+    if (n < 7 || e->msg.ctrlCount >= EX_CTRLS) {
+        free(raw);
+        return;
+    }
     Ctrl *c = &e->msg.ctrls[e->msg.ctrlCount++];
     memset(c, 0, sizeof *c);
     c->id = field_int(f[0]);

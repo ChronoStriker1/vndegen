@@ -547,6 +547,17 @@ static void test_entry26(void) {
     check(gyu_decode(bad, sizeof bad) == NULL, "entry26 palette past file rejected");
 }
 
+static void test_entry27(void) {
+    EX *e = make_ex();
+    char shortSpec[] = "1,2,3";
+    msg_ctrl_define(e, shortSpec);
+    e->msg.ctrlCount = EX_CTRLS;
+    char fullSpec[] = "1,0,0,*,0,0,*";
+    msg_ctrl_define(e, fullSpec);
+    e->msg.ctrlCount = 0;
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -560,6 +571,7 @@ int main(void) {
     test_entry24();
     test_entry25();
     test_entry26();
+    test_entry27();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
