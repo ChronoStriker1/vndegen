@@ -888,7 +888,11 @@ void Game::readSavedVariable(const SaveFile *s, int32_t address, int32_t target,
             auto &v = s->variables;
             if (address >= 3000000 && address < 4000000 && size_t(address - 3000000) < v.strings.size())
                 str = text(v.strings[address - 3000000], enc);
-            else if (address >= 1000000000) {
+            else if (address >= 15000000 && address < 16000000) {
+                size_t ce = (address - 15000000) / 100, slot = (address - 15000000) % 100;
+                if (slot >= 5 && slot < 10 && ce < v.commonSelfStrings.size() && slot - 5 < v.commonSelfStrings[ce].size())
+                    str = text(v.commonSelfStrings[ce][slot - 5], enc);
+            } else if (address >= 1000000000) {
                 int type = (address / 1000000) % 100, row = (address / 100) % 10000, field = address % 100;
                 if (address >= 1100000000 && address < 1200000000 && type < int(s->variableDb.types.size())) {
                     auto &st = s->variableDb.types[type];
@@ -948,6 +952,16 @@ void Game::writeSavedVariable(SaveFile &s, int32_t address, int32_t source, Thre
         if (v.strings.size() <= i) v.strings.resize(i + 1);
         v.strings[i] = saveString(isStringVar(source) ? readStr(source, t) : std::to_string(value(source, t)), enc);
         return;
+    }
+    if (address >= 15000000 && address < 16000000) {
+        size_t ce = (address - 15000000) / 100, slot = (address - 15000000) % 100;
+        if (slot >= 5 && slot < 10) {
+            if (v.commonSelfStrings.size() <= ce) v.commonSelfStrings.resize(ce + 1, std::vector<SaveString>(5));
+            if (v.commonSelfStrings[ce].size() <= slot - 5) v.commonSelfStrings[ce].resize(5);
+            v.commonSelfStrings[ce][slot - 5] =
+                saveString(isStringVar(source) ? readStr(source, t) : std::to_string(value(source, t)), enc);
+            return;
+        }
     }
     int32_t x = value(source, t);
     if (address >= 2000000 && address < 2100000) {
