@@ -755,6 +755,7 @@ private final class SessionContainer: UIView {
         self.orientation = orientation
         super.init(frame: .zero)
         backgroundColor = .black
+        NotificationCenter.default.addObserver(self, selector: #selector(setNeedsLayout), name: .orientationRefused, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -762,7 +763,7 @@ private final class SessionContainer: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard game.superview == nil, let window,
-              !orientation.needsRotation(window: window.bounds.size, screen: window.screen.bounds.size) else { return }
+              OrientationLock.refused || !orientation.needsRotation(window: window.bounds.size, screen: window.screen.bounds.size) else { return }
         game.frame = bounds
         game.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(game)

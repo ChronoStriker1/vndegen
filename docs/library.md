@@ -128,7 +128,7 @@ Once a passcode or Face ID or Touch ID guards the library, the unlock screen nev
 
 On iPhone, games lock to landscape by default. On iPad the lock applies only when VNDegen is full screen. In a window, tiled or not, a game follows the window's shape. You can change the setting globally or per game: Landscape, Portrait, or Follow device.
 
-A game starts only once the screen has turned to its orientation, so its first frame is drawn at its final size. Games that read the screen size only once at start, such as Warding Witches, would otherwise keep a portrait layout on a landscape screen when started from an iPhone held upright. On an iPad held the wrong way in full screen, the game waits behind the rotate hint until the iPad is turned. In a window it starts at once.
+A game starts only once the screen has turned to its orientation, so its first frame is drawn at its final size. Games that read the screen size only once at start, such as Warding Witches, would otherwise keep a portrait layout on a landscape screen when started from an iPhone held upright. On an iPad held the wrong way in full screen, the game waits behind the rotate hint until the iPad is turned. In a window it starts at once. When iOS refuses to turn the screen, as iOS 27.4 beta does on the iPhone Duo, the game starts in the orientation the screen has.
 
 ## Artwork and metadata
 

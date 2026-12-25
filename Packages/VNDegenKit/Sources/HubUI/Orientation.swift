@@ -70,6 +70,7 @@ enum OrientationLock {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
     }
     private(set) static var mask = hubMask
+    private(set) static var refused = false
 
     private static var deviceMask: UIInterfaceOrientationMask? {
         switch UIDevice.current.orientation {
@@ -97,6 +98,7 @@ enum OrientationLock {
     /// Nil restores the hub's rotation.
     static func apply(_ orientation: PlayOrientation?) {
         guard !usesSceneLock else { return }
+        refused = false
         _ = startDeviceOrientation
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let request: UIInterfaceOrientationMask
@@ -121,6 +123,10 @@ enum OrientationLock {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: request)) { @Sendable error in
                 Logger(subsystem: "com.chronostriker1.vndegen", category: "hub")
                     .error("orientation request refused: \(error.localizedDescription, privacy: .public)")
+                Task { @MainActor in
+                    refused = true
+                    NotificationCenter.default.post(name: .orientationRefused, object: nil)
+                }
             }
         }
     }
@@ -134,6 +140,10 @@ enum OrientationLock {
         default: nil
         }
     }
+}
+
+extension Notification.Name {
+    static let orientationRefused = Notification.Name("orientationRefused")
 }
 
 /// Locks the scene in the game's orientation once the scene shows it, and reports when a full-screen scene still has
