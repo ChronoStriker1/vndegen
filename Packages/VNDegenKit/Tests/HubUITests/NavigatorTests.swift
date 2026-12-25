@@ -40,7 +40,7 @@ private func makeNavigator(games: [String] = ["Test Game"]) async throws -> (Nav
     let library = LibraryStore(paths: paths, engines: [TestPlugin()])
     await library.refresh()
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("nav")),
                   saveSync: SaveSyncService(library: library))
     let nav = Navigator(hub: hub)
     let id = GameID("Test Game")

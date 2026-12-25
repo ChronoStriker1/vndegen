@@ -52,7 +52,7 @@ private final class NoKeys: CredentialStore {
     }
     let network = RetryNetwork()
     let hub = Hub(library: library, metadata: MetadataService(credentials: NoKeys(), http: network.http), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("retry")),
                   saveSync: SaveSyncService(library: library))
 
     await hub.refreshLibrary()
