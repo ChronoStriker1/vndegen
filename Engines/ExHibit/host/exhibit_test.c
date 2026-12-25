@@ -639,6 +639,50 @@ static void test_entry31(void) {
     free_ex(e);
 }
 
+static float mix_peak(EX *e, int frames) {
+    float *buf = ex_alloc(sizeof(float) * (size_t)frames * 2);
+    mixer_mix(e->mixer, buf, frames, false);
+    float peak = 0;
+    for (int i = 0; i < frames * 2; i++) {
+        float a = fabsf(buf[i]);
+        if (a > peak) peak = a;
+    }
+    free(buf);
+    return peak;
+}
+
+static void test_entry32(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    char vdir[256], vpath[300];
+    snprintf(vdir, sizeof vdir, "%s/res/s/v/00", dir);
+    ex_mkdirs(vdir);
+    snprintf(vpath, sizeof vpath, "%s/00001.v", vdir);
+    size_t sz = 0;
+    u8 *ogg = ex_read_file(EX_TEST_OGG, &sz);
+    check(ogg && sz > 0, "entry32 read test ogg");
+    ex_write_file(vpath, ogg, sz);
+    free(ogg);
+
+    EX *e = make_ex();
+    free(e->gameDir);
+    e->gameDir = ex_strdup(dir);
+    snd_play_env(e, 1, 100);
+    float p100 = mix_peak(e, 1024);
+    snd_play_env(e, 1, 50);
+    float p50 = mix_peak(e, 1024);
+    snd_play_env(e, 1, 0);
+    float p0 = mix_peak(e, 1024);
+    check(p100 > 0.05f, "entry32 env at 100 audible");
+    check(p100 > 0.05f && fabsf(p50 / p100 - 0.5f) < 0.02f, "entry32 env at 50 is half amplitude");
+    check(p0 == 0.0f, "entry32 env at 0 is silent");
+    free_ex(e);
+
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+    if (system(cmd) != 0) abort();
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -657,6 +701,7 @@ int main(void) {
     test_entry29();
     test_entry30();
     test_entry31();
+    test_entry32();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

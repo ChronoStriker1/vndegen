@@ -265,16 +265,16 @@ static void fade_out(EX *e, Voice *v, int ms) {
     v->delta = -v->gain / ((float)ms * (float)e->audioRate / 1000.0f);
 }
 
-static void start(EX *e, Voice *v, int ch, bool loop, int fadeMs) {
+static void start(EX *e, Voice *v, int ch, bool loop, int fadeMs, float vol) {
     if (!e->mixer || ch < 0 || ch >= EX_CHANNELS) {
         voice_free(v);
         return;
     }
     v->loop = loop;
     v->step = (double)v->rate / (double)e->audioRate;
-    v->gain = fadeMs > 0 ? 0 : 1;
-    v->target = 1;
-    v->delta = fadeMs > 0 ? 1.0f / ((float)fadeMs * (float)e->audioRate / 1000.0f) : 0;
+    v->gain = fadeMs > 0 ? 0 : vol;
+    v->target = vol;
+    v->delta = fadeMs > 0 ? vol / ((float)fadeMs * (float)e->audioRate / 1000.0f) : 0;
     Mixer *m = e->mixer;
     pthread_mutex_lock(&m->lock);
     Voice *old = m->v[ch];
@@ -290,7 +290,7 @@ void snd_play_file(EX *e, const char *rel, int ch) {
         ex_log(e, "missing sound %s", rel);
         return;
     }
-    start(e, v, ch, false, 0);
+    start(e, v, ch, false, 0, 1.0f);
 }
 
 void snd_play_id(EX *e, int id, int ch, bool loop, int fadeMs) {
@@ -306,7 +306,7 @@ void snd_play_id(EX *e, int id, int ch, bool loop, int fadeMs) {
         ex_log(e, "missing sound %d", id);
         return;
     }
-    start(e, v, ch, loop, fadeMs);
+    start(e, v, ch, loop, fadeMs, 1.0f);
 }
 
 bool snd_play_voice(EX *e, int id) {
@@ -317,12 +317,11 @@ bool snd_play_voice(EX *e, int id) {
     free(path);
     if (!ok) return false;
     Voice *v = voice_open(e, rel);
-    if (v) start(e, v, EX_CH_VOICE, false, 0);
+    if (v) start(e, v, EX_CH_VOICE, false, 0, 1.0f);
     return v != NULL;
 }
 
 void snd_play_env(EX *e, int id, int volume) {
-    (void)volume;
     e->envId = id;
     char rel[64];
     snprintf(rel, sizeof rel, "res/s/v/%02d/%05d.v", id / 1000, id);
@@ -331,7 +330,8 @@ void snd_play_env(EX *e, int id, int volume) {
         ex_log(e, "missing voice %d", id);
         return;
     }
-    start(e, v, EX_CH_ENV, true, 0);
+    float vol = volume < 0 ? 0.0f : volume > 100 ? 1.0f : (float)volume / 100.0f;
+    start(e, v, EX_CH_ENV, true, 0, vol);
 }
 
 void snd_play_music(EX *e, int track, int fadeMs) {
@@ -343,7 +343,7 @@ void snd_play_music(EX *e, int track, int fadeMs) {
         ex_log(e, "missing music %d", track);
         return;
     }
-    start(e, v, 0, true, fadeMs);
+    start(e, v, 0, true, fadeMs, 1.0f);
 }
 
 void snd_stop(EX *e, int ch, int fadeMs) {
