@@ -359,6 +359,7 @@ struct TH {
     u32 winStat;
     bool winBaseDraw;
     bool readColor;
+    bool skipUnread;
 
     int mx, my;
     bool mouseMoved;
@@ -407,6 +408,7 @@ void vm_start(TH *t, const char *scene, const char *label);
 void vm_run(TH *t);
 bool vm_call(TH *t, const char *scene, const char *label);
 void vm_goto(TH *t, const char *scene, const char *label);
+void vm_clear_choices(TH *t);
 
 void msg_show(TH *t, int kind, const char *body);
 void msg_draw(TH *t);

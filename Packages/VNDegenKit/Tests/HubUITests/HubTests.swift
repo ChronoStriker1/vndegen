@@ -73,7 +73,7 @@ private struct SlowPlugin: EnginePlugin {
     await library.refresh()
     let id = GameID("Test Game")
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
                   saveSync: SaveSyncService(library: library))
 
     hub.launch(id)
@@ -131,7 +131,7 @@ private struct SlowPlugin: EnginePlugin {
     await library.refresh()
     let id = GameID("Test Game")
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
                   saveSync: SaveSyncService(library: library))
     let nav = Navigator(hub: hub)
     nav.push(.game(id))
@@ -216,7 +216,7 @@ private struct StartingPlugin: EnginePlugin {
     let library = LibraryStore(paths: paths, engines: [StartingPlugin(sessions: sessions)])
     await library.refresh()
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
                   saveSync: SaveSyncService(library: library))
     let failed = GameID(names[0]), quit = GameID(names[1]), midway = GameID(names[2])
     let earlier = Date(timeIntervalSinceNow: -86_400)
@@ -261,7 +261,7 @@ private struct StartingPlugin: EnginePlugin {
     let library = LibraryStore(paths: paths, engines: [NScripterPlugin(), RPGMakerPlugin(.mv)])
     await library.refresh()
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
                   saveSync: SaveSyncService(library: library))
     let earlier = Date(timeIntervalSinceNow: -86_400)
     for id in [GameID("NScripter Game"), GameID("MV Game")] {
@@ -292,7 +292,7 @@ private struct StartingPlugin: EnginePlugin {
     let id = GameID("Test Game")
     library.update(id) { $0.metadata = GameMetadata() }
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
                   saveSync: SaveSyncService(library: library))
     await hub.refreshLibrary()
 

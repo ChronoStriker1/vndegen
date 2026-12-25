@@ -117,6 +117,10 @@ static tTJSBinaryStream *openEntry(const char *archivePath, const char *entry)
 static void dump(const MovieFrame &frame, const MovieInfo &info, const char *path)
 {
     FILE *out = fopen(path, "wb");
+    if (!out) {
+        check(false, std::string("opens dump file ") + path);
+        return;
+    }
     fprintf(out, "P6\n%d %d\n255\n", info.width, info.height);
     for (size_t i = 0; i < frame.pixels.size(); i += 4)
         fwrite(&frame.pixels[i], 1, 3, out);
@@ -127,7 +131,8 @@ static void dump(const MovieFrame &frame, const MovieInfo &info, const char *pat
 static bool nextFrame(MovieDecoder &decoder, MovieFrame &frame)
 {
     for (int tries = 0; tries < 5000; tries++) {
-        if (decoder.PopFrame(frame))
+        double pts = 0;
+        if (decoder.PeekFramePts(pts) && decoder.PopFrame(frame))
             return true;
         if (decoder.VideoEnded())
             return false;

@@ -496,6 +496,8 @@ private enum FakeEngine {
     nonisolated(unsafe) static var menuBarShown: Int32 = -1
     nonisolated(unsafe) static var menu: String?
     nonisolated(unsafe) static var clicked: [String] = []
+    nonisolated(unsafe) static var keys: [(Int32, Bool)] = []
+    nonisolated(unsafe) static var texts: [String] = []
     nonisolated(unsafe) static var problem: String?
     nonisolated(unsafe) static var picture: (Int32, Int32)?
     /// Runs inside the next frame, as a native modal loop would.
@@ -512,6 +514,8 @@ private enum FakeEngine {
         menuBarShown = -1
         menu = nil
         clicked = []
+        keys = []
+        texts = []
         problem = nil
         picture = nil
         duringFrame = nil
@@ -548,8 +552,9 @@ private enum FakeEngine {
                 FakeEngine.runInFrame(work)
                 return FakeEngine.quitRequested ? 1 : 0
             },
-            key: { _, _ in }, mouseButton: { _, _, _, _ in }, mouseMove: { _, _ in }, click: { _, _ in }, wheel: { _ in },
-            text: { _ in },
+            key: { scancode, down in FakeEngine.keys.append((scancode, down)) },
+            mouseButton: { _, _, _, _ in }, mouseMove: { _, _ in }, click: { _, _ in }, wheel: { _ in },
+            text: { text in if let text { FakeEngine.texts.append(String(cString: text)) } },
             setPaused: { _ in }, requestQuit: { FakeEngine.quitRequested = true },
             saveSystemData: { FakeEngine.record("saveSystemData") },
             stop: { FakeEngine.record("stop") }, view: { nil },
@@ -784,5 +789,30 @@ private enum FakeEngine {
         #expect(await stops(session))
         #expect(session.failedToStart)
         #expect(session.startFailureReason == FakeEngine.problem)
+    }
+
+    @Test func dropsKeysAndTextWhilePaused() async throws {
+        let session = try session("Test Game 01")
+        let host = try #require(session.view as? KiriKiriHostView)
+        host.onReady?()
+        session.setPaused(true)
+        host.onKey?(SDLScancode.down, true, false)
+        host.onKey?(SDLScancode.return, true, false)
+        host.onText?("\r")
+        session.send(.button(.confirm, pressed: true))
+        session.type(.text("a"))
+        #expect(FakeEngine.keys.isEmpty)
+        #expect(FakeEngine.texts.isEmpty)
+
+        session.setPaused(false)
+        host.onKey?(SDLScancode.return, true, false)
+        host.onText?("a")
+        #expect(FakeEngine.keys.map(\.0) == [SDLScancode.return])
+        #expect(FakeEngine.keys.map(\.1) == [true])
+        #expect(FakeEngine.texts == ["a"])
+
+        session.terminate()
+        session.step()
+        await session.waitUntilStopped()
     }
 }

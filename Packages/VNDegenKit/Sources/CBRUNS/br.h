@@ -313,7 +313,7 @@ typedef struct BR {
     float chanGain[BR_CHANNELS];
     int voiceNum[10];
     Node *sysRoot, *gameSnap, *loadedState;
-    bool sysDirty, slotShotDirty;
+    bool sysDirty, sysBlocked, slotShotDirty;
     u32 sysSavedAt;
     Menu menu;
     int savedWait;

@@ -13,6 +13,12 @@ public enum TestFolders {
         foldersToRemoveIfEmpty.withLock { $0.insert(folder.path) }
     }
 
+    public static func defaults(_ prefix: String = "defaults") -> UserDefaults {
+        let folder = root.appending(path: "\(prefix)-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return UserDefaults(suiteName: folder.appending(path: "defaults").path)!
+    }
+
     private static let foldersToRemoveIfEmpty = Mutex<Set<String>>([])
 
     private static func makeRoot() -> URL {

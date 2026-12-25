@@ -50,6 +50,10 @@ int main() {
     std::ofstream(root / "Data" / "BasicData.wolf", std::ios::binary).write(header.data(), std::streamsize(header.size()));
     assert(startError(root) == "cannot read BasicData.wolf: header points outside the file");
 
+    fs::remove(root / "Data" / "BasicData.wolf");
+    std::ofstream(root / "Data.wolf", std::ios::binary).write(header.data(), std::streamsize(header.size()));
+    assert(startError(root) == "cannot read Data.wolf: header points outside the file");
+
     fs::remove_all(root);
     std::puts("archive error ok");
 }

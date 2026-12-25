@@ -584,11 +584,13 @@ int main(int argc, char **argv) {
     if (mkdir(tmp, 0700) != 0) return 1;
     test_tables(colette, sacred);
     if (colette) test_colette_symbol(colette, tmp);
+    else printf("SG_COLETTE not set: Colette checks skipped\n");
     if (sacred) {
         test_sacred_practice(sacred, tmp, false);
         test_sacred_practice(sacred, tmp, true);
         test_cave(sacred, tmp);
-    }
+    } else
+        printf("SG_SACRED not set: Sacred checks skipped\n");
     char cmd[128];
     snprintf(cmd, sizeof cmd, "rm -rf %s", tmp);
     if (system(cmd) != 0) fprintf(stderr, "could not remove %s\n", tmp);

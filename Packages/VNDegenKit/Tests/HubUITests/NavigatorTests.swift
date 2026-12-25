@@ -40,7 +40,7 @@ private func makeNavigator(games: [String] = ["Test Game"]) async throws -> (Nav
     let library = LibraryStore(paths: paths, engines: [TestPlugin()])
     await library.refresh()
     let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("nav")),
                   saveSync: SaveSyncService(library: library))
     let nav = Navigator(hub: hub)
     let id = GameID("Test Game")
@@ -525,4 +525,100 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
     #expect(nav.focus == .settingsButton)
     nav.verticalBar = false
     #expect(nav.rows().map(\.id) == ["bar", "all-0"])
+}
+
+@MainActor
+@Test func runtimeLicensesQueueBehindAnImportOrAnotherLicense() async throws {
+    let (nav, _) = try await makeNavigator()
+    let url = try #require(URL(string: "https://example.com/rtp.zip"))
+    let pkg1 = RuntimePackage(id: "rtp1", name: "RTP 1", download: url, sha256: "0", size: 1,
+                              installer: .innoSetup(path: nil), licensePage: url)
+    let pkg2 = RuntimePackage(id: "rtp2", name: "RTP 2", download: url, sha256: "0", size: 1,
+                              installer: .innoSetup(path: nil), licensePage: url)
+    let pkg3 = RuntimePackage(id: "rtp3", name: "RTP 3", download: url, sha256: "0", size: 1,
+                              installer: .innoSetup(path: nil), licensePage: url)
+    var answers: [String: Bool] = [:]
+    let first = LicenseRequest(package: pkg1, text: "License 1") { answers["rtp1"] = $0 }
+    let second = LicenseRequest(package: pkg2, text: "License 2") { answers["rtp2"] = $0 }
+    let third = LicenseRequest(package: pkg3, text: "License 3") { answers["rtp3"] = $0 }
+
+    nav.openImport()
+    guard case .importGame = nav.sheet else { Issue.record("expected import sheet"); return }
+
+    nav.runtimes.onLicense?(first)
+    guard case .importGame = nav.sheet else { Issue.record("license replaced import sheet"); return }
+    #expect(answers.isEmpty)
+
+    nav.sheet = nil
+    #expect(nav.sheet == nil)
+    #expect(nav.presentedSheet == nil)
+
+    nav.runtimes.onLicense?(second)
+    #expect(nav.sheet == nil)
+    #expect(answers.isEmpty)
+
+    nav.sheetDismissed()
+    guard case let .license(shownFirst)? = nav.sheet else { Issue.record("expected first license"); return }
+    #expect(shownFirst.id == "rtp1")
+    #expect(answers.isEmpty)
+
+    nav.runtimes.onLicense?(third)
+    guard case let .license(stillFirst)? = nav.sheet else { Issue.record("third license replaced first"); return }
+    #expect(stillFirst.id == "rtp1")
+    #expect(answers.isEmpty)
+
+    nav.activate(.licenseAccept)
+    #expect(answers["rtp1"] == true)
+    #expect(nav.sheet == nil)
+
+    nav.sheetDismissed()
+    guard case let .license(shownSecond)? = nav.sheet else { Issue.record("expected second license"); return }
+    #expect(shownSecond.id == "rtp2")
+
+    nav.activate(.licenseDecline)
+    #expect(answers["rtp2"] == false)
+    #expect(nav.sheet == nil)
+
+    nav.sheetDismissed()
+    guard case let .license(shownThird)? = nav.sheet else { Issue.record("expected third license"); return }
+    #expect(shownThird.id == "rtp3")
+
+    nav.activate(.licenseAccept)
+    #expect(answers["rtp3"] == true)
+    #expect(nav.sheet == nil)
+
+    nav.sheetDismissed()
+    #expect(nav.sheet == nil)
+
+    let fourth = LicenseRequest(package: pkg1, text: "License 4") { answers["rtp4"] = $0 }
+    nav.setFocus(.pageArtwork)
+    nav.activate(.pageArtwork)
+    nav.runtimes.onLicense?(fourth)
+    #expect(nav.sheet == nil)
+    #expect(answers["rtp4"] == nil)
+
+    nav.sheetDismissed()
+    guard case let .license(shownFourth)? = nav.sheet else { Issue.record("expected fourth license"); return }
+    #expect(shownFourth.id == "rtp1")
+    nav.activate(.licenseAccept)
+    #expect(answers["rtp4"] == true)
+    #expect(nav.sheet == nil)
+    #expect(nav.focus == .pageArtwork)
+    nav.sheetDismissed()
+
+    let immediate = LicenseRequest(package: pkg2, text: "License 5") { answers["rtp5"] = $0 }
+    nav.runtimes.onLicense?(immediate)
+    guard case let .license(shownImmediate)? = nav.sheet else { Issue.record("expected immediate license"); return }
+    #expect(shownImmediate.id == "rtp2")
+    nav.activate(.licenseDecline)
+    #expect(answers["rtp5"] == false)
+}
+
+@MainActor
+@Test func leavingSettingsOpenedOverAGamePageFocusesTheGamePage() async throws {
+    let (nav, id) = try await makeNavigator()
+    nav.push(.settings)
+    nav.back()
+    #expect(nav.route == .game(id))
+    #expect(nav.focus == .pagePlay)
 }

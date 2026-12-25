@@ -7,7 +7,7 @@ static bool inside(int x, int y, int rx, int ry, int rw, int rh) { return x >= r
 static void choose_label(TH *t, const char *label) {
     t->wait = W_NONE;
     t->buttonCount = 0;
-    t->choiceCount = 0;
+    vm_clear_choices(t);
     t->mapCount = 0;
     t->sceneDirty = true;
     t->dirty = true;
@@ -102,7 +102,6 @@ void buttons_update(TH *t) {
         if ((t->click || enter) && t->hover >= 0) {
             char label[64];
             snprintf(label, sizeof label, "%s", t->choices[t->hover].label);
-            for (int i = 0; i < t->choiceCount; i++) free(t->choices[i].text);
             choose_label(t, label);
         }
     } else if (t->wait == W_MAP) {

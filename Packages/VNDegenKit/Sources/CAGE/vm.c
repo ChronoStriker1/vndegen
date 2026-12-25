@@ -302,6 +302,10 @@ void vm_close(AG *g) {
     if (g->gs) for (u32 i = 0; i < g->ngs; i++) free(g->gs[i].s);
     free(g->gs);
     free(g->gi);
+    for (int i = 0; i < g->sw.count; i++) free(g->sw.keys[i]);
+    free(g->sw.keys);
+    free(g->sw.pcs);
+    for (int i = 0; i < 11; i++) { free(g->q[i].v); free(g->stk[i].v); }
 }
 
 bool vm_load_root(AG *g, u32 id) {

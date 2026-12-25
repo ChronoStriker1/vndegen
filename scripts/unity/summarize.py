@@ -101,7 +101,7 @@ print("read", len(read), "mono", len(mono), "il2cpp", len(il2cpp), "GB", round(s
 print("not read", [(r["name"], r.get("how")) for r in records if r not in read and r.get("how") != "left out"])
 print("distinct versions", len({r["scan"].get("version") for r in read}), "None", sum(1 for r in read if not r["scan"].get("version")))
 order = ["4.x", "5.x", "2017-2018", "2019", "2020", "2021", "2022", "6000 (Unity 6)"]
-c = C.Counter((era(r["scan"]["version"]), r["scan"]["backend"]) for r in read)
+c = C.Counter((era(r["scan"]["version"]), r["scan"]["backend"]) for r in read if r["scan"].get("version"))
 print("era", [(e, c[(e, "Mono")], c[(e, "IL2CPP")]) for e in order])
 print("kinds", sorted(C.Counter((kind(r), r["scan"]["backend"]) for r in read).items()))
 print("pipeline", C.Counter((r["scan"]["render_pipeline"], r["scan"]["backend"]) for r in read))

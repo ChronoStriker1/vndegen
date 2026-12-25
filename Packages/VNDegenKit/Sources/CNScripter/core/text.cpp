@@ -25,9 +25,8 @@ int Engine::halfAdvance() const { return (win_.fw + win_.px) / 2; }
 // ---- glyphs ----
 
 bool Engine::glyphFor(uint32_t cp, int w, int h, bool bold, const Glyph *&out) {
-    static std::map<std::tuple<uint32_t, int, int, bool>, Glyph> cache;
     auto key = std::make_tuple(cp, w, h, bold);
-    if (auto it = cache.find(key); it != cache.end()) {
+    if (auto it = glyphCache_.find(key); it != glyphCache_.end()) {
         out = &it->second;
         return true;
     }
@@ -36,8 +35,8 @@ bool Engine::glyphFor(uint32_t cp, int w, int h, bool bold, const Glyph *&out) {
     if (!fonts_) return false;
     Glyph g;
     if (!fonts_->render(cp, w, h, bold, g)) return false;
-    if (cache.size() > 4096) cache.clear();
-    out = &cache.emplace(key, std::move(g)).first->second;
+    if (glyphCache_.size() > 4096) glyphCache_.clear();
+    out = &glyphCache_.emplace(key, std::move(g)).first->second;
     return true;
 }
 
@@ -815,6 +814,7 @@ void cmdSpFont(E &e, const std::string &) {
 void cmdFont(E &e, const std::string &) {
     e.fontName_ = e.readStr();
     e.fonts_.reset();
+    e.glyphCache_.clear();
 }
 
 void cmdTextColor(E &e, const std::string &) {

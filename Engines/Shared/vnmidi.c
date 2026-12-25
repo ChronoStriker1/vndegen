@@ -284,7 +284,7 @@ vnmidi_player *vnmidi_player_open(vnmidi_font *font, const void *data, size_t si
         pthread_mutex_unlock(&share_lock);
         // Creating every channel and voice now keeps render from allocating.
         if (!p->synth || !tsf_set_max_voices(p->synth, MAX_VOICES) ||
-            !tsf_channel_set_presetnumber(p->synth, CHANNELS - 1, 0, 0)) {
+            !tsf_channel_set_bank(p->synth, CHANNELS - 1, 0)) {
             vnmidi_player_close(p);
             set_error(error, error_size, "out of memory opening a MIDI file");
             return NULL;

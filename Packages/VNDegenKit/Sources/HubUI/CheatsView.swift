@@ -370,6 +370,7 @@ final class CheatsPage {
         Task {
             defer { busy = false }
             do {
+                status = nil
                 try await cheats.perform(action)
                 if let update, var state {
                     update(&state)
@@ -377,7 +378,7 @@ final class CheatsPage {
                 } else {
                     await load()
                 }
-                if let done { status = Status(text: done, isError: false) }
+                if let done, status == nil { status = Status(text: done, isError: false) }
             } catch {
                 status = Status(text: error.localizedDescription, isError: true)
             }

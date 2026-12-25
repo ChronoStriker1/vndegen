@@ -31,6 +31,12 @@ add_executable(ikrun ikrun.c)
 target_link_libraries(ikrun PRIVATE ikura)
 target_compile_definitions(ikrun PRIVATE IK_FONTS_DIR="${SHARED}/fonts")
 
+enable_testing()
+add_executable(ikura_test ikura_test.c)
+target_link_libraries(ikura_test PRIVATE ikura)
+target_compile_definitions(ikura_test PRIVATE IK_FONTS_DIR="${SHARED}/fonts" IK_TEST_DATA="${SHARED}/testdata")
+add_test(NAME ikura COMMAND ikura_test)
+
 find_package(SDL2 CONFIG)
 if(SDL2_FOUND)
   add_executable(ikplay ikplay.c)

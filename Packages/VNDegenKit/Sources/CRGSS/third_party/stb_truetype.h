@@ -1835,7 +1835,9 @@ static int stbtt__GetGlyphShapeTT(const stbtt_fontinfo *info, int glyph_index, s
          }
          else {
             // @TODO handle matching point
-            STBTT_assert(0);
+            // VNDegen: the component's two point numbers are skipped, so the next record is read from its place, and
+            // the component is drawn where it lies.
+            comp += (flags & 1) ? 4 : 2;
          }
          if (flags & (1<<3)) { // WE_HAVE_A_SCALE
             mtx[0] = mtx[3] = ttSHORT(comp)/16384.0f; comp+=2;

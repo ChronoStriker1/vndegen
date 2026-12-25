@@ -68,7 +68,7 @@ public struct ManifestIndex: Codable, Sendable {
             if let title { games[title] = game }
         }
 
-        for raw in text.split(separator: "\n") {
+        for raw in text.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
             let line = raw.last == "\r" ? raw.dropLast() : raw
             let body = line.drop { $0 == " " }
             guard !body.isEmpty, !body.hasPrefix("#"), body != "---" else { continue }

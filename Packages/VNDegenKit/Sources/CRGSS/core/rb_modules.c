@@ -45,9 +45,8 @@ static VALUE f_load_data(VALUE self, VALUE path) {
 
 static VALUE f_save_data(VALUE self, VALUE obj, VALUE path) {
     (void)self;
-    char out[2048];
-    rgss_fs_write_path(StringValueCStr(path), out, sizeof out);
-    VALUE file = rb_funcall(rb_cFile, rb_intern("open"), 2, rb_str_new_cstr(out), rb_str_new_cstr("wb"));
+    StringValue(path);
+    VALUE file = rb_funcall(rb_cFile, rb_intern("open"), 2, path, rb_str_new_cstr("wb"));
     rb_funcall(rb_const_get(rb_cObject, rb_intern("Marshal")), rb_intern("dump"), 2, obj, file);
     rb_funcall(file, rb_intern("close"), 0);
     return Qnil;
@@ -227,6 +226,45 @@ static VALUE graphics_freeze(VALUE self) {
 
 // Blends from the frozen screen to the new one over `duration` frames. A transition graphic gives each pixel its own
 // moment: dark pixels change first, and `vague` softens the edge, as the help's Graphics.transition describes.
+typedef struct {
+    int duration;
+    int vague;
+    Image mask;
+    Image blend;
+} Transition;
+
+static VALUE transition_run(VALUE value) {
+    Transition *tr = (Transition *)value;
+    for (int i = 1; i <= tr->duration; i++) {
+        size_t n = (size_t)screen.w * screen.h;
+        int level = (256 + tr->vague) * i / tr->duration - tr->vague;
+        for (size_t k = 0; k < n; k++) {
+            int a;
+            if (tr->mask.px) {
+                int mx = (int)(k % screen.w) * tr->mask.w / screen.w, my = (int)(k / screen.w) * tr->mask.h / screen.h;
+                int m = px_r(tr->mask.px[(size_t)my * tr->mask.w + mx]);
+                a = (level - m) * 255 / tr->vague;
+                a = clamp255(a);
+            } else {
+                a = 255 * i / tr->duration;
+            }
+            Pixel f = frozen.px[k], c = screen.px[k];
+            tr->blend.px[k] = px_make(px_r(f) + (px_r(c) - px_r(f)) * a / 255, px_g(f) + (px_g(c) - px_g(f)) * a / 255,
+                                      px_b(f) + (px_b(c) - px_b(f)) * a / 255, 255);
+        }
+        present(&tr->blend);
+    }
+    return Qnil;
+}
+
+static VALUE transition_cleanup(VALUE value) {
+    Transition *tr = (Transition *)value;
+    image_free(&tr->blend);
+    image_free(&tr->mask);
+    isFrozen = false;
+    return Qnil;
+}
+
 static VALUE graphics_transition(int argc, VALUE *argv, VALUE self) {
     (void)self;
     rb_check_arity(argc, 0, 3);
@@ -247,30 +285,12 @@ static VALUE graphics_transition(int argc, VALUE *argv, VALUE self) {
         }
     }
     if (vague < 1) vague = 1;
-    Image blend;
-    image_alloc(&blend, screen.w, screen.h);
-    for (int i = 1; i <= duration; i++) {
-        size_t n = (size_t)screen.w * screen.h;
-        int level = (256 + vague) * i / duration - vague; // pixels whose mask value is below this have changed
-        for (size_t k = 0; k < n; k++) {
-            int a;
-            if (mask.px) {
-                int mx = (int)(k % screen.w) * mask.w / screen.w, my = (int)(k / screen.w) * mask.h / screen.h;
-                int m = px_r(mask.px[(size_t)my * mask.w + mx]);
-                a = (level - m) * 255 / vague;
-                a = clamp255(a);
-            } else {
-                a = 255 * i / duration;
-            }
-            Pixel f = frozen.px[k], c = screen.px[k];
-            blend.px[k] = px_make(px_r(f) + (px_r(c) - px_r(f)) * a / 255, px_g(f) + (px_g(c) - px_g(f)) * a / 255,
-                                  px_b(f) + (px_b(c) - px_b(f)) * a / 255, 255);
-        }
-        present(&blend);
+    Transition tr = {duration, vague, mask, {0}};
+    if (image_alloc(&tr.blend, screen.w, screen.h)) {
+        rb_ensure(transition_run, (VALUE)&tr, transition_cleanup, (VALUE)&tr);
+    } else {
+        transition_cleanup((VALUE)&tr);
     }
-    image_free(&blend);
-    image_free(&mask);
-    isFrozen = false;
     return Qnil;
 }
 

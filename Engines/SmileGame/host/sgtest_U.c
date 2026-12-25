@@ -33,6 +33,7 @@ static SG *new_game(const char *dir) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-u", .audioRate = 44100};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) {
         fprintf(stderr, "open %s: %s\n", dir, err);
         return NULL;
@@ -268,8 +269,10 @@ int main(void) {
         test_status(sacred);
         test_dragon_critical(sacred);
         test_dark_background(sacred);
-    }
+    } else
+        printf("SG_SACRED not set: Sacred checks skipped\n");
     if (colette) test_choice_window(colette);
+    else printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

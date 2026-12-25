@@ -31,6 +31,12 @@ add_executable(thrun thrun.c)
 target_link_libraries(thrun PRIVATE tmrhiro)
 target_compile_definitions(thrun PRIVATE TH_FONTS_DIR="${SHARED}/fonts")
 
+enable_testing()
+add_executable(thtest thtest.c)
+target_link_libraries(thtest PRIVATE tmrhiro)
+target_compile_definitions(thtest PRIVATE TH_FONTS_DIR="${SHARED}/fonts")
+add_test(NAME thtest COMMAND thtest)
+
 find_package(SDL2 CONFIG)
 if(SDL2_FOUND)
   add_executable(thplay thplay.c)

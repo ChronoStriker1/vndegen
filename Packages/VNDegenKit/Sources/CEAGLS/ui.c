@@ -95,7 +95,7 @@ static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image 
     }
 }
 
-static int ini_rect(EG *e, const char *key, int *r) { return ini_ints(&e->ini, key, r, 8); }
+static int ini_rect(EG *e, const char *key, int *r, int max) { return ini_ints(&e->ini, key, r, max); }
 
 static i32 sysvar(EG *e, const char *name) {
     Var *v = var_find(&e->vars, name);
@@ -115,7 +115,7 @@ void ui_init(EG *e) {
 void ui_free(EG *e) {
     UI *u = e->ui;
     if (!u) return;
-    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra};
+    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
     for (size_t i = 0; i < sizeof sheets / sizeof *sheets; i++) sheet_free(sheets[i]);
     for (int i = 0; i < EG_SLOTS; i++) image_free(u->thumbs[i]);
     free(u);
@@ -153,6 +153,7 @@ void ui_notice(EG *e, const char *text) {
 static void open_saveload(EG *e, int mode, bool fromTitle) {
     UI *u = e->ui;
     u->fromTitle = fromTitle;
+    if (!fromTitle) save_capture_thumb(e);
     u->checkKind = 0;
     u->hover = 0;
     if (fromTitle) sheet_load(e, &u->loadT, "LoadT");
@@ -255,8 +256,8 @@ static void draw_saveload(EG *e, u32 *dst) {
     blit(dst, W, H, s->base, 0, 0, 255);
     int r[8];
     bool tog1 = e->uiMode == UI_SAVE ? u->confirmSave : u->confirmLoad;
-    if (ini_rect(e, "SaveChkTip", r) == 4 && tog1) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
-    if (ini_rect(e, "SaveDelTip", r) == 4 && u->loadDelete) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
+    if (ini_rect(e, "SaveChkTip", r, 8) == 4 && tog1) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
+    if (ini_rect(e, "SaveDelTip", r, 8) == 4 && u->loadDelete) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
     draw_masked(dst, W, H, s->hover, s->mask, 80 + u->page * 5, 0, 0);
     if (u->hover && !u->checkKind) draw_masked(dst, W, H, s->hover, s->mask, u->hover, 0, 0);
     load_infos(e);
@@ -273,7 +274,7 @@ static void draw_saveload(EG *e, u32 *dst) {
             draw_lines(e, dst, txt, d[0], d[1] + 3, d[2], d[3], 9, 0xffffffffu);
         }
         snprintf(key, sizeof key, "SaveNewDataMarkPut%d", i + 1);
-        if (slot == u->newest && ini_ints(&e->ini, key, m, 2) == 2 && ini_rect(e, "SaveNewDataTip", r) == 4)
+        if (slot == u->newest && ini_ints(&e->ini, key, m, 2) == 2 && ini_rect(e, "SaveNewDataTip", r, 8) == 4)
             blit_part(dst, W, H, s->parts, r[0], r[1], r[2] - r[0], r[3] - r[1], m[0], m[1], 255);
     }
     if (u->checkKind) {
@@ -440,14 +441,14 @@ static void log_draw(EG *e, u32 *dst) {
         if (l->voice) {
             int b[4], src[4], over[4];
             snprintf(key, sizeof key, "HistorySndBtn%d", k + 1);
-            if (ini_ints(&e->ini, key, b, 4) == 4 && ini_rect(e, "HistorySndBtnSrc", src) == 4 && ini_rect(e, "HistorySndBtnOverSrc", over) == 4) {
+            if (ini_ints(&e->ini, key, b, 4) == 4 && ini_rect(e, "HistorySndBtnSrc", src, 4) == 4 && ini_rect(e, "HistorySndBtnOverSrc", over, 4) == 4) {
                 int *sr = u->logHover == (k + 1) * 10 ? over : src;
                 blit_part(dst, W, H, s->parts, sr[0], sr[1], sr[2] - sr[0], sr[3] - sr[1], b[0], b[1], 255);
             }
         }
     }
     int bar[4], tip[4];
-    if (ini_rect(e, "HistoryScrollBarState", bar) == 4 && ini_rect(e, "HistoryScrollTip", tip) == 4 && count > 4) {
+    if (ini_rect(e, "HistoryScrollBarState", bar, 4) == 4 && ini_rect(e, "HistoryScrollTip", tip, 4) == 4 && count > 4) {
         int th = tip[3] - tip[1];
         int span = bar[3] - bar[1] - th;
         int pos = bar[1] + (int)((i64)span * u->logTop / (count - 4 > 0 ? count - 4 : 1));
@@ -473,7 +474,7 @@ static void log_update(EG *e) {
     }
     if (u->dragBar && e->lDown) {
         int bar[4];
-        if (ini_rect(e, "HistoryScrollBarState", bar) == 4 && bar[3] > bar[1]) u->logTop = clampi((int)((i64)(e->my - bar[1]) * maxTop / (bar[3] - bar[1])), 0, maxTop);
+        if (ini_rect(e, "HistoryScrollBarState", bar, 4) == 4 && bar[3] > bar[1]) u->logTop = clampi((int)((i64)(e->my - bar[1]) * maxTop / (bar[3] - bar[1])), 0, maxTop);
     }
     if (!e->lDown) u->dragBar = false;
     if (e->lPress && c == 90) u->dragBar = true;
@@ -552,16 +553,16 @@ static Rect ctl_rect(int i, int kind) {
 static Rect radio_rect(int i, int k) { return (Rect){DLG_X + 24 + k * 130, DLG_Y + 44 + i * 46 + 22, 120, 16}; }
 
 static void settings_get(EG *e, int *v) {
-    int src[12] = {e->textSpeed, e->autoSpeed, e->volBgm, e->volVoice, e->volSe, e->volMovie,
+    int src[12] = {e->textSpeedSlider, e->autoSpeed, e->volBgm, e->volVoice, e->volSe, e->volMovie,
                    e->textWhite, e->mute, e->skipUnread, e->autoWaitVoice, e->effects, e->clickSkip};
     memcpy(v, src, sizeof src);
 }
 
 static void settings_set(EG *e, const int *v) {
-    int *dst[12] = {&e->textSpeed, &e->autoSpeed, &e->volBgm, &e->volVoice, &e->volSe, &e->volMovie,
+    int *dst[12] = {&e->textSpeedSlider, &e->autoSpeed, &e->volBgm, &e->volVoice, &e->volSe, &e->volMovie,
                     &e->textWhite, &e->mute, &e->skipUnread, &e->autoWaitVoice, &e->effects, &e->clickSkip};
     for (int i = 0; i < 12; i++) *dst[i] = v[i];
-    e->textSpeedSlider = (40 - e->textSpeed) * 100 / 40;
+    e->textSpeed = 40 - e->textSpeedSlider * 40 / 100;
 }
 
 static void frame(u32 *dst, int W, int H, Rect r, u32 light, u32 dark) {

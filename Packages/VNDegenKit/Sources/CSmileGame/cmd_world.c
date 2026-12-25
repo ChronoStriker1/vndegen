@@ -198,8 +198,9 @@ bool sga_busy(SG *g) {
     if (a->balloonTotal && a->balloonMs < a->balloonTotal) return true;
     if (a->fadeWait && a->fadeTotal) return true;
     if (a->tintWait && a->tintTotal) return true;
+    if (a->shakeWait && a->shakeTotal && a->shakeMs < a->shakeTotal) return true;
     if (a->camWait && sg_camera_moving(g)) return true;
-    a->waitMoves = a->fadeWait = a->tintWait = a->camWait = false;
+    a->waitMoves = a->fadeWait = a->tintWait = a->shakeWait = a->camWait = false;
     return false;
 }
 
@@ -259,11 +260,14 @@ bool sga_exec(SG *g, const Cmd *c) {
         a->flashMs = 0;
         a->flashTotal = (u32)cmd_int(c, 0);
         return false;
-    case CMD_SHAKE:
+    case CMD_SHAKE: {
+        int dur = cmd_int(c, 0);
         a->shakeMs = 0;
-        a->shakeTotal = (u32)cmd_int(c, 0);
+        a->shakeTotal = dur > 0 ? (u32)dur : 0;
         a->shakePower = cmd_int(c, 1);
-        return false;
+        a->shakeWait = cmd_int(c, 2) != 0;
+        return a->shakeWait && a->shakeTotal > 0;
+    }
     case CMD_SHOW_PICTURE:
     case CMD_ERASE_PICTURE:
     case CMD_MOVE_PICTURE: sgi_picture_cmd(g, c); return false;
@@ -366,6 +370,7 @@ void sga_frame(SG *g, u32 ms) {
     }
     tick(&a->flashMs, a->flashTotal, ms);
     tick(&a->shakeMs, a->shakeTotal, ms);
+    if (a->shakeTotal && a->shakeMs >= a->shakeTotal) a->shakeTotal = 0;
     tick(&a->balloonMs, a->balloonTotal, ms);
     sgi_fx_frame(g, ms);
     if (a->balloonTotal && a->balloonMs >= a->balloonTotal) a->balloonTotal = 0;
@@ -378,6 +383,17 @@ void sga_frame(SG *g, u32 ms) {
 }
 
 void sga_draw_under(SG *g) { (void)g; }
+
+void sga_shake_offset(SG *g, float *ox, float *oy) {
+    const SgaState *a = st(g);
+    *ox = 0;
+    *oy = 0;
+    if (!a->shakeTotal || a->shakeMs >= a->shakeTotal || a->shakePower <= 0) return;
+    float amp = (float)a->shakePower * 2.0f;
+    float t = (float)a->shakeMs / 1000.0f;
+    *ox = sinf(t * 75.0f) * amp;
+    *oy = cosf(t * 60.0f) * amp * 0.5f;
+}
 
 void sga_draw_over(SG *g) {
     SgaState *a = st(g);

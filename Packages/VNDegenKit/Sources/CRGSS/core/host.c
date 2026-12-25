@@ -517,8 +517,17 @@ void vnrgss_dismiss_message(void) {
 
 void host_test_eval(const char *code) {
     pthread_mutex_lock(&lock);
-    free(S.pendingEval);
-    S.pendingEval = strdup(code);
+    if (!S.pendingEval) {
+        S.pendingEval = strdup(code);
+    } else {
+        size_t a = strlen(S.pendingEval), b = strlen(code);
+        char *joined = realloc(S.pendingEval, a + 1 + b + 1);
+        if (joined) {
+            joined[a] = '\n';
+            memcpy(joined + a + 1, code, b + 1);
+            S.pendingEval = joined;
+        }
+    }
     pthread_mutex_unlock(&lock);
 }
 

@@ -41,8 +41,17 @@ int main(int argc, char **argv) {
         }
         if (argc > 2) {
             std::filesystem::path out = std::filesystem::path(argv[2]) / p;
-            std::filesystem::create_directories(out.parent_path());
-            std::ofstream(out, std::ios::binary).write(reinterpret_cast<const char *>(data->data()), data->size());
+            std::error_code ec;
+            std::filesystem::create_directories(out.parent_path(), ec);
+            std::ofstream f(out, std::ios::binary);
+            if (!ec && f) {
+                f.write(reinterpret_cast<const char *>(data->data()), std::streamsize(data->size()));
+                f.close();
+            }
+            if (ec || !f) {
+                std::printf("  FAILED writing %s\n", p.c_str());
+                failed++;
+            }
         }
     }
     std::printf("%zu read, %d failed\n", paths.size() - failed, failed);

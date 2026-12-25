@@ -209,9 +209,65 @@ static void test_sacred(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
+static void test_ngon_model(void) {
+    int n = 24;
+    char fbx[4096];
+    int pos = snprintf(fbx, sizeof fbx,
+                       "; FBX 7.4.0 project file\n"
+                       "FBXHeaderExtension:  {\n"
+                       "\tFBXHeaderVersion: 1003\n"
+                       "\tFBXVersion: 7400\n"
+                       "}\n"
+                       "Objects:  {\n"
+                       "\tGeometry: 100, \"Geometry::Cap\", \"Mesh\" {\n"
+                       "\t\tVertices: *%d {\n\t\t\ta: ",
+                       n * 3);
+    for (int i = 0; i < n; i++) {
+        double ang = (double)i * 6.283185307179586 / (double)n;
+        pos += snprintf(fbx + pos, sizeof fbx - (size_t)pos, "%s%.4f,0,%.4f", i ? "," : "", cos(ang), sin(ang));
+    }
+    pos += snprintf(fbx + pos, sizeof fbx - (size_t)pos, "\n\t\t}\n\t\tPolygonVertexIndex: *%d {\n\t\t\ta: ", n);
+    for (int i = 0; i < n; i++) {
+        int idx = i == n - 1 ? -(i + 1) : i;
+        pos += snprintf(fbx + pos, sizeof fbx - (size_t)pos, "%s%d", i ? "," : "", idx);
+    }
+    pos += snprintf(fbx + pos, sizeof fbx - (size_t)pos,
+                    "\n\t\t}\n"
+                    "\t}\n"
+                    "\tModel: 200, \"Model::Cap\", \"Mesh\" {\n"
+                    "\t\tVersion: 232\n"
+                    "\t}\n"
+                    "}\n"
+                    "Connections:  {\n"
+                    "\tC: \"OO\",100,200\n"
+                    "\tC: \"OO\",200,0\n"
+                    "}\n");
+    FILE *fp = tmpfile();
+    CHECK(fp != NULL);
+    if (!fp) return;
+    u8 hdr[30] = {0};
+    fwrite(hdr, 1, sizeof hdr, fp);
+    fwrite(fbx, 1, (size_t)pos, fp);
+    fflush(fp);
+    SG *g = sg_alloc(sizeof *g);
+    g->data.pack.f = fp;
+    g->data.pack.count = 1;
+    g->data.pack.entries = sg_alloc(sizeof(PackEntry));
+    g->data.pack.entries[0] = (PackEntry){.key = sg_strdup("ngon.fbx"), .offset = 0, .csize = (u32)pos, .usize = (u32)pos, .method = 0};
+    Model *m = model_load(g, "ngon.fbx");
+    CHECK(m != NULL);
+    if (m) {
+        CHECK(m->mesh.count == n - 2);
+        model_free(m);
+    }
+    pack_close(&g->data.pack);
+    free(g);
+}
+
 int main(void) {
     test_raster();
     test_blend();
+    test_ngon_model();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     if (sacred) test_sacred(sacred);

@@ -85,7 +85,7 @@ private struct Scenario {
 
     static func hub(_ library: LibraryStore, _ network: SearchNetwork) -> Hub {
         Hub(library: library, metadata: MetadataService(credentials: NoKeys(), http: network.http), input: InputHub(),
-            lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!),
+            lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("matching")),
             saveSync: SaveSyncService(library: library))
     }
 

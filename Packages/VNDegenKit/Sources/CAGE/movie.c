@@ -12,8 +12,9 @@ typedef struct Movie {
     u32 startAt;
     double rate;
     double clock;
+    double seekTo;
     u32 last;
-    bool started, ended, modal, audio;
+    bool started, ended, modal, hasAudio, audio;
 } Movie;
 
 static int64_t read_movie(void *user, uint64_t offset, void *buffer, size_t length) {
@@ -83,15 +84,37 @@ bool movie_play(AG *g, u32 id, i32 slot, i32 delay, i32 posMs, bool modal) {
     if (!m->video) { ag_log(g, "movie %#x can't be played: %s", id, err); movie_free(g, m); return false; }
     vnvideo_get_info(m->video, &m->info);
     m->startAt = g->now + (u32)(delay > 0 ? delay : 0);
-    m->clock = posMs > 0 ? posMs / 1000.0 : 0;
+    m->seekTo = posMs > 0 ? posMs / 1000.0 : 0;
+    m->clock = m->seekTo;
     m->modal = modal;
+    m->hasAudio = m->info.audio_rate > 0;
     if (!gfx_surface(g, slot)) gfx_set_surface(g, slot, image_new(m->info.width, m->info.height), -1, true);
-    if (m->info.audio_rate > 0) {
-        m->audio = true;
-        snd_movie(g, m->video, true);
-    }
     g->gfx.surf[slot].movie = m;
     return true;
+}
+
+static bool movie_drain_seek(Movie *m) {
+    if (m->seekTo <= 0) return true;
+    int ch = m->info.audio_channels > 1 ? 2 : 1;
+    float discard[2048];
+    for (;;) {
+        vnvideo_frame(m->video, m->seekTo, NULL);
+        if (!m->hasAudio) return true;
+        double at = vnvideo_audio_time(m->video);
+        if (at >= m->seekTo) return true;
+        size_t need = (size_t)((m->seekTo - at) * m->info.audio_rate);
+        if (need < 1) return true;
+        size_t maxFrames = 2048 / (size_t)ch;
+        if (need > maxFrames) need = maxFrames;
+        size_t got = vnvideo_read_audio(m->video, discard, need);
+        if (!got) {
+            if (vnvideo_ended(m->video, m->seekTo)) {
+                m->ended = true;
+                return true;
+            }
+            return false;
+        }
+    }
 }
 
 static void blit_frame(Image *im, const u8 *px, int w, int h) {
@@ -109,8 +132,19 @@ void movie_tick(AG *g) {
     for (int i = 0; i < AG_SURFACES; i++) {
         Movie *m = g->gfx.surf[i].movie;
         if (!m || m->ended) continue;
+        if (!m->started && m->seekTo > 0) movie_drain_seek(m);
+        if (m->ended) continue;
         if ((i32)(g->now - m->startAt) < 0) continue;
-        if (!m->started) { m->started = true; m->last = g->now; }
+        if (!m->started) {
+            if (m->seekTo > 0 && !movie_drain_seek(m)) continue;
+            if (m->ended) continue;
+            m->started = true;
+            m->last = g->now;
+            if (m->hasAudio) {
+                m->audio = true;
+                snd_movie(g, m->video, true);
+            }
+        }
         m->clock += (double)(g->now - m->last) / 1000.0 * m->rate;
         m->last = g->now;
         double t = m->audio ? vnvideo_audio_time(m->video) : m->clock;

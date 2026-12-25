@@ -207,6 +207,38 @@ func importsAGOGInstallerWithItsAddOn(includeAddOn: Bool) async throws {
     #expect(tree(games.appendingPathComponent("My Orcs")) == ["Orc Game.exe", "data.xp3", "goggame-100.info"])
 }
 
+@MainActor @Test func returnsToReviewWhenANestedInstallerMatchesAnExistingFolder() async throws {
+    let folder = try scratch()
+    let content = folder.appendingPathComponent("Orc Game")
+    try fm.createDirectory(at: content, withIntermediateDirectories: true)
+    _ = try put(base(), as: "setup_orc_game_1.0_(42)", in: content)
+    let zip = folder.appendingPathComponent("Orc Game.zip")
+    try run("/usr/bin/ditto", ["-c", "-k", "--norsrc", "--keepParent", content.path, zip.path])
+    let games = folder.appendingPathComponent("Games")
+    let existing = games.appendingPathComponent("Orc Game - Flags")
+    try fm.createDirectory(at: existing, withIntermediateDirectories: true)
+    try Data("keep".utf8).write(to: existing.appendingPathComponent("keep.txt"))
+
+    let importer = ArchiveImporter(gamesRoot: games)
+    await importer.choose([zip])
+    importer.startImport()
+    try await waitForImport(importer)
+    #expect(importer.step == .nested(fileName: "setup_orc_game_1.0_(42).exe"))
+
+    importer.extractNested()
+    try await waitForImport(importer)
+    #expect(importer.step == .reviewing)
+    #expect(importer.folderName == "Orc Game - Flags")
+    #expect(importer.folderNameProblem?.contains("already has") == true)
+
+    importer.folderName = "Orc Game 2"
+    importer.startImport()
+    try await waitForImport(importer)
+    #expect(importer.step.isInstallerFinished, "\(importer.errorMessage ?? "")")
+    #expect(tree(existing) == ["keep.txt"])
+    #expect(tree(games.appendingPathComponent("Orc Game 2")) == ["Orc Game.exe", "data.xp3", "goggame-100.info"])
+}
+
 @MainActor @Test func importsAnISODiscImage() async throws {
     let folder = try scratch()
     let disc = folder.appendingPathComponent("disc")

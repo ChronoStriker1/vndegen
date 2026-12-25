@@ -103,7 +103,7 @@ S4_HLL(MsgSkip, GetNumofFlag) {
 }
 
 // ---- SystemService ----
-int g_mixerVolume[8] = {80, 80, 80, 80, 80, 80, 80, 80};
+int g_mixerVolume[8] = {100, 100, 100, 100, 100, 100, 100, 100};
 bool g_mixerMute[8] = {};
 S4_HLL(SystemService, GetMixerNumof) { c.retInt(4); }
 S4_HLL(SystemService, GetMixerName) { c.refS(1) = ""; c.retBool(c.i(0) >= 0 && c.i(0) < 4); }
@@ -435,7 +435,7 @@ S4_HLL(DrawPluginManager, IsLoad) { c.retInt(1); }
 S4_HLL_RESET {
     g_rng.seed(1);
     g_skip = {};
-    std::fill(std::begin(g_mixerVolume), std::end(g_mixerVolume), 80);
+    std::fill(std::begin(g_mixerVolume), std::end(g_mixerVolume), 100);
     std::fill(std::begin(g_mixerMute), std::end(g_mixerMute), false);
     g_windowSettings.clear();
     g_cursorConfig.clear();
@@ -463,9 +463,10 @@ S4_HLL(AFAFactory, LoadArchive) {
     std::string path = findCaseless(g.cfg.root, name);
     if (path.empty() && name.find('.') == std::string::npos) path = findCaseless(g.cfg.root, name + ".afa");
     auto a = path.empty() ? nullptr : AfaArchive::open(path);
-    if (!a) g.log("AFAFactory: can't open " + name);
+    bool ok = a != nullptr;
+    if (!ok) g.log("AFAFactory: can't open " + name);
     else g.extraAfa.push_back(std::move(a));
-    c.retBool(!path.empty());
+    c.retBool(ok);
 }
 S4_HLL(AFAFactory, IsExistArchive) {
     std::string name = sjis::toUtf8(c.s(0));

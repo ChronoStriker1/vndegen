@@ -101,10 +101,11 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
     }
     if (m->have < need) m->have += vnvideo_read_audio(m->video, m->buf + m->have * (size_t)ch, need - m->have);
     int i = 0;
-    for (; i < frames && (size_t)m->srcPos + 1 < m->have; i++) {
+    for (; i < frames && (size_t)m->srcPos < m->have; i++) {
         size_t k = (size_t)m->srcPos;
         float f = (float)(m->srcPos - (double)k);
-        const float *a = m->buf + k * (size_t)ch, *b = a + ch;
+        const float *a = m->buf + k * (size_t)ch;
+        const float *b = k + 1 < m->have ? a + ch : a;
         float l = a[0] + (b[0] - a[0]) * f;
         float r = ch > 1 ? a[1] + (b[1] - a[1]) * f : l;
         out[i * 2] += l * vol;

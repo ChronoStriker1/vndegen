@@ -6,7 +6,7 @@
 #include "vnanim.h"
 #include "vnfont.h"
 
-static void write_png(const char *path, const uint32_t *px, int w, int h);
+static int write_png(const char *path, const uint32_t *px, int w, int h);
 
 static FILE *wav;
 static long wavFrames;
@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
         wav = fopen(wavPath, "wb");
         if (wav) wav_header(wav, 0);
     }
-    int alive = 1;
+    int alive = 1, status = 0;
     for (int i = 4; i < argc && alive; i++) {
         const char *c = argv[i];
         int x, y, k;
@@ -201,8 +201,8 @@ int main(int argc, char **argv) {
             const uint32_t *px = vnanim_pixels(n, &w, &h);
             char path[1024];
             snprintf(path, sizeof path, "%s/%s.png", argv[3], c + 5);
-            write_png(path, px, w, h);
-            printf("wrote %s\n", path);
+            if (write_png(path, px, w, h)) printf("wrote %s\n", path);
+            else { fprintf(stderr, "can't write %s\n", path); status = 1; }
         } else fprintf(stderr, "unknown command %s\n", c);
     }
     if (!alive) printf("game ended: %s\n", vnanim_problem(n) ? vnanim_problem(n) : "normally");
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
         wav_header(wav, wavFrames);
         fclose(wav);
     }
-    return 0;
+    return status;
 }
 
 static unsigned crc_table[256];
@@ -242,9 +242,9 @@ static void chunk(FILE *f, const char *type, const unsigned char *data, size_t n
     be32(h, c);
     fwrite(h, 1, 4, f);
 }
-static void write_png(const char *path, const uint32_t *px, int w, int h) {
+static int write_png(const char *path, const uint32_t *px, int w, int h) {
     FILE *f = fopen(path, "wb");
-    if (!f) return;
+    if (!f) return 0;
     fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
     unsigned char ihdr[13];
     be32(ihdr, w);
@@ -292,5 +292,6 @@ static void write_png(const char *path, const uint32_t *px, int w, int h) {
     chunk(f, "IEND", NULL, 0);
     free(z);
     free(r);
-    fclose(f);
+    int ok = !ferror(f);
+    return fclose(f) == 0 && ok;
 }

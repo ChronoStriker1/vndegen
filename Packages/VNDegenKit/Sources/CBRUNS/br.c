@@ -182,6 +182,7 @@ static void tick(BR *e) {
     }
     e->lPress = e->rPress = false;
     e->wheel = 0;
+    e->keyEvent = 0;
 }
 
 bool vnbruns_frame(VNBruns *n, uint32_t elapsedMs) {

@@ -65,6 +65,8 @@ struct Menu {
     char note[256];
     Image *faces[8];
     Guid faceIds[8];
+    u8 faceTried[8];
+    int faceNext;
     Image *equipIcons, *guide, *arrow, *arrowSelected, *pageIcons;
     bool sysLoaded;
 };
@@ -214,21 +216,27 @@ static char *map_name(SG *g, Guid id) {
 
 static Image *face_image(SG *g, Menu *m, Guid face) {
     if (guid_zero(face)) return NULL;
-    int free_slot = -1;
+    int slot = -1;
     for (int i = 0; i < 8; i++) {
-        if (m->faces[i] && guid_eq(m->faceIds[i], face)) return m->faces[i];
-        if (!m->faces[i] && free_slot < 0) free_slot = i;
+        if (m->faceTried[i] && guid_eq(m->faceIds[i], face)) return m->faces[i];
+        if (!m->faceTried[i] && slot < 0) slot = i;
     }
     const Res *r = res_find(&g->res, face);
-    if (!r || free_slot < 0) return NULL;
+    if (!r) return NULL;
+    if (slot < 0) {
+        slot = m->faceNext;
+        m->faceNext = (m->faceNext + 1) % 8;
+        img_free(m->faces[slot]);
+    }
     const char *base = strrchr(r->path, '/');
     const char *bs = strrchr(r->path, '\\');
     if (bs && (!base || bs > base)) base = bs;
     char *path = sg_fmt("%s/%s_normal.png", r->path, base ? base + 1 : r->path);
     Image *im = pack_image(g, path);
     free(path);
-    m->faces[free_slot] = im;
-    m->faceIds[free_slot] = face;
+    m->faces[slot] = im;
+    m->faceIds[slot] = face;
+    m->faceTried[slot] = 1;
     return im;
 }
 
@@ -1008,6 +1016,7 @@ static void use_skill(SG *g, Menu *m, const SkillDef *s, Member *user, int targe
     if (user->mp < s->mpCost) return;
     user->mp -= s->mpCost;
     for (int i = 0; i < p->count; i++) {
+        if (s->target == TARGET_SELF && &p->members[i] != user) continue;
         if (s->target == TARGET_ALLY && i != target) continue;
         Member *mb = &p->members[i];
         if (mb->hp <= 0) continue;
@@ -1135,6 +1144,7 @@ static void update_skills(SG *g, Menu *m) {
     }
     sgb_sound(g, SND_DECIDE);
     if (s->target == TARGET_ALLIES) use_skill(g, m, s, mb, -1);
+    else if (s->target == TARGET_SELF) use_skill(g, m, s, mb, m->member);
     else {
         m->cur[P_SKILL_TARGET] = 0;
         go(m, P_SKILL_TARGET);
@@ -1296,9 +1306,13 @@ static void update_config(SG *g, Menu *m) {
     int c = m->cur[P_CONFIG];
     int d = sg_pressed(g, KEY_RIGHT) ? 1 : sg_pressed(g, KEY_LEFT) ? -1 : 0;
     if (d) {
-        if (c == CONFIG_BGM) m->bgm = clampi(m->bgm + d * 10, 0, 100);
-        else if (c == CONFIG_SE) m->se = clampi(m->se + d * 10, 0, 100);
-        else if (c == CONFIG_SPEED) m->speed = clampi(m->speed + d, 0, 3);
+        if (c == CONFIG_BGM) {
+            m->bgm = clampi(m->bgm + d * 10, 0, 100);
+            snd_set_master(g, m->bgm, m->se);
+        } else if (c == CONFIG_SE) {
+            m->se = clampi(m->se + d * 10, 0, 100);
+            snd_set_master(g, m->bgm, m->se);
+        } else if (c == CONFIG_SPEED) m->speed = clampi(m->speed + d, 0, 3);
         else if (c == CONFIG_CURSOR) m->remember = !m->remember;
         if (c < CONFIG_RESET) sgb_sound(g, SND_CURSOR);
     }
@@ -1308,11 +1322,28 @@ static void update_config(SG *g, Menu *m) {
         m->bgm = m->se = 100;
         m->speed = 1;
         m->remember = 1;
+        snd_set_master(g, m->bgm, m->se);
         sgb_sound(g, SND_DECIDE);
     } else if (c == CONFIG_QUIT) {
         sgb_sound(g, SND_CANCEL);
         go(m, P_MAIN);
     }
+}
+
+void menu_config_get(SG *g, int *bgm, int *se, int *speed) {
+    Menu *m = menu_get(g);
+    if (bgm) *bgm = m ? m->bgm : 100;
+    if (se) *se = m ? m->se : 100;
+    if (speed) *speed = m ? m->speed : 1;
+}
+
+void menu_config_set(SG *g, int bgm, int se, int speed) {
+    Menu *m = menu_get(g);
+    if (!m) return;
+    m->bgm = clampi(bgm, 0, 100);
+    m->se = clampi(se, 0, 100);
+    m->speed = clampi(speed, 0, 3);
+    snd_set_master(g, m->bgm, m->se);
 }
 
 static void shop_scroll(Menu *m, int page) {
@@ -1349,9 +1380,13 @@ static void update_shop(SG *g, Menu *m) {
         if (!sg_pressed(g, KEY_OK) || !it) return;
         m->qty = 0;
         if (!sell) {
-            if (p->money < price * q || have + q > 99) {
+            if (p->money < price * q) {
                 sgb_sound(g, SND_CANCEL);
                 snprintf(m->note, sizeof m->note, "%s", T(g)->text.shop[SHOP_NO_MONEY]);
+                return;
+            }
+            if (have + q > 99) {
+                sgb_sound(g, SND_CANCEL);
                 return;
             }
             p->money -= price * q;
@@ -1390,6 +1425,10 @@ static void update_shop(SG *g, Menu *m) {
     if (!sell && p->money < m->shopPrices[c]) {
         sgb_sound(g, SND_CANCEL);
         snprintf(m->note, sizeof m->note, "%s", T(g)->text.shop[SHOP_NO_MONEY]);
+        return;
+    }
+    if (!sell && party_item_count(p, it->id) >= 99) {
+        sgb_sound(g, SND_CANCEL);
         return;
     }
     sgb_sound(g, SND_DECIDE);

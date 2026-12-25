@@ -126,12 +126,16 @@ void Game::databaseCommand(Thread &t, const Command &c) {
     }
     if (row < 0 || field < 0 || field >= int(dt->fieldKinds.size())) return;
     if (row >= kMaxDatabaseRows && row >= int(dt->rows.size())) {
-        if (read) writeVar(target, 0, t);
+        if (read) {
+            if (dt->isString(field)) writeStr(target, op == 0x10 ? readStr(target, t) : "", t);
+            else writeVar(target, 0, t);
+        }
         return;
     }
     if (row >= int(dt->rows.size())) {
         if (read) {
-            writeVar(target, 0, t);
+            if (dt->isString(field)) writeStr(target, op == 0x10 ? readStr(target, t) : "", t);
+            else writeVar(target, 0, t);
             return;
         }
         // Writing past the end adds rows, as the editor's database grows.
@@ -1090,12 +1094,15 @@ void Game::effectCommand(Thread &t, const Command &c) {
             unsupported(c);
         }
     } else if (targetKind == 1) {  // a character
-        Actor *a = actorFor(value(c.arg(2), t), t);
-        if (!a) return;
-        if (type == 0x10) {
-            shake_.power = std::max(1, a1);
-            shake_.speed = std::max(1, a2);
-            shake_.frames = frames;
+        if (!(flags & 0x100) && type == 0x10) {
+            Actor *a = actorFor(value(c.arg(2), t), t);
+            if (!a) return;
+            a->chara.shake.power = std::max(1, a1);
+            a->chara.shake.speed = std::max(1, a2);
+            a->chara.shake.frames = std::max(0, frames);
+            if (a->chara.shake.frames == 0) a->chara.shake.offset = 0;
+        } else {
+            unsupported(c);
         }
     } else {
         unsupported(c);

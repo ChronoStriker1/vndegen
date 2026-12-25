@@ -38,6 +38,7 @@ private:
 
     std::filesystem::path root_, data_;
     std::unique_ptr<Archive> whole_;
+    std::string wholeError_;
     mutable std::map<std::string, std::unique_ptr<Archive>> folders_;  // upper-case folder name to archive or null
     mutable std::map<std::string, std::string> archiveErrors_;
 };

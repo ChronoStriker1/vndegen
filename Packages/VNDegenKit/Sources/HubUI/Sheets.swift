@@ -150,7 +150,9 @@ extension ArtworkSlot {
 @Observable
 final class ArtworkEditor {
     let gameID: GameID
-    var slot: ArtworkSlot = .capsule
+    var slot: ArtworkSlot = .capsule {
+        didSet { if slot != oldValue { candidates = [] } }
+    }
     private(set) var candidates: [ArtworkCandidate] = []
     private(set) var loading = false
     private(set) var applying: ArtworkCandidate.ID?
@@ -173,6 +175,7 @@ final class ArtworkEditor {
     func loadCandidates() async {
         guard let game = hub.library.game(gameID) else { return }
         let slot = slot
+        candidates = []
         loading = true
         let found = await hub.metadata.artworkCandidates(for: game, slot: slot)
         guard !Task.isCancelled, slot == self.slot else { return }

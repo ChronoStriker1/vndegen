@@ -18,3 +18,14 @@ target_link_libraries(exhibit PUBLIC m pthread)
 
 add_executable(exrun exrun.c)
 target_link_libraries(exrun PRIVATE exhibit)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(exhibit_test exhibit_test.c)
+  target_link_libraries(exhibit_test PRIVATE exhibit)
+  target_compile_options(exhibit_test PRIVATE -UNDEBUG)
+  target_compile_definitions(exhibit_test PRIVATE
+    EX_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Tests/EngineNScripterTests/Fixtures/audio/tone.ogg"
+    EXRUN_BIN="$<TARGET_FILE:exrun>")
+  add_test(NAME exhibit COMMAND exhibit_test)
+endif()

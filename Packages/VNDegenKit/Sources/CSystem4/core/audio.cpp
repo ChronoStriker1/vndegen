@@ -75,7 +75,9 @@ struct WavDecoder : Decoder {
                 bytes = std::min<size_t>(sz, b.size() - start);
                 break;
             }
-            i += 8 + sz + (sz & 1);
+            uint64_t step = 8 + uint64_t(sz) + (sz & 1);
+            if (step > b.size() - i) break;
+            i += size_t(step);
         }
         if (channels < 1 || channels > kMaxChannels || rate < 1 || (bits != 8 && bits != 16)) { bytes = 0; channels = 1; rate = kRate; }
         length = int64_t(bytes / (channels * bits / 8));
@@ -184,7 +186,7 @@ void Audio::play(int h) {
     p.paused = false;
     if (p.fadeLen == 0) p.volume = 1.0f;
 }
-void Audio::stop(int h) { WITH(h); it->second->playing = false; }
+void Audio::stop(int h) { WITH(h); it->second->playing = false; it->second->fadeLen = 0; }
 void Audio::pause(int h, bool v) { WITH(h); it->second->paused = v; }
 bool Audio::playing(int h) { WITH(h) false; return it->second->playing; }
 bool Audio::paused(int h) { WITH(h) false; return it->second->paused; }
@@ -253,11 +255,14 @@ void Audio::render(float *out, int frames) {
 
 void Audio::renderMix(float *out, int frames) {
     std::lock_guard<std::mutex> lock(mu_);
+    auto mv = groupVolume_.find(0);
+    float master = mv == groupVolume_.end() ? 1.0f : mv->second / 100.0f;
     for (auto &[h, pp] : players_) {
         Player &p = *pp;
         if (!p.playing || p.paused) continue;
         auto gv = groupVolume_.find(p.group);
         float group = gv == groupVolume_.end() ? 1.0f : gv->second / 100.0f;
+        if (p.group != 0) group *= master;
         for (int i = 0; i < frames; i++) {
             if (p.fadeLen > 0) {
                 p.fadePos++;
@@ -269,7 +274,7 @@ void Audio::renderMix(float *out, int frames) {
                 }
             }
             float l, r;
-            if (!p.next(l, r)) { p.playing = false; break; }
+            if (!p.next(l, r)) { p.playing = false; p.fadeLen = 0; break; }
             float v = p.volume * group;
             out[i * 2] += l * v;
             out[i * 2 + 1] += r * v;
@@ -280,6 +285,7 @@ void Audio::renderMix(float *out, int frames) {
         int got = stream_(streamBuf_.data(), frames);
         auto gv = groupVolume_.find(streamGroup_);
         float v = streamVolume_ * (gv == groupVolume_.end() ? 1.0f : gv->second / 100.0f);
+        if (streamGroup_ != 0) v *= master;
         for (int i = 0; i < got * 2; i++) out[i] += streamBuf_[i] * v;
     }
     for (int i = 0; i < frames * 2; i++) out[i] = std::clamp(out[i], -1.0f, 1.0f);

@@ -88,6 +88,7 @@
 #define ui_open th_ui_open
 #define ui_update th_ui_update
 #define vm_call th_vm_call
+#define vm_clear_choices th_vm_clear_choices
 #define vm_goto th_vm_goto
 #define vm_run th_vm_run
 #define vm_start th_vm_start

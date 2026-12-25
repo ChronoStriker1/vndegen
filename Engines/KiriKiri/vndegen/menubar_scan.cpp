@@ -125,6 +125,7 @@ static std::string codeOf(std::string_view line, TJSState &state)
         for (size_t k = i; k < i + n && k < code.size(); k++)
             code[k] = ' ';
     };
+    bool canStartRegex = true;
     for (size_t i = 0; i < code.size();) {
         if (state.comments) {
             if (code.compare(i, 2, "/*") == 0) {
@@ -156,8 +157,37 @@ static std::string codeOf(std::string_view line, TJSState &state)
             break;
         } else if (code[i] == '"' || code[i] == '\'') {
             state.quote = code[i];
+            canStartRegex = false;
             blank(i++, 1);
+        } else if (code[i] == '/' && canStartRegex) {
+            size_t j = i + 1;
+            bool inClass = false;
+            while (j < code.size()) {
+                if (code[j] == '\\' && j + 1 < code.size()) {
+                    j += 2;
+                } else if (code[j] == '[') {
+                    inClass = true;
+                    j++;
+                } else if (code[j] == ']') {
+                    inClass = false;
+                    j++;
+                } else if (code[j] == '/' && !inClass) {
+                    break;
+                } else {
+                    j++;
+                }
+            }
+            if (j < code.size() && code[j] == '/') {
+                blank(i, j - i + 1);
+                i = j + 1;
+                canStartRegex = false;
+            } else {
+                canStartRegex = true;
+                i++;
+            }
         } else {
+            if (!isSpace(code[i]))
+                canStartRegex = !(isNameCharacter(code[i]) || code[i] == ')' || code[i] == ']');
             i++;
         }
     }

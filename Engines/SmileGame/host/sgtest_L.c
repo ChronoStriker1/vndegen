@@ -270,7 +270,8 @@ int main(void) {
         test_stop_se(colette);
         test_event_room(colette);
         test_map_caption(colette);
-    }
+    } else
+        printf("SG_COLETTE not set: Colette checks skipped\n");
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

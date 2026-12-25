@@ -150,8 +150,10 @@ char *eg_utf8_to_sjis(const char *s) {
         u8 c = *p;
         int k = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : 4;
         cp = k == 1 ? c : k == 2 ? (u32)(c & 0x1f) : k == 3 ? (u32)(c & 0x0f) : (u32)(c & 0x07);
-        for (int i = 1; i < k && p[i]; i++) cp = cp << 6 | (p[i] & 0x3f);
-        p += k;
+        int i = 1;
+        for (; i < k && p[i]; i++) cp = cp << 6 | (p[i] & 0x3f);
+        if (i < k) cp = 0xfffd;
+        p += i;
         if (cp < 0x80) *o++ = (char)cp;
         else if (cp >= 0xff61 && cp <= 0xff9f) *o++ = (char)(0xa1 + cp - 0xff61);
         else if (cp < 0x10000 && sjis_reverse[cp]) { *o++ = (char)(sjis_reverse[cp] >> 8); *o++ = (char)(sjis_reverse[cp] & 0xff); }

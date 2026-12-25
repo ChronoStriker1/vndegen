@@ -42,6 +42,10 @@ void text_init(TH *t) {
 
 void text_close(TH *t) {
     (void)t;
+    for (int i = 0; i < font.count; i++) free(font.glyphs[i].bm);
+    free(font.glyphs);
+    free(font.data);
+    memset(&font, 0, sizeof font);
 }
 
 static bool half_width(u32 cp) { return cp < 0x80 || (cp >= 0xff61 && cp <= 0xff9f); }

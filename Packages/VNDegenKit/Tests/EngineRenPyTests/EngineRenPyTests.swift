@@ -388,3 +388,17 @@ private func runCompat(_ arguments: [String]) throws -> Int32 {
     #expect(RenPyCompatibility.note(layout: renPy8, fingerprint: nil, record: RenPyBootRecord(result: .failed, runtime: "8.5.3", error: "KeyError: x"))
         == "Last time it stopped with an error: KeyError: x.")
 }
+
+@Test func importGameSavesSkipsHiddenFlaggedFilesConsistently() throws {
+    let base = try folder(["game/saves/1-1-LT1.save": "savedata", "game/saves/Icon\r": "icon"])
+    defer { try? FileManager.default.removeItem(at: base) }
+    var hidden = base.appendingPathComponent("game/saves/Icon\r")
+    var values = URLResourceValues()
+    values.isHidden = true
+    try hidden.setResourceValues(values)
+    let data = try folder([:])
+    defer { try? FileManager.default.removeItem(at: data) }
+    try RenPyPlugin.importGameSaves(base: base, dataDirectory: data)
+    let imported = RenPyPlugin.savesDirectory(data).appendingPathComponent("1-1-LT1.save")
+    #expect(try String(contentsOf: imported, encoding: .utf8) == "savedata")
+}

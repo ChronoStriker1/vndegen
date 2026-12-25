@@ -1,3 +1,5 @@
+import AVFoundation
+import CArtemis
 import Foundation
 import FrameHost
 import TestSupport
@@ -203,4 +205,172 @@ import VNCore
     host.pictureSize = CGSize(width: 1280, height: 720)
     #expect(changes.count == 1)
     #expect((host as GamePictureSource).pictureSize == CGSize(width: 1280, height: 720))
+}
+
+@MainActor
+@Suite struct ArtemisAudioTests {
+    @Test func missingOrUnreadableSoundReportsFinishedAtOnce() {
+        let audio = ArtemisAudio { path in path == "bad.ogg" ? Data("not ogg".utf8) : nil }
+        var finished: [String?] = []
+        audio.onFinished = { finished.append($0) }
+        audio.handle("audio_voice_play", ["id": "v1", "file": "missing.ogg"])
+        audio.handle("audio_se_play", ["id": "se1", "file": "bad.ogg", "loop": false])
+        audio.handle("audio_bgm_play", ["file": "missing_bgm.ogg"])
+        #expect(finished == ["v1", "se1", nil])
+    }
+
+    private func silentWAV(samples: Int = 4410) -> Data {
+        func le<T: FixedWidthInteger>(_ value: T, into data: inout Data) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        let dataBytes = UInt32(samples * 2)
+        var data = Data("RIFF".utf8)
+        le(UInt32(36) + dataBytes, into: &data)
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        le(UInt32(16), into: &data)
+        le(UInt16(1), into: &data)
+        le(UInt16(1), into: &data)
+        le(UInt32(44100), into: &data)
+        le(UInt32(88200), into: &data)
+        le(UInt16(2), into: &data)
+        le(UInt16(16), into: &data)
+        data.append(contentsOf: "data".utf8)
+        le(dataBytes, into: &data)
+        data.append(Data(count: Int(dataBytes)))
+        return data
+    }
+
+    private func flushMainQueue() async {
+        await withCheckedContinuation { continuation in
+            OperationQueue.main.addOperation { continuation.resume() }
+        }
+    }
+
+    @Test func restartsEngineAfterConfigurationChangeUnlessPausedOrStopped() async {
+        let wav = silentWAV()
+        let audio = ArtemisAudio { path in path == "bgm.wav" ? wav : nil }
+        audio.handle("audio_bgm_play", ["file": "bgm.wav", "loop": true])
+        guard audio.engine.isRunning else { return }
+        defer { audio.stopAll() }
+
+        audio.engine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(audio.engine.isRunning)
+
+        audio.setPaused(true)
+        audio.engine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(!audio.engine.isRunning)
+
+        audio.setPaused(false)
+        #expect(audio.engine.isRunning)
+
+        audio.stopAll()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(!audio.engine.isRunning)
+    }
+}
+
+private enum FakeArtemisCore {
+    nonisolated(unsafe) static var keys: [(UInt32, Int32)] = []
+    nonisolated(unsafe) static var buttons: [(UInt32, Int32)] = []
+    static let ini = Array("[WINDOWS]\nWIDTH = 1280\nHEIGHT = 720\n".utf8)
+
+    static func reset() {
+        keys = []
+        buttons = []
+    }
+
+    static var core: ArtemisCore {
+        var api = Art3m1sApiV1()
+        api.host_events_create = { OpaquePointer(bitPattern: 2) }
+        api.host_events_destroy = { _ in }
+        api.host_events_enable = { _, _ in }
+        api.host_events_next = { _ in 0 }
+        api.poll_events = { _, _, _, _ in 0 }
+        api.resources_create = { OpaquePointer(bitPattern: 1) }
+        api.resources_destroy = { _ in }
+        api.resources_mount_directory = { _, _ in 1 }
+        api.resources_set_save_dir = { _, _ in 0 }
+        api.resources_file_size = { _, path in
+            guard let path, String(cString: path) == "system.ini" else { return -1 }
+            return Int64(FakeArtemisCore.ini.count)
+        }
+        api.resources_read = { _, path, _, out, len in
+            guard let path, String(cString: path) == "system.ini", let out else { return -1 }
+            let count = min(len, FakeArtemisCore.ini.count)
+            for i in 0..<count { out[i] = FakeArtemisCore.ini[i] }
+            return Int64(count)
+        }
+        api.set_font_override = { _, _ in 0 }
+        api.runtime_create = { _, _, _ in OpaquePointer(bitPattern: 3) }
+        api.runtime_destroy = { _ in }
+        api.runtime_set_resources = { _, _ in 0 }
+        api.runtime_set_pc_save_version = { _, _ in 0 }
+        api.runtime_load_project_bytes = { _, _, _, _ in 0 }
+        api.runtime_stage_width = { _ in 1280 }
+        api.runtime_stage_height = { _ in 720 }
+        api.runtime_set_external_surface = { _, _, _, _, _ in 1 }
+        api.runtime_advance_and_present = { _, _ in 0 }
+        api.runtime_is_exit_requested = { _ in 0 }
+        api.runtime_feed_key = { _, key, pressed in FakeArtemisCore.keys.append((key, pressed)) }
+        api.runtime_feed_mouse = { _, _, _ in }
+        api.runtime_feed_mouse_button = { _, button, pressed in FakeArtemisCore.buttons.append((button, pressed)) }
+        api.runtime_submit_dialog = { _, _, _ in 0 }
+        api.runtime_notify_lifecycle = { _, _ in }
+        return ArtemisCore(api: api)
+    }
+}
+
+@MainActor
+@Suite(.serialized) struct ArtemisSessionDialogTests {
+    @Test func openingADialogOrBrowserPromptReleasesHeldKeysAndButtons() throws {
+        FakeArtemisCore.reset()
+        let root = TestFolders.root.appending(path: "artemis-session-\(UUID().uuidString)")
+        let data = TestFolders.root.appending(path: "artemis-data-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: data)
+        }
+        let launch = GameLaunch(game: Game(id: GameID("Test Game")), folder: root, dataDirectory: data, onExit: {})
+        let session = try ArtemisSession(launch, layout: ArtemisLayout(root: "", data: .folder), core: FakeArtemisCore.core)
+        defer { session.terminate() }
+        let host = try #require(session.view as? ArtemisHostView)
+        host.frame = CGRect(x: 0, y: 0, width: 1280, height: 720)
+        host.onReady?()
+
+        session.send(.button(.confirm, pressed: true))
+        session.send(.pointer(PointerEvent(phase: .began, location: CGPoint(x: 0.5, y: 0.5), button: .primary)))
+        #expect(FakeArtemisCore.keys.map(\.0) == [UInt32(VirtualKey.return)])
+        #expect(FakeArtemisCore.keys.map(\.1) == [1])
+        #expect(FakeArtemisCore.buttons.map(\.0) == [UInt32(VirtualKey.leftButton)])
+        #expect(FakeArtemisCore.buttons.map(\.1) == [1])
+
+        session.showDialog(["title": "Confirm", "message": "Quit?", "hasCancel": true])
+        #expect(FakeArtemisCore.keys.map(\.1) == [1, 0])
+        #expect(FakeArtemisCore.buttons.map(\.1) == [1, 0])
+
+        session.send(.button(.confirm, pressed: false))
+        session.send(.button(.cancel, pressed: true))
+
+        FakeArtemisCore.reset()
+        session.send(.button(.confirm, pressed: true))
+        #expect(FakeArtemisCore.keys.map(\.0) == [UInt32(VirtualKey.return)])
+        #expect(FakeArtemisCore.keys.map(\.1) == [1])
+
+        session.askToOpen(try #require(URL(string: "https://example.com")))
+        #expect(FakeArtemisCore.keys.map(\.1) == [1, 0])
+        host.onKey?(VirtualKey.return, false, false)
+        session.send(.button(.cancel, pressed: true))
+
+        FakeArtemisCore.reset()
+        session.send(.button(.confirm, pressed: true))
+        #expect(FakeArtemisCore.keys.map(\.0) == [UInt32(VirtualKey.return)])
+        #expect(FakeArtemisCore.keys.map(\.1) == [1])
+    }
 }

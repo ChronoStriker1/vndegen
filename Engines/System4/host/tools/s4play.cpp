@@ -32,10 +32,12 @@ int main(int argc, char **argv) {
             if (line.empty() || line[0] == '#') continue;
             std::istringstream ss(line);
             long fr;
-            ss >> fr;
+            if (!(ss >> fr)) continue;
             std::string rest;
             std::getline(ss, rest);
-            script.insert({fr, rest.substr(rest.find_first_not_of(' '))});
+            size_t pos = rest.find_first_not_of(" \t\r");
+            if (pos == std::string::npos) continue;
+            script.insert({fr, rest.substr(pos)});
         }
     }
     VNS4Launch l{argv[1], argv[2], nullptr, std::getenv("S4_FONTS")};

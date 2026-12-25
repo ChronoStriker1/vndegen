@@ -1,11 +1,13 @@
 import Foundation
+import TestSupport
 import Testing
 import VNCore
 @testable import Lock
 
 @MainActor
 @Test func aControllerSetsAPasscodeFromTheHiddenGamesPage() {
-    let lock = LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let lock = LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("lock-settings"))
+    defer { lock.setPasscode(nil) }
     let model = LockSettingsModel(lock: lock)
     #expect(model.rows.first == [.setPasscode])
     model.entry = PasscodeEntry(flow: PasscodeFlow(.create))
@@ -27,7 +29,8 @@ import VNCore
 
 @MainActor
 @Test func cancelDeletesADigitThenClosesThePasscodeSheetThenLeavesThePage() {
-    let lock = LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let lock = LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("lock-settings"))
+    defer { lock.setPasscode(nil) }
     let model = LockSettingsModel(lock: lock)
     model.entry = PasscodeEntry(flow: PasscodeFlow(.create))
     #expect(model.handle(.confirm))

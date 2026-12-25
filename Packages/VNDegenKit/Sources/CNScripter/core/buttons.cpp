@@ -76,6 +76,7 @@ void Engine::startButtonWait(const VarRef &result, bool clearAfter, bool textBut
             Button b;
             b.number = num;
             b.kind = Button::TextLink;
+            if (auto it = textBtnCtrl_.find(num); it != textBtnCtrl_.end()) b.hoverCtrl = it->second;
             buttons_.push_back(b);
         }
     textBtnOff_ = false;
@@ -244,10 +245,6 @@ void cmdBtnWait(E &e, const std::string &name) {
             for (Button &b : e.buttons_)
                 if (b.number == num) b.hoverCtrl = ctrl;
     e.startButtonWait(v, name == "btnwait", text);
-    if (text)
-        for (Button &b : e.buttons_)
-            if (b.kind == Button::TextLink)
-                if (auto it = e.textBtnCtrl_.find(b.number); it != e.textBtnCtrl_.end()) b.hoverCtrl = it->second;
 }
 
 void cmdBtnTime(E &e, const std::string &name) {
@@ -448,7 +445,7 @@ void cmdCselBtn(E &e, const std::string &) {
     e.readComma();
     int y = e.readInt();
     if (choice < 0 || size_t(choice) >= e.cselItems_.size()) return;
-    std::string spec = "#" + e.selectColorHex_[0] + "#" + e.selectColorHex_[1] + e.cselItems_[size_t(choice)].first;
+    std::string spec = "#" + e.selectColorHex_[1] + "#" + e.selectColorHex_[0] + e.cselItems_[size_t(choice)].first;
     // A free sprite slot from the top of the range holds the choice's image.
     int slot = kSpriteCount - 1 - choice;
     Sprite *s = e.spriteRef(slot);
@@ -464,7 +461,7 @@ void cmdCselBtn(E &e, const std::string &) {
     s->loaded = s->visible = s->img.image != nullptr;
     s->x = x;
     s->y = y;
-    s->cell = 1;  // not hovered: the second color
+    s->cell = 0;
     Button b;
     b.kind = Button::Sprite;
     b.sprite = slot;
@@ -542,7 +539,7 @@ static const char *bexecKeyName(int k) {
 }
 
 bool Engine::pollBexec() {
-    if (in_.click || in_.rclick || in_.wheel) keyboardButton_ = -1;
+    if (in_.mouseMoved || in_.click || in_.rclick || in_.wheel) keyboardButton_ = -1;
     updateHover();
     auto pressButton = [&](int i) {
         const Button &b = buttons_[size_t(i)];
@@ -616,6 +613,7 @@ void Engine::startSelect(SelectMode mode) {
         newLine();
     }
     selectHover_ = -1;
+    keyboardSelect_ = false;
     wait_ = WaitKind::Select;
     composeFrame();
 }
@@ -637,34 +635,36 @@ bool Engine::pollSelect() {
         if (mouseY_ >= top && mouseY_ < bottom && mouseX_ >= win_.tx && mouseX_ < win_.tx + win_.cols * fullAdvance())
             hover = int(i);
     }
+    int prevHover = selectHover_;
+    if (in_.mouseMoved) keyboardSelect_ = false;
     for (int k : in_.keys) {
         int dir = k == VNNS_KEY_DOWN ? 1 : k == VNNS_KEY_UP ? -1 : 0;
         if (!dir) continue;
         int n = int(selectRows_.size());
-        int h = selectHover_;
+        if (n <= 0) continue;
+        int h = selectHover_ < 0 ? (dir > 0 ? -1 : 0) : selectHover_;
         for (int step = 0; step < n; step++) {
             h = (h + dir + n) % n;
             if (selectRows_[size_t(h)] >= 0) break;
         }
         selectHover_ = h;
-        hover = h;
         keyboardSelect_ = true;
     }
-    if (hover < 0 && keyboardSelect_) hover = selectHover_;
-    {
-        selectHover_ = hover;
+    if (!keyboardSelect_) selectHover_ = hover;
+    if (selectHover_ != prevHover) {
         for (size_t i = selectFirst_; i < page_.size(); i++) {
-            bool on = hover >= 0 && i >= selectChars_[size_t(hover)].first && i < selectChars_[size_t(hover)].second;
+            bool on = selectHover_ >= 0 && i >= selectChars_[size_t(selectHover_)].first &&
+                      i < selectChars_[size_t(selectHover_)].second;
             page_[i].color = selectColor(on);
         }
         sceneDirty_ = true;
     }
-    bool pick = in_.click && hover >= 0;
+    int choice = -1;
+    if (in_.click && hover >= 0) choice = hover;
     for (int k : in_.keys)
-        if ((k == VNNS_KEY_RETURN || k == VNNS_KEY_SPACE) && selectHover_ >= 0) pick = true;
-    if (!pick) return false;
+        if ((k == VNNS_KEY_RETURN || k == VNNS_KEY_SPACE) && selectHover_ >= 0) choice = selectHover_;
+    if (choice < 0) return false;
     keyboardSelect_ = false;
-    int choice = selectHover_;
     wait_ = WaitKind::None;
     clearPage();
     windowShown_ = false;

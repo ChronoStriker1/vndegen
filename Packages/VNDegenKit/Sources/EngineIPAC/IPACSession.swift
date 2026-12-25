@@ -19,6 +19,7 @@ final class IPACSession: EngineSession {
     private let driver: FrameDriver
     private var frameView: FrameView { driver.view }
     private var engine: OpaquePointer? { driver.engine }
+    private var paused: Bool { driver.paused }
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
@@ -40,16 +41,15 @@ final class IPACSession: EngineSession {
         view = driver.view
         frameView.onReady = { [weak self] in self?.start() }
         frameView.onPointer = { [weak self] event in
-            guard let self else { return }
+            guard let self, !paused else { return }
             deliver(router.pointer(event, at: event.location))
         }
         frameView.onScroll = { [weak self] notches in
-            guard let self else { return }
-            let whole = Int(notches.rounded())
-            if whole != 0 { deliver([.wheel(whole)]) }
+            guard let self, !paused else { return }
+            deliver(router.scroll(notches: notches))
         }
         frameView.onKey = { [weak self] usage, pressed, _ in
-            guard let self else { return }
+            guard let self, !paused else { return }
             deliver(router.hostKey(hidUsage: usage, pressed: pressed))
         }
     }
@@ -120,6 +120,7 @@ final class IPACSession: EngineSession {
     }
 
     func send(_ event: ControllerEvent) {
+        guard !paused else { return }
         let frame = frameView
         deliver(router.translate(event) { frame.framePoint(fromViewNormalized: $0) })
     }

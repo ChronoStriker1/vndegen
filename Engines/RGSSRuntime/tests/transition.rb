@@ -112,6 +112,7 @@ def results(out)
   message = out[/^msgbox \d+: (.*)$/, 1].to_s
   marks = message.split('|').first.to_s.split(';').map { |m| m.split('=') }
   snaps = message.split('|')[1].to_s.split(';').to_h { |m| m.split('=') }
+  return [{}, snaps] if marks.empty?
   shift = pixels.length - marks.last[2].to_i
   start = 0
   segments = marks.to_h do |name, brightness, frame|
@@ -147,6 +148,7 @@ failures = []
   check.call('the game ran to its end') do
     raise "rgssrun failed:\n#{out}" unless status.success? && s['end']
   end
+  next unless status.success? && s['end']
   check.call('fadeout leaves brightness at 0, and freeze keeps it') do
     brightness.('faded', 0)
     brightness.('frozen', 0)

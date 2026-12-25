@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
     if (!s3_cg_decode(b.data, b.size, &img)) { fprintf(stderr, "decode failed %s\n", name); return 1; }
     printf("%s %dx%d at %d,%d bpp %d mask %04x bank %d\n", name, img.w, img.h, img.x, img.y, img.bpp, img.palMask, img.palBank);
     FILE *f = fopen(argv[5], "wb");
+    if (!f) { perror(argv[5]); return 1; }
     fprintf(f, "P6\n%d %d\n255\n", img.w, img.h);
     for (int i = 0; i < img.w * img.h; i++) {
         u8 px[3];

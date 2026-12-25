@@ -220,6 +220,7 @@ public final class ArchiveImporter {
             task.cancel()
         } else {
             pendingRoot = nil
+            unpackRoot = nil
             discardStagings()
             restartFromPicked()
         }
@@ -238,14 +239,16 @@ public final class ArchiveImporter {
         let selection = selection
         task = Task {
             do {
+                listDestination()
                 let listed = try await Self.list(inner)
+                await destinationListing?.value
                 guard self.selection === selection, !Task.isCancelled else { return }
                 task = nil
                 contents = listed
                 if let installer = listed.installer, folderName == archiveName {
                     folderName = installer.folderName
                 }
-                if listed.installer?.addOns.isEmpty == false {
+                if listed.installer?.addOns.isEmpty == false || folderNameProblem != nil {
                     step = .reviewing
                 } else {
                     startImport()

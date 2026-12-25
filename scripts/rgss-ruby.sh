@@ -128,7 +128,7 @@ write_licenses() {
   {
     echo "Ruby $version, the interpreter that runs RPG Maker XP, VX and VX Ace games' scripts."
     echo "Source: $url"
-    echo "VNDegen links it under the 2-clause BSD license (BSDL). It changes two files; Engines/RGSSRuntime/patches"
+    echo "VNDegen links it under the 2-clause BSD license (BSDL). It changes three files; Engines/RGSSRuntime/patches"
     echo "in VNDegen's repository has the changes. Ruby's LEGAL file lists the parts under other permissive terms."
     echo
     cat "$src/BSDL"

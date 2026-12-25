@@ -421,6 +421,19 @@ void snd_set_master(SG *g, int bgmPercent, int sePercent) {
     pthread_mutex_unlock(&e->mix->lock);
 }
 
+void snd_get_master(SG *g, int *bgmPercent, int *sePercent) {
+    SgE *e = &g->e;
+    if (!e->mix) {
+        if (bgmPercent) *bgmPercent = 100;
+        if (sePercent) *sePercent = 100;
+        return;
+    }
+    pthread_mutex_lock(&e->mix->lock);
+    if (bgmPercent) *bgmPercent = (int)(e->mix->bgmMaster * 100.0f + 0.5f);
+    if (sePercent) *sePercent = (int)(e->mix->seMaster * 100.0f + 0.5f);
+    pthread_mutex_unlock(&e->mix->lock);
+}
+
 void snd_bgm_hold(SG *g) {
     Mixer *m = g->e.mix;
     if (!m) return;

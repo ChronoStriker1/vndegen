@@ -13,6 +13,7 @@ nonisolated struct TmrHiroInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrolledNotches = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -40,6 +41,14 @@ nonisolated struct TmrHiroInputRouter {
             scrolled -= Double(notches) * Self.pointsPerNotch
             return [.wheel(-notches)]
         }
+    }
+
+    mutating func scroll(notches: Double) -> [TmrHiroInput] {
+        scrolledNotches += notches
+        let whole = Int(scrolledNotches)
+        guard whole != 0 else { return [] }
+        scrolledNotches -= Double(whole)
+        return [.wheel(whole)]
     }
 
     mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [TmrHiroInput] {

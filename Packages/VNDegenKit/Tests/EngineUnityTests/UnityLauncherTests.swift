@@ -209,6 +209,35 @@ import VNCore
             #expect(try String(contentsOf: saves.appending(path: path), encoding: .utf8) == text)
         }
     }
+
+    @Test func mergeKeepsTheNewerSaveWhenBothPlacesHoldTheSameFile() throws {
+        let fm = FileManager.default
+        let base = TestFolders.root.appending(path: "merge-newer-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let aside = base.appending(path: "aside"), saves = base.appending(path: "saves")
+        try fm.createDirectory(at: aside.appending(path: "Studio/Game"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: saves.appending(path: "Studio/Game"), withIntermediateDirectories: true)
+        let older = Date(timeIntervalSince1970: 1_000)
+        let newer = Date(timeIntervalSince1970: 2_000)
+
+        let asideOne = aside.appending(path: "Studio/Game/1.sav")
+        let savesOne = saves.appending(path: "Studio/Game/1.sav")
+        try Data("v1".utf8).write(to: asideOne)
+        try Data("v2".utf8).write(to: savesOne)
+        try fm.setAttributes([.modificationDate: older], ofItemAtPath: asideOne.path)
+        try fm.setAttributes([.modificationDate: newer], ofItemAtPath: savesOne.path)
+
+        let asideTwo = aside.appending(path: "Studio/Game/2.sav")
+        let savesTwo = saves.appending(path: "Studio/Game/2.sav")
+        try Data("newer-aside".utf8).write(to: asideTwo)
+        try Data("older-saves".utf8).write(to: savesTwo)
+        try fm.setAttributes([.modificationDate: newer], ofItemAtPath: asideTwo.path)
+        try fm.setAttributes([.modificationDate: older], ofItemAtPath: savesTwo.path)
+
+        try UnityCrossOverSession.merge(saves, into: aside)
+        #expect(try String(contentsOf: asideOne, encoding: .utf8) == "v2")
+        #expect(try String(contentsOf: asideTwo, encoding: .utf8) == "newer-aside")
+    }
 }
 
 @MainActor
@@ -232,6 +261,51 @@ import VNCore
         #expect(text.split(separator: "\n").filter { $0.hasPrefix("[") } == ["[\(key)]"])
         let parsed = try RegistryData(reg: text)
         #expect(parsed.keys.keys.sorted() == [key] && parsed.values(of: key) == ["a": .binary([1, 0]), "b": .dword(2)])
+    }
+
+    @Test func failedExportMarksImportSkippedAndKeepsExistingFile() async throws {
+        let fm = FileManager.default
+        let dir = TestFolders.root.appending(path: "prefs-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = #"HKEY_CURRENT_USER\Software\Studio\Game"#
+        let prefs = RegistrySave(key: key, file: dir.appending(path: "PlayerPrefs.reg"))
+
+        try await UnityCrossOverSession.exportPrefs(prefs) {
+            throw UnityCrossOverSession.Failure.tool("reading the game's settings", 1)
+        }
+        #expect(!UnityCrossOverSession.shouldSkipImport(for: prefs))
+
+        try await UnityCrossOverSession.exportPrefs(prefs) {
+            .values(["vol": .dword(1)])
+        }
+        let original = try Data(contentsOf: prefs.file)
+        #expect(!UnityCrossOverSession.shouldSkipImport(for: prefs))
+
+        await #expect(throws: UnityCrossOverSession.Failure.self) {
+            try await UnityCrossOverSession.exportPrefs(prefs) {
+                throw UnityCrossOverSession.Failure.tool("reading the game's settings", 1)
+            }
+        }
+        #expect(try Data(contentsOf: prefs.file) == original)
+        #expect(UnityCrossOverSession.shouldSkipImport(for: prefs))
+
+        let badStaged = dir.appending(path: "bad.reg")
+        try Data("not a registry file".utf8).write(to: badStaged)
+        await #expect(throws: (any Error).self) {
+            try await UnityCrossOverSession.exportPrefs(prefs) {
+                try UnityCrossOverSession.parseExportedValues(at: badStaged, key: key)
+            }
+        }
+        #expect(try Data(contentsOf: prefs.file) == original)
+        #expect(UnityCrossOverSession.shouldSkipImport(for: prefs))
+
+        try await UnityCrossOverSession.exportPrefs(prefs) {
+            .values(["vol": .dword(2)])
+        }
+        #expect(!UnityCrossOverSession.shouldSkipImport(for: prefs))
+        let updated = try RegistryData(reg: Data(contentsOf: prefs.file))
+        #expect(updated.values(of: key) == ["vol": .dword(2)])
     }
 }
 
