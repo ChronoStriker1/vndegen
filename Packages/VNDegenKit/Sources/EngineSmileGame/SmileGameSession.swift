@@ -8,15 +8,7 @@ import VNCore
 
 nonisolated let smileGameLog = Logger(subsystem: "com.chronostriker1.vndegen", category: "smilegame")
 
-final class SmileGameSession: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
-    private let launch: GameLaunch
-    private let root: URL
+final class SmileGameSession: FrameSession {
     private let saveDirectory: URL
     private var router = SmileGameInputRouter()
     private var shownSerial: UInt32 = .max
@@ -24,18 +16,17 @@ final class SmileGameSession: EngineSession {
     static let shortestFrameMs = 15
 
     init(_ launch: GameLaunch, root: URL) {
-        self.launch = launch
-        self.root = root
         saveDirectory = SmileGameLayout.saveDirectory(in: root)
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "SGFRAMES", setPaused: { _, _ in }, close: { engine in
-            if let problem = vnsmilegame_problem(engine) {
-                smileGameLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vnsmilegame_close(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
-        frameView.onReady = { [weak self] in self?.start() }
+        super.init(
+            launch,
+            root: root,
+            log: smileGameLog,
+            logName: "smilegame",
+            pacingTag: "SGFRAMES",
+            setPaused: { _, _ in },
+            problem: { vnsmilegame_problem($0) },
+            close: { vnsmilegame_close($0) }
+        )
         frameView.onPointer = { [weak self] event in
             guard let self, event.button == .primary, let engine else { return }
             switch event.phase {
@@ -51,32 +42,28 @@ final class SmileGameSession: EngineSession {
         }
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/smilegame.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let font = FontPack.resolve("MS PGothic")?.file.path
+    override func start() {
         let rate = 44100.0
-        var problem = [CChar](repeating: 0, count: 512)
-        let strings = [root.path, saveDirectory.path, logURL.path, font].map { $0.flatMap { strdup($0) } }
-        defer { strings.forEach { free($0) } }
-        var config = VNSmileGameConfig()
-        config.gameDir = UnsafePointer(strings[0])
-        config.saveDir = UnsafePointer(strings[1])
-        config.logPath = UnsafePointer(strings[2])
-        config.fallbackFont = UnsafePointer(strings[3])
-        config.audioRate = Int32(rate)
-        guard let started = vnsmilegame_open(&config, &problem, problem.count) else {
-            let reason = String(decoding: problem.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            smileGameLog.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason, privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        smileGameLog.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, sampleRate: rate, audio: { vnsmilegame_audio($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        if driver.paused { setPaused(true) }
+        startRuntime(
+            sampleRate: rate,
+            truncateLog: false,
+            open: { logURL in
+                let font = FontPack.resolve("MS PGothic")?.file.path
+                let strings = [root.path, saveDirectory.path, logURL.path, font].map { $0.flatMap { strdup($0) } }
+                defer { strings.forEach { free($0) } }
+                var config = VNSmileGameConfig()
+                config.gameDir = UnsafePointer(strings[0])
+                config.saveDir = UnsafePointer(strings[1])
+                config.logPath = UnsafePointer(strings[2])
+                config.fallbackFont = UnsafePointer(strings[3])
+                config.audioRate = Int32(rate)
+                return Self.openWithProblem { problem, count in
+                    vnsmilegame_open(&config, problem, count)
+                }
+            },
+            audio: { vnsmilegame_audio($0, $1, $2) },
+            step: { [weak self] engine, ms, link in self?.step(engine, ms, link) }
+        )
     }
 
     private func step(_ engine: OpaquePointer, _ ms: Int, _ link: CADisplayLink) {
@@ -133,11 +120,11 @@ final class SmileGameSession: EngineSession {
         for key in keys { vnsmilegame_key(engine, key.code, key.down) }
     }
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         deliver(router.translate(event))
     }
 
-    func gameMenu() async -> [GameMenuItem] {
+    override func gameMenu() async -> [GameMenuItem] {
         guard engine != nil, !driver.stopped else { return [] }
         let slots = SmileGameSlots.list(in: saveDirectory)
         return [
@@ -150,7 +137,7 @@ final class SmileGameSession: EngineSession {
         ]
     }
 
-    func chooseGameMenuItem(_ id: GameMenuItem.ID) {
+    override func chooseGameMenuItem(_ id: GameMenuItem.ID) {
         guard let engine, !driver.stopped, let choice = SmileGameSlots.choice(id) else { return }
         deliver(router.releaseAll())
         switch choice {
@@ -163,17 +150,9 @@ final class SmileGameSession: EngineSession {
         }
     }
 
-    func setPaused(_ paused: Bool) {
+    override func setPaused(_ paused: Bool) {
         driver.setPaused(paused) { _ in
             if paused { deliver(router.releaseAll()) }
         }
-    }
-
-    func terminate() {
-        driver.terminate()
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
     }
 }
