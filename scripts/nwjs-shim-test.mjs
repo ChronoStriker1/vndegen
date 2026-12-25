@@ -219,6 +219,12 @@ try {
     failRead = false;
     assert.equal(nodeFs.readFileSync(logShim, 'utf8'), 'line1\nline2\n');
 
+    const subDir = nodePath.join(root, 'sub');
+    nodeFs.mkdirSync(subDir);
+    const shimDirents = shimFs.readdirSync(root, { withFileTypes: true }).map((e) => [e.name, e.isFile(), e.isDirectory()]);
+    const nodeDirents = nodeFs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((e) => [e.name, e.isFile(), e.isDirectory()]);
+    assert.deepEqual(shimDirents, nodeDirents);
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });

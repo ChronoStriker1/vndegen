@@ -251,7 +251,16 @@
         mkdirSync(p, options) { call('mkdir', { path: absolute(p), recursive: !!(options && options.recursive) }); },
         // Empty directories only. MV's community core makes and removes www/testDirectory to pick its save folder.
         rmdirSync(p) { call('rmdir', { path: absolute(p) }); },
-        readdirSync(p) { return call('readdir', { path: absolute(p) }); },
+        readdirSync(p, options) {
+            const dir = absolute(p);
+            const names = call('readdir', { path: dir });
+            if (!options || !options.withFileTypes) return names;
+            return names.map((name) => {
+                let info = { isFile: false, isDirectory: false };
+                try { info = call('stat', { path: path.join(dir, name) }); } catch (e) {}
+                return { name: name, isFile: () => info.isFile, isDirectory: () => info.isDirectory, isSymbolicLink: () => false };
+            });
+        },
         renameSync(from, to) { call('rename', { from: absolute(from), to: absolute(to) }); },
         unlinkSync(p) { call('unlink', { path: absolute(p) }); },
         rmSync(p) { fs.unlinkSync(p); },
