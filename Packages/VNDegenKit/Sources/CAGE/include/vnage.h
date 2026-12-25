@@ -15,9 +15,7 @@ typedef struct VNAgeConfig {
     const char *gameDir;
     const char *saveDir;
     const char *logPath;
-    const char *cacheDir;
     int audioRate;
-    long long startTime;
 } VNAgeConfig;
 
 VNAge *vnage_open(const VNAgeConfig *config, char *err, size_t errSize);
@@ -37,7 +35,6 @@ void vnage_wheel(VNAge *ag, int notches);
 
 void vnage_audio(VNAge *ag, float *out, int frames);
 void vnage_set_paused(VNAge *ag, bool paused);
-void vnage_request_quit(VNAge *ag);
 
 const char *vnage_title(VNAge *ag);
 const char *vnage_problem(VNAge *ag);

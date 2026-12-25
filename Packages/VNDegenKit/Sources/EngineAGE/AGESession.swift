@@ -59,24 +59,17 @@ final class AGESession: EngineSession {
         try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data().write(to: logURL)
         try? FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
-        let saveURL = saveDirectory
-        let cacheURL = launch.dataDirectory
-        try? FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
         let rate = 44100.0
         var problem = [CChar](repeating: 0, count: 512)
         let started: OpaquePointer? = root.path.withCString { rootPath in
-            saveURL.path.withCString { savePath in
+            saveDirectory.path.withCString { savePath in
                 logURL.path.withCString { logPath in
-                    cacheURL.path.withCString { cachePath in
-                        var config = VNAgeConfig()
-                        config.gameDir = rootPath
-                        config.saveDir = savePath
-                        config.logPath = logPath
-                        config.cacheDir = cachePath
-                        config.audioRate = Int32(rate)
-                        config.startTime = Int64(Date().timeIntervalSince1970)
-                        return vnage_open(&config, &problem, problem.count)
-                    }
+                    var config = VNAgeConfig()
+                    config.gameDir = rootPath
+                    config.saveDir = savePath
+                    config.logPath = logPath
+                    config.audioRate = Int32(rate)
+                    return vnage_open(&config, &problem, problem.count)
                 }
             }
         }

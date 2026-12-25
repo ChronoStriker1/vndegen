@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
     char log[1024];
     snprintf(log, sizeof log, "%s/agrun.log", argv[3]);
-    VNAgeConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .cacheDir = argv[2], .logPath = log, .audioRate = 44100, .startTime = 1700000000};
+    VNAgeConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .logPath = log, .audioRate = 44100};
     char err[512];
     VNAge *n = vnage_open(&cfg, err, sizeof err);
     if (!n) {
