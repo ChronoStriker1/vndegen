@@ -281,6 +281,20 @@ void testPartsLoopCancelledBySetPartsCG(const std::string &dir) {
     check(f[0] > 180 && f[1] < 40, "still picture stays red after loop interval, got R=" + std::to_string(f[0]) + " G=" + std::to_string(f[1]));
 }
 
+void testPartsGettersDoNotCreate(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+    int32_t s = g.vm->newString("keep");
+    check(callHll("PartsEngine.Parts_GetPartsWidth", {{HllArg::Int, 500}, {HllArg::Int, 1}}) == 0, "missing part width is 0");
+    check(callHll("PartsEngine.IsExist", {{HllArg::Int, 500}}) == 0, "GetPartsWidth does not create part 500");
+    check(callHll("PartsEngine.Parts_GetPartsHeight", {{HllArg::Int, 501}, {HllArg::Int, 1}}) == 0, "missing part height is 0");
+    check(callHll("PartsEngine.IsExist", {{HllArg::Int, 501}}) == 0, "GetPartsHeight does not create part 501");
+    callHll("PartsEngine.Parts_GetPartsCGName", {{HllArg::Int, 502}, {HllArg::RefStr, s}, {HllArg::Int, 1}});
+    check(g.vm->str(s).empty(), "missing part CG name is empty");
+    check(callHll("PartsEngine.IsExist", {{HllArg::Int, 502}}) == 0, "GetPartsCGName does not create part 502");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -295,6 +309,7 @@ int main(int argc, char **argv) {
     testFadeResetOnStopAndEnd();
     testGlobalSaveDelegatesAndRefs(argv[1]);
     testPartsLoopCancelledBySetPartsCG(argv[1]);
+    testPartsGettersDoNotCreate(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
