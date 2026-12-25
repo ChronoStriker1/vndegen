@@ -21,6 +21,7 @@ struct PlayerView: View {
     /// The game view's frame in the global space, for touch controls that keep below it.
     @State private var gameFrame = CGRect.zero
     @State private var pictureSize: CGSize?
+    @State private var tv = TVOutput()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.hubMetrics) private var metrics
 
@@ -29,9 +30,12 @@ struct PlayerView: View {
             SessionViewHost(session: session, orientation: orientation)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gameFrame = $0 }
                 .modifier(GamePane(height: gamePaneHeight, top: gamePaneTop, clearance: metrics.gameClearance(picture, pictureSize: pictureSize)))
+            #if os(iOS)
+            if tv.isPlaying { Color.black.ignoresSafeArea() }
+            #endif
             if !menu.isOpen, !isCovered, !session.drawsOwnMenu {
                 // The same frame as the game's view, so its normalized locations match the game's.
-                PointerView(mouse: hub.input.mouse, drawsArrow: overlayMode != .cursor)
+                PointerView(mouse: hub.input.mouse, drawsArrow: overlayMode != .cursor && !onTV)
                     .modifier(GamePane(height: gamePaneHeight, top: gamePaneTop, clearance: metrics.gameClearance(picture, pictureSize: pictureSize)))
             }
             #if os(iOS)
@@ -41,7 +45,7 @@ struct PlayerView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
-            if needsRotation {
+            if needsRotation, !onTV {
                 RotateHint(orientation: orientation)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
@@ -56,8 +60,9 @@ struct PlayerView: View {
                 // In a short iPad window the gamepad's top row would reach the window's controls. The cursor's pad covers
                 // the whole screen, so it keeps the full height, and its Home button sits in the other corner.
                 TouchControlsOverlay(mode: overlayMode, mapping: mapping, input: hub.input,
-                                     gameFrame: gamePaneHeight == nil && metrics.landscapeSideCamera == nil ? nil : gameFrame,
-                                     controlsBelowGame: gamePaneHeight != nil, keepClear: metrics.occlusions)
+                                     gameFrame: onTV || gamePaneHeight == nil && metrics.landscapeSideCamera == nil ? nil : gameFrame,
+                                     controlsBelowGame: onTV ? overlayMode == .cursor : gamePaneHeight != nil,
+                                     keepClear: metrics.occlusions, drawsPointer: !onTV)
                     .padding(.top, overlayMode == .gamepad ? metrics.cornerClearance : 0)
                     // Below the game, a side inset's camera is up beside the game, so the gamepad keeps the safe area's
                     // width but sits in the middle of the screen. The cursor's pad keeps the whole screen. The on-screen
@@ -74,12 +79,16 @@ struct PlayerView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            if onTV, overlayMode == .off {
+                PlayingOnTV(name: tv.receiver?.name ?? "TV")
+            }
             #endif
             if menu.isOpen {
                 PlayerMenuView(menu: menu, title: title, method: method, showsFocus: hub.input.lastInputKind != .touch,
                                onResume: resume, onQuit: hub.endSession, onMethod: setMethod, onMapping: openMapping,
                                onGameItem: choose, onCheats: openCheats,
-                               picture: picture, onPicture: { picture = $0 })
+                               picture: picture, onPicture: { picture = $0 },
+                               tv: tv, onTV: toggleTV)
                     .besideSideCamera(metrics)
                     .transition(.opacity)
             } else if overlayMode?.hasOverlay != true {
@@ -118,6 +127,9 @@ struct PlayerView: View {
         }
         .onAppear {
             readPictureSize()
+            #if DEBUG
+            if TVOutput.startsAtLaunch { tv.look() }
+            #endif
             hub.input.mouse.start()
             applyInputMode()
             #if os(iOS)
@@ -141,6 +153,14 @@ struct PlayerView: View {
                 session.setPaused(false)
             }
         }
+        .onChange(of: tv.receiver) { _, receiver in
+            menu.offersTV = receiver != nil
+            #if DEBUG
+            if receiver != nil, TVOutput.startsAtLaunch, tv.state == .off { tv.play(session) }
+            #endif
+        }
+        .onChange(of: onTV && overlayMode == .cursor, initial: true) { _, shows in session.tv?.tvShowsPointer = shows }
+        .onDisappear { tv.stop() }
         #if os(iOS)
         .onDisappear { OrientationLock.apply(nil) }
         // The game's view takes the keyboard back from the on-screen keyboard, so a hardware keyboard reaches it again.
@@ -151,6 +171,19 @@ struct PlayerView: View {
             if note.userInfo?["wants"] as? Bool == true { hub.input.mouse.showKeyboard() } else { hub.input.mouse.hideKeyboard() }
         }
         #endif
+    }
+
+    private var onTV: Bool {
+        #if os(iOS)
+        tv.isPlaying
+        #else
+        false
+        #endif
+    }
+
+    private func toggleTV() {
+        if tv.state == .off { tv.play(session) } else { tv.stop() }
+        resume()
     }
 
     private var game: Game? {
@@ -169,7 +202,9 @@ struct PlayerView: View {
     private var touchMode: TouchControlsMode? {
         #if os(iOS)
         guard !session.drawsOwnMenu else { return nil }
-        return method.touchControls(lastInput: hub.input.lastInputKind, controllerConnected: !hub.input.controllerNames.isEmpty)
+        let controllerConnected = !hub.input.controllerNames.isEmpty
+        if onTV { return method.tvControls(lastInput: hub.input.lastInputKind, controllerConnected: controllerConnected) }
+        return method.touchControls(lastInput: hub.input.lastInputKind, controllerConnected: controllerConnected)
         #else
         return nil
         #endif
@@ -185,7 +220,7 @@ struct PlayerView: View {
     /// The hub doesn't know the game's shape, so the pane is at most 4:3, which a 4:3 game fills and a wider one fills
     /// across. It follows the control method rather than the menu, so opening the menu leaves the game where it is.
     private var gamePaneHeight: CGFloat? {
-        guard let touchMode, touchMode.hasOverlay, metrics.fullHeight > metrics.fullWidth else { return nil }
+        guard !onTV, let touchMode, touchMode.hasOverlay, metrics.fullHeight > metrics.fullWidth else { return nil }
         // From the full height and an allowance for the Home indicator, because the on-screen keyboard changes the
         // bottom inset and shouldn't move the game.
         let controls = TouchControlsOverlay.portraitControlsHeight(touchMode, width: metrics.size.width) + 34
@@ -250,11 +285,12 @@ struct PlayerView: View {
             case .method: setMethod(method.stepped(by: button == .left ? -1 : 1))
             case .mouseStyle: setMethod(method.switchingMouseStyle)
             case .picture: picture = picture.other
-            case .resume, .gameMenu, .cheats, .quit, .controllerMouse, .mapping: break
+            case .resume, .tv, .gameMenu, .cheats, .quit, .controllerMouse, .mapping: break
             }
         case .confirm:
             switch menu.focus {
             case .resume: resume()
+            case .tv: toggleTV()
             case .gameMenu: menu.openGameMenu()
             case .cheats: openCheats()
             case .quit: hub.endSession()
@@ -333,6 +369,7 @@ struct PlayerView: View {
         menu.page = .main
         menu.isOpen = true
         menu.offersCheats = session.cheats != nil
+        if session.tv != nil { tv.look() }
         applyInputMode()
         session.setPaused(true)
         menu.gameItems = []
@@ -393,13 +430,13 @@ struct PlayerView: View {
 @MainActor
 @Observable
 final class PlayerMenu {
-    enum Item { case resume, gameMenu, cheats, quit, method, controllerMouse, mouseStyle, mapping, picture }
+    enum Item { case resume, tv, gameMenu, cheats, quit, method, controllerMouse, mouseStyle, mapping, picture }
     /// What the menu's card shows: its main buttons, or a page that one of them opened.
     enum Page { case main, game, cheats }
 
     /// Top to bottom. Game commands show when the game has any. The control method only matters on a touch device.
     func items(for method: ControlMethod) -> [Item] {
-        let session: [Item] = [.resume] + (gameItems.isEmpty ? [] : [.gameMenu]) + (offersCheats ? [.cheats] : []) + [.quit]
+        let session: [Item] = [.resume] + (offersTV ? [.tv] : []) + (gameItems.isEmpty ? [] : [.gameMenu]) + (offersCheats ? [.cheats] : []) + [.quit]
         guard Platform.current == .iOS else { return session + [.mapping] }
         var items = session + [.method]
         if method.kind == .controller { items.append(.controllerMouse) }
@@ -417,6 +454,7 @@ final class PlayerMenu {
     var gameFocus: GameMenuItem.ID?
     var offersCheats = false
     var offersPicture = false
+    var offersTV = false
     /// The Cheats page, made the first time it opens.
     var cheats: CheatsPage?
 
@@ -479,6 +517,8 @@ private struct PlayerMenuView: View {
     let onCheats: () -> Void
     let picture: SideCameraPicture
     let onPicture: (SideCameraPicture) -> Void
+    let tv: TVOutput
+    let onTV: () -> Void
     @State private var cardSize = CGSize.zero
 
     var body: some View {
@@ -545,6 +585,9 @@ private struct PlayerMenuView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
             menuButton("Resume", systemImage: "play.fill", item: .resume, kind: .primary, action: onResume)
+            if let receiver = tv.receiver {
+                menuButton(tv.state == .off ? "Play on \(receiver.name)" : "Stop playing on \(receiver.name)", systemImage: "tv", item: .tv, action: onTV)
+            }
             if !menu.gameItems.isEmpty {
                 menuButton("Game commands", systemImage: "list.bullet", item: .gameMenu, action: menu.openGameMenu)
             }
@@ -691,6 +734,28 @@ private struct CheckboxSegmentStyle: ToggleStyle {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct PlayingOnTV: View {
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "tv")
+                .font(.system(size: 40, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text("Playing on \(name)")
+                .font(.display(17, weight: .heavy))
+                .foregroundStyle(.white)
+            Text("Play with your controller. The house button opens the VNDegen menu.")
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
     }
 }
 

@@ -469,4 +469,13 @@ nonisolated extension ControlMethod {
         case .controller(mouse: nil): .off
         }
     }
+
+    public func tvControls(lastInput: InputKind, controllerConnected: Bool) -> TouchControlsMode {
+        switch self {
+        case .automatic: controllerConnected ? .off : lastInput == .touch ? .gamepad : .cursor
+        case .gamepad: .gamepad
+        case .mouse, .controller(mouse: .some): .cursor
+        case .controller(mouse: nil): .off
+        }
+    }
 }

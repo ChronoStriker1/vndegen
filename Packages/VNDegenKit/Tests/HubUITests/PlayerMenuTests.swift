@@ -38,3 +38,18 @@ private let speeds = GameMenuItem(id: "1", title: "Text speed", kind: .submenu([
     menu.gameBack()
     #expect(menu.page == .main && menu.focus == .gameMenu)
 }
+
+@MainActor @Test func playOnTVShowsOnlyWhenAReceiverIsFound() {
+    let menu = PlayerMenu()
+    #expect(!menu.items(for: ControlMethod.automatic).contains(.tv))
+    menu.offersTV = true
+    #expect(Array(menu.items(for: ControlMethod.automatic).prefix(3)) == [.resume, .tv, .quit])
+}
+
+@Test func aTVReceiverNeedsAnIPv4AddressAndAPort() {
+    #expect(TVReceiver(name: "Den", address: "10.0.0.7", port: "32110")?.url.absoluteString == "ws://10.0.0.7:32110/play")
+    #expect(TVReceiver(name: "Den", address: "evil.example/x?", port: "32110") == nil)
+    #expect(TVReceiver(name: "Den", address: "10.0.0.7'); alert('", port: "32110") == nil)
+    #expect(TVReceiver(name: "Den", address: "10.0.0.7", port: "99999") == nil)
+    #expect(TVReceiver(name: "Den", address: nil, port: nil) == nil)
+}
