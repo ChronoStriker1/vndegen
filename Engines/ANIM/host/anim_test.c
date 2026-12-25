@@ -645,6 +645,28 @@ static void test_extra_music_restores_title_bgm_after_stop(void) {
     rm_tree(dir);
 }
 
+static void test_flow_open_clamps_max_scroll_at_small_zoom(void) {
+    char tmpl[] = "/tmp/anim_flow_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[1] = {0x01};
+    make_minimal_game(dir, code, sizeof code, NULL, 0);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    a->flowZoom = 500;
+    a->L[90] = 102;
+    an_flow_open(a, false);
+    assert(a->flowScroll == 0);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -653,6 +675,7 @@ int main(void) {
     test_bgv_volume_and_mute_updates_playing_loop();
     test_truncated_define_room_outfits();
     test_extra_music_restores_title_bgm_after_stop();
+    test_flow_open_clamps_max_scroll_at_small_zoom();
     printf("all anim tests passed\n");
     return 0;
 }
