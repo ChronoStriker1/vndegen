@@ -247,6 +247,85 @@ struct Setup {
     #expect(service.match(for: setup.id)?.folder == folder)
 }
 
+@MainActor
+@Test func theSavesPageListsTheGamesBackupsBeforeTheStoreListAndRestoresOnceItIsIn() async throws {
+    let setup = try await Setup(saves: ["file1.rmmzsave": "one"])
+    try await setup.deckBacksUp(["file1.rmmzsave": "deck"], at: 1)
+    await setup.service.refresh()
+    let released = Locked(false)
+    setup.hooks.before("sync/sync") {
+        while !released({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    let model = GameSavesModel(service: setup.service, game: setup.id)
+    let opening = Task { await model.open() }
+    for _ in 0 ..< 200 where model.sync == nil { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(model.backups.count == 1)
+    #expect(model.sync == .conflict(try #require(model.backups.last)))
+
+    model.perform(.restore(try #require(model.backups.last?.name)))
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(model.busy)
+    #expect(try contents(of: setup.locations[0]) == ["file1.rmmzsave": "one"])
+
+    released { $0 = true }
+    await opening.value
+    for _ in 0 ..< 200 where model.busy { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(try contents(of: setup.locations[0]) == ["file1.rmmzsave": "deck"])
+    #expect(model.status?.isError == false)
+}
+
+@MainActor
+@Test func theSavesPageMovesToTheFolderTheFreshStoreListMatchesAndRefusesActionsOnTheOldOne() async throws {
+    let setup = try await Setup(saves: ["file1.rmmzsave": "mine"])
+    func store(_ folder: String, title: String, backup: String) async throws {
+        var mapping = LudusaviMapping(name: title, drives: ["drive-0": ""])
+        mapping.backups = [FullBackup(name: backup, when: Timestamp.epoch, os: "linux", locked: false,
+                                      files: [deckSave + "file1.rmmzsave": FileEntry(hash: sha1("x"), size: 1)], registryHash: nil, children: [])]
+        try await setup.server.write(Data(mapping.yamlString().utf8), to: "\(folder)/mapping.yaml")
+    }
+    try await store("No Socks RPG", title: "Ein Anderes Spiel", backup: "backup-stale")
+    await setup.service.refresh()
+    #expect(setup.service.match(for: setup.id)?.folder == "No Socks RPG")
+    try await store("Zz Folder", title: "No Socks RPG", backup: "backup-fresh")
+
+    let released = Locked(false)
+    setup.hooks.before("sync/sync") {
+        while !released({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+    }
+    let model = GameSavesModel(service: setup.service, game: setup.id)
+    let opening = Task { await model.open() }
+    for _ in 0 ..< 200 where model.backups.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(model.backups.map(\.name) == ["backup-stale"])
+
+    model.perform(.restore("backup-stale"))
+    released { $0 = true }
+    await opening.value
+    for _ in 0 ..< 200 where model.busy { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(setup.service.match(for: setup.id)?.folder == "Zz Folder")
+    #expect(model.backups.map(\.name) == ["backup-fresh"])
+    #expect(model.status?.text == "This game's backups changed when the server's game list finished loading. Check them and try again.")
+    #expect(try contents(of: setup.locations[0]) == ["file1.rmmzsave": "mine"])
+}
+
+@MainActor
+@Test func theSavesPageSaysLoadingUntilTheStoreListIsInWhenTheGameHasNoBackupsYet() async throws {
+    let setup = try await Setup(saves: ["file1.rmmzsave": "mine"])
+    let released = Locked(false)
+    setup.hooks.before("sync/sync") {
+        while !released({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+    }
+    let model = GameSavesModel(service: setup.service, game: setup.id)
+    let opening = Task { await model.open() }
+    for _ in 0 ..< 200 where model.sync == nil { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(model.sync == .noBackups)
+    #expect(model.loading)
+    released { $0 = true }
+    await opening.value
+    #expect(!model.loading)
+    #expect(model.backups.isEmpty)
+}
+
 // MARK: - Sync
 
 @MainActor
