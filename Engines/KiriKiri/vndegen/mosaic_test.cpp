@@ -215,6 +215,18 @@ int main()
         checkBlocks("mosaicin", in, gradient, gradient, 0, 1, 2, true);
         checkBlocks("mosaicin", in, gradient, gradient, 500, 9, 27, true);
         checkBlocks("mosaicin", in, gradient, gradient, 1000, 6, 57, false);
+        checkBlocks("mosaicin", in, gradient, gradient, 2500, 6, 57, false);
+        in->Release();
+    }
+
+    Options overshoot;
+    overshoot.Values = {{"time", 100}, {"maxsize", 30}, {"stepsize", 1}};
+    in = start("mosaicin", overshoot);
+    expect(in != nullptr, "mosaicin starts with time=100 maxsize=30 stepsize=1");
+    if (in)
+    {
+        checkBlocks("mosaicin", in, gradient, gradient, 0, 1, 2, true);
+        checkBlocks("mosaicin", in, gradient, gradient, 400, 5, 30, false);
         in->Release();
     }
 

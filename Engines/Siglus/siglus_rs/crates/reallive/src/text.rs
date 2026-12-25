@@ -378,6 +378,7 @@ impl TextSystem {
         self.backlog_view = None;
         self.waiting_since = None;
         self.hidden_temporarily = false;
+        self.rest_instant = false;
     }
 
     pub fn save(&self, w: &mut crate::serial::Writer) {

@@ -86,3 +86,5 @@ On Linux, `cargo test -p vnsiglus -p game_fs` in `siglus_rs/` tests VNDegen's in
 - End RealLive's `CCOM_*` switches when a `#CANCELCALL` menu returns, a game loads or the game returns to the title.
 - Reopen a RealLive window that is still closing when text or a choice opens it.
 - Open the RealLive backlog whatever a window's `MSGBK_USE` says; it switches the window's backlog button.
+- Clear RealLive's `rest_instant` flag in `TextSystem::reset`, so loading a save or returning to the title menu after clicking to finish a line does not show the next line instantly.
+- Report `total_ms` from the host movie decoder's `ended` flag for non-looping movies whose container reports duration 0, so playback ends instead of waiting forever.

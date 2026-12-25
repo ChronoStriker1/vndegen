@@ -41,6 +41,20 @@ pub fn from_variable(text: &str) -> Option<Vec<u8>> {
     base64_decode(text.strip_prefix(VARIABLE_PREFIX)?)
 }
 
+pub fn encode_charset(text: &str, encoding: &'static Encoding) -> Vec<u8> {
+    let (bytes, _, had_errors) = encoding.encode(text);
+    if !had_errors {
+        return bytes.into_owned();
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut buf = [0u8; 4];
+    for ch in text.chars() {
+        let (b, _, err) = encoding.encode(ch.encode_utf8(&mut buf));
+        out.extend_from_slice(if err { b"?" } else { &b });
+    }
+    out
+}
+
 /// Writes `value` in Pluto's format.
 pub fn persist(value: &Value, encoding: &'static Encoding) -> mlua::Result<Vec<u8>> {
     let mut writer = Writer {
@@ -123,7 +137,7 @@ impl Writer {
                 self.first_time(TYPE_STRING);
                 let bytes = value.as_bytes();
                 let encoded = match std::str::from_utf8(&bytes) {
-                    Ok(text) => self.encoding.encode(text).0.into_owned(),
+                    Ok(text) => encode_charset(text, self.encoding),
                     Err(_) => bytes.to_vec(),
                 };
                 self.int(encoded.len() as i32);
@@ -396,5 +410,17 @@ mod tests {
     fn rejects_truncated_data() {
         let lua = Lua::new();
         assert!(unpersist(&lua, &[1, 0, 0, 0, 1, 0], UTF_8).is_err());
+    }
+
+    #[test]
+    fn unmappable_charset_characters_do_not_become_html_references() {
+        let lua = Lua::new();
+        let table = lua.create_table().unwrap();
+        table.raw_set("name", "Aé行頭").unwrap();
+        let written = persist(&Value::Table(table), SHIFT_JIS).unwrap();
+        assert!(!written.windows(6).any(|w| w == b"&#233;"));
+        let again = unpersist(&lua, &written, SHIFT_JIS).unwrap();
+        let Value::Table(again) = again else { panic!() };
+        assert_eq!(again.get::<String>("name").unwrap(), "A?行頭");
     }
 }

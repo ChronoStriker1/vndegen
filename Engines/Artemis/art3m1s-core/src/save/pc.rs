@@ -137,7 +137,7 @@ pub fn variable_value(bytes: &[u8], encoding: &'static Encoding) -> Value {
 pub fn variable_bytes(value: &Value, encoding: &'static Encoding) -> Vec<u8> {
     let text = value.as_string();
     asb_interpreter::pluto::from_variable(&text)
-        .unwrap_or_else(|| encoding.encode(&text).0.into_owned())
+        .unwrap_or_else(|| asb_interpreter::pluto::encode_charset(&text, encoding))
 }
 
 fn read_read_lines(section: &[u8], encoding: &'static Encoding) -> Result<ReadLines, String> {
@@ -291,5 +291,14 @@ mod tests {
         let mut truncated = pc_system();
         truncated.truncate(30);
         assert!(read_system(&truncated, SHIFT_JIS).is_err());
+    }
+
+    #[test]
+    fn unmappable_variable_text_does_not_become_html_references() {
+        let bytes = variable_bytes(&Value::String("Aé監".to_string()), SHIFT_JIS);
+        assert!(!bytes.windows(6).any(|w| w == b"&#233;"));
+        assert_eq!(variable_value(&bytes, SHIFT_JIS), Value::String("A?監".to_string()));
+        let sjis = variable_bytes(&Value::String("監獄".to_string()), SHIFT_JIS);
+        assert_eq!(sjis, SHIFT_JIS.encode("監獄").0.as_ref());
     }
 }

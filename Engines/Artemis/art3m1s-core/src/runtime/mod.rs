@@ -168,6 +168,7 @@ pub struct CoreRuntime {
     /// System variables from the PC engine's system.dat that the core doesn't
     /// load, written back as they were so its settings survive (VNDegen).
     system_passthrough: Vec<(String, asb_interpreter::Value)>,
+    unreadable_sys_files: HashMap<&'static str, Vec<u8>>,
     /// The version of the PC engine's save files the game uses, which the
     /// core writes: from the host, then from any PC save file read (VNDegen).
     pc_save_version: crate::save::bow::Version,
@@ -379,6 +380,7 @@ impl CoreRuntime {
             pending_message_text: None,
             read_dirty: false,
             system_passthrough: Vec::new(),
+            unreadable_sys_files: HashMap::new(),
             pc_save_version: crate::save::bow::Version::V1000,
             profiler: crate::profiler::RuntimeProfiler::new(),
         })

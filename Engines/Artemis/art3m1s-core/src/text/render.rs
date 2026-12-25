@@ -704,10 +704,24 @@ impl MessageLayer {
             .into_iter()
             .partition(|ruby| ruby.start >= at);
         self.rubies = kept;
-        let (links, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.links)
-            .into_iter()
-            .partition(|link| link.start >= at);
-        self.links = kept;
+        let mut links = Vec::new();
+        for link in &mut self.links {
+            if link.start >= at {
+                links.push(LinkRange {
+                    start: link.start - at,
+                    end: link.end.map(|end| end - at),
+                    ..link.clone()
+                });
+            } else if link.end.is_none_or(|end| end > at) {
+                links.push(LinkRange {
+                    start: 0,
+                    end: link.end.map(|end| end - at),
+                    ..link.clone()
+                });
+                link.end = Some(at);
+            }
+        }
+        self.links.retain(|link| link.start < at);
         let open_ruby = self
             .open_ruby
             .take()
@@ -723,14 +737,7 @@ impl MessageLayer {
                     ..ruby
                 })
                 .collect(),
-            links: links
-                .into_iter()
-                .map(|link| LinkRange {
-                    start: link.start - at,
-                    end: link.end.map(|end| end - at),
-                    ..link
-                })
-                .collect(),
+            links,
             open_ruby,
         });
     }

@@ -180,6 +180,7 @@ fn paced_tick(rt: &mut CoreRuntime, count: usize, pixels: &mut Vec<u8>) {
         let started = Instant::now();
         rt.advance_and_render_into(17, pixels);
         drain_host_events();
+        host_step(rt, 17);
         std::thread::sleep(frame_time.saturating_sub(started.elapsed()));
     }
 }
@@ -373,4 +374,32 @@ fn main() {
         }
     }
     eprintln!("PROBE FINISHED exit={}", rt.is_exit_requested());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paced_tick_advances_host_clock_and_delivers_completions() {
+        let Ok(mut rt) = CoreRuntime::create(16, 16, BackendSelection::PlatformDefault) else {
+            return;
+        };
+        HOST_EVENTS.get_or_init(host_events::HostEvents::new);
+        {
+            let mut clock = CLOCK.lock().unwrap();
+            clock.0 = 0;
+            clock.1.clear();
+            clock.1.push(Pending {
+                due_ms: 17,
+                sound: Some(None),
+                video: None,
+            });
+        }
+        let mut pixels = vec![0; rt.pixel_buffer_size()];
+        paced_tick(&mut rt, 2, &mut pixels);
+        let clock = CLOCK.lock().unwrap();
+        assert_eq!(clock.0, 34);
+        assert!(clock.1.is_empty());
+    }
 }

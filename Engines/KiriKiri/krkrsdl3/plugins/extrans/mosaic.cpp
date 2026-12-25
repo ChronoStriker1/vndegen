@@ -140,6 +140,8 @@ tjs_error tTVPMosaicTransHandler::StartProcess(tjs_uint64 tick)
             t = (tjs_int64)Time - t;
         if (t < 0)
             t = 0;
+        if (t > (tjs_int64)Time)
+            t = Time;
         CurBlockSize = (tjs_int)((MaxBlockSize - 2) * t / (tjs_int64)Time / StepSize * StepSize) + 2;
     }
 

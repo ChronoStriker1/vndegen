@@ -164,6 +164,10 @@ impl CoreRuntime {
             ),
         ] {
             let path = self.save_path_for(file)?;
+            if let Some(original) = self.unreadable_sys_files.get(file) {
+                self.resources.write(&format!("{path}.bak"), original)?;
+                self.unreadable_sys_files.remove(file);
+            }
             self.resources.write(&path, &bytes)?;
             crate::core_info!("[runtime] syssave 已保存 {} ({} 项)", path, count);
         }
@@ -201,9 +205,13 @@ impl CoreRuntime {
                 variables
             });
             let variables = match read {
-                Ok(variables) => variables,
+                Ok(variables) => {
+                    self.unreadable_sys_files.remove(file);
+                    variables
+                }
                 Err(e) => {
                     crate::core_warn!("[runtime] sysload 解析 {} 失败: {}", path, e);
+                    self.unreadable_sys_files.insert(file, bytes);
                     continue;
                 }
             };
@@ -1037,5 +1045,49 @@ mod tests {
         let png = encode_png_rgba(&resized, 1, 1).unwrap();
         let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
         assert_eq!(decoded.dimensions(), (1, 1));
+    }
+
+    #[test]
+    fn syssave_backs_up_unreadable_saveg_and_system_once() {
+        let Ok(mut runtime) =
+            super::CoreRuntime::create(64, 64, crate::backend::BackendSelection::PlatformDefault)
+        else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "art3m1s-sysload-backup-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let save_dir = dir.join("save");
+        std::fs::create_dir_all(&save_dir).unwrap();
+        let damaged_saveg = b"BOWG\x03\x04\x00\x00truncated".to_vec();
+        let damaged_system = b"BOWX\x03\x04\x00\x00truncated".to_vec();
+        std::fs::write(save_dir.join("saveg.dat"), &damaged_saveg).unwrap();
+        std::fs::write(save_dir.join("system.dat"), &damaged_system).unwrap();
+
+        let resources = crate::host_files::HostResources::new();
+        resources.set_save_dir(Some(&dir)).unwrap();
+        runtime.set_resources(resources);
+        runtime.sysload();
+
+        assert!(!save_dir.join("saveg.dat.bak").exists());
+        assert!(!save_dir.join("system.dat.bak").exists());
+
+        runtime.syssave().unwrap();
+        let saveg_bak = std::fs::read(save_dir.join("saveg.dat.bak")).ok();
+        let system_bak = std::fs::read(save_dir.join("system.dat.bak")).ok();
+        runtime
+            .interpreter
+            .set_variable("g.after", asb_interpreter::Value::Int(1));
+        runtime.syssave().unwrap();
+        let saveg_bak_after = std::fs::read(save_dir.join("saveg.dat.bak")).ok();
+        let system_bak_after = std::fs::read(save_dir.join("system.dat.bak")).ok();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(saveg_bak.as_deref(), Some(damaged_saveg.as_slice()));
+        assert_eq!(system_bak.as_deref(), Some(damaged_system.as_slice()));
+        assert_eq!(saveg_bak_after.as_deref(), Some(damaged_saveg.as_slice()));
+        assert_eq!(system_bak_after.as_deref(), Some(damaged_system.as_slice()));
     }
 }

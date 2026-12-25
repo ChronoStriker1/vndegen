@@ -65,8 +65,9 @@ static ttstr TVPParseCommandLineOne(const ttstr& i)
     {
         try
         {
+            const tjs_char* q = p;
             tTJSVariant value;
-            if (TJSParseString(value, &p))
+            if (TJSParseString(value, &q))
                 return optname + ttstr(value);
         }
         catch (...)
