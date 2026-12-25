@@ -6,7 +6,8 @@ runtime script writes its own:
 - `scripts/rclone-runtime.sh` writes `build/rclone/licenses/` from Go's module cache: rclone's license, the Go standard
   library's, and those of every module `go list -deps` reports for the library's targets, except modules replaced by a
   folder in the repository, which are VNDegen's own code: `Rclone/sddl`, the stub that stands in for the LGPL-3.0
-  `github.com/cloudsoda/sddl`.
+  `github.com/cloudsoda/sddl`. It adds `doubletake.txt`, the LGPL-3.0 and GPL-3.0 texts of the AirPlay sender in the same
+  framework.
 - `scripts/renpy-runtime.sh` writes `build/renpy/licenses-mac/` for the macOS runtimes and `build/renpy/licenses-ios/`
   for the iOS one from the texts in `renpy/`, choosing each by evidence in the runtimes it installed: a symbol in
   Ren'Py's native library or a file in the runtime. It copies Ren'Py's own `LICENSE.txt` and the font licenses from the

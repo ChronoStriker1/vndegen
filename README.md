@@ -27,7 +27,7 @@ The games run unmodified. VNDegen does not convert or repack them. For RPG Maker
 - **More than one games folder**, such as an external drive or a server, and archives unpack straight into the library. [Library](docs/library.md#adding-games)
 - **Game menu.** A long press, a right click, or X on a controller opens Play, Change artwork, Hide, Remove, and more. [Library](docs/library.md#the-game-menu)
 - **Remove engine files.** RPG Maker MV and MZ, TyranoScript, Visual Novel Maker, Construct 3, and Ren'Py games can drop the PC engine files they don't need in VNDegen, about 88 to 295 MB a game on average. The game won't run on a PC from that folder afterwards. [Library](docs/library.md#removing-engine-files)
-- **Play on a TV.** An RPG Maker MV or MZ game plays on a TV computer on your network that runs a receiver, and the iPhone or iPad becomes its gamepad or trackpad. [Controls](docs/controls.md#playing-on-a-tv)
+- **AirPlay.** An RPG Maker MV or MZ game plays on an Apple TV or any other AirPlay device from the game's own menu, without Screen Mirroring, and the iPhone or iPad becomes its gamepad or trackpad. [Controls](docs/controls.md#playing-on-a-tv)
 - **Game commands.** Menus a game keeps in its window's menu bar, such as KiriKiri's, appear in the VNDegen menu. [Controls](docs/controls.md#game-commands)
 - **Cheats** for RPG Maker MV, MZ, XP, VX, and VX Ace, Wolf RPG Editor, and AliceSoft System 3 and 4: gold, items, encounters, game speed, variables with a find by value, and switches. Godot and Flash games get game speed. [Controls](docs/controls.md#cheats)
 - **Hidden games** behind Face ID, Touch ID, or a passcode. [Library](docs/library.md#hidden-games)

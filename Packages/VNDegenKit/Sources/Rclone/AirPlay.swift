@@ -1,6 +1,9 @@
 import VNGo
 import Foundation
+import OSLog
 import Synchronization
+
+private let airPlayLog = Logger(subsystem: "com.chronostriker1.vndegen", category: "airplay")
 
 public final class AirPlaySender: Sendable {
     public enum Reply: Equatable, Sendable {
@@ -16,6 +19,7 @@ public final class AirPlaySender: Sendable {
                 return
             }
             let message = reply["error"] as? String
+            if let detail = reply["detail"] as? String { airPlayLog.error("\(detail, privacy: .public)") }
             switch reply["state"] as? String {
             case "ready":
                 guard let url = (reply["url"] as? String).flatMap(URL.init(string:)) else { fallthrough }

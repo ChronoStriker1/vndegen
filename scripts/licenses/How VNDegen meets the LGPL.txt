@@ -1,15 +1,16 @@
 How VNDegen meets the GNU LGPL
 
-This is the VNDegen maintainers' reading of the GNU Lesser General Public License version 2.1. It is not legal
+This is the VNDegen maintainers' reading of the GNU Lesser General Public License versions 2.1 and 3. It is not legal
 advice.
 
-VNDegen includes these libraries under the GNU LGPL version 2.1 or later. Their notices are in this list under their
-own names.
+VNDegen includes these libraries under the GNU LGPL, version 2.1 or later except where noted. Their notices are in
+this list under their own names.
 
 - FFmpeg 4.3.1, GNU FriBidi 1.0.7, and the parts of pygame_sdl2 taken from Pygame (alphablit.c and surface.h), in
   Ren'Py, which runs Ren'Py games.
 - chardet 5.2.0 (Ren'Py 8) and 3.0.4 (Ren'Py 7), in Ren'Py's Python library.
 - FFmpeg 8.1.2, which plays KiriKiri and NekoSDK movies.
+- doubletake, under the GNU LGPL version 3, which sends games to AirPlay devices.
 
 The LGPL lets a program include such a library if the people who receive the program can change the library and use
 their changed version with the program. VNDegen keeps each of them in a separate library or file that the app loads
@@ -22,6 +23,8 @@ when it runs, and that a changed version can replace:
   RenPyRuntime.framework, in the app's Frameworks folder.
 - On the Mac, they are librenpython.dylib, Ren'Py's own build, in Contents/Resources/RenPy/8/lib/py3-mac-universal and
   Contents/Resources/RenPy/7/lib/py2-mac-universal.
+- doubletake is in VNGo.framework, in the app's Frameworks folder (Contents/Frameworks on the Mac), with rclone and
+  VNDegen's own Go code. The app calls it through the functions the framework exports.
 - chardet is Python bytecode in the chardet folder of each Ren'Py runtime's lib folder.
 
 docs/relinking.md in VNDegen's source says how to build a changed copy of each library, put it into the app, and sign

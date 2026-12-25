@@ -132,8 +132,8 @@ final class AirPlayOutput {
             player.onTVState = { [weak self] in self?.report($0, from: sender) }
             player.playOnTV(url)
             await follow(sender, sender.waitUntilEnded())
-        case let .ended(message): finish(sender, message.map { "\(device.name) ended AirPlay: \($0)" } ?? "\(device.name) ended AirPlay.")
-        case let .failed(message): finish(sender, "Couldn't play on \(device.name): \(message)")
+        case let .ended(message): finish(sender, message.map { "\(device.name) ended AirPlay. \($0)" } ?? "\(device.name) ended AirPlay.")
+        case let .failed(message): finish(sender, "Couldn't play on \(device.name). \(message)")
         }
     }
 

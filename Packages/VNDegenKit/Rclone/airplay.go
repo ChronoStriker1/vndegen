@@ -12,11 +12,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"doubletake/airplay"
@@ -38,6 +40,7 @@ type airPlayRequest struct {
 type airPlayReply struct {
 	State   string                    `json:"state"`
 	Error   string                    `json:"error,omitempty"`
+	Detail  string                    `json:"detail,omitempty"`
 	URL     string                    `json:"url,omitempty"`
 	Clock   string                    `json:"clock,omitempty"`
 	Codec   string                    `json:"codec,omitempty"`
@@ -127,9 +130,23 @@ func (s *airPlaySession) run(request airPlayRequest) (reply airPlayReply) {
 		return airPlayReply{State: "ended"}
 	}
 	if err != nil {
-		return airPlayReply{State: "failed", Error: err.Error()}
+		return airPlayReply{State: "failed", Error: explain(request.Action, err), Detail: err.Error()}
 	}
 	return reply
+}
+
+func explain(action string, err error) string {
+	var status *airplay.HTTPStatusError
+	var network net.Error
+	switch {
+	case errors.As(err, &status) && status.StatusCode == http.StatusForbidden:
+		return "It refused the connection. Check who can use AirPlay in its settings."
+	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE), errors.As(err, &network):
+		return "It stopped answering."
+	case action == "code":
+		return "It didn't accept the code or password."
+	}
+	return "VNDegen couldn't start the stream."
 }
 
 func (s *airPlaySession) dial() error {
@@ -158,17 +175,14 @@ func (s *airPlaySession) connect() (airPlayReply, error) {
 		return s.ask(true)
 	}
 	if saved := s.request.Saved; saved.HasPairingCredentials() {
-		step := airplay.AfterSavedPairing(saved, func() error {
+		verified := airplay.AfterSavedPairing(saved, func() error {
 			if err := s.client.RestorePairingCredentials(saved); err != nil {
 				return err
 			}
 			return s.client.PairVerify(s.ctx)
-		})
-		switch step {
-		case airplay.SavedPairingVerified:
+		}) == airplay.SavedPairingVerified
+		if verified {
 			return s.start()
-		case airplay.SavedPairingRefuse:
-			return airPlayReply{}, airplay.ErrReceiverNotAuthenticated
 		}
 		if err := s.dial(); err != nil {
 			return airPlayReply{}, err

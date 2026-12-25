@@ -98,13 +98,11 @@ On iPhone and iPad, VNDegen's Ren'Py menu offers Quick save and Quick load when 
 
 ## Playing on a TV
 
-VNDegen can send a running game to a computer at the TV, with the iPhone or iPad as the controller. It needs no AirPlay and no Screen Mirroring. Open the VNDegen menu in the game and choose Play on, followed by the receiver's name. The entry shows when a receiver is on the same network, and for now only for RPG Maker MV and MZ games. Stop playing on, in the same menu, or quitting the game brings it back to the device. The game keeps running both ways.
+VNDegen can play a running game on an AirPlay device, such as an Apple TV, a TV with AirPlay, or a Mac with AirPlay Receiver on, with the iPhone or iPad as the controller. Only the game goes to the TV. It doesn't use Screen Mirroring. Open the VNDegen menu in the game, choose AirPlay, and pick a device. The first time, some devices show a code to type in, and VNDegen remembers the device afterwards. Stop AirPlay, in the same menu, or quitting the game brings it back. For now this works in RPG Maker MV and MZ games.
 
-The device shows the controls the game's control method asks for: the touch gamepad, a trackpad with its pointer on the TV for Mouse, or a note with the menu button for Controller. The VNDegen menu stays on the device, and the TV keeps the last picture while it is open. A Mac sends the game the same way and keeps showing it.
+The iPhone or iPad shows the controls the game's control method asks for: the touch gamepad, a trackpad with its pointer on the TV for Mouse, or a note with the menu button for Controller. The VNDegen menu stays on the device, and the TV keeps the last picture while it is open. A Mac sends the game the same way and keeps showing it.
 
-The page compresses each picture with the device's video encoder as soon as the game has drawn it, and sends the sound uncompressed. Nothing waits in a buffer. Movies a game plays in a video element show on the TV, but their sound doesn't reach it yet.
-
-A receiver advertises `_vndegen-tv._tcp` over Bonjour with an `address` (IPv4) and a `port` in its TXT record, and takes a WebSocket at `/play`. Each binary message has a 12-byte header, then its data: a kind byte (1 video, 2 sound), a stream byte, two zero bytes, and a little-endian 64-bit float timestamp in milliseconds. Video is one H.264 Annex B access unit. Sound is interleaved 16-bit stereo, and a text message `{"audio":{"stream":0,"rate":48000}}` comes before a stream's first one. The receiver answers each picture it shows with `{"shown":<timestamp>}`, and VNDegen skips pictures while more than five wait for an answer.
+The page compresses each picture with the device's H.264 encoder as soon as the game has drawn it, and a sender inside the app ([doubletake](https://github.com/omarroth/doubletake), a free AirPlay sender) passes it on. AirPlay shows every picture a set time after it was drawn so that sound and picture stay together. VNDegen asks for 75 milliseconds. The device adds its own decoding time and the TV its own processing, so a TV's game mode helps. Movies a game plays in a video element show on the TV, but their sound doesn't reach it yet.
 
 ## Cheats
 

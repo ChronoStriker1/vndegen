@@ -3,7 +3,6 @@ package airplay
 import (
 	"context"
 	"io"
-	"net"
 	"time"
 )
 
@@ -60,8 +59,6 @@ func DeviceFromTXT(name, host string, port int, txt map[string]string) AirPlayDe
 	populateDeviceFromTXT(&device, txt)
 	return device
 }
-
-func (c *AirPlayClient) LocalAddr() net.Addr { return c.conn.LocalAddr() }
 
 func (c *AirPlayClient) NewCredentials() *SavedCredentials {
 	receiver := c.ReceiverIdentity()
