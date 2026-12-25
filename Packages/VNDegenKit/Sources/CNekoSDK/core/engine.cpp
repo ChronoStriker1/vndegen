@@ -1599,15 +1599,16 @@ void Engine::saveReadText() {
         for (int id : ids) text += " " + std::to_string(id);
         text += "\n";
     }
-    writeWhole(saveDir_ + "/vndegen_read.txt", std::vector<uint8_t>(text.begin(), text.end()));
-    writeReadSav();
-    readChanged_ = false;
+    bool ok = writeWhole(saveDir_ + "/vndegen_read.txt", std::vector<uint8_t>(text.begin(), text.end()));
+    if (!ok) log("couldn't write vndegen_read.txt");
+    if (!writeReadSav()) ok = false;
+    if (ok) readChanged_ = false;
 }
 
 // read.sav as the PC writes it, so a backup carries VNDegen's reading to the PC: every script the PC listed, with its
 // ranges and any text read here since, then each script read to its end here, which is what unlocks its scene. A
 // script's ranges are runs of node ids, ending (0, 0) then (-2, -2).
-void Engine::writeReadSav() {
+bool Engine::writeReadSav() {
     std::vector<std::string> scripts = readScripts_;
     std::vector<std::string> finished;
     for (const auto &[path, on] : seen_)
@@ -1618,7 +1619,7 @@ void Engine::writeReadSav() {
             auto named = readNames_.find(path);
             scripts.push_back(named == readNames_.end() ? path : named->second);
         }
-    if (scripts.empty()) return;
+    if (scripts.empty()) return true;
     std::vector<uint8_t> out;
     auto put = [&](int32_t v) { out.insert(out.end(), reinterpret_cast<uint8_t *>(&v), reinterpret_cast<uint8_t *>(&v) + 4); };
     put(int32_t(scripts.size()));
@@ -1640,7 +1641,11 @@ void Engine::writeReadSav() {
         }
     }
     auto packed = packEntry(out);
-    if (!packed.empty()) writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "read.sav"), packed);
+    if (packed.empty() || !writeWhole(saveDir_ + "/" + nameInFolder(saveDir_, "read.sav"), packed)) {
+        log("couldn't write read.sav");
+        return false;
+    }
+    return true;
 }
 
 // Config's read-only skip stops skipping at text not read before, as the PC's does; then the text is read.
@@ -1841,7 +1846,10 @@ void Engine::saveSeen() {
     std::string text;
     for (const auto &[path, on] : seen_)
         if (on) text += path + "\n";
-    writeWhole(saveDir_ + "/vndegen_seen.txt", std::vector<uint8_t>(text.begin(), text.end()));
+    if (!writeWhole(saveDir_ + "/vndegen_seen.txt", std::vector<uint8_t>(text.begin(), text.end()))) {
+        log("couldn't write vndegen_seen.txt");
+        return;
+    }
     saveGlobals();
     seenChanged_ = false;
 }

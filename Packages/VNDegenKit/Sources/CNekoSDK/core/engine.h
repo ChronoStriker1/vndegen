@@ -533,7 +533,7 @@ private:
     void loadReadText();
     void saveReadText();
     void noteTextRead(const Node &n);
-    void writeReadSav();
+    bool writeReadSav();
     std::vector<std::string> readScripts_;  // read.sav's scripts, as the PC named them
     bool seenChanged_ = false;
     std::vector<std::string> viewing_;

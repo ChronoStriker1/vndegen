@@ -564,6 +564,46 @@ void testRandSeededOnEngineStart() {
     assert(!(x == a && y == b && z == c));
 }
 
+void testFailedSeenAndReadWritesRetryOnExit() {
+    std::string init = "UserDataDirectory\twaffle\\x2019_retry\n"
+                       "FirstFlow\tflow\\t.txt\n";
+    std::string msgBtn = "#inner Title\nobj\\b.bmp\n0\n10,10\n1,5\n0,0\n0,1\n0,2\n0,3\n0,4\nnone\n0,0\n1,1\n##\n";
+    TempGame game("retrywrite", {
+        {"cfg/init.ini", bytesOf(init)},
+        {"cfg/msg_button.ini", bytesOf(msgBtn)},
+        {"obj.pak", makePak({{"b.bmp", makeBmp(40, 100, 255, 255, 255)}})},
+        {"flow/t.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {1, 3, 0, {}, {{1, "scr\\s1.txt"}}},
+            {1, 4, 0, {}, {{1, "scr\\s2.txt"}}},
+            {2, 0, 0, {}, {}},
+        })},
+        {"scr/s1.txt", makeScript({{0, 2, 0, {}, {}}, {5, 0, 0, {}, {{2, "one"}}}})},
+        {"scr/s2.txt", makeScript({{0, 2, 0, {}, {}}, {5, 0, 0, {}, {{2, "two"}}}})},
+    });
+    fs::path saveDir = game.data / "AppData" / "Roaming" / "waffle" / "x2019_retry" / "save";
+    fs::create_directories(saveDir / "vndegen_seen.txt");
+    fs::create_directories(saveDir / "vndegen_read.txt");
+
+    vnneko_debug_table_prefix("screen defaults\ndefault confirm_title 0\n\n");
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    vnneko_debug_table_prefix("");
+    assert(e != nullptr);
+    assert(vnneko_debug_jump(e, "flow\\t.txt", 0));
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    clickAt(e, 0.5f, 0.3f);
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(vnneko_debug_press(e, "Title"));
+
+    fs::remove(saveDir / "vndegen_seen.txt");
+    fs::remove(saveDir / "vndegen_read.txt");
+    vnneko_stop(e);
+
+    assert(fs::is_regular_file(saveDir / "vndegen_seen.txt"));
+    assert(fs::is_regular_file(saveDir / "vndegen_read.txt"));
+}
+
 }  // namespace
 
 int main() {
@@ -574,6 +614,7 @@ int main() {
     testSoundVolumeAndPanSavedAndRoundTripped();
     testFunbagFantasy1BackVoiceSwitchMutesBackVoice();
     testCorruptWavChunkSizeDoesNotHang();
+    testFailedSeenAndReadWritesRetryOnExit();
     std::printf("nekosdk_test passed\n");
     return 0;
 }
