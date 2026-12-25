@@ -289,6 +289,13 @@ public final class LibraryStore {
             try? FileManager.default.createDirectory(at: gamesRoot, withIntermediateDirectories: true)
             return (try? FolderAccess.gameFolders(in: gamesRoot)) ?? []
         }.value
+        let reserved = Set(removed.map(\.id))
+        var early = records
+        let lastSeen = folders.map { folder in
+            Listing(folder: folder.id, root: root(of: folder.id) ?? folder.url, names: folder.lastSeen, available: false, label: folder.name)
+        }
+        show(Self.place([Listing(folder: nil, root: gamesRoot, names: builtIn, available: true, label: "VNDegen")] + lastSeen,
+                        in: &early, reserved: reserved), known: recordsBefore)
         var reached: [LibraryFolderID: FolderAccess.Reach] = [:]
         await withTaskGroup(of: (LibraryFolderID, FolderAccess.Reach).self) { group in
             for folder in folders { group.addTask { (folder.id, await self.reach(folder)) } }
@@ -312,7 +319,8 @@ public final class LibraryStore {
             }
         }
 
-        let placed = Self.place(listings, in: &records, reserved: Set(removed.map(\.id)))
+        let placed = Self.place(listings, in: &records, reserved: reserved)
+        show(placed, known: recordsBefore)
         let engines = engines
         // Each added folder's games are probed on their own, within `probeTimeout`, so a share that lists its games
         // and then stalls on their files holds up nothing else. The built-in folder is the app's own.
@@ -332,9 +340,14 @@ public final class LibraryStore {
             return all
         }
         for (id, match) in matches { records[id]?.detected = match }
-        games = placed.compactMap { records[$0.id] }.sorted(by: Self.libraryOrder)
+        show(placed, known: nil)
         if records != recordsBefore { save() }
         if folders != foldersBefore { saveFolders() }
+    }
+
+    private func show(_ placed: [Placed], known: [GameID: Game]?) {
+        let shown = placed.filter { known?[$0.id] != nil || known == nil }.compactMap { records[$0.id] }.sorted(by: Self.libraryOrder)
+        if shown != games { games = shown }
     }
 
     /// A game a scan placed in the library.
