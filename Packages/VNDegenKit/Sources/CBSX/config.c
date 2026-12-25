@@ -562,7 +562,7 @@ void bx_config_update(BX *b) {
         bx_settings_apply(b);
     } else if (on(&c->back, b->mx, b->my)) close_config(b);
     else if (on(&c->title, b->mx, b->my)) {
-        bool inGame = b->phaseBack == PH_NONE;
+        bool inGame = b->phaseBack != PH_TITLE;
         close_config(b);
         if (inGame) bx_system(b, "@title");
     } else if (on(&c->quit, b->mx, b->my)) {

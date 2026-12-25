@@ -290,9 +290,66 @@ static void test_data_title_from_custom_map_returns_to_title(void) {
     rm_tree(dir);
 }
 
+static void test_config_title_from_custom_map_returns_to_title(void) {
+    char tmpl[] = "/tmp/bsx_cfgtitle_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[64];
+    size_t cp = 0;
+    code[cp++] = 0x1d;
+    code[cp++] = 0;
+    wr32(code + cp, 0);
+    cp += 4;
+    u32 titleOff = (u32)cp;
+    emit_set_arg_str(code, &cp, 1, 0);
+    code[cp++] = 0x37;
+
+    const char *labels[] = {"boot", "title"};
+    const u32 labelOffs[] = {0, titleOff};
+    const char *strs[] = {"title"};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, cp, labels, labelOffs, 2, strs, 1, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(80, 20, 0xff224466u, &imgSize);
+    BsaItem items[] = {{"btn.bsg", img, imgSize}};
+    char *bsaPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(bsaPath, items, 1);
+    free(bsaPath);
+    free(img);
+
+    const char *cfgText =
+        "[main window]\nwidth = 800\nheight = 600\n"
+        "[config screen]\ntitle button = btn, 1, 10, 10\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    bx_phase_start(b, PH_CUSTOM_MAP);
+    assert(bx_config_open(b));
+    b->mx = 20;
+    b->my = 15;
+    b->click = true;
+    assert(vnbsx_frame(v, 20));
+    assert(b->phase == PH_TITLE);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
+    test_config_title_from_custom_map_returns_to_title();
     printf("all bsx tests passed\n");
     return 0;
 }
