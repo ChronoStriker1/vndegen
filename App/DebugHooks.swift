@@ -122,8 +122,6 @@ enum DebugHooks {
             let point = CGPoint(x: Double(state / 1000 % 1000) / 1000, y: Double(state % 1000) / 1000)
             MainActor.assumeIsolated { tap(hub, at: point) }
         }
-        // `notifyutil -s vndegen.key 13 -p vndegen.key` presses and releases a key in the running game, by its web
-        // keyCode, as 13 for Enter and 32 for Space.
         var keyToken: Int32 = 0
         notify_register_dispatch("\(prefix).key", &keyToken, .main) { token in
             var state: UInt64 = 0
@@ -311,7 +309,16 @@ enum DebugHooks {
             }
             NSGraphicsContext.restoreGraphicsState()
         }
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            NSLog("SNAPSHOT failed %@: could not encode PNG", url.path)
+            return
+        }
+        do {
+            try png.write(to: url)
+        } catch {
+            NSLog("SNAPSHOT failed %@: %@", url.path, error.localizedDescription)
+            return
+        }
         if metal {
             NSLog("SNAPSHOT %@ window %ld has Metal content, which shows black here; use screencapture -l %ld", url.path,
                   main.windowNumber, main.windowNumber)
@@ -355,7 +362,7 @@ struct SimulatedWindow<Content: View>: View {
 #endif
 
 /// Fake game folders that detect as RPG Maker MZ, dressed with real Steam library art and metadata, so the hub can be
-/// judged with real artwork before the metadata providers exist. Safe to run on every launch: it only fills what is missing.
+/// judged with real artwork. Safe to run on every launch: it only fills what is missing.
 enum DemoLibrary {
     struct Entry {
         let folder: String

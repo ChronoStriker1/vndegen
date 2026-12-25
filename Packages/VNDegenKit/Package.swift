@@ -8,7 +8,6 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "VNCore", targets: ["VNCore"]),
-        .library(name: "WebRuntime", targets: ["WebRuntime"]),
         .library(name: "EngineRPGMaker", targets: ["EngineRPGMaker"]),
         .library(name: "EngineTyrano", targets: ["EngineTyrano"]),
         .library(name: "EngineFlash", targets: ["EngineFlash"]),
@@ -20,7 +19,6 @@ let package = Package(
         .library(name: "EngineSiglus", targets: ["EngineSiglus"]),
         .library(name: "EngineGodot", targets: ["EngineGodot"]),
         .library(name: "EngineNScripter", targets: ["EngineNScripter"]),
-        .library(name: "FrameHost", targets: ["FrameHost"]),
         .library(name: "EngineWolfRPG", targets: ["EngineWolfRPG"]),
         .library(name: "EngineAliceSoft", targets: ["EngineAliceSoft"]),
         .library(name: "EngineNekoSDK", targets: ["EngineNekoSDK"]),
@@ -45,7 +43,6 @@ let package = Package(
         .library(name: "ControllerUI", targets: ["ControllerUI"]),
         .library(name: "HubUI", targets: ["HubUI"]),
         .library(name: "SaveSync", targets: ["SaveSync"]),
-        .library(name: "Rclone", targets: ["Rclone"]),
         .library(name: "ArchiveImport", targets: ["ArchiveImport"]),
         .library(name: "RuntimePackages", targets: ["RuntimePackages"]),
         .library(name: "FontPack", targets: ["FontPack"]),
@@ -235,7 +232,6 @@ let package = Package(
         .testTarget(name: "EngineHTMLVNTests", dependencies: ["EngineHTMLVN", "WebRuntime", "TestSupport"]),
         // RenPyCompat is built for the tests, which run it as a command.
         .testTarget(name: "EngineRenPyTests", dependencies: ["EngineRenPy", "GameInput", "RenPyCompat", "TestSupport"]),
-        // Tests read fixtures by file path, so SwiftPM must not treat them as resources.
         .testTarget(name: "EngineKiriKiriTests", dependencies: ["EngineKiriKiri", "FrameHost", "GameInput", "HubUI", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "MetadataTests", dependencies: ["Metadata", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "GameInputTests", dependencies: ["GameInput", "TestSupport"]),
