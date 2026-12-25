@@ -164,10 +164,10 @@ static void seek(Voice *v, u32 frame) {
     if (v->ogg) stb_vorbis_seek(v->ogg, frame);
 }
 
-static void start(Voice *v, i64 startMs) {
+static void start(Voice *v, i64 startMs, int outRate) {
     v->delayFrames = 0;
     if (startMs < 0 && startMs != -99999) {
-        v->delayFrames = (i64)ms_to_frames(v, -startMs);
+        v->delayFrames = (i64)((double)(-startMs) * outRate / 1000.0);
         seek(v, 0);
     } else seek(v, startMs == -99999 ? 0 : ms_to_frames(v, startMs));
 }
@@ -195,11 +195,11 @@ static bool fill(Voice *v) {
     return n > 0;
 }
 
-static void finish_or_loop(Voice *v) {
+static void finish_or_loop(Voice *v, int outRate) {
     v->loops++;
     if (v->loop == 0 || v->loops < v->loop) {
         i64 rs = v->restartMs != -99999 ? v->restartMs : v->startMs;
-        start(v, rs);
+        start(v, rs, outRate);
     } else {
         v->playing = false;
     }
@@ -216,9 +216,9 @@ static void mix(YSnd *s, float *out, int frames, int rate) {
             if (v->delayFrames > 0) { v->delayFrames--; continue; }
             u32 end = v->endMs != -99999 && v->endMs > 0 ? ms_to_frames(v, v->endMs) : v->total;
             if (end > v->total) end = v->total;
-            if ((u32)v->pos >= end) { finish_or_loop(v); continue; }
+            if ((u32)v->pos >= end) { finish_or_loop(v, rate); continue; }
             if (v->bufAt >= v->bufFrames || (u32)v->pos < v->bufStart || (u32)v->pos >= v->bufStart + (u32)v->bufFrames) {
-                if (!fill(v)) { finish_or_loop(v); continue; }
+                if (!fill(v)) { finish_or_loop(v, rate); continue; }
             }
             int k = (int)((u32)v->pos - v->bufStart);
             float l = v->buf[k * 2], r = v->buf[k * 2 + 1];
@@ -305,7 +305,7 @@ static int sound(YCall *c) {
             if (!v->playing) {
                 v->loops = 0;
                 v->paused = false;
-                start(v, v->startMs);
+                start(v, v->startMs, y->audioRate);
                 v->playing = v->ogg || v->wav;
                 v->stopAfterFade = false;
                 if (fade > 0) { v->vol = 0; fade_to(y, v, gain(v->volume), fade); }

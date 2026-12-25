@@ -706,6 +706,55 @@ static void test_corrupt_wav_chunk_does_not_hang(void) {
     rmdir(dir);
 }
 
+static void test_sound_negative_start_delay_uses_output_rate(void) {
+    char dir[] = "/tmp/yuris_delay_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    u32 rate = 22050;
+    u32 nframes = 2205;
+    u32 dataSz = nframes * 2;
+    u8 *wav = yr_alloc(44 + dataSz);
+    memcpy(wav, "RIFF", 4); w32(wav + 4, 36 + dataSz);
+    memcpy(wav + 8, "WAVE", 4);
+    memcpy(wav + 12, "fmt ", 4); w32(wav + 16, 16);
+    w16(wav + 20, 1); w16(wav + 22, 1);
+    w32(wav + 24, rate); w32(wav + 28, rate * 2);
+    w16(wav + 32, 2); w16(wav + 34, 16);
+    memcpy(wav + 36, "data", 4); w32(wav + 40, dataSz);
+    for (u32 i = 0; i < nframes; i++) w16(wav + 44 + i * 2, 16384);
+    char path[512];
+    snprintf(path, sizeof path, "%s/tone22k.wav", dir);
+    write_file_bytes(path, wav, 44 + dataSz);
+    free(wav);
+
+    YR *y = make_save_yr(480, dir);
+    y->audioRate = 44100;
+    yr_fs_open(y);
+    yr_snd_open(y);
+
+    ArgSpec play[] = {
+        arg_str("ID", "d1"), arg_str("FILE", "tone22k.wav"),
+        arg_int("START", -1000), arg_int("VOLUME", 256), arg_int("PLAY", 1),
+    };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, play, 5);
+
+    float buf[1024 * 2];
+    int total = 0;
+    while (total < 44100) {
+        int n = 44100 - total > 1024 ? 1024 : 44100 - total;
+        yr_snd_mix(y, buf, n);
+        for (int i = 0; i < n * 2; i++) assert(buf[i] == 0.0f);
+        total += n;
+    }
+    yr_snd_mix(y, buf, 64);
+    assert(buf[0] > 0.4f && buf[1] > 0.4f);
+
+    yr_snd_close(y);
+    yr_fs_close(y);
+    free_save_yr(y);
+    unlink(path);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -713,6 +762,7 @@ int main(void) {
     test_movie_audio_does_not_skip_samples();
     test_yrrun_releases_click_at_1016ms();
     test_corrupt_wav_chunk_does_not_hang();
+    test_sound_negative_start_delay_uses_output_rate();
     puts("yuris_test: ok");
     return 0;
 }
