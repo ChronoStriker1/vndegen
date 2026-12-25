@@ -253,8 +253,6 @@ std::unique_ptr<Decoder> openMidi(const std::vector<uint8_t> &bytes, SoundFont &
     return d;
 }
 
-// End of the MIDI section.
-
 bool isMidi(const std::vector<uint8_t> &b) { return b.size() >= 4 && std::memcmp(b.data(), "MThd", 4) == 0; }
 
 std::unique_ptr<Decoder> openSampled(std::shared_ptr<const Bytes> data) {
@@ -263,12 +261,6 @@ std::unique_ptr<Decoder> openSampled(std::shared_ptr<const Bytes> data) {
     if (bytes.size() >= 12 && (std::memcmp(bytes.data(), "RIFF", 4) == 0 || std::memcmp(bytes.data(), "RIFX", 4) == 0))
         return WavDecoder::open(std::move(data));
     return Mp3Decoder::open(std::move(data));
-}
-
-std::string pathKey(const std::string &path) {
-    std::string s = normalizePath(path);
-    for (char &c : s) c = char(std::toupper((unsigned char)c));
-    return s;
 }
 
 constexpr int chunkFrames = 1024;
@@ -307,7 +299,6 @@ struct Source {
     double phase = 0;
     float env = 1, envTarget = 1, envStep = 0, gain = 0;
     bool stopping = false, started = false;
-    int64_t delay = 0;  // output frames before it starts
 };
 
 // Many sound effects at once can add up past full scale. Below the knee samples pass unchanged; above it they bend
@@ -587,11 +578,6 @@ struct Audio::Impl {
         const float volume = s.volume.load(std::memory_order_relaxed);
         const double step = s.step.load(std::memory_order_relaxed);
         int i = 0;
-        if (s.delay > 0) {
-            int skip = int(std::min<int64_t>(s.delay, frames));
-            s.delay -= skip;
-            i = skip;
-        }
         uint64_t r = s.consumed.load(std::memory_order_relaxed);
         uint64_t w = s.written.load(std::memory_order_acquire);
         for (; i < frames; i++) {
@@ -656,8 +642,6 @@ Audio::~Audio() {
     }
 }
 
-int Audio::sampleRate() const { return impl_->rate; }
-
 void Audio::setSoundFontPath(std::string path, std::string fallback) {
     std::lock_guard lock(impl_->font.mutex);
     if (path == impl_->font.path && fallback == impl_->font.fallback) return;
@@ -670,13 +654,13 @@ void Audio::setSoundFontPath(std::string path, std::string fallback) {
 
 void Audio::setFrameRate(int fps) { impl_->fps = std::max(1, fps); }
 
-bool Audio::playMusic(SoundKind channel, const std::string &path, const MusicParams &p, bool restart) {
+bool Audio::playMusic(SoundKind channel, const std::string &path, const MusicParams &p) {
     int ch = int(channel);
-    std::string key = pathKey(path);
+    std::string key = upperAscii(normalizePath(path));
     {
         std::lock_guard lock(impl_->mutex);
         auto cur = impl_->current(ch);
-        if (cur && !restart && cur->key == key) {
+        if (cur && cur->key == key) {
             cur->volume = percentGain(p.volume);
             impl_->setRate(*cur, p.frequency);
             return true;
@@ -731,12 +715,11 @@ std::string Audio::musicPath(SoundKind channel) const {
 
 int Audio::musicPositionMs(SoundKind channel) const { return impl_->positionMs(channel); }
 
-bool Audio::playSE(const std::string &path, int volume, int frequency, int delayFrames) {
-    auto s = impl_->open(SoundKind::SE, path, pathKey(path), 0);
+bool Audio::playSE(const std::string &path, int volume, int frequency) {
+    auto s = impl_->open(SoundKind::SE, path, upperAscii(normalizePath(path)), 0);
     if (!s) return false;
     s->volume = percentGain(volume);
     impl_->setRate(*s, frequency);
-    s->delay = impl_->framesOf(delayFrames);
     impl_->add(std::move(s));
     return true;
 }

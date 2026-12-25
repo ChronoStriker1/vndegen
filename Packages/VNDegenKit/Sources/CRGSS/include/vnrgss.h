@@ -48,8 +48,6 @@ void vnrgss_key(unsigned retrokCode, bool down);
 // The mouse: a position normalized 0..1 over the frame, and button 0 left, 1 right, 2 middle.
 void vnrgss_mouse_move(float x, float y);
 void vnrgss_mouse_button(int button, bool down);
-// Wheel notches, positive turned away from the player.
-void vnrgss_wheel(float notches);
 
 // Stops the game's clock and sound. vnrgss_step does nothing while paused.
 void vnrgss_set_paused(bool paused);

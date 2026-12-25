@@ -45,7 +45,8 @@ nonisolated extension FlashGame {
 
     /// `init(folder:)`, kept for a few seconds while the folder's modification date stays the same, since the game page
     /// asks for its entries whenever it draws. A change deeper in the folder shows once the few seconds have passed.
-    static func cached(folder: URL, now: Date = .now) -> FlashGame? {
+    static func cached(folder: URL) -> FlashGame? {
+        let now = Date.now
         let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         if let hit = cache.withLock({ $0[folder.path] }), hit.modified == modified, now.timeIntervalSince(hit.read) < 10 {
             return hit.game

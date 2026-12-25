@@ -32,7 +32,7 @@ struct VNWolfEngine {
     uint32_t mouseHeld = 0, mousePressed = 0;
     bool touched = false;
     int wheel = 0;
-    std::string status, problem;
+    std::string problem;
 };
 
 namespace {
@@ -256,13 +256,6 @@ void vnwolf_stop(VNWolfEngine *e) {
     FILE *log = e->log;
     delete e;
     if (log) std::fclose(log);
-}
-
-const char *vnwolf_debug_status(VNWolfEngine *e) {
-    if (!e) return "";
-    e->status = "map " + std::to_string(e->game->mapId()) + ", frame " + std::to_string(e->game->frameCount()) +
-                (e->game->message().active ? ", message" : "") + (e->game->choice().active ? ", choice" : "");
-    return e->status.c_str();
 }
 
 const char *vnwolf_problem(VNWolfEngine *e) { return e && !e->problem.empty() ? e->problem.c_str() : nullptr; }

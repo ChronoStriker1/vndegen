@@ -3,20 +3,12 @@
 #include <vector>
 
 #include "opcodes.h"
+#include "s4check.h"
 #include "vm.h"
 
 using namespace s4;
 
 namespace {
-
-int g_checks = 0, g_failed = 0;
-
-void check(bool ok, const std::string &what) {
-    g_checks++;
-    if (ok) return;
-    g_failed++;
-    std::printf("FAIL %s\n", what.c_str());
-}
 
 struct Code {
     std::vector<uint8_t> b;

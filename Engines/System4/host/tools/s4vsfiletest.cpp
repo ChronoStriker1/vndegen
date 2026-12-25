@@ -4,50 +4,11 @@
 #include <sys/resource.h>
 #include <vector>
 
-#include "game.h"
+#include "s4check.h"
 
 using namespace s4;
 
 namespace {
-
-int g_checks = 0, g_failed = 0;
-int32_t g_refs = -1;
-
-void check(bool ok, const std::string &what) {
-    g_checks++;
-    if (ok) return;
-    g_failed++;
-    std::printf("FAIL %s\n", what.c_str());
-}
-
-struct Arg {
-    enum Kind { Int, Str, RefInt, RefStr } kind;
-    int32_t i = 0;
-    std::string s;
-};
-
-int32_t call(const std::string &name, const std::vector<Arg> &args) {
-    auto it = HllRegistry::table().find(name);
-    if (it == HllRegistry::table().end()) {
-        check(false, name + " isn't registered");
-        return 0;
-    }
-    VM &vm = *game().vm;
-    HllFunction decl;
-    decl.name = name;
-    HllCall c{vm, decl};
-    for (const Arg &a : args) {
-        c.argWord.push_back(int(c.words.size()));
-        switch (a.kind) {
-            case Arg::Int: c.words.push_back(a.i); break;
-            case Arg::Str: c.words.push_back(vm.newString(a.s)); break;
-            case Arg::RefInt: c.words.push_back(g_refs); c.words.push_back(a.i); break;
-            case Arg::RefStr: c.words.push_back(a.i); break;
-        }
-    }
-    it->second(c);
-    return c.ret;
-}
 
 void writeSlot(int32_t number, const std::string &text, bool close) {
     check(call("VSFile.OpenForWrite", {{Arg::Str, 0, "slot.vsf"}}) == 1, "OpenForWrite");

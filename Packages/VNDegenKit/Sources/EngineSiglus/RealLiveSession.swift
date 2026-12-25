@@ -19,7 +19,7 @@ final class RealLiveSession: EngineSession {
     private var game: OpaquePointer?
     private var frame = CGSize(width: 640, height: 480)
     private var router = SiglusInputRouter()
-    private var displayLink: CADisplayLink?
+    private let displayLink = DisplayLinkDriver()
     private var clock = MillisecondClock()
     private var paused = false
     private var stopped = false
@@ -66,19 +66,7 @@ final class RealLiveSession: EngineSession {
         siglusLog.info("started RealLive \(self.launch.game.id.rawValue, privacy: .public)")
         if paused { core.api.reallive_set_paused!(opened, 1) }
         frameView.takeFocus()
-        let target = FrameTarget(self)
-        #if canImport(UIKit)
-        let link = CADisplayLink(target: target, selector: #selector(FrameTarget.step))
-        #else
-        let link = frameView.displayLink(target: target, selector: #selector(FrameTarget.step))
-        #endif
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    fileprivate func step() {
-        guard let link = displayLink else { return }
-        step(at: link.timestamp)
+        displayLink.start(in: frameView) { [weak self] link in self?.step(at: link.timestamp) }
     }
 
     func step(at timestamp: TimeInterval) {
@@ -111,8 +99,7 @@ final class RealLiveSession: EngineSession {
     private func finish(byGame: Bool) {
         guard !stopped else { return }
         stopped = true
-        displayLink?.invalidate()
-        displayLink = nil
+        displayLink.stop()
         if let game {
             core.api.reallive_close!(game)
             self.game = nil
@@ -158,15 +145,4 @@ final class RealLiveSession: EngineSession {
     func terminate() {
         finish(byGame: false)
     }
-}
-
-/// A display link keeps its target, so the session sits behind a weak link to avoid a cycle.
-private final class FrameTarget: NSObject {
-    private weak var session: RealLiveSession?
-
-    init(_ session: RealLiveSession) {
-        self.session = session
-    }
-
-    @objc func step() { session?.step() }
 }

@@ -2,7 +2,6 @@
 
 #include "vngd_platform.h"
 
-#include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/os/os.h"
 

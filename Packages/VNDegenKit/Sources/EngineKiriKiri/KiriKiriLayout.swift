@@ -23,8 +23,6 @@ nonisolated public struct KiriKiriLayout: Equatable, Sendable {
         self.data = data
     }
 
-    public func path(_ relative: String) -> String { root.isEmpty ? relative : "\(root)/\(relative)" }
-
     /// The file that identified the game.
     public var evidence: String {
         switch data {
@@ -99,10 +97,7 @@ nonisolated public struct KiriKiriLayout: Equatable, Sendable {
               children.contains(where: { $0.lowercased().hasSuffix(".xp3") && probe.read($0, limit: xp3Magic.count) == xp3Magic })
         else { return nil }
         // The executable that carries the project archive is far larger than a config tool or an uninstaller.
-        let size = { (path: String) in
-            (try? FileManager.default.attributesOfItem(atPath: probe.root.appendingPathComponent(path).path)[.size] as? Int) ?? 0
-        }
-        return executables.max { size($0) < size($1) }.map(ProjectData.embedded)
+        return executables.max { (probe.size($0) ?? 0) < (probe.size($1) ?? 0) }.map(ProjectData.embedded)
     }
 
     /// Every XP3 archive starts with these bytes.

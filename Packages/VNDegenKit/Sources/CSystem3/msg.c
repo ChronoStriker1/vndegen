@@ -25,7 +25,6 @@ void s3_msg_newline(S3 *s) {
 void s3_msg_clear(S3 *s) {
     S3Win *w = msgwin(s);
     if (s->msgBgAlpha == 0) s3_fill(s, w->x, w->y, w->w, w->h, s->msgBg);
-    else if (w->save && s->menuSave) {} // a transparent window keeps what is behind it
     s->tx = w->x;
     s->ty = w->y;
 }
@@ -123,12 +122,11 @@ static void under_restore(S3 *s, struct S3Under *u) {
 // B4 num, frame, -, -, noClear, restore. restore 0 keeps what the window covers when its B3 asked to, then makes it the
 // message window and clears it unless noClear; restore 1 puts back what the window covered and leaves the current
 // window as it is, as the System 3.0 games' save screens rely on.
-void s3_msg_select_window(S3 *s, int n, int frame, int noClear, int restore) {
+void s3_msg_select_window(S3 *s, int n, int noClear, int restore) {
     if (n < 1 || n > 100) return;
     if (restore) { under_restore(s, &s->msgUnder[n]); return; }
     if (s->msgWin[n].save) under_save(s, &s->msgWin[n], &s->msgUnder[n]);
     s->curMsg = n;
-    s->msgFrameOn = frame;
     S3Win *w = msgwin(s);
     if (!noClear) s3_msg_clear(s);
     s->tx = w->x;
@@ -209,38 +207,13 @@ static void menu_draw(S3 *s) {
 void s3_menu_open(S3 *s) {
     int x, y, w, h;
     menu_rect(s, &x, &y, &w, &h);
-    if (!s3_clip(s, &x, &y, &w, &h)) { w = h = 0; }
-    free(s->menuSave);
-    s->menuSave = NULL;
-    s->menuSaveX = x; s->menuSaveY = y; s->menuSaveW = w; s->menuSaveH = h;
-    if (w > 0 && h > 0) {
-        size_t px = s->dib.depth == 8 ? 1 : 4;
-        s->menuSave = s3_alloc((size_t)w * h * px);
-        for (int j = 0; j < h; j++) {
-            size_t row = (size_t)(y + j) * s->dib.w + x;
-            if (px == 1) memcpy(s->menuSave + (size_t)j * w, s->dib.p8 + row, (size_t)w);
-            else memcpy(s->menuSave + (size_t)j * w * 4, s->dib.p32 + row, (size_t)w * 4);
-        }
-    }
+    S3Win box = { x, y, w, h, 0 };
+    under_save(s, &box, &s->menuUnder);
     int d = s->menuDefault;
     if (d >= 1 && d <= s->menuCount) s->menuCursorPos = d - 1;
     else if (d > s->menuCount && d < 1000) s->menuCursorPos = s->menuCount - 1;
     else s->menuCursorPos = 0;
     menu_draw(s);
-}
-
-static void menu_restore(S3 *s) {
-    if (!s->menuSave) return;
-    int x = s->menuSaveX, y = s->menuSaveY, w = s->menuSaveW, h = s->menuSaveH;
-    size_t px = s->dib.depth == 8 ? 1 : 4;
-    for (int j = 0; j < h; j++) {
-        size_t row = (size_t)(y + j) * s->dib.w + x;
-        if (px == 1) memcpy(s->dib.p8 + row, s->menuSave + (size_t)j * w, (size_t)w);
-        else memcpy(s->dib.p32 + row, s->menuSave + (size_t)j * w * 4, (size_t)w * 4);
-    }
-    free(s->menuSave);
-    s->menuSave = NULL;
-    s3_mark_dirty(s);
 }
 
 // Returns the item under the mouse, or -1.
@@ -269,18 +242,15 @@ bool s3_menu_update(S3 *s) {
     if (pressed & 2 && s->menuCursorPos < s->menuCount - 1) s->menuCursorPos++; // down
     if (old != s->menuCursorPos) menu_draw(s);
     if (pressed & 16) {                                                      // return or left click
-        bool click = s->waitArg[1];
         int hit = menu_hit(s);
-        (void)click;
         if (hit >= 0 || !(pressed & 0x10000)) { s->waitArg[0] = hit >= 0 && (pressed & 0x10000) ? hit : s->menuCursorPos; return true; }
     }
     if (pressed & (32 | 64)) { s->waitArg[0] = -1; return true; }           // space, right click or escape
     return false;
 }
 
-void s3_menu_close(S3 *s, int choice) {
-    (void)choice;
-    menu_restore(s);
+void s3_menu_close(S3 *s) {
+    under_restore(s, &s->menuUnder);
 }
 
 char *s3_display_utf8(S3 *s, const char *sjis) {

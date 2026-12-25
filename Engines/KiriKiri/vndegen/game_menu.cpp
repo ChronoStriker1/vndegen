@@ -31,24 +31,6 @@ int VNKKMenuBarShown()
     return menuBarShown;
 }
 
-// ".ks" for a KAG scenario, ".tjs" for TJS, or nullptr for any other file.
-static const char *scriptExtension(const std::string &name)
-{
-    for (const char *suffix : {".ks", ".tjs"}) {
-        size_t n = strlen(suffix);
-        if (name.size() < n)
-            continue;
-        bool same = true;
-        for (size_t i = 0; i < n && same; i++) {
-            char c = name[name.size() - n + i];
-            same = (c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) == suffix[i];
-        }
-        if (same)
-            return suffix;
-    }
-    return nullptr;
-}
-
 // Reads every script the game can load by name, through the archives' ciphers and the engine's text decoding, and
 // looks for a test of whether the menu bar is hidden. A name in several search paths, such as a script a patch
 // archive replaces, is read only where the engine's own lookup finds it. The game has added its search paths by the
@@ -66,8 +48,9 @@ static bool scriptsTestForHiddenMenuBar()
     std::set<std::string> names, placed;
     for (const ttstr &storage : storages) {
         ttstr name = TVPExtractStorageName(storage);
-        const char *extension = scriptExtension(name.AsStdString());
-        if (!extension || !names.insert(name.AsLowerCase().AsStdString()).second)
+        ttstr extension = TVPExtractStorageExt(name).AsLowerCase();
+        bool isKS = extension == TJS_N(".ks");
+        if ((!isKS && extension != TJS_N(".tjs")) || !names.insert(name.AsLowerCase().AsStdString()).second)
             continue;
         ttstr path;
         ttstr text;
@@ -88,7 +71,7 @@ static bool scriptsTestForHiddenMenuBar()
             continue;
         }
         scanned++;
-        if (auto hit = VNKKFindHiddenMenuBarTest(text.AsStdString(), !strcmp(extension, ".ks"))) {
+        if (auto hit = VNKKFindHiddenMenuBarTest(text.AsStdString(), isKS)) {
             SDL_Log("vnkk: the menu bar reports hidden: %s line %zu tests for it (%s): %s", path.AsStdString().c_str(),
                     hit->line, hit->rule, hit->excerpt.c_str());
             SDL_Log("vnkk: checked %d scripts for a menu bar test in %llu ms", scanned,

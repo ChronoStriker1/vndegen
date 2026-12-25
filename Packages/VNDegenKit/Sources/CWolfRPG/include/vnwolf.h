@@ -97,9 +97,6 @@ void vnwolf_cheat_walk_through_walls(VNWolfEngine *e, bool on);
 // Frees the engine.
 void vnwolf_stop(VNWolfEngine *e);
 
-// For logs and test hosts: the map and what the game waits for.
-const char *vnwolf_debug_status(VNWolfEngine *e);
-
 // A sentence for the player about the most recent problem, such as a missing file, or NULL.
 const char *vnwolf_problem(VNWolfEngine *e);
 

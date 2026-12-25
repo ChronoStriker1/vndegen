@@ -1,18 +1,10 @@
 #include "exe_options.h"
+#include "test_check.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
-
-static int failures;
-
-static void check(bool ok, const char *what)
-{
-    printf("%s: %s\n", ok ? "pass" : "FAIL", what);
-    if (!ok)
-        failures++;
-}
 
 static void put(std::vector<uint8_t> &out, size_t at, uint32_t value, int size)
 {

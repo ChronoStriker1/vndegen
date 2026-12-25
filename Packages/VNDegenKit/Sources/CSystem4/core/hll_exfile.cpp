@@ -5,7 +5,6 @@
 // its list items, table cells row by row and tree nodes' values, depth first), so a handle a resume save holds names
 // the same value in every session.
 #include <filesystem>
-#include <strings.h>
 #include <memory>
 #include <set>
 #include <vector>
@@ -143,26 +142,24 @@ int keyColumn(const ExValue *v) {
     return t->columns->empty() ? -1 : 0;
 }
 
-int rowWithInt(const ExValue *v, int32_t key) {
+template <class Pred>
+int findRow(const ExValue *v, Pred match) {
     const ExTable *t = tableOf(v);
     int k = keyColumn(v);
     if (!t || k < 0) return -1;
     for (size_t r = 0; r < t->rows.size(); r++) {
         const ExValue *c = t->rows[r].size() > size_t(k) ? t->rows[r][size_t(k)].get() : nullptr;
-        if (c && c->type == ExValue::Int && c->i == key) return int(r);
+        if (c && match(*c)) return int(r);
     }
     return -1;
 }
 
+int rowWithInt(const ExValue *v, int32_t key) {
+    return findRow(v, [key](const ExValue &c) { return c.type == ExValue::Int && c.i == key; });
+}
+
 int rowWithString(const ExValue *v, const std::string &key) {
-    const ExTable *t = tableOf(v);
-    int k = keyColumn(v);
-    if (!t || k < 0) return -1;
-    for (size_t r = 0; r < t->rows.size(); r++) {
-        const ExValue *c = t->rows[r].size() > size_t(k) ? t->rows[r][size_t(k)].get() : nullptr;
-        if (c && c->type == ExValue::String && c->s == key) return int(r);
-    }
-    return -1;
+    return findRow(v, [&](const ExValue &c) { return c.type == ExValue::String && c.s == key; });
 }
 
 const ExValue *ia2(const ExValue *v, int32_t key, const std::string &col) { return cell(v, columnNamed(v, col), rowWithInt(v, key)); }
@@ -260,21 +257,16 @@ std::vector<const ExNode *> childrenOf(const std::string &path, bool withValue) 
             if (!withValue || c->value) out.push_back(c.get());
     return out;
 }
+void nodeName(HllCall &c, bool withValue) {
+    auto kids = childrenOf(c.s(0), withValue);
+    int32_t i = c.i(1);
+    bool ok = i >= 0 && size_t(i) < kids.size();
+    if (ok) c.refS(2) = kids[size_t(i)]->name;
+    c.retBool(ok);
+}
 }  // namespace
 S4_HLL(MainEXFile, GetNodeNameCount) { c.retInt(int32_t(childrenOf(c.s(0), false).size())); }
 S4_HLL(MainEXFile, GetEXNameCount) { c.retInt(int32_t(childrenOf(c.s(0), true).size())); }
-S4_HLL(MainEXFile, GetNodeName) {
-    auto kids = childrenOf(c.s(0), false);
-    int32_t i = c.i(1);
-    bool ok = i >= 0 && size_t(i) < kids.size();
-    if (ok) c.refS(2) = kids[size_t(i)]->name;
-    c.retBool(ok);
-}
-S4_HLL(MainEXFile, GetEXName) {
-    auto kids = childrenOf(c.s(0), true);
-    int32_t i = c.i(1);
-    bool ok = i >= 0 && size_t(i) < kids.size();
-    if (ok) c.refS(2) = kids[size_t(i)]->name;
-    c.retBool(ok);
-}
+S4_HLL(MainEXFile, GetNodeName) { nodeName(c, false); }
+S4_HLL(MainEXFile, GetEXName) { nodeName(c, true); }
 }  // namespace s4

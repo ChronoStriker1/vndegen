@@ -146,27 +146,10 @@ static void read_names(Face *face, const stbtt_fontinfo *info) {
     }
 }
 
-static bool load_file(const char *path, uint8_t **data, size_t *size) {
-    FILE *file = fopen(path, "rb");
-    if (!file) return false;
-    fseek(file, 0, SEEK_END);
-    long length = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    *data = malloc((size_t)length);
-    bool ok = *data && fread(*data, 1, (size_t)length, file) == (size_t)length;
-    fclose(file);
-    if (!ok) {
-        free(*data);
-        return false;
-    }
-    *size = (size_t)length;
-    return true;
-}
-
 static void add_font_file(const char *path) {
     uint8_t *data;
     size_t size;
-    if (!load_file(path, &data, &size)) return;
+    if (!rgss_fs_read_file(path, &data, &size)) return;
     int count = font_count(data, size);
     for (int i = 0; i < count; i++) {
         stbtt_fontinfo info;
@@ -301,7 +284,7 @@ bool text_font_exists(const char *name) { return lookup(name, false, false) != N
 static bool load_face(Face *face) {
     if (face->loaded) return true;
     if (face->broken) return false;
-    if (!load_file(face->path, &face->data, &face->size)) {
+    if (!rgss_fs_read_file(face->path, &face->data, &face->size)) {
         face->broken = true;
         return false;
     }
@@ -405,7 +388,7 @@ void text_size(const FontRequest *font, const char *utf8, int *w, int *h) {
     *h = m.lineHeight;
 }
 
-bool text_render(const FontRequest *font, const char *utf8, uint8_t **mask, int *w, int *h, int *ascent) {
+bool text_render(const FontRequest *font, const char *utf8, uint8_t **mask, int *w, int *h) {
     Face *primary = primary_face(font);
     if (!primary) return false;
     Metrics m = metrics(primary, font->size);
@@ -452,6 +435,5 @@ bool text_render(const FontRequest *font, const char *utf8, uint8_t **mask, int 
     *mask = out;
     *w = maskW;
     *h = maskH;
-    *ascent = m.ascent;
     return true;
 }

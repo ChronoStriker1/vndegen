@@ -5,8 +5,6 @@
 // from RPG Maker XP's own engine. docs/rgss-cleanroom.md has the details.
 #include "scene.h"
 
-#include <stdlib.h>
-
 enum { TILE = 32, HALF = 16 };
 enum { ID_A5 = 1536, ID_A1 = 2048, ID_A2 = 2816, ID_A3 = 4352, ID_A4 = 5888, ID_MAX = 8192 };
 
@@ -39,7 +37,7 @@ static const unsigned char waterfallTable[4][4][2] = {
 };
 
 // XP's autotiles are 96x128, three tiles across and four down. For each of the 48 shapes, where its four quarters come
-// from in quarter-tile units, as RPG Maker XP's engine draws them (Engines/RGSSRuntime/tools/xp-autotile-probe.rb).
+// from in quarter-tile units, as RPG Maker XP's engine draws them (Engines/RGSSRuntime/tools/xp-autotile-probe).
 static const unsigned char xpTable[48][4][2] = {
     {{2,4},{3,4},{2,5},{3,5}},{{4,0},{3,4},{2,5},{3,5}},{{2,4},{5,0},{2,5},{3,5}},{{4,0},{5,0},{2,5},{3,5}},
     {{2,4},{3,4},{2,5},{5,1}},{{4,0},{3,4},{2,5},{5,1}},{{2,4},{5,0},{2,5},{5,1}},{{4,0},{5,0},{2,5},{5,1}},
@@ -71,7 +69,6 @@ static int flags_of(const Tilemap *tm, int id) {
 }
 
 static const Image *sheet(const Tilemap *tm, int index) {
-    if (index < 0 || index >= (int)(sizeof tm->bitmaps / sizeof tm->bitmaps[0])) return NULL;
     Bitmap *b = tm->bitmaps[index];
     return b && !b->disposed ? &b->image : NULL;
 }
@@ -206,8 +203,7 @@ static void draw_shadow(int bits, Image *target, IRect clip, int dx, int dy) {
 enum { XP_PRIORITIES = 5 };
 
 static int xp_priority(const Tilemap *tm, int id) {
-    if (!tm->flags || id < 0 || id >= tm->flags->xs) return 0;
-    int p = tm->flags->data[id];
+    int p = flags_of(tm, id);
     return p < 0 ? 0 : p > XP_PRIORITIES ? XP_PRIORITIES : p;
 }
 
@@ -292,7 +288,6 @@ int tilemap_layers(Tilemap *tm, int *zs, int max) {
 
 void tilemap_draw(Tilemap *tm, int layer, Image *target, IRect clip, int offX, int offY) {
     const Table *map = tm->mapData;
-    if (!map) return;
     if (rgss_version == RGSS1) return xp_draw(tm, layer, target, clip, offX, offY);
     int originX = offX - tm->ox, originY = offY - tm->oy;
     int x0 = (clip.x - originX) / TILE - 1, y0 = (clip.y - originY) / TILE - 1;

@@ -37,6 +37,7 @@ Ini readIni(const std::string &root);
 std::string codeFile(const std::string &root, const Ini &ini);
 // The file in dir whose name matches name in any case; empty when there is none.
 std::string findCaseless(const std::string &dir, const std::string &name);
+std::string lowerAscii(std::string s);
 // What the game page says about how the game runs, such as the parts that don't yet; empty when there is nothing.
 std::string compatibilityNote(const Ain &ain, const std::string &codeFile);
 
@@ -55,7 +56,7 @@ public:
     void mouseMove(int x, int y);
     void wheel(int delta);
     // The last presented frame, RGBA. Copies it out under the lock.
-    bool takeFrame(std::vector<uint8_t> &out, int &w, int &h);
+    void takeFrame(std::vector<uint8_t> &out, int &w, int &h);
     // Cheats (cheats.cpp), on the game's globals while the VM waits for the next step. The state is CheatState's JSON,
     // empty while the VM is running. cheatAddGold returns false when the game has no money global or the VM is running.
     std::string cheatState();
@@ -95,6 +96,9 @@ public:
     void yieldFrame();
     void present();                  // composites the sprites into the frame
     void showFrame(std::vector<uint8_t> f);  // publishes a frame drawn elsewhere, such as a transition
+    void transBegin();
+    void transUpdate(float t);
+    void transEnd();
     bool cgLoad(int number, Image &out);  // a picture drawn over another (Image::overBase) comes out whole
     std::shared_ptr<const Image> cgCached(int number);
     bool cgExists(int number) const;
@@ -129,6 +133,8 @@ public:
 private:
     void vmMain();
     bool cgLoad(int number, Image &out, int depth);
+    template <class Map, class Key, class Load>
+    std::shared_ptr<const Image> cgCachedIn(Map &cache, const Key &key, Load load);
     std::thread thread_;
     std::mutex mu_;
     std::condition_variable cv_;
@@ -141,7 +147,6 @@ private:
     int goldGlobal() const;           // the global the party's money is in, or -1
     std::atomic<uint32_t> clockMs_{0};
     std::atomic<uint32_t> movieClockMs_{0};
-    uint32_t budgetMs_ = 0;          // game time the current step may still use
     int hitches_ = 0, lostMs_ = 0;   // steps the clock capped and the time they dropped, since the last timing log
     uint32_t timingLoggedAt_ = 0;
     bool inputLog_ = false;          // S4_INPUTLOG: every key and button change the host sends
@@ -149,6 +154,7 @@ private:
     std::atomic<int> mouseX_{0}, mouseY_{0}, wheel_{0};
     std::mutex frameMu_;
     std::vector<uint8_t> frame_;
+    std::vector<uint8_t> transFrom_;
     FILE *logFile_ = nullptr;
     std::mutex problemMu_, typedMu_;
     bool stoppedAt3D_ = false;  // the VM thread's

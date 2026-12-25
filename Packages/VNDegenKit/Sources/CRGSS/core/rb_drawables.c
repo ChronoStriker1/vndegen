@@ -2,7 +2,6 @@
 #include "binding.h"
 
 #include <math.h>
-#include <string.h>
 
 VALUE rgss_cViewport, rgss_cSprite, rgss_cPlane, rgss_cWindow, rgss_cTilemap;
 static VALUE cTilemapBitmaps;
@@ -36,8 +35,52 @@ typedef struct {
     VALUE viewport, bitmaps[9], tileset, mapData, flashData, flags, bitmapsProxy;
 } RbTilemap;
 
-static Viewport *viewport_arg(VALUE v);
 static VALUE window_put_contents(VALUE self, VALUE b);
+
+#define DISPOSE_METHODS(type, RbType, dtype, member)                                                                   \
+    static VALUE type##_dispose(VALUE self) {                                                                          \
+        RbType *o = rb_check_typeddata(self, &dtype);                                                                  \
+        if (!o->member.disposed) {                                                                                     \
+            o->member.disposed = true;                                                                                 \
+            drawable_detach(&o->member.d);                                                                             \
+        }                                                                                                              \
+        return Qnil;                                                                                                   \
+    }                                                                                                                  \
+    static VALUE type##_disposed(VALUE self) {                                                                         \
+        return ((RbType *)rb_check_typeddata(self, &dtype))->member.disposed ? Qtrue : Qfalse;                         \
+    }
+#define REF_PROP(type, RbType, getter, name, rbField, cField, conv)                                                    \
+    static VALUE type##_get_##name(VALUE self) { return getter(self)->rbField; }                                       \
+    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
+        RbType *o = getter(self);                                                                                      \
+        o->cField = (conv);                                                                                            \
+        o->rbField = v;                                                                                                \
+        return v;                                                                                                      \
+    }
+#define INT_PROP(type, getter, name, field)                                                                            \
+    static VALUE type##_get_##name(VALUE self) { return INT2NUM(getter(self)->field); }                               \
+    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
+        getter(self)->field = NUM2INT(v);                                                                              \
+        return v;                                                                                                      \
+    }
+#define OPACITY_PROP(type, getter, name, field)                                                                        \
+    static VALUE type##_get_##name(VALUE self) { return INT2NUM(getter(self)->field); }                               \
+    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
+        getter(self)->field = clamp_opacity(v);                                                                        \
+        return v;                                                                                                      \
+    }
+#define BOOL_PROP(type, getter, name, field)                                                                           \
+    static VALUE type##_get_##name(VALUE self) { return getter(self)->field ? Qtrue : Qfalse; }                       \
+    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
+        getter(self)->field = RTEST(v);                                                                                \
+        return v;                                                                                                      \
+    }
+#define FLOAT_PROP(type, getter, name, field)                                                                          \
+    static VALUE type##_get_##name(VALUE self) { return DBL2NUM(getter(self)->field); }                               \
+    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
+        getter(self)->field = NUM2DBL(v);                                                                              \
+        return v;                                                                                                      \
+    }
 
 // MARK: Viewport
 
@@ -97,16 +140,7 @@ static VALUE viewport_initialize(int argc, VALUE *argv, VALUE self) {
     return self;
 }
 
-static VALUE viewport_dispose(VALUE self) {
-    RbViewport *v = rb_check_typeddata(self, &viewport_type);
-    if (!v->v.disposed) {
-        v->v.disposed = true;
-        drawable_detach(&v->v.d);
-    }
-    return Qnil;
-}
-
-static VALUE viewport_disposed(VALUE self) { return ((RbViewport *)rb_check_typeddata(self, &viewport_type))->v.disposed ? Qtrue : Qfalse; }
+DISPOSE_METHODS(viewport, RbViewport, viewport_type, v)
 
 static VALUE viewport_flash(VALUE self, VALUE color, VALUE duration) {
     RbViewport *v = get_viewport(self);
@@ -119,35 +153,13 @@ static VALUE viewport_update(VALUE self) {
     return Qnil;
 }
 
-static VALUE viewport_get_rect(VALUE self) { return get_viewport(self)->rect; }
-static VALUE viewport_put_rect(VALUE self, VALUE r) {
-    RbViewport *v = get_viewport(self);
-    v->v.rect = &rgss_rect(r)->r;
-    v->rect = r;
-    return r;
-}
-static VALUE viewport_get_color(VALUE self) { return get_viewport(self)->color; }
-static VALUE viewport_put_color(VALUE self, VALUE c) {
-    RbViewport *v = get_viewport(self);
-    v->v.color = &rgss_color(c)->c;
-    v->color = c;
-    return c;
-}
-static VALUE viewport_get_tone(VALUE self) { return get_viewport(self)->tone; }
-static VALUE viewport_put_tone(VALUE self, VALUE t) {
-    RbViewport *v = get_viewport(self);
-    v->v.tone = &rgss_tone(t)->t;
-    v->tone = t;
-    return t;
-}
-static VALUE viewport_get_visible(VALUE self) { return get_viewport(self)->v.visible ? Qtrue : Qfalse; }
-static VALUE viewport_put_visible(VALUE self, VALUE b) { get_viewport(self)->v.visible = RTEST(b); return b; }
-static VALUE viewport_get_z(VALUE self) { return INT2NUM(get_viewport(self)->v.z); }
-static VALUE viewport_put_z(VALUE self, VALUE z) { get_viewport(self)->v.z = NUM2INT(z); return z; }
-static VALUE viewport_get_ox(VALUE self) { return INT2NUM(get_viewport(self)->v.ox); }
-static VALUE viewport_put_ox(VALUE self, VALUE z) { get_viewport(self)->v.ox = NUM2INT(z); return z; }
-static VALUE viewport_get_oy(VALUE self) { return INT2NUM(get_viewport(self)->v.oy); }
-static VALUE viewport_put_oy(VALUE self, VALUE z) { get_viewport(self)->v.oy = NUM2INT(z); return z; }
+REF_PROP(viewport, RbViewport, get_viewport, rect, rect, v.rect, &rgss_rect(v)->r)
+REF_PROP(viewport, RbViewport, get_viewport, color, color, v.color, &rgss_color(v)->c)
+REF_PROP(viewport, RbViewport, get_viewport, tone, tone, v.tone, &rgss_tone(v)->t)
+BOOL_PROP(viewport, get_viewport, visible, v.visible)
+INT_PROP(viewport, get_viewport, z, v.z)
+INT_PROP(viewport, get_viewport, ox, v.ox)
+INT_PROP(viewport, get_viewport, oy, v.oy)
 
 // MARK: Sprite
 
@@ -196,22 +208,13 @@ static VALUE sprite_initialize(int argc, VALUE *argv, VALUE self) {
     rb_check_arity(argc, 0, 1);
     RbSprite *s = rb_check_typeddata(self, &sprite_type);
     VALUE viewport = argc > 0 ? argv[0] : Qnil;
-    s->s.viewport = viewport_arg(viewport);
+    Viewport *vp = viewport_arg(viewport);
     s->viewport = viewport;
-    drawable_attach(&s->s.d, DRAW_SPRITE, s->s.viewport);
+    drawable_attach(&s->s.d, DRAW_SPRITE, vp);
     return self;
 }
 
-static VALUE sprite_dispose(VALUE self) {
-    RbSprite *s = rb_check_typeddata(self, &sprite_type);
-    if (!s->s.disposed) {
-        s->s.disposed = true;
-        drawable_detach(&s->s.d);
-    }
-    return Qnil;
-}
-
-static VALUE sprite_disposed(VALUE self) { return ((RbSprite *)rb_check_typeddata(self, &sprite_type))->s.disposed ? Qtrue : Qfalse; }
+DISPOSE_METHODS(sprite, RbSprite, sprite_type, s)
 
 static VALUE sprite_flash(VALUE self, VALUE color, VALUE duration) {
     RbSprite *s = get_sprite(self);
@@ -238,66 +241,23 @@ static VALUE sprite_put_bitmap(VALUE self, VALUE b) {
     if (s->s.bitmap && !s->s.bitmap->disposed) *s->s.srcRect = (IRect){0, 0, s->s.bitmap->image.w, s->s.bitmap->image.h};
     return b;
 }
-static VALUE sprite_get_src_rect(VALUE self) { return get_sprite(self)->srcRect; }
-static VALUE sprite_put_src_rect(VALUE self, VALUE r) {
-    RbSprite *s = get_sprite(self);
-    s->s.srcRect = &rgss_rect(r)->r;
-    s->srcRect = r;
-    return r;
-}
-static VALUE sprite_get_color(VALUE self) { return get_sprite(self)->color; }
-static VALUE sprite_put_color(VALUE self, VALUE c) {
-    RbSprite *s = get_sprite(self);
-    s->s.color = &rgss_color(c)->c;
-    s->color = c;
-    return c;
-}
-static VALUE sprite_get_tone(VALUE self) { return get_sprite(self)->tone; }
-static VALUE sprite_put_tone(VALUE self, VALUE t) {
-    RbSprite *s = get_sprite(self);
-    s->s.tone = &rgss_tone(t)->t;
-    s->tone = t;
-    return t;
-}
+REF_PROP(sprite, RbSprite, get_sprite, src_rect, srcRect, s.srcRect, &rgss_rect(v)->r)
+REF_PROP(sprite, RbSprite, get_sprite, color, color, s.color, &rgss_color(v)->c)
+REF_PROP(sprite, RbSprite, get_sprite, tone, tone, s.tone, &rgss_tone(v)->t)
 static VALUE sprite_get_viewport(VALUE self) { return get_sprite(self)->viewport; }
 static VALUE sprite_put_viewport(VALUE self, VALUE v) {
     RbSprite *s = get_sprite(self);
     drawable_detach(&s->s.d);
-    s->s.viewport = viewport_arg(v);
+    Viewport *vp = viewport_arg(v);
     s->viewport = v;
     if (s->s.disposed) return v;
     uint64_t serial = s->s.d.serial;
-    drawable_attach(&s->s.d, DRAW_SPRITE, s->s.viewport);
+    drawable_attach(&s->s.d, DRAW_SPRITE, vp);
     s->s.d.serial = serial;
     return v;
 }
 static VALUE sprite_width(VALUE self) { return INT2NUM(get_sprite(self)->s.srcRect->w); }
 static VALUE sprite_height(VALUE self) { return INT2NUM(get_sprite(self)->s.srcRect->h); }
-
-#define INT_PROP(type, getter, name, field)                                                                            \
-    static VALUE type##_get_##name(VALUE self) { return INT2NUM(getter(self)->field); }                               \
-    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
-        getter(self)->field = NUM2INT(v);                                                                              \
-        return v;                                                                                                      \
-    }
-#define OPACITY_PROP(type, getter, name, field)                                                                        \
-    static VALUE type##_get_##name(VALUE self) { return INT2NUM(getter(self)->field); }                               \
-    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
-        getter(self)->field = clamp_opacity(v);                                                                        \
-        return v;                                                                                                      \
-    }
-#define BOOL_PROP(type, getter, name, field)                                                                           \
-    static VALUE type##_get_##name(VALUE self) { return getter(self)->field ? Qtrue : Qfalse; }                       \
-    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
-        getter(self)->field = RTEST(v);                                                                                \
-        return v;                                                                                                      \
-    }
-#define FLOAT_PROP(type, getter, name, field)                                                                          \
-    static VALUE type##_get_##name(VALUE self) { return DBL2NUM(getter(self)->field); }                               \
-    static VALUE type##_put_##name(VALUE self, VALUE v) {                                                              \
-        getter(self)->field = NUM2DBL(v);                                                                              \
-        return v;                                                                                                      \
-    }
 
 INT_PROP(sprite, get_sprite, x, s.x)
 INT_PROP(sprite, get_sprite, y, s.y)
@@ -359,43 +319,16 @@ static VALUE plane_initialize(int argc, VALUE *argv, VALUE self) {
     rb_check_arity(argc, 0, 1);
     RbPlane *s = rb_check_typeddata(self, &plane_type);
     VALUE viewport = argc > 0 ? argv[0] : Qnil;
-    s->p.viewport = viewport_arg(viewport);
+    Viewport *vp = viewport_arg(viewport);
     s->viewport = viewport;
-    drawable_attach(&s->p.d, DRAW_PLANE, s->p.viewport);
+    drawable_attach(&s->p.d, DRAW_PLANE, vp);
     return self;
 }
 
-static VALUE plane_dispose(VALUE self) {
-    RbPlane *s = rb_check_typeddata(self, &plane_type);
-    if (!s->p.disposed) {
-        s->p.disposed = true;
-        drawable_detach(&s->p.d);
-    }
-    return Qnil;
-}
-
-static VALUE plane_disposed(VALUE self) { return ((RbPlane *)rb_check_typeddata(self, &plane_type))->p.disposed ? Qtrue : Qfalse; }
-static VALUE plane_get_bitmap(VALUE self) { return get_plane(self)->bitmap; }
-static VALUE plane_put_bitmap(VALUE self, VALUE b) {
-    RbPlane *s = get_plane(self);
-    s->p.bitmap = rgss_bitmap_or_null(b);
-    s->bitmap = b;
-    return b;
-}
-static VALUE plane_get_color(VALUE self) { return get_plane(self)->color; }
-static VALUE plane_put_color(VALUE self, VALUE c) {
-    RbPlane *s = get_plane(self);
-    s->p.color = &rgss_color(c)->c;
-    s->color = c;
-    return c;
-}
-static VALUE plane_get_tone(VALUE self) { return get_plane(self)->tone; }
-static VALUE plane_put_tone(VALUE self, VALUE t) {
-    RbPlane *s = get_plane(self);
-    s->p.tone = &rgss_tone(t)->t;
-    s->tone = t;
-    return t;
-}
+DISPOSE_METHODS(plane, RbPlane, plane_type, p)
+REF_PROP(plane, RbPlane, get_plane, bitmap, bitmap, p.bitmap, rgss_bitmap_or_null(v))
+REF_PROP(plane, RbPlane, get_plane, color, color, p.color, &rgss_color(v)->c)
+REF_PROP(plane, RbPlane, get_plane, tone, tone, p.tone, &rgss_tone(v)->t)
 static VALUE plane_get_viewport(VALUE self) { return get_plane(self)->viewport; }
 INT_PROP(plane, get_plane, z, p.z)
 INT_PROP(plane, get_plane, ox, p.ox)
@@ -461,9 +394,9 @@ static VALUE window_initialize(int argc, VALUE *argv, VALUE self) {
         rb_check_arity(argc, 0, 1);
         if (argc > 0) viewport = argv[0];
     }
-    w->w.viewport = viewport_arg(viewport);
+    Viewport *vp = viewport_arg(viewport);
     w->viewport = viewport;
-    drawable_attach(&w->w.d, DRAW_WINDOW, w->w.viewport);
+    drawable_attach(&w->w.d, DRAW_WINDOW, vp);
     // VX and VX Ace windows start with an empty contents bitmap, which Window_Base disposes before making its own.
     if (rgss_version >= RGSS2) {
         VALUE size[2] = {INT2FIX(1), INT2FIX(1)};
@@ -472,16 +405,7 @@ static VALUE window_initialize(int argc, VALUE *argv, VALUE self) {
     return self;
 }
 
-static VALUE window_dispose(VALUE self) {
-    RbWindow *w = rb_check_typeddata(self, &window_type);
-    if (!w->w.disposed) {
-        w->w.disposed = true;
-        drawable_detach(&w->w.d);
-    }
-    return Qnil;
-}
-
-static VALUE window_disposed(VALUE self) { return ((RbWindow *)rb_check_typeddata(self, &window_type))->w.disposed ? Qtrue : Qfalse; }
+DISPOSE_METHODS(window, RbWindow, window_type, w)
 static VALUE window_update_m(VALUE self) {
     window_update(&get_window(self)->w);
     return Qnil;
@@ -496,43 +420,19 @@ static VALUE window_move(VALUE self, VALUE x, VALUE y, VALUE w, VALUE h) {
 }
 static VALUE window_open_p(VALUE self) { return get_window(self)->w.openness == 255 ? Qtrue : Qfalse; }
 static VALUE window_close_p(VALUE self) { return get_window(self)->w.openness == 0 ? Qtrue : Qfalse; }
-static VALUE window_get_windowskin(VALUE self) { return get_window(self)->windowskin; }
-static VALUE window_put_windowskin(VALUE self, VALUE b) {
-    RbWindow *w = get_window(self);
-    w->w.windowskin = rgss_bitmap_or_null(b);
-    w->windowskin = b;
-    return b;
-}
-static VALUE window_get_contents(VALUE self) { return get_window(self)->contents; }
-static VALUE window_put_contents(VALUE self, VALUE b) {
-    RbWindow *w = get_window(self);
-    w->w.contents = rgss_bitmap_or_null(b);
-    w->contents = b;
-    return b;
-}
-static VALUE window_get_cursor_rect(VALUE self) { return get_window(self)->cursorRect; }
-static VALUE window_put_cursor_rect(VALUE self, VALUE r) {
-    RbWindow *w = get_window(self);
-    w->w.cursorRect = &rgss_rect(r)->r;
-    w->cursorRect = r;
-    return r;
-}
-static VALUE window_get_tone(VALUE self) { return get_window(self)->tone; }
-static VALUE window_put_tone(VALUE self, VALUE t) {
-    RbWindow *w = get_window(self);
-    w->w.tone = &rgss_tone(t)->t;
-    w->tone = t;
-    return t;
-}
+REF_PROP(window, RbWindow, get_window, windowskin, windowskin, w.windowskin, rgss_bitmap_or_null(v))
+REF_PROP(window, RbWindow, get_window, contents, contents, w.contents, rgss_bitmap_or_null(v))
+REF_PROP(window, RbWindow, get_window, cursor_rect, cursorRect, w.cursorRect, &rgss_rect(v)->r)
+REF_PROP(window, RbWindow, get_window, tone, tone, w.tone, &rgss_tone(v)->t)
 static VALUE window_get_viewport(VALUE self) { return get_window(self)->viewport; }
 static VALUE window_put_viewport(VALUE self, VALUE v) {
     RbWindow *w = get_window(self);
     drawable_detach(&w->w.d);
-    w->w.viewport = viewport_arg(v);
+    Viewport *vp = viewport_arg(v);
     w->viewport = v;
     if (w->w.disposed) return v;
     uint64_t serial = w->w.d.serial;
-    drawable_attach(&w->w.d, DRAW_WINDOW, w->w.viewport);
+    drawable_attach(&w->w.d, DRAW_WINDOW, vp);
     w->w.d.serial = serial;
     return v;
 }
@@ -615,37 +515,22 @@ static VALUE tilemap_initialize(int argc, VALUE *argv, VALUE self) {
     rb_check_arity(argc, 0, 1);
     RbTilemap *t = rb_check_typeddata(self, &tilemap_type);
     VALUE viewport = argc > 0 ? argv[0] : Qnil;
-    t->t.viewport = viewport_arg(viewport);
+    Viewport *vp = viewport_arg(viewport);
     t->viewport = viewport;
     t->bitmapsProxy = rb_obj_alloc(cTilemapBitmaps);
     rb_iv_set(t->bitmapsProxy, "@tilemap", self);
-    drawable_attach(&t->t.d, DRAW_TILEMAP, t->t.viewport);
+    drawable_attach(&t->t.d, DRAW_TILEMAP, vp);
     return self;
 }
 
-static VALUE tilemap_dispose(VALUE self) {
-    RbTilemap *t = rb_check_typeddata(self, &tilemap_type);
-    if (!t->t.disposed) {
-        t->t.disposed = true;
-        drawable_detach(&t->t.d);
-    }
-    return Qnil;
-}
-
-static VALUE tilemap_disposed(VALUE self) { return ((RbTilemap *)rb_check_typeddata(self, &tilemap_type))->t.disposed ? Qtrue : Qfalse; }
+DISPOSE_METHODS(tilemap, RbTilemap, tilemap_type, t)
 static VALUE tilemap_update_m(VALUE self) {
     tilemap_update(&get_tilemap(self)->t);
     return Qnil;
 }
 static VALUE tilemap_get_bitmaps(VALUE self) { return get_tilemap(self)->bitmapsProxy; }
 static VALUE tilemap_get_viewport(VALUE self) { return get_tilemap(self)->viewport; }
-static VALUE tilemap_get_tileset(VALUE self) { return get_tilemap(self)->tileset; }
-static VALUE tilemap_put_tileset(VALUE self, VALUE b) {
-    RbTilemap *t = get_tilemap(self);
-    t->t.tileset = rgss_bitmap_or_null(b);
-    t->tileset = b;
-    return b;
-}
+REF_PROP(tilemap, RbTilemap, get_tilemap, tileset, tileset, t.tileset, rgss_bitmap_or_null(v))
 #define TABLE_PROP(name, field)                                                                                        \
     static VALUE tilemap_get_##name(VALUE self) { return get_tilemap(self)->field; }                                  \
     static VALUE tilemap_put_##name(VALUE self, VALUE v) {                                                             \

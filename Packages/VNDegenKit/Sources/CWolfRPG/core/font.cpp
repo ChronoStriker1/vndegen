@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <mutex>
 
@@ -53,16 +52,10 @@ std::string normalized(const std::string &name) {
     return out;
 }
 
-std::vector<uint8_t> readFile(const fs::path &p) {
-    std::ifstream f(p, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
-
 // The font file to use for a Game.dat face name, and the face in it.
 struct FontSource {
     std::vector<uint8_t> data;
     int face = 0;
-    bool embolden = false;
 };
 
 // A font the game ships in its folder or its Data folder, matched by any of its family names.
@@ -75,7 +68,7 @@ bool findGameFont(const GameFiles &files, const std::string &want, FontSource &o
             std::string ext = entry.path().extension().string();
             std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
             if (ext != ".ttf" && ext != ".otf" && ext != ".ttc") continue;
-            auto data = readFile(entry.path());
+            auto data = readWholeFile(entry.path());
             int faces = data.size() >= 12 && be32(data, 0) == 0x74746366 ? int(be32(data, 8)) : 1;
             for (int face = 0; face < faces && face < 16; face++) {
                 auto names = fontFamilyNames(data, face);
@@ -104,9 +97,8 @@ bool findPackFont(const std::string &name, FontSource &out) {
 #endif
     vnfont_match m;
     if (name.empty() || !vnfont_resolve(name.c_str(), 0, 0, &m)) return false;
-    out.data = readFile(m.path);
+    out.data = readWholeFile(m.path);
     out.face = m.face;
-    out.embolden = m.embolden;
     return !out.data.empty();
 }
 
@@ -339,7 +331,7 @@ std::unique_ptr<Font> openFont(const GameFiles &files, const std::string &faceNa
     if (findPackFont("MS Gothic", gothic)) sources.push_back(std::move(gothic));
     if (const char *fallback = std::getenv("WOLF_FALLBACK_FONT")) {
         FontSource f;
-        f.data = readFile(fallback);
+        f.data = readWholeFile(fallback);
         if (!f.data.empty()) sources.push_back(std::move(f));
     }
     return std::make_unique<FreeTypeFont>(std::move(sources));

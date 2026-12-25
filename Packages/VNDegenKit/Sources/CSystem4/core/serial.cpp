@@ -1,7 +1,6 @@
 #include "serial.h"
 
 #include <algorithm>
-#include <cstring>
 
 #include "vm.h"
 

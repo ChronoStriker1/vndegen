@@ -3,6 +3,7 @@
 #include "TVPTrans.h"
 #include "gl/tvpgl.h"
 #include "ncbind/ncbind.hpp"
+#include "test_check.h"
 
 #include <cstdio>
 #include <map>
@@ -10,15 +11,6 @@
 #include <vector>
 
 bool TVPLoadInternalPlugin(const ttstr &name);
-
-static int failures;
-
-static void expect(bool ok, const std::string &what)
-{
-    printf("%s: %s\n", ok ? "pass" : "FAIL", what.c_str());
-    if (!ok)
-        failures++;
-}
 
 class Image : public iTVPScanLineProvider
 {
@@ -137,7 +129,7 @@ static void checkBlocks(const char *name, iTVPDivisibleTransHandler *handler, Im
     std::string runs;
     for (tjs_int r : frame.Runs)
         runs += " " + std::to_string(r);
-    expect(blocks(frame, first, size) && frame.More == more,
+    check(blocks(frame, first, size) && frame.More == more,
            std::string(name) + " at " + std::to_string(tick) + " ms: blocks of " + std::to_string(size) +
                " from " + std::to_string(first) + (more ? ", going on" : ", done") + "; got" + runs +
                (frame.More ? ", going on" : ", done"));
@@ -150,7 +142,7 @@ static void checkBlend(const char *name, iTVPDivisibleTransHandler *handler, Ima
     char buffer[160];
     snprintf(buffer, sizeof buffer, "%s at %llu ms: center 0x%08x, expected 0x%08x", name,
              (unsigned long long)tick, frame.Center, expected);
-    expect(frame.Center == expected, buffer);
+    check(frame.Center == expected, buffer);
 }
 
 static bool named(const char *method)
@@ -175,20 +167,20 @@ int main()
             white.Pixels[y * W + x] = 0xffffffff;
         }
 
-    expect(ncbAutoRegister::LoadModule(TJS_N("extrans2.tpm")), "the plugin folder's extrans2.tpm loads");
-    expect(named("mosaicin") && named("mosaicout"), "mosaicin and mosaicout are registered");
-    expect(ncbAutoRegister::LoadModule(TJS_N("extrans2.dll")), "Plugins.link of extrans2.dll as well");
+    check(ncbAutoRegister::LoadModule(TJS_N("extrans2.tpm")), "the plugin folder's extrans2.tpm loads");
+    check(named("mosaicin") && named("mosaicout"), "mosaicin and mosaicout are registered");
+    check(ncbAutoRegister::LoadModule(TJS_N("extrans2.dll")), "Plugins.link of extrans2.dll as well");
     ncbAutoRegister::UnloadModule(TJS_N("extrans2.tpm"));
     ncbAutoRegister::UnloadModule(TJS_N("extrans2.dll"));
-    expect(ncbAutoRegister::LoadModule(TJS_N("extrans2.dll")), "extrans2.dll loads again after both unload");
-    expect(TVPLoadInternalPlugin(TJS_N("/game/plugin/extrans.tpm")), "a game's plugin/extrans.tpm loads the built-in extrans.dll");
-    expect(!ncbAutoRegister::LoadModule(TJS_N("extrans.dll")), "so extrans.dll is already loaded when the game links it");
-    expect(!TVPLoadInternalPlugin(TJS_N("/game/plugin/kropus.tpm")), "a .tpm with no built-in module loads nothing");
+    check(ncbAutoRegister::LoadModule(TJS_N("extrans2.dll")), "extrans2.dll loads again after both unload");
+    check(TVPLoadInternalPlugin(TJS_N("/game/plugin/extrans.tpm")), "a game's plugin/extrans.tpm loads the built-in extrans.dll");
+    check(!ncbAutoRegister::LoadModule(TJS_N("extrans.dll")), "so extrans.dll is already loaded when the game links it");
+    check(!TVPLoadInternalPlugin(TJS_N("/game/plugin/kropus.tpm")), "a .tpm with no built-in module loads nothing");
 
     Options tenioha;
     tenioha.Values = {{"time", 1600}, {"maxsize", 100}, {"stepsize", 5}};
     iTVPDivisibleTransHandler *out = start("mosaicout", tenioha);
-    expect(out != nullptr, "mosaicout starts with time=1600 maxsize=100 stepsize=5");
+    check(out != nullptr, "mosaicout starts with time=1600 maxsize=100 stepsize=5");
     if (out)
     {
         checkBlocks("mosaicout", out, gradient, gradient, 0, 77, 97, true);
@@ -209,7 +201,7 @@ int main()
     Options mosaicin;
     mosaicin.Values = {{"time", 1000}, {"maxsize", 60}, {"stepsize", 5}};
     iTVPDivisibleTransHandler *in = start("mosaicin", mosaicin);
-    expect(in != nullptr, "mosaicin starts with time=1000 maxsize=60 stepsize=5");
+    check(in != nullptr, "mosaicin starts with time=1000 maxsize=60 stepsize=5");
     if (in)
     {
         checkBlocks("mosaicin", in, gradient, gradient, 0, 1, 2, true);
@@ -222,7 +214,7 @@ int main()
     Options overshoot;
     overshoot.Values = {{"time", 100}, {"maxsize", 30}, {"stepsize", 1}};
     in = start("mosaicin", overshoot);
-    expect(in != nullptr, "mosaicin starts with time=100 maxsize=30 stepsize=1");
+    check(in != nullptr, "mosaicin starts with time=100 maxsize=30 stepsize=1");
     if (in)
     {
         checkBlocks("mosaicin", in, gradient, gradient, 0, 1, 2, true);
@@ -233,7 +225,7 @@ int main()
     Options defaults;
     defaults.Values = {{"time", 1000}};
     in = start("mosaicin", defaults);
-    expect(in != nullptr, "mosaicin starts with only time=1000");
+    check(in != nullptr, "mosaicin starts with only time=1000");
     if (in)
     {
         checkBlocks("mosaicin, default maxsize and stepsize", in, gradient, gradient, 0, 1, 2, true);
@@ -242,10 +234,10 @@ int main()
     }
 
     Options none;
-    expect(start("mosaicout", none) == nullptr, "mosaicout without time fails, as on the PC");
+    check(start("mosaicout", none) == nullptr, "mosaicout without time fails, as on the PC");
 
     iTVPDivisibleTransHandler *mosaic = start("mosaic", defaults);
-    expect(mosaic != nullptr, "extrans's mosaic starts with time=1000");
+    check(mosaic != nullptr, "extrans's mosaic starts with time=1000");
     if (mosaic)
     {
         checkBlocks("mosaic", mosaic, gradient, gradient, 0, 1, 2, true);

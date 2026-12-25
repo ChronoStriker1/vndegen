@@ -2,19 +2,8 @@
 #include "vm.h"
 #include "vnfont.h"
 #include <dirent.h>
+#include <strings.h>
 #include <time.h>
-
-static bool ends_with_nocase(const char *s, const char *suffix) {
-    size_t a = strlen(s), b = strlen(suffix);
-    if (a < b) return false;
-    for (size_t i = 0; i < b; i++) {
-        char x = s[a - b + i], y = suffix[i];
-        if (x >= 'a' && x <= 'z') x -= 32;
-        if (y >= 'a' && y <= 'z') y -= 32;
-        if (x != y) return false;
-    }
-    return true;
-}
 
 // The ALD name prefix, from the scenario archive: RanceSA.ALD gives "Rance".
 static bool find_prefix(S3 *s) {
@@ -23,8 +12,9 @@ static bool find_prefix(S3 *s) {
     struct dirent *e;
     bool found = false;
     while ((e = readdir(d))) {
-        if (ends_with_nocase(e->d_name, "SA.ALD")) {
-            size_t n = strlen(e->d_name) - 6;
+        size_t len = strlen(e->d_name);
+        if (len >= 6 && strcasecmp(e->d_name + len - 6, "SA.ALD") == 0) {
+            size_t n = len - 6;
             if (n >= sizeof s->prefix) continue;
             memcpy(s->prefix, e->d_name, n);
             s->prefix[n] = 0;
@@ -41,10 +31,8 @@ static void defaults(S3 *s) {
     s->fontSize = 16;
     s->menuFontSize = 16;
     s->lineSpace = 2;
-    s->fontWeight = 7;
-    s->msgColor = s->menuColor = s->menuFrame = s->msgFrame = s->hitColor = 255;
+    s->msgColor = s->menuColor = s->menuFrame = s->msgFrame = 255;
     s->menuBg = s->msgBg = 0;
-    s->menuSelColor = 255;
     s->palBank = 1;
     s->msgClearOnSelect = true;
     s->pcMode = 7;
@@ -123,11 +111,6 @@ VNS3 *vns3_open(const VNS3Config *config, char *err, size_t errSize) {
 void vns3_close(VNS3 *s3) {
     S3 *s = (S3 *)s3;
     if (!s) return;
-    if (s->trace && s->dib.p8) {
-        int i = s->dib.p8[(size_t)20 * s->dib.w + 20];
-        s3_log(s, "wait %d menus %d pc %d:%x", s->wait, s->menuCount, s->page, s->pc);
-        s3_log(s, "pixel 20,20: index %d pal %d,%d,%d shown %d,%d,%d", i, s->pal[i][0], s->pal[i][1], s->pal[i][2], s->shownPal[i][0], s->shownPal[i][1], s->shownPal[i][2]);
-    }
     s3_audio_free(s);
     s3_font_close(s);
     s3_unitmap_free(s);
@@ -147,7 +130,7 @@ void vns3_close(VNS3 *s3) {
     free(s->dib.p8);
     free(s->dib.p32);
     free(s->screen);
-    free(s->menuSave);
+    free(s->menuUnder.px);
     for (int i = 0; i < 101; i++) free(s->msgUnder[i].px);
     if (s->log) fclose(s->log);
     free(s->gameDir);

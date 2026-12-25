@@ -222,30 +222,25 @@ def _creates(args, kwargs):
         return False
 
 
-def open(file, *args, **kwargs):
+def _open_path(original, file, args, kwargs):
     # A file descriptor, as os.fdopen passes, has no name to resolve.
     if _creates(args, kwargs) and not isinstance(file, descriptor_types):
         real = resolve(file)
         new = not _exists(real)
-        result = _open(real, *args, **kwargs)
+        result = original(real, *args, **kwargs)
         # Only a new file changes the folder's names. Rewriting one keeps the folder's listing.
         if new:
             _changed(real)
         return result
-    return _retry(_open, file, args, kwargs)
+    return _retry(original, file, args, kwargs)
+
+
+def open(file, *args, **kwargs):
+    return _open_path(_open, file, args, kwargs)
 
 
 def io_open(file, *args, **kwargs):
-    # A file descriptor, as os.fdopen passes, has no name to resolve.
-    if _creates(args, kwargs) and not isinstance(file, descriptor_types):
-        real = resolve(file)
-        new = not _exists(real)
-        result = _io_open(real, *args, **kwargs)
-        # Only a new file changes the folder's names. Rewriting one keeps the folder's listing.
-        if new:
-            _changed(real)
-        return result
-    return _retry(_io_open, file, args, kwargs)
+    return _open_path(_io_open, file, args, kwargs)
 
 
 def stat(path, *args, **kwargs):
@@ -264,25 +259,23 @@ def scandir(path="."):
     return _retry(_scandir, path, (), {})
 
 
-def remove(path, *args, **kwargs):
-    result = _retry(_remove, path, args, kwargs)
+def _remove_path(original, path, args, kwargs):
+    result = _retry(original, path, args, kwargs)
     if not _at_descriptor(kwargs):
         _changed(resolve(path))
     return result
+
+
+def remove(path, *args, **kwargs):
+    return _remove_path(_remove, path, args, kwargs)
 
 
 def unlink(path, *args, **kwargs):
-    result = _retry(_unlink, path, args, kwargs)
-    if not _at_descriptor(kwargs):
-        _changed(resolve(path))
-    return result
+    return _remove_path(_unlink, path, args, kwargs)
 
 
 def rmdir(path, *args, **kwargs):
-    result = _retry(_rmdir, path, args, kwargs)
-    if not _at_descriptor(kwargs):
-        _changed(resolve(path))
-    return result
+    return _remove_path(_rmdir, path, args, kwargs)
 
 
 def _destination(real_src, dst):
@@ -294,24 +287,22 @@ def _destination(real_src, dst):
     return real
 
 
-def rename(src, dst, *args, **kwargs):
+def _rename_path(original, src, dst, args, kwargs):
     if _at_descriptor(kwargs):
-        return _rename(src, dst, *args, **kwargs)
+        return original(src, dst, *args, **kwargs)
     real_src = resolve(src)
     real_dst = _destination(real_src, dst)
-    result = _rename(real_src, real_dst, *args, **kwargs)
+    result = original(real_src, real_dst, *args, **kwargs)
     _changed(real_src, real_dst)
     return result
+
+
+def rename(src, dst, *args, **kwargs):
+    return _rename_path(_rename, src, dst, args, kwargs)
 
 
 def replace(src, dst, *args, **kwargs):
-    if _at_descriptor(kwargs):
-        return _replace(src, dst, *args, **kwargs)
-    real_src = resolve(src)
-    real_dst = _destination(real_src, dst)
-    result = _replace(real_src, real_dst, *args, **kwargs)
-    _changed(real_src, real_dst)
-    return result
+    return _rename_path(_replace, src, dst, args, kwargs)
 
 
 def mkdir(path, *args, **kwargs):

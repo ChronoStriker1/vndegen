@@ -12,6 +12,46 @@
 
 namespace wolf {
 
+namespace {
+
+int typeByName(const Database &db, const std::string &name) {
+    int type = -1;
+    for (size_t i = 0; i < db.types.size(); i++)
+        if (db.types[i].name == name) type = int(i);
+    return type;
+}
+
+void growRows(DatabaseType &dt, int targetRow) {
+    if (int(dt.rows.size()) > targetRow) return;
+    size_t numbers = 0, strings = 0;
+    for (size_t f = 0; f < dt.fieldKinds.size(); f++) (dt.isString(f) ? strings : numbers)++;
+    while (int(dt.rows.size()) <= targetRow) {
+        DatabaseType::Row r;
+        r.numbers.assign(numbers, 0);
+        r.strings.assign(strings, "");
+        dt.rows.push_back(std::move(r));
+    }
+}
+
+int32_t applyOperator(int op, int32_t cur, int32_t v) {
+    switch (op) {
+        case 0x00: return v;
+        case 0x10: return cur + v;
+        case 0x20: return cur - v;
+        case 0x30: return cur * v;
+        case 0x40: return v ? cur / v : cur;
+        case 0x50: return v ? cur % v : cur;
+        case 0x60: return std::max(cur, v);
+        case 0x70: return std::min(cur, v);
+        default: return cur;
+    }
+}
+
+constexpr std::array<std::pair<uint32_t, Key>, 7> kBasicKeyBits = {{{0x01, KeyConfirm}, {0x02, KeyCancel}, {0x04, KeySub},
+    {0x10, KeyDown}, {0x20, KeyLeft}, {0x40, KeyRight}, {0x80, KeyUp}}};
+
+}  // namespace
+
 const CommonEvent *Game::commonById(int id) const {
     if (id >= 0 && id < int(commons_.size()) && commons_[id].id == id) return &commons_[id];
     for (auto &e : commons_)
@@ -64,11 +104,7 @@ void Game::databaseCommand(Thread &t, const Command &c) {
             if (rowName(typeIndex, r) == n) return r;
         return -1;
     };
-    int type = byName & 0x01 ? -1 : value(c.arg(0), t);
-    if (byName & 0x01) {
-        for (size_t i = 0; i < db.types.size(); i++)
-            if (db.types[i].name == c.str(1)) type = int(i);
-    }
+    int type = byName & 0x01 ? typeByName(db, c.str(1)) : value(c.arg(0), t);
     int row = value(c.arg(1), t), field = value(c.arg(2), t);
     DatabaseType *dt = type >= 0 && type < int(db.types.size()) ? &db.types[type] : nullptr;
     // The command's strings are the text to write, then the type, row and field names.
@@ -139,14 +175,7 @@ void Game::databaseCommand(Thread &t, const Command &c) {
             return;
         }
         // Writing past the end adds rows, as the editor's database grows.
-        size_t numbers = 0, strings = 0;
-        for (size_t f = 0; f < dt->fieldKinds.size(); f++) (dt->isString(f) ? strings : numbers)++;
-        while (int(dt->rows.size()) <= row) {
-            DatabaseType::Row r;
-            r.numbers.assign(numbers, 0);
-            r.strings.assign(strings, "");
-            dt->rows.push_back(std::move(r));
-        }
+        growRows(*dt, row);
     }
     DatabaseType::Row &r = dt->rows[row];
     size_t slot = dt->slot(field);
@@ -168,31 +197,11 @@ void Game::databaseCommand(Thread &t, const Command &c) {
     int32_t &cell = r.numbers[slot];
     if (read) {
         int32_t cur = op ? readVar(target, t) : 0;
-        int32_t v = cell;
-        switch (op) {
-            case 0x00: cur = v; break;
-            case 0x10: cur += v; break;
-            case 0x20: cur -= v; break;
-            case 0x30: cur *= v; break;
-            case 0x40: cur = v ? cur / v : cur; break;
-            case 0x50: cur = v ? cur % v : cur; break;
-            case 0x60: cur = std::max(cur, v); break;
-            case 0x70: cur = std::min(cur, v); break;
-        }
-        writeVar(target, cur, t);
+        writeVar(target, applyOperator(op, cur, cell), t);
         return;
     }
     int32_t v = leftCode == 1 ? target : value(target, t);
-    switch (op) {
-        case 0x00: cell = v; break;
-        case 0x10: cell += v; break;
-        case 0x20: cell -= v; break;
-        case 0x30: cell *= v; break;
-        case 0x40: cell = v ? cell / v : cell; break;
-        case 0x50: cell = v ? cell % v : cell; break;
-        case 0x60: cell = std::max(cell, v); break;
-        case 0x70: cell = std::min(cell, v); break;
-    }
+    cell = applyOperator(op, cell, v);
 }
 
 namespace {
@@ -246,12 +255,7 @@ std::vector<std::vector<std::string>> parseCsv(std::string_view text) {
 void Game::dbRowCommand(Thread &t, const Command &c) {
     uint32_t flags = uint32_t(c.arg(3));
     Database &db = *databaseKind((flags >> 8) & 0x0F);
-    int type = value(c.arg(0), t);
-    if (flags & 0x10000) {
-        type = -1;
-        for (size_t i = 0; i < db.types.size(); i++)
-            if (db.types[i].name == c.str(1)) type = int(i);
-    }
+    int type = flags & 0x10000 ? typeByName(db, c.str(1)) : value(c.arg(0), t);
     if (type < 0 || type >= int(db.types.size())) return;
     DatabaseType &dt = db.types[type];
     int row = value(c.arg(1), t), field = value(c.arg(2), t), other = value(c.arg(4), t);
@@ -326,17 +330,7 @@ void Game::xyCommand(Thread &t, const Command &c) {
         else if (rawY == -1) v = a && x >= 0 && x < int(a->size()) ? int32_t((*a)[x].size()) : 0;
         else if (a && x >= 0 && x < int(a->size()) && y >= 0 && y < int((*a)[x].size())) v = (*a)[x][y];
         int32_t cur = op ? readVar(target, t) : 0;
-        switch (op) {
-            case 0x00: cur = v; break;
-            case 0x10: cur += v; break;
-            case 0x20: cur -= v; break;
-            case 0x30: cur *= v; break;
-            case 0x40: cur = v ? cur / v : cur; break;
-            case 0x50: cur = v ? cur % v : cur; break;
-            case 0x60: cur = std::max(cur, v); break;
-            case 0x70: cur = std::min(cur, v); break;
-        }
-        writeVar(target, cur, t);
+        writeVar(target, applyOperator(op, cur, v), t);
         return;
     }
     if (rawX == -2) {
@@ -354,16 +348,7 @@ void Game::xyCommand(Thread &t, const Command &c) {
     if (y >= int(a[x].size())) a[x].resize(y + 1);
     int32_t v = leftCode == 1 ? target : value(target, t);
     int32_t &cell = a[x][y];
-    switch (op) {
-        case 0x00: cell = v; break;
-        case 0x10: cell += v; break;
-        case 0x20: cell -= v; break;
-        case 0x30: cell *= v; break;
-        case 0x40: cell = v ? cell / v : cell; break;
-        case 0x50: cell = v ? cell % v : cell; break;
-        case 0x60: cell = std::max(cell, v); break;
-        case 0x70: cell = std::min(cell, v); break;
-    }
+    cell = applyOperator(op, cell, v);
 }
 
 // Command 257 sorts columns of an XY array: from column field 1, as many as the value, by the number at Y field 2. The
@@ -422,12 +407,7 @@ void Game::csvCommand(Thread &t, const Command &c) {
     uint32_t flags = uint32_t(c.arg(3));
     Database &db = *databaseKind((flags >> 8) & 0x0F);
     bool write = ((flags >> 8) & 0xF0) == 0x10;
-    int type = value(c.arg(0), t);
-    if (flags & 0x10000) {
-        type = -1;
-        for (size_t i = 0; i < db.types.size(); i++)
-            if (db.types[i].name == c.str(1)) type = int(i);
-    }
+    int type = flags & 0x10000 ? typeByName(db, c.str(1)) : value(c.arg(0), t);
     if (type < 0 || type >= int(db.types.size())) return;
     DatabaseType &dt = db.types[type];
     int firstRow = value(c.arg(1), t), firstField = value(c.arg(2), t), count = value(c.arg(4), t);
@@ -478,18 +458,11 @@ void Game::csvCommand(Thread &t, const Command &c) {
         return;
     }
     auto rows = parseCsv(decodeTextFile(text));
-    size_t numbers = 0, strings = 0;
-    for (size_t f = 0; f < dt.fieldKinds.size(); f++) (dt.isString(f) ? strings : numbers)++;
     // The first row names the fields. The rest fill the rows from firstRow, as many as the command says and the file has.
     for (int i = 0; i < count && size_t(i) + 1 < rows.size(); i++) {
         if (int64_t(firstRow) + i >= std::max(kMaxDatabaseRows, int(dt.rows.size()))) break;
         int r = firstRow + i;
-        while (int(dt.rows.size()) <= r) {
-            DatabaseType::Row added;
-            added.numbers.assign(numbers, 0);
-            added.strings.assign(strings, "");
-            dt.rows.push_back(std::move(added));
-        }
+        growRows(dt, r);
         const auto &cells = rows[size_t(i) + 1];
         for (size_t col = 0; col < cells.size() && firstField + col < dt.fieldKinds.size(); col++) {
             size_t f = firstField + col;
@@ -526,12 +499,6 @@ void Game::setVariablePlus(Thread &t, const Command &c) {
             case 6: v = int(std::lround((a->chara.x + 0.5) * tile - cameraX_)); break;
             case 7: v = int(std::lround((a->chara.y + 1) * tile - cameraY_)); break;
             case 8: v = a->chara.shadow; break;
-            case 9: {
-                uint32_t f = tileFlags(a->tx(), a->ty());
-                (void)f;
-                v = 0;
-                break;
-            }
             case 10: {
                 v = -1;
                 for (auto &e : events_)
@@ -661,21 +628,9 @@ void Game::setVariablePlus(Thread &t, const Command &c) {
         return;
     }
     int32_t cur = assign ? readVar(target, t) : 0;
-    switch (assign) {
-        case 0: cur = v; break;
-        case 1: cur += v; break;
-        case 2: cur -= v; break;
-        case 3: cur *= v; break;
-        case 4: cur = v ? cur / v : cur; break;
-        case 5: cur = v ? cur % v : cur; break;
-        case 6: cur = std::max(cur, v); break;
-        case 7: cur = std::min(cur, v); break;
-        case 8: cur = std::abs(v); break;
-    }
+    cur = assign == 8 ? std::abs(v) : applyOperator(assign << 4, cur, v);
     writeVar(target, cur, t);
 }
-
-uint32_t Game::keysNow() const { return input_.held; }
 
 // Builds this frame's input from the host's and from what command 125 pressed last frame. Input a game turned off with
 // command 126 counts as not there, except what command 125 presses. The manual's key input page says auto input of
@@ -749,9 +704,7 @@ void Game::autoInput(Thread &t, const Command &c) {
     uint32_t flags = uint32_t(c.arg(0));
     switch (flags >> 24) {
         case 0x00: {
-            static const std::array<std::pair<uint32_t, Key>, 7> bits = {{{0x01, KeyConfirm}, {0x02, KeyCancel}, {0x04, KeySub},
-                {0x10, KeyDown}, {0x20, KeyLeft}, {0x40, KeyRight}, {0x80, KeyUp}}};
-            for (auto [bit, key] : bits)
+            for (auto [bit, key] : kBasicKeyBits)
                 if (flags & bit) autoKeys_ |= key;
             break;
         }
@@ -804,9 +757,7 @@ void Game::keyControl(Thread &t, const Command &c) {
         }
         return;
     }
-    static const std::array<std::pair<uint32_t, Key>, 7> bits = {{{0x01, KeyConfirm}, {0x02, KeyCancel}, {0x04, KeySub},
-        {0x10, KeyDown}, {0x20, KeyLeft}, {0x40, KeyRight}, {0x80, KeyUp}}};
-    for (auto [bit, key] : bits)
+    for (auto [bit, key] : kBasicKeyBits)
         if (flags & bit) basicControl_[std::countr_zero(uint32_t(key))] = mode;
 }
 
@@ -857,7 +808,7 @@ bool Game::keyInput(Thread &t, const Command &c) {
     // see that key still held and close again (Clumsy Witch Seris). Bit 0x40000 reports how long it has been held.
     bool fresh = wait || (flags & 0x20000);
     bool heldTime = flags & 0x40000;
-    uint32_t keys = fresh ? input_.pressed : keysNow();
+    uint32_t keys = fresh ? input_.pressed : input_.held;
     int32_t v = 0;
     uint32_t usedMouse = 0;
     if (kind == 0 && heldTime) {

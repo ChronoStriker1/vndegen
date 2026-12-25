@@ -7,7 +7,7 @@
 enum { HOST_KEY_COUNT = 512 };
 
 typedef struct {
-    char *gameIni, *saveDir, *logPath, *soundFont, *fallbackSoundFont;
+    char *gameIni, *saveDir;
     char **rtps;
     int rtpCount;
 } HostLaunch;
@@ -16,7 +16,6 @@ typedef struct {
     bool keys[HOST_KEY_COUNT]; // by libretro key code
     float mouseX, mouseY;      // 0..1 over the frame
     bool mouse[3];
-    float wheel;               // notches since the last read
 } HostInput;
 
 // Runs one game on the game thread, from Game.ini to its end. Defined by the Ruby side (game.c).
@@ -29,7 +28,6 @@ bool host_copy_frame(Image *out);
 // Waits for the next frame without handing one over, as a frozen screen does.
 bool host_wait_frame(void);
 bool host_wait_frame_locked(void);
-bool host_stop_requested(void);
 void host_set_frame_rate(int rate);
 // Drops frames owed from a slow stretch, for Graphics.frame_reset.
 void host_frame_reset(void);

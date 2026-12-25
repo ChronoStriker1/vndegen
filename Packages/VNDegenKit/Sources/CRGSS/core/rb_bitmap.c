@@ -3,7 +3,6 @@
 
 #include <ruby/encoding.h>
 
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -141,7 +140,7 @@ static FontRequest font_request(RbFont *f, VALUE *holder, const char **names, in
         VALUE name = rb_ary_entry(list, i);
         if (RB_TYPE_P(name, T_STRING)) names[count++] = StringValueCStr(name);
     }
-    return (FontRequest){count ? names[0] : NULL, names, count, f->size, f->bold, f->italic};
+    return (FontRequest){names, count, f->size, f->bold, f->italic};
 }
 
 // MARK: Bitmap
@@ -187,8 +186,6 @@ VALUE rgss_bitmap_wrap_image(Image image) {
     rb_gc_adjust_memory_usage((ssize_t)image.w * image.h * 4);
     return v;
 }
-
-static void changed(RbBitmap *b) { b->b.generation++; }
 
 static VALUE bitmap_initialize(int argc, VALUE *argv, VALUE self) {
     rb_check_arity(argc, 1, 2);
@@ -244,7 +241,6 @@ static VALUE bitmap_blt(int argc, VALUE *argv, VALUE self) {
     RbBitmap *b = rgss_bitmap(self), *src = rgss_bitmap(argv[2]);
     int opacity = argc > 4 ? NUM2INT(argv[4]) : 255;
     image_blt(&b->b.image, NUM2INT(argv[0]), NUM2INT(argv[1]), &src->b.image, rgss_rect(argv[3])->r, opacity);
-    changed(b);
     return self;
 }
 
@@ -253,7 +249,6 @@ static VALUE bitmap_stretch_blt(int argc, VALUE *argv, VALUE self) {
     RbBitmap *b = rgss_bitmap(self), *src = rgss_bitmap(argv[1]);
     int opacity = argc > 3 ? NUM2INT(argv[3]) : 255;
     image_stretch_blt(&b->b.image, rgss_rect(argv[0])->r, &src->b.image, rgss_rect(argv[2])->r, opacity);
-    changed(b);
     return self;
 }
 
@@ -279,7 +274,6 @@ static VALUE bitmap_fill_rect(int argc, VALUE *argv, VALUE self) {
     int used = area_args(argc, argv, &r);
     if (argc != used + 1) rb_raise(rb_eArgError, "wrong number of arguments");
     image_fill(&b->b.image, r, pixel_of(argv[used]));
-    changed(b);
     return self;
 }
 
@@ -290,14 +284,12 @@ static VALUE bitmap_gradient_fill_rect(int argc, VALUE *argv, VALUE self) {
     if (argc < used + 2 || argc > used + 3) rb_raise(rb_eArgError, "wrong number of arguments");
     bool vertical = argc > used + 2 && RTEST(argv[used + 2]);
     image_gradient(&b->b.image, r, pixel_of(argv[used]), pixel_of(argv[used + 1]), vertical);
-    changed(b);
     return self;
 }
 
 static VALUE bitmap_clear(VALUE self) {
     RbBitmap *b = rgss_bitmap(self);
     memset(b->b.image.px, 0, (size_t)b->b.image.w * b->b.image.h * 4);
-    changed(b);
     return self;
 }
 
@@ -306,7 +298,6 @@ static VALUE bitmap_clear_rect(int argc, VALUE *argv, VALUE self) {
     IRect r;
     if (area_args(argc, argv, &r) != argc) rb_raise(rb_eArgError, "wrong number of arguments");
     image_fill(&b->b.image, r, 0);
-    changed(b);
     return self;
 }
 
@@ -323,7 +314,6 @@ static VALUE bitmap_set_pixel(VALUE self, VALUE vx, VALUE vy, VALUE color) {
     int x = NUM2INT(vx), y = NUM2INT(vy);
     if (x >= 0 && y >= 0 && x < b->b.image.w && y < b->b.image.h) {
         b->b.image.px[(size_t)y * b->b.image.w + x] = pixel_of(color);
-        changed(b);
     }
     return self;
 }
@@ -331,21 +321,18 @@ static VALUE bitmap_set_pixel(VALUE self, VALUE vx, VALUE vy, VALUE color) {
 static VALUE bitmap_hue_change(VALUE self, VALUE hue) {
     RbBitmap *b = rgss_bitmap(self);
     image_hue_change(&b->b.image, NUM2INT(hue));
-    changed(b);
     return self;
 }
 
 static VALUE bitmap_blur(VALUE self) {
     RbBitmap *b = rgss_bitmap(self);
     image_blur(&b->b.image);
-    changed(b);
     return self;
 }
 
 static VALUE bitmap_radial_blur(VALUE self, VALUE angle, VALUE division) {
     RbBitmap *b = rgss_bitmap(self);
     image_radial_blur(&b->b.image, NUM2INT(angle), NUM2INT(division));
-    changed(b);
     return self;
 }
 
@@ -364,15 +351,7 @@ static void put_mask(Image *img, IRect clip, const uint8_t *mask, int mw, int mh
             int sx = drawW == mw ? col : col * mw / drawW;
             int coverage = mask[row * mw + sx];
             if (!coverage) continue;
-            int alpha = coverage * ca / 255;
-            if (alpha <= 0) continue;
-            Pixel d = out[tx];
-            int da = px_a(d);
-            int outA = alpha + da * (255 - alpha) / 255;
-            if (outA <= 0) continue;
-            int dw = da * (255 - alpha) / 255;
-            out[tx] = px_make((px_r(color) * alpha + px_r(d) * dw) / outA, (px_g(color) * alpha + px_g(d) * dw) / outA,
-                              (px_b(color) * alpha + px_b(d) * dw) / outA, outA);
+            out[tx] = blend_over(out[tx], color, coverage * ca / 255);
         }
     }
 }
@@ -415,8 +394,8 @@ static VALUE bitmap_draw_text(int argc, VALUE *argv, VALUE self) {
     const char *names[16];
     FontRequest request = font_request(f, &holder, names, 16);
     uint8_t *mask;
-    int mw, mh, ascent;
-    if (!text_render(&request, StringValueCStr(str), &mask, &mw, &mh, &ascent)) return self;
+    int mw, mh;
+    if (!text_render(&request, StringValueCStr(str), &mask, &mw, &mh)) return self;
     int textW, textH;
     text_size(&request, StringValueCStr(str), &textW, &textH);
     // Text wider than the box is squeezed to fit, down to 60 percent of its width.
@@ -447,7 +426,6 @@ static VALUE bitmap_draw_text(int argc, VALUE *argv, VALUE self) {
     free(mask);
     RB_GC_GUARD(holder);
     RB_GC_GUARD(str);
-    changed(b);
     return self;
 }
 

@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "bytereader.h"
 #include "opcodes.h"
 #include "vm.h"
 
@@ -48,35 +49,6 @@ struct Out {
     void str(const std::string &s) { b.insert(b.end(), s.begin(), s.end()); b.push_back(0); }
 };
 
-struct In {
-    const std::vector<uint8_t> &b;
-    size_t i = 0;
-    bool bad = false;
-    uint32_t u32() {
-        if (i + 4 > b.size()) { bad = true; i = b.size(); return 0; }
-        uint32_t v;
-        std::memcpy(&v, b.data() + i, 4);
-        i += 4;
-        return v;
-    }
-    int32_t i32() { return int32_t(u32()); }
-    // A count of items at least `size` bytes each, bounded by the bytes left so damage can't ask for a huge
-    // allocation.
-    uint32_t count(size_t size) {
-        uint32_t n = u32();
-        if (n > (b.size() - i) / size) { bad = true; i = b.size(); return 0; }
-        return n;
-    }
-    std::string str() {
-        size_t j = i;
-        while (j < b.size() && b[j]) j++;
-        if (j >= b.size()) { bad = true; i = b.size(); return {}; }
-        std::string s(reinterpret_cast<const char *>(b.data() + i), j - i);
-        i = j + 1;
-        return s;
-    }
-};
-
 int32_t arrayTypeOf(int32_t elemType) {
     switch (elemType) {
     case T_INT: return T_ARRAY_INT;
@@ -88,18 +60,6 @@ int32_t arrayTypeOf(int32_t elemType) {
     case 55: return 58;
     case 63: return 67;
     default: return T_ARRAY_INT;
-    }
-}
-int32_t elemTypeOf(int32_t arrayType) {
-    switch (arrayType) {
-    case T_ARRAY_FLOAT: return T_FLOAT;
-    case T_ARRAY_STRING: return T_STRING;
-    case T_ARRAY_STRUCT: return T_STRUCT;
-    case T_ARRAY_BOOL: return T_BOOL;
-    case T_ARRAY_FUNCTYPE: return T_FUNCTYPE;
-    case 58: return 55;
-    case 67: return 63;
-    default: return T_INT;
     }
 }
 
@@ -294,7 +254,7 @@ std::vector<uint8_t> VM::resumeSnapshot(const std::string &key, uint32_t resumeI
 }
 
 bool VM::resumeRestore(const std::vector<uint8_t> &data, const std::string &key, std::string &error) {
-    In in{data};
+    ByteReader in{data};
     if (data.size() < 8 || std::memcmp(data.data(), "RSM", 4) != 0) { error = "not a resume save"; return false; }
     in.i = 4;
     uint32_t version = in.u32();
@@ -399,7 +359,7 @@ bool VM::resumeRestore(const std::vector<uint8_t> &data, const std::string &key,
         case 3: {
             page->kind = PageKind::Array;
             in.u32();
-            page->elemType = elemTypeOf(in.i32());
+            page->elemType = arrayElem(in.i32());
             std::string sname = in.str();
             page->elemStruct = sname.empty() ? -1 : ain.findStruct(sname);
             page->rank = in.i32();

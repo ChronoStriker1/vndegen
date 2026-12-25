@@ -64,6 +64,7 @@ int main(int argc, char **argv) {
         double d = std::chrono::duration<double, std::milli>(t2 - t1).count();
         if (slowMs > 0 && u + d > slowMs) std::printf("slow frame %ld update %.1f ms draw %.1f ms\n", frameNo, u, d);
         frameNo++;
+        return std::pair{u, d};
     };
     auto run = [&](int n) {
         for (int i = 0; i < n; i++) step(0, {});
@@ -199,19 +200,9 @@ int main(int argc, char **argv) {
             ss >> n;
             std::vector<double> updates, draws;
             for (int i = 0; i < n; i++) {
-                Input in;
-                in.held = held;
-                in.keysHeld = heldCodes;
-                in.mouseX = mouseX;
-                in.mouseY = mouseY;
-                auto t0 = std::chrono::steady_clock::now();
-                game.update(in);
-                auto t1 = std::chrono::steady_clock::now();
-                renderer.draw(frame);
-                auto t2 = std::chrono::steady_clock::now();
-                frameNo++;
-                updates.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
-                draws.push_back(std::chrono::duration<double, std::milli>(t2 - t1).count());
+                auto [u, d] = step(0, {});
+                updates.push_back(u);
+                draws.push_back(d);
             }
             auto report = [](const char *name, std::vector<double> v) {
                 double sum = 0;

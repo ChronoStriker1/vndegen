@@ -1,9 +1,10 @@
 #include "maprender.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
-#include <string_view>
+#include <cstring>
+#include <strings.h>
+#include <utility>
 #include <vector>
 
 namespace wolf {
@@ -29,11 +30,17 @@ Blend blendFor(int blend) {
     }
 }
 
+std::pair<int, int> directionRowBlock(int direction, bool eight) {
+    static constexpr int eightRows[10] = {0, 0, 0, 1, 1, 0, 2, 2, 3, 3};
+    static constexpr int fourRows[10] = {0, 1, 0, 2, 1, 0, 2, 1, 3, 2};
+    int d = direction >= 1 && direction <= 9 ? direction : 2;
+    bool diagonal = d == 1 || d == 3 || d == 7 || d == 9;
+    return {eight ? eightRows[d] : fourRows[d], eight && diagonal ? 1 : 0};
+}
+
 }  // namespace
 
 MapRenderer::MapRenderer(ImageCache &images, const Game &game) : images_(images), game_(game) {}
-
-uint32_t MapRenderer::tileFlags(const Tileset &ts, int32_t value) const { return tilePassability(ts, value); }
 
 void MapRenderer::drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int x, int y, const DrawOptions &o) {
     int tile = game_.tileSize();
@@ -65,9 +72,7 @@ void MapRenderer::drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int
     }
 }
 
-// A character image holds one cell per animation pattern across and per direction down: down, left, right and
-// up, then down-left, down-right, up-left and up-right when the game uses eight-direction images. A cell is drawn
-// centred on its tile horizontally with its bottom on the tile's bottom edge.
+// A cell is drawn centred on its tile horizontally with its bottom on the tile's bottom edge.
 void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Character &c, int camX, int camY) {
     if (c.opacity <= 0) return;
     int tile = game_.tileSize();
@@ -81,16 +86,11 @@ void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Charact
     }
     BitmapPtr img = images_.get(c.graphic);
     if (img->empty()) return;
-    const auto &settings = game_.gameDat().settings;
-    bool eight = settings.size() > 1 && settings[1] == 8;
-    int patterns = settings.size() > 7 && settings[7] == 5 ? 5 : 3;
-    auto endsWith = [&](std::string_view tail) {
-        if (c.graphic.size() < tail.size()) return false;
-        for (size_t i = 0; i < tail.size(); i++)
-            if (std::toupper(static_cast<unsigned char>(c.graphic[c.graphic.size() - tail.size() + i])) !=
-                std::toupper(static_cast<unsigned char>(tail[i])))
-                return false;
-        return true;
+    bool eight = game_.gameDat().eightDirections();
+    int patterns = game_.gameDat().characterPatterns();
+    auto endsWith = [&](const char *tail) {
+        size_t n = std::strlen(tail);
+        return c.graphic.size() >= n && strcasecmp(c.graphic.c_str() + c.graphic.size() - n, tail) == 0;
     };
     int stops = endsWith("TX.png") ? patterns : endsWith("T.png") ? 1 : 0;
     int perBlock = patterns + stops;
@@ -98,18 +98,7 @@ void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Charact
     // right, up left and up right (the manual's material page).
     int cellW = img->w / (eight ? perBlock * 2 : perBlock), cellH = img->h / 4;
     if (cellW <= 0 || cellH <= 0) return;
-    int row, block = 0;
-    switch (c.direction) {
-        case 4: row = 1; break;
-        case 6: row = 2; break;
-        case 8: row = 3; break;
-        // Four-direction images show diagonal movement with the side views.
-        case 1: row = eight ? 0 : 1; block = eight; break;
-        case 3: row = eight ? 1 : 2; block = eight; break;
-        case 7: row = eight ? 2 : 1; block = eight; break;
-        case 9: row = eight ? 3 : 2; block = eight; break;
-        default: row = 0; break;
-    }
+    auto [row, block] = directionRowBlock(c.direction, eight);
     int pattern = std::clamp(c.pattern, 0, patterns - 1);
     int col = stops == 0 ? pattern : c.moving ? stops + pattern : stops == 1 ? 0 : pattern;
     col += block * perBlock;
@@ -132,13 +121,9 @@ void drawFog(Canvas &canvas, const Bitmap &image, const Fog &fog, int camX, int 
 
 ShadowRects shadowRects(int imageW, int imageH, bool eight, int patterns, int direction, int pattern, int tile, int tileX,
                         int tileY) {
-    static constexpr int eightRows[10] = {0, 0, 0, 1, 1, 0, 2, 2, 3, 3};
-    static constexpr int fourRows[10] = {0, 1, 0, 2, 1, 0, 2, 1, 3, 2};
-    int d = direction >= 1 && direction <= 9 ? direction : 2;
-    bool diagonal = d == 1 || d == 3 || d == 7 || d == 9;
+    auto [row, block] = directionRowBlock(direction, eight);
     int cellW = imageW / (eight ? patterns * 2 : patterns), cellH = imageH / 4;
-    int col = std::clamp(pattern, 0, patterns - 1) + (eight && diagonal ? patterns : 0);
-    int row = eight ? eightRows[d] : fourRows[d];
+    int col = std::clamp(pattern, 0, patterns - 1) + block * patterns;
     return {{col * cellW, row * cellH, cellW, cellH}, tileX + (tile - cellW) / 2, tileY + tile - cellH};
 }
 
@@ -148,9 +133,8 @@ void MapRenderer::drawShadow(Canvas &canvas, const Character &c, int camX, int c
     if (file.empty()) return;
     BitmapPtr img = images_.get(file);
     if (img->empty()) return;
-    const auto &settings = game_.gameDat().settings;
-    bool eight = settings.size() > 1 && settings[1] == 8;
-    int patterns = settings.size() > 7 && settings[7] == 5 ? 5 : 3;
+    bool eight = game_.gameDat().eightDirections();
+    int patterns = game_.gameDat().characterPatterns();
     int tile = game_.tileSize();
     ShadowRects r = shadowRects(img->w, img->h, eight, patterns, c.direction, c.pattern, tile,
                                 int(std::lround(c.x * tile)) - camX, int(std::lround(c.y * tile)) - camY);
@@ -192,7 +176,7 @@ void MapRenderer::draw(Canvas &canvas) {
                 int32_t v = map->tile(layer, tx, ty);
                 if (v <= 0 || v / 100000 == 1) continue;  // empty, or the empty autotile slot
                 int sx = tx * tile - camX, sy = ty * tile - camY;
-                uint32_t flags = tileFlags(ts, v);
+                uint32_t flags = tilePassability(ts, v);
                 if (flags & kAboveCharacters) above.push_back({v, sx, sy});
                 // After the characters standing on its row, before those below it.
                 else if (flags & kHideBehind) sprites.push_back({(ty + 1) * double(tile) + 0.5, nullptr, v, sx, sy});

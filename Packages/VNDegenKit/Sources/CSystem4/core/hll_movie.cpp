@@ -3,7 +3,6 @@
 // polls IsPlay. Behaviour read from how the games call them: the argument names and the game functions that wrap
 // the calls. The movie's sound is a stream in the mixer's music group, so the game's music volume applies to it.
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -30,9 +29,7 @@ std::string moviePath(const std::string &name) {
     fs::path dir = fs::path(path).parent_path();
     std::string found;
     for (auto &e : fs::directory_iterator(dir, ec)) {
-        std::string ext = e.path().extension().string();
-        for (char &ch : ext) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-        if (ext != ".alm") continue;
+        if (lowerAscii(e.path().extension().string()) != ".alm") continue;
         if (!found.empty()) return path;
         found = e.path().string();
     }

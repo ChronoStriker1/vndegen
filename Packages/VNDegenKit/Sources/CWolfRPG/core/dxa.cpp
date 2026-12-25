@@ -10,6 +10,12 @@
 
 namespace wolf {
 
+std::string upperAscii(std::string s) {
+    for (auto &c : s)
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+    return s;
+}
+
 namespace {
 
 // Wolf RPG Editor 2's key strings: up to 2.02a, 2.10, and 2.20 to 2.24.
@@ -162,12 +168,6 @@ std::optional<std::vector<uint8_t>> huffmanDecode(std::span<const uint8_t> src, 
         o = uint8_t(node);
     }
     return out;
-}
-
-std::string upperAscii(std::string s) {
-    for (auto &c : s)
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    return s;
 }
 
 std::string pathKey(const std::string &path) {
@@ -696,7 +696,6 @@ std::optional<std::vector<uint8_t>> Archive::read(const std::string &path) const
     auto it = entries_.find(pathKey(path));
     if (it == entries_.end()) return std::nullopt;
     const Entry &e = it->second;
-    // No file in the library comes near 512 MB, stored or unpacked; a larger claim is damage.
     if (e.stored > kFileLimit || e.size > kFileLimit) return std::nullopt;
     std::vector<uint8_t> stored(e.stored);
     if (!readImage(e.offset, stored.data(), stored.size())) return std::nullopt;

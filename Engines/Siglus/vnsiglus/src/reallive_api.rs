@@ -4,7 +4,7 @@ use std::ptr::{null, null_mut};
 
 use anyhow::{Context, Result, anyhow};
 use reallive::engine::{Engine, EngineOptions};
-use reallive::input::{Button, InputEvent, Key};
+use reallive::input::{Button, InputEvent};
 
 use super::{ENDED, FAILED, RUNNING, keys, report, text};
 
@@ -52,12 +52,8 @@ impl RealLiveGame {
     }
 }
 
-unsafe fn reallive<'a>(game: *mut RealLiveGame) -> Option<&'a mut RealLiveGame> {
-    unsafe { game.as_mut() }
-}
-
 pub(crate) unsafe extern "C" fn reallive_step(game: *mut RealLiveGame, elapsed_ms: u32) -> i32 {
-    let Some(game) = (unsafe { reallive(game) }) else { return FAILED };
+    let Some(game) = (unsafe { game.as_mut() }) else { return FAILED };
     if game.ended {
         return ENDED;
     }
@@ -87,13 +83,13 @@ pub(crate) unsafe extern "C" fn reallive_frame(game: *const RealLiveGame, width:
 }
 
 pub(crate) unsafe extern "C" fn reallive_pointer(game: *mut RealLiveGame, x: i32, y: i32) {
-    if let Some(game) = unsafe { reallive(game) } {
+    if let Some(game) = unsafe { game.as_mut() } {
         game.engine.machine.sys.input.mouse = (x, y);
     }
 }
 
 pub(crate) unsafe extern "C" fn reallive_button(game: *mut RealLiveGame, button: i32, down: i32) {
-    let Some(game) = (unsafe { reallive(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let button = match button {
         0 => Button::Left,
         1 => Button::Right,
@@ -103,7 +99,7 @@ pub(crate) unsafe extern "C" fn reallive_button(game: *mut RealLiveGame, button:
 }
 
 pub(crate) unsafe extern "C" fn reallive_wheel(game: *mut RealLiveGame, notches: i32) {
-    let Some(game) = (unsafe { reallive(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let button = if notches > 0 { Button::WheelUp } else { Button::WheelDown };
     for _ in 0..notches.unsigned_abs().min(16) {
         game.engine.input(InputEvent::Press(button));
@@ -111,13 +107,13 @@ pub(crate) unsafe extern "C" fn reallive_wheel(game: *mut RealLiveGame, notches:
 }
 
 pub(crate) unsafe extern "C" fn reallive_key(game: *mut RealLiveGame, virtual_key: i32, down: i32) {
-    let Some(game) = (unsafe { reallive(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let Some(key) = keys::reallive(virtual_key) else { return };
     game.engine.input(if down != 0 { InputEvent::KeyDown(key) } else { InputEvent::KeyUp(key) });
 }
 
 pub(crate) unsafe extern "C" fn reallive_text(game: *mut RealLiveGame, typed: *const c_char) {
-    if let (Some(game), Some(typed)) = (unsafe { reallive(game) }, unsafe { text(typed) }) {
+    if let (Some(game), Some(typed)) = (unsafe { game.as_mut() }, unsafe { text(typed) }) {
         game.engine.input(InputEvent::Text(typed));
     }
 }
@@ -127,7 +123,7 @@ pub(crate) unsafe extern "C" fn reallive_cursor_visible(game: *const RealLiveGam
 }
 
 pub(crate) unsafe extern "C" fn reallive_set_paused(game: *mut RealLiveGame, paused: i32) {
-    let Some(game) = (unsafe { reallive(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     if paused != 0 {
         game.save_global();
     }

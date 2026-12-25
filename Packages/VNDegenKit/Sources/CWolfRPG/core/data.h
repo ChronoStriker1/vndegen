@@ -51,22 +51,17 @@ struct CommonEvent {
     uint8_t numberArgCount = 0;
     uint8_t stringArgCount = 0;
     Commands commands;
-    std::vector<int32_t> numberArgDefaults;
-    std::array<std::string, 100> cselfNames;
-    std::string returnName;
     int32_t returnVariable = -1;
 };
 
 struct GameDat {
     Encoding encoding = Encoding::ShiftJIS;
     std::vector<uint8_t> settings;  // the byte settings block
-    std::string title, serial, encryptionKey;
+    std::string title;
     std::array<std::string, 4> fonts;  // base font and three sub fonts
     std::string startHeroGraphic;
-    std::string subtitle;
     int screenWidth = 0, screenHeight = 0;
     int editorVersion = 0;
-    std::vector<uint8_t> randoms;
     // Wolf's tile sizes are 16, 32, 40 and 48 pixels; anything else from a damaged file counts as 16.
     int tileSize() const {
         int t = settings.size() > 0 ? settings[0] : 16;
@@ -77,6 +72,8 @@ struct GameDat {
     bool halfSteps() const { return settings.size() > 9 && settings[9] == 0; }
     bool squareHitbox() const { return settings.size() > 8 && settings[8] != 0; }
     bool characterShadows() const { return settings.size() > 5 && settings[5] != 0; }
+    bool eightDirections() const { return settings.size() > 1 && settings[1] == 8; }
+    int characterPatterns() const { return settings.size() > 7 && settings[7] == 5 ? 5 : 3; }
 };
 
 constexpr int kMaxDatabaseRows = 100000;
@@ -88,7 +85,6 @@ struct DatabaseType {
     std::vector<uint32_t> fieldKinds;  // raw position words: kind 1 number, 2 string; low digits the slot
     std::vector<int32_t> defaults;
     uint32_t idMethod = 0;
-    // Each row holds the fields in their own order, numbers and strings together.
     struct Row {
         std::vector<int32_t> numbers;
         std::vector<std::string> strings;
@@ -139,10 +135,6 @@ struct Tileset {
     std::vector<std::string> autotileFiles;
     std::vector<uint8_t> tags;
     std::vector<uint32_t> passability;
-};
-
-struct MapTreeNode {
-    int32_t parent = -1;
 };
 
 // The passability word of a map tile value. Autotile slot 0 is the empty tile and slots 1 onwards are the tileset's

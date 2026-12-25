@@ -547,10 +547,8 @@ template <class F> void line(HllCall &c, bool writesAlpha, F f) {
             kHi = std::min(kHi, firstTrue(0, n, [&](int64_t k) { return at(a0, d, k) < 0; }) - 1);
         }
     }
-    for (int64_t k = kLo; k <= kHi; k++) {
-        int64_t x = at(x0, dx, k), y = at(y0, dy, k);
-        if (x >= 0 && y >= 0 && x < d->w && y < d->h) f(d->at(int(x), int(y)));
-    }
+    for (int64_t k = kLo; k <= kHi; k++)
+        f(d->at(int(at(x0, dx, k)), int(at(y0, dy, k))));
 }
 S4_HLL(DrawGraph, DrawLine) {
     uint8_t col[3] = {uint8_t(arg(c, 5)), uint8_t(arg(c, 6)), uint8_t(arg(c, 7))};

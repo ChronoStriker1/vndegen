@@ -69,7 +69,7 @@ final class GodotSession: EngineSession {
         // through the pause was released by setPaused, and its own release is then ignored.
         host.onKey = { [weak self] usage, pressed, text in
             guard let self, case .running = state, !paused else { return }
-            router.hostKey(usage, pressed: pressed, text: text).forEach(deliver)
+            router.hostKey(usage, pressed: pressed, text: text).forEach(engine.send)
         }
         host.onEvent = { [weak self] event in self?.send(event) }
     }
@@ -167,20 +167,16 @@ final class GodotSession: EngineSession {
         waiters.forEach { $0.resume() }
     }
 
-    private func deliver(_ input: GodotInput) {
-        engine.send(input)
-    }
-
     // MARK: EngineSession
 
     func send(_ event: ControllerEvent) {
         guard case .running = state else { return }
-        router.translate(event).forEach(deliver)
+        router.translate(event).forEach(engine.send)
     }
 
     func type(_ typed: TypedText) {
         guard case .running = state else { return }
-        router.type(typed).forEach(deliver)
+        router.type(typed).forEach(engine.send)
     }
 
     var cheats: (any CheatSession)? { godotCheats }
@@ -195,7 +191,7 @@ final class GodotSession: EngineSession {
     func setPaused(_ paused: Bool) {
         self.paused = paused
         guard case .running = state else { return }
-        if paused { router.releaseAll().forEach(deliver) }
+        if paused { router.releaseAll().forEach(engine.send) }
         engine.setPaused(paused)
         if !paused { host.takeFocus() }
     }

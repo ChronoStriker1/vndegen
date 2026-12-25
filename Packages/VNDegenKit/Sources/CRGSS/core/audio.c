@@ -41,7 +41,6 @@ typedef enum { KIND_OGG, KIND_MP3, KIND_WAV, KIND_MIDI } Kind;
 typedef struct {
     Kind kind;
     uint8_t *data;
-    size_t size;
     stb_vorbis *vorbis;
     drmp3 mp3;
     drwav wav;
@@ -129,7 +128,6 @@ static Stream *stream_open(uint8_t *data, size_t size, const char *name) {
         return NULL;
     }
     s->data = data;
-    s->size = size;
     s->frames = -1;
     if (has_prefix(data, size, "OggS")) {
         int error;

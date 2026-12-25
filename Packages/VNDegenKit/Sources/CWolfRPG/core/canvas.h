@@ -54,7 +54,7 @@ public:
         draw(src, {0, 0, src.w, src.h}, {x, y, float(src.w), float(src.h)}, o);
     }
     void drawQuad(const Bitmap &src, RectI from, const std::array<float, 8> &corners, const DrawOptions &o = {});
-    void fill(RectF to, uint8_t r, uint8_t g, uint8_t b, uint8_t a, Blend blend = Blend::Normal);
+    void fill(RectF to, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     // Multiplies every pixel's colour by r, g, b (0 to 2), as Wolf's change screen colour does.
     void tint(float r, float g, float b);
 

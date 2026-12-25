@@ -11,7 +11,6 @@
 #include <iterator>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 // k is the low byte of the file's adler32 in every scheme seen so far.
