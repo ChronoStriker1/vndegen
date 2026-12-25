@@ -364,10 +364,26 @@ static void test_battle_item_cure(void) {
     free_bare_battle(g);
 }
 
+static void test_encounter_seed(void) {
+    SG *a = bare_battle_game(), *b = bare_battle_game();
+    a->field.loaded = b->field.loaded = true;
+    a->field.map.id.b[0] = b->field.map.id.b[0] = 1;
+    a->clockMs = 100;
+    b->clockMs = 50000;
+    battle_encounter_tick(a);
+    battle_encounter_tick(b);
+    CHECK(battle_enc(a)->rng != battle_enc(b)->rng);
+    battle_seed(a, 77);
+    CHECK(battle_enc(a)->rng == 77);
+    free_bare_battle(a);
+    free_bare_battle(b);
+}
+
 int main(void) {
     test_formulas();
     test_stale_skill_cancel();
     test_battle_item_cure();
+    test_encounter_seed();
     const char *sacred = getenv("SG_SACRED"), *colette = getenv("SG_COLETTE");
     if (sacred) test_sacred(sacred);
     else printf("SG_SACRED not set: Sacred checks skipped\n");

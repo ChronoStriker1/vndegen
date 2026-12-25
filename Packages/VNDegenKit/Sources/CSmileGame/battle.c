@@ -1244,6 +1244,7 @@ void battle_seed(SG *g, u32 seed) {
     if (s < 0) return;
     registry[s].seed = seed;
     registry[s].seeded = true;
+    registry[s].enc.rng = seed;
     if (registry[s].b) registry[s].b->rng = seed;
 }
 
