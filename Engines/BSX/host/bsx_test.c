@@ -712,6 +712,56 @@ static void test_cmd_0x31_without_name_stops_all_bgv_loops(void) {
     rm_tree(dir);
 }
 
+static void test_deeply_nested_layout_terminates(void) {
+    char tmpl[] = "/tmp/bsx_layout_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    char deep[128];
+    for (int i = 0; i < 40; i++) deep[i] = '[';
+    deep[40] = '1';
+    for (int i = 0; i < 40; i++) deep[41 + i] = ']';
+    deep[81] = 0;
+    BsaItem dItems[] = {{"deep.txt", (const u8 *)deep, 81}};
+    char *dPath = bx_fmt("%s/define.bsa", dir);
+    write_bsa(dPath, dItems, 1);
+    free(dPath);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    LNode *n = bx_layout_load(b, "deep");
+    assert(n != NULL);
+    bx_layout_free(n);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -722,6 +772,7 @@ int main(void) {
     test_title_start_resets_dress_without_uaf();
     test_close_frees_thumb_and_anims();
     test_cmd_0x31_without_name_stops_all_bgv_loops();
+    test_deeply_nested_layout_terminates();
     printf("all bsx tests passed\n");
     return 0;
 }
