@@ -115,10 +115,7 @@ void vnipac_close(VNIPAC *n) {
     msg_clear(t);
     msg_reset();
     free(t->pendingText);
-    for (int i = 0; i < t->logCount; i++) {
-        free(t->logs[i].name);
-        free(t->logs[i].text);
-    }
+    log_clear(t);
     free(t->logs);
     for (int i = 0; i < t->vlistCount; i++) free(t->vlist[i].img);
     gfx_close(t);
@@ -269,7 +266,7 @@ static void handle_input(IP *t) {
 }
 
 static void tick(IP *t) {
-    if (t->clickMap) t->clk = gfx_click_at(t, t->mx, t->my);
+    if (t->clickMap) t->clk = rgb_at(t->clickMap, t->mx, t->my);
     handle_input(t);
     gfx_update(t);
     switch (t->wait) {

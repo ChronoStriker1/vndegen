@@ -272,11 +272,7 @@ static void cmd(IP *t, const char *s) {
     } else if (!strcmp(name, "INITGAME")) {
         memset(t->vf, 0, sizeof t->vf);
     } else if (!strcmp(name, "INITRIREKI")) {
-        for (int i = 0; i < t->logCount; i++) {
-            free(t->logs[i].name);
-            free(t->logs[i].text);
-        }
-        t->logCount = 0;
+        log_clear(t);
     } else if (!strcmp(name, "YURE")) {
         args_int(a, v, 2);
         t->shakeX = v[0];
@@ -341,7 +337,7 @@ static void cmd(IP *t, const char *s) {
         args_int(a, v, 4);
         Obj *o = v[0] >= 0 && v[0] < IP_OBJS ? &t->obj[v[0]] : NULL;
         int fx, fy, fw, fh, dx, dy;
-        if (o && o->img && t->work && frame_rect(o->img, o->animFrames, o->frame, &fx, &fy, &fw, &fh) && anim_pos(t, o, &dx, &dy))
+        if (o && o->img && t->work && frame_rect(o->img, o->animFrames, o->frame, &fx, &fy, &fw, &fh) && anim_pos(o, &dx, &dy))
             blit_part(t->work->px, t->work->w, t->work->h, o->img, fx, fy, fw, fh, dx + v[1], dy + v[2], clampi(v[3], 0, 255));
     } else if (!strcmp(name, "CHANGEW")) {
         if (t->work) {
@@ -384,7 +380,7 @@ static void sprite(IP *t, const char *s) {
         ip_log(t, "sprite command %c not handled", cmd);
         return;
     }
-    if (strlen(arg) == 1 && slot_of(arg[0]) >= 0 && (arg[0] == 'L' || arg[0] == 'C' || arg[0] == 'R')) {
+    if (strlen(arg) == 1 && (arg[0] == 'L' || arg[0] == 'C' || arg[0] == 'R')) {
         if (gfx_move_sprite(t, slot_of(arg[0]), p)) t->wait = W_MOVE;
         return;
     }

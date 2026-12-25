@@ -6,26 +6,6 @@
 
 static Image *sel;
 
-static bool find_rect(const Image *a, u32 rgb, int y0, int y1, int *x, int *y, int *w, int *h) {
-    if (!a) return false;
-    u32 want = (rgb >> 16 & 0xff) | (rgb & 0xff00) | (rgb & 0xff) << 16;
-    int minx = a->w, miny = a->h, maxx = -1, maxy = -1;
-    for (int j = y0 < 0 ? 0 : y0; j < (y1 > a->h ? a->h : y1); j++)
-        for (int i = 0; i < a->w; i++)
-            if ((a->px[(size_t)j * a->w + i] & 0xffffff) == want) {
-                if (i < minx) minx = i;
-                if (i > maxx) maxx = i;
-                if (j < miny) miny = j;
-                if (j > maxy) maxy = j;
-            }
-    if (maxx < 0) return false;
-    *x = minx;
-    *y = miny;
-    *w = maxx - minx + 1;
-    *h = maxy - miny + 1;
-    return true;
-}
-
 typedef struct WinButton {
     int id;
     int x, y, w, h;
@@ -35,8 +15,7 @@ typedef struct WinButton {
 static struct {
     bool loaded;
     Image *sheet, *map, *mask;
-    int textX, textY, textW, textH;
-    int plateX, plateY, plateW, plateH;
+    Rect text, plate;
     WinButton buttons[16];
     int count;
 } win;
@@ -47,24 +26,24 @@ static void win_load(IP *t) {
     win.sheet = image_load(t, PK_PARTS, "MesWindow");
     win.map = image_load(t, PK_PARTS, "MesWindowA");
     win.mask = image_load(t, PK_PARTS, "MesWindowB");
-    if (!find_rect(win.map, 0xffff00, 0, WIN_H, &win.textX, &win.textY, &win.textW, &win.textH)) {
-        win.textX = 48;
-        win.textY = 65;
-        win.textW = 657;
-        win.textH = 108;
-    }
-    if (!find_rect(win.map, 0xff00ff, WIN_H, 1 << 20, &win.plateX, &win.plateY, &win.plateW, &win.plateH)) {
-        win.plateX = 2;
-        win.plateY = 214;
-        win.plateW = 177;
-        win.plateH = 38;
-    }
+    win.text = (Rect){48, 65, 657, 108};
+    find_rect(win.map, 0xffff00, 0, WIN_H, &win.text);
+    win.plate = (Rect){2, 214, 177, 38};
+    find_rect(win.map, 0xff00ff, WIN_H, 1 << 20, &win.plate);
     for (int id = 0x60; id < 0x80 && win.count < 16; id++) {
-        int x, y, w, h, sx, sy, sw, sh;
-        if (!find_rect(win.map, (u32)id, 0, WIN_H, &x, &y, &w, &h)) continue;
-        if (!find_rect(win.map, 0xff00u | (u32)id, WIN_H, 1 << 20, &sx, &sy, &sw, &sh)) continue;
-        win.buttons[win.count++] = (WinButton){id, x, y, sw, sh, sx, sy};
+        Rect r, s;
+        if (!find_rect(win.map, (u32)id, 0, WIN_H, &r)) continue;
+        if (!find_rect(win.map, 0xff00u | (u32)id, WIN_H, 1 << 20, &s)) continue;
+        win.buttons[win.count++] = (WinButton){id, r.x, r.y, s.w, s.h, s.x, s.y};
     }
+}
+
+void log_clear(IP *t) {
+    for (int i = 0; i < t->logCount; i++) {
+        free(t->logs[i].name);
+        free(t->logs[i].text);
+    }
+    t->logCount = 0;
 }
 
 void msg_clear(IP *t) {
@@ -144,7 +123,7 @@ static bool opens_quote(u32 cp) { return cp == 0x300c || cp == 0x300e || cp == 0
 
 static int layout(IP *t, int *lineStart, int *lineEnd, int max) {
     int lines = 0, x = 0, start = 0;
-    int width = win.textW;
+    int width = win.text.w;
     int indent = t->msgLen && opens_quote(t->msgText[0]) ? t->pitch : 0;
     bool inRuby = false;
     for (int i = 0; i <= t->msgLen && lines < max; i++) {
@@ -212,14 +191,9 @@ static void blit_masked(IP *t, int sx, int sy, int w, int h, int dx, int dy, int
             int tx = dx + x, xx = sx + x;
             if (tx < 0 || tx >= t->W || xx < 0 || xx >= im->w) continue;
             u32 s = im->px[(size_t)yy * im->w + xx];
-            u32 a = s >> 24;
-            if (!a) continue;
-            if (m && xx < m->w && yy < m->h && (m->px[(size_t)yy * m->w + xx] & 0xff) > 0x80) a = a * (u32)alpha / 255;
-            u32 *d = &t->screen[(size_t)ty * t->W + tx], ia = 255 - a;
-            u32 r = ((s & 0xff) * a + (*d & 0xff) * ia) / 255;
-            u32 g = (((s >> 8) & 0xff) * a + ((*d >> 8) & 0xff) * ia) / 255;
-            u32 b = (((s >> 16) & 0xff) * a + ((*d >> 16) & 0xff) * ia) / 255;
-            *d = r | g << 8 | b << 16 | 0xff000000u;
+            int eff = m && xx < m->w && yy < m->h && (m->px[(size_t)yy * m->w + xx] & 0xff) > 0x80 ? alpha : 255;
+            u32 *d = &t->screen[(size_t)ty * t->W + tx];
+            *d = over(*d, s, eff);
         }
     }
 }
@@ -236,11 +210,11 @@ void msg_draw(IP *t) {
     blit_masked(t, 0, 0, win.sheet ? win.sheet->w : 0, WIN_H, WIN_X, WIN_Y, t->winAlpha);
     if (t->msgName) {
         int px = WIN_X + 15, py = WIN_Y;
-        blit_masked(t, win.plateX, win.plateY, win.plateW, win.plateH, px, py, t->winAlpha);
+        blit_masked(t, win.plate.x, win.plate.y, win.plate.w, win.plate.h, px, py, t->winAlpha);
         int n;
         u32 *cps = text_decode(t->msgName, &n);
         int size = t->fontSize + 4, w = text_width(cps, n, t->pitch) - (t->pitch - size);
-        outlined(t, cps, n, px + (win.plateW - w) / 2, py + (win.plateH - size) / 2 - 2, size, t->pitch);
+        outlined(t, cps, n, px + (win.plate.w - w) / 2, py + (win.plate.h - size) / 2 - 2, size, t->pitch);
         free(cps);
     }
     for (int i = 0; i < win.count; i++) {
@@ -249,7 +223,7 @@ void msg_draw(IP *t) {
         if (t->mx >= bx && t->mx < bx + b->w && t->my >= by && t->my < by + b->h && t->uiMode == UI_NONE)
             blit_part(t->screen, t->W, t->H, win.sheet, b->sx, b->sy, b->w, b->h, bx, by, 255);
     }
-    draw_text(t, WIN_X + win.textX + 1, WIN_Y + win.textY + 6);
+    draw_text(t, WIN_X + win.text.x + 1, WIN_Y + win.text.y + 6);
 }
 
 int msg_button_at(IP *t, int x, int y) {
