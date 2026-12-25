@@ -161,6 +161,85 @@ void testFadeResetOnStopAndEnd() {
     check(std::fabs(out[10] - 0.5f) < 0.01f, "play after natural end starts at full volume, got " + std::to_string(out[10]));
 }
 
+void testGlobalSaveDelegatesAndRefs(const std::string &dir) {
+    auto makeAin = [] {
+        Ain ain;
+        ain.version = 5;
+        ain.globals.push_back({"n", {T_INT, -1, 0}});
+        ain.globals.push_back({"s", {T_STRING, -1, 0}});
+        ain.globals.push_back({"dg", {63, -1, 0}});
+        ain.globals.push_back({"dgs", {67, -1, 1}});
+        ain.globals.push_back({"rb", {T_REF_BOOL, -1, 0}});
+        ain.globals.push_back({"<void>", {T_VOID, -1, 0}});
+        ain.globals.push_back({"rab", {T_REF_ARRAY_BOOL, -1, 0}});
+        ain.globals.push_back({"rf", {T_REF_FUNCTYPE, -1, 0}});
+        ain.globals.push_back({"raf", {T_REF_ARRAY_FUNCTYPE, -1, 0}});
+        ain.globals.push_back({"rl", {59, -1, 0}});
+        ain.globals.push_back({"<void>", {T_VOID, -1, 0}});
+        return ain;
+    };
+
+    for (uint32_t layout : {5u, 7u}) {
+        std::string sub = dir + "/gsave_" + std::to_string(layout);
+        fs::create_directories(sub);
+
+        VM vm1(makeAin());
+        vm1.saveDir = vm1.rootDir = sub;
+        vm1.saveFormat.globalLayout = layout;
+        vm1.start();
+        int32_t dummy = vm1.newString("dummy");
+        Page *g1 = vm1.page(vm1.globalPage);
+        g1->v[0] = 42;
+        vm1.str(g1->v[1]) = "hello";
+        vm1.delegate(g1->v[2])->push_back({-1, 1});
+        int32_t dim = 2;
+        int32_t arr = vm1.newArray(63, -1, 1, &dim, 1);
+        vm1.decref(g1->v[3]);
+        g1->v[3] = arr;
+        g1->v[4] = dummy;
+        g1->v[6] = dummy;
+        g1->v[7] = dummy;
+        g1->v[8] = dummy;
+        g1->v[9] = dummy;
+        check(save::globalSave(vm1, "k", "slot1.asd", "") == 1, "globalSave succeeds for layout " + std::to_string(layout));
+
+        VM vm2(makeAin());
+        vm2.saveDir = vm2.rootDir = sub;
+        vm2.saveFormat.globalLayout = layout;
+        vm2.start();
+        int32_t extra = vm2.newString("unrelated");
+        int32_t extraRefs = vm2.heap[size_t(extra)].refs;
+        int32_t origDg = vm2.page(vm2.globalPage)->v[2];
+        check(save::globalLoad(vm2, "k", "slot1.asd", "") == 1, "globalLoad succeeds for layout " + std::to_string(layout));
+        Page *g2 = vm2.page(vm2.globalPage);
+        check(g2->v[0] == 42 && vm2.str(g2->v[1]) == "hello", "plain and string globals roundtrip");
+        check(g2->v[2] == origDg && vm2.delegate(g2->v[2]) != nullptr, "delegate global keeps a valid delegate slot");
+        Page *a2 = vm2.page(g2->v[3]);
+        check(a2 && a2->v.size() == 2 && vm2.delegate(a2->v[0]) != nullptr && vm2.delegate(a2->v[1]) != nullptr &&
+                  a2->v[0] != a2->v[1],
+              "delegate array elements load as distinct valid delegates");
+        check(g2->v[4] == -1 && g2->v[6] == -1 && g2->v[7] == 0 && g2->v[8] == -1 && g2->v[9] == -1,
+              "ref bool/functype/lint globals are not overwritten with saved slots");
+        check(vm2.heap[size_t(extra)].refs == extraRefs, "unrelated heap slot refcount is untouched");
+
+        check(save::globalSave(vm2, "k", "slot2.asd", "") == 1, "roundtrip globalSave succeeds");
+        VM vm3(makeAin());
+        vm3.saveDir = vm3.rootDir = sub;
+        vm3.saveFormat.globalLayout = layout;
+        vm3.start();
+        check(save::globalLoad(vm3, "k", "slot2.asd", "") == 1, "roundtrip globalLoad succeeds");
+        Page *g3 = vm3.page(vm3.globalPage);
+        Page *a3 = vm3.page(g3->v[3]);
+        check(g3->v[0] == 42 && vm3.str(g3->v[1]) == "hello" && vm3.delegate(g3->v[2]) != nullptr &&
+                  a3 && a3->v.size() == 2 && vm3.delegate(a3->v[0]) != nullptr && vm3.delegate(a3->v[1]) != nullptr &&
+                  g3->v[4] == -1 && g3->v[6] == -1 && g3->v[7] == 0 && g3->v[8] == -1 && g3->v[9] == -1,
+              "second roundtrip matches every field");
+        vm3.decref(g3->v[3]);
+        g3->v[3] = -1;
+        check(vm3.valid(vm3.globalPage) && vm3.page(vm3.globalPage)->v[0] == 42, "freeing loaded delegate array keeps globals page alive");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -173,6 +252,7 @@ int main(int argc, char **argv) {
     testMasterVolume(argv[1]);
     testDamagedWavChunkOverflow();
     testFadeResetOnStopAndEnd();
+    testGlobalSaveDelegatesAndRefs(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
