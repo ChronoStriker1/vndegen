@@ -26,13 +26,12 @@ typedef struct Op {
     u8 code;
     Arg arg[16];
     int n;
-    const char *inline_;
     u32 next;
 } Op;
 
 enum { LAYER_FADE_MS = 400 };
 
-enum { TAG_NONE = 0, TAG_LOCAL = 0x40, TAG_GLOBAL = 0x41, TAG_CONST = 0x43, TAG_RAW = 1, TAG_STR = 2, TAG_ADDR = 3 };
+enum { TAG_NONE = 0, TAG_LOCAL = 0x40, TAG_GLOBAL = 0x41, TAG_CONST = 0x43, TAG_RAW = 1 };
 
 static bool decode(AN *a, u32 pc, Op *op) {
     const Script *s = a->sc;
@@ -73,17 +72,9 @@ static bool decode(AN *a, u32 pc, Op *op) {
             op->n++;
             break;
         case 'i':
-            *g = (Arg){TAG_RAW, (i32)rd32(d + q)};
-            q += 4;
-            op->n++;
-            break;
         case 'A':
-            *g = (Arg){TAG_ADDR, (i32)rd32(d + q)};
-            q += 4;
-            op->n++;
-            break;
         case 'S':
-            *g = (Arg){TAG_STR, (i32)rd32(d + q)};
+            *g = (Arg){TAG_RAW, (i32)rd32(d + q)};
             q += 4;
             op->n++;
             break;
@@ -96,7 +87,6 @@ static bool decode(AN *a, u32 pc, Op *op) {
             break;
         }
         case 's':
-            op->inline_ = (const char *)d + q;
             while (q < end && d[q]) q++;
             q++;
             break;
@@ -222,7 +212,7 @@ static Layer *layer(AN *a, const Arg *g) {
 
 static bool ends_with(const char *s, const char *tail) {
     size_t n = strlen(s), m = strlen(tail);
-    return n >= m && an_ieq(s + n - m, tail);
+    return n >= m && !strcasecmp(s + n - m, tail);
 }
 
 static void skip_case(AN *a) {
@@ -360,14 +350,13 @@ static void exec(AN *a, const Op *op) {
         break;
     case 0x3c: a->th.pc = (u32)g[2].v; break;
     case 0x43:
-    case 0x99:
-        a->th.wait = W_TIME;
-        a->th.waitUntil = a->now + (u32)(g[0].v > 0 ? g[0].v : 0);
-        break;
     case 0x98:
+    case 0x99: {
+        i32 ms = val(a, &g[0]);
         a->th.wait = W_TIME;
-        a->th.waitUntil = a->now + (u32)(val(a, &g[0]) > 0 ? val(a, &g[0]) : 0);
+        a->th.waitUntil = a->now + (u32)(ms > 0 ? ms : 0);
         break;
+    }
     case 0x4b:
         snprintf(s->bg, sizeof s->bg, "%s", str(a, &g[0]));
         an_cg_unlock(a, s->bg);
@@ -403,7 +392,6 @@ static void exec(AN *a, const Op *op) {
         memset(l, 0, sizeof *l);
         l->kind = ends_with(name, ".psb") ? LK_EMOTE : LK_IMAGE;
         snprintf(l->name, sizeof l->name, "%s", name);
-        l->alpha = l->fromAlpha = l->toAlpha = 255;
         l->scale = 1000;
         if (l->kind == LK_EMOTE) {
             l->fresh = true;
@@ -411,6 +399,7 @@ static void exec(AN *a, const Op *op) {
         }
         break;
     }
+    case 0x81:
     case 0xbe: {
         Layer *l = layer(a, &g[0]);
         if (l && l->kind == LK_EMOTE) an_layer_apply_preset(a, l, str(a, &g[1]), (u32)(g[2].v > 0 ? g[2].v : 0));
@@ -441,12 +430,8 @@ static void exec(AN *a, const Op *op) {
         Layer *l = layer(a, &g[0]);
         if (!l) break;
         u32 t = (u32)val(a, &g[4]);
-        int cx = l->moveTime && a->now - l->moveStart < l->moveTime
-                     ? l->fromX + (int)((i64)(l->toX - l->fromX) * (i64)(a->now - l->moveStart) / (i64)l->moveTime)
-                     : l->toX;
-        int cy = l->moveTime && a->now - l->moveStart < l->moveTime
-                     ? l->fromY + (int)((i64)(l->toY - l->fromY) * (i64)(a->now - l->moveStart) / (i64)l->moveTime)
-                     : l->toY;
+        int cx, cy;
+        an_layer_pos(a, l, &cx, &cy);
         l->fromX = cx;
         l->fromY = cy;
         l->toX = cx + val(a, &g[1]);
@@ -455,18 +440,14 @@ static void exec(AN *a, const Op *op) {
         l->moveTime = t;
         break;
     }
-    case 0x7c: {
+    case 0x7c:
+    case 0xc0: {
         Layer *l = layer(a, &g[0]);
         if (!l) break;
         l->fromScale = an_layer_scale(a, l);
         l->scale = val(a, &g[1]);
         l->scaleStart = a->now;
         l->scaleTime = (u32)val(a, &g[2]);
-        break;
-    }
-    case 0x81: {
-        Layer *l = layer(a, &g[0]);
-        if (l) an_layer_apply_preset(a, l, str(a, &g[1]), (u32)(g[2].v > 0 ? g[2].v : 0));
         break;
     }
     case 0x6b:
@@ -517,15 +498,6 @@ static void exec(AN *a, const Op *op) {
         set(a, &g[0], val(a, &g[1]));
         if (a->fiberMainL && g[0].tag == TAG_LOCAL && g[0].v >= 0 && g[0].v < AN_VARS) a->fiberMainL[g[0].v] = val(a, &g[1]);
         break;
-    case 0xc0: {
-        Layer *l = layer(a, &g[0]);
-        if (!l) break;
-        l->fromScale = an_layer_scale(a, l);
-        l->scale = val(a, &g[1]);
-        l->scaleStart = a->now;
-        l->scaleTime = (u32)val(a, &g[2]);
-        break;
-    }
     case 0xa2: s->window = g[0].v != 0; break;
     case 0x66: a->emoteScale = (float)g[0].v / 1000.0f; break;
     case 0x53:
@@ -546,7 +518,6 @@ static void exec(AN *a, const Op *op) {
     case 0xd0:
         if (a->option[OPT_KEEP_SKIP] == 1) a->skipMode = a->autoMode = false;
         a->choiceCount = g[0].v;
-        a->choiceHover = -1;
         a->th.wait = W_CHOICE;
         break;
     case 0xd1:

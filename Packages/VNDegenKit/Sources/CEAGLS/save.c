@@ -123,38 +123,33 @@ u8 *lzss_pack(const u8 *src, size_t n, size_t *outLen) {
     return out;
 }
 
-static void xor_stream(u8 *d, size_t n, u32 *seed) {
+void xor_stream(u8 *d, size_t n, u32 *seed) {
     for (size_t i = 0; i < n; i++) d[i] ^= (u8)xorKey[eg_rand(seed) % 46];
-}
-
-static int cmod(int a, int n) {
-    int r = (a < 0 ? -a : a) % n;
-    return a < 0 ? -r : r;
 }
 
 static int name_hash(const char *s, int n) {
     int h = 0;
-    for (const u8 *p = (const u8 *)s; *p; p++) h = cmod(h * 96 + (int)(int8_t)*p - 32, n);
+    for (const u8 *p = (const u8 *)s; *p; p++) h = (h * 96 + (int)(int8_t)*p - 32) % n;
     return h;
 }
 
 static int probe_slot(const u8 *table, int rec, int n, const char *name, int *maxProbe, bool find) {
     int h = name_hash(name, n), j = 0;
     for (int i = 1; i <= n; i++) {
-        int idx = cmod((h + j + i) * i, n);
+        int idx = ((h + j + i) * i) % n;
         const u8 *r = table + (size_t)idx * rec;
         if (find) {
             if (r[0] && !strcmp((const char *)r + 1, name)) return idx;
-            if (!r[0] && i > (maxProbe ? *maxProbe : n)) return -1;
+            if (!r[0] && i > *maxProbe) return -1;
         } else if (!r[0]) {
-            if (maxProbe && *maxProbe < i) *maxProbe = i;
+            if (*maxProbe < i) *maxProbe = i;
             return idx;
         }
         if (idx == 0) j = 1;
         else {
             j = 0;
-            for (const u8 *p = (const u8 *)name; *p; p++) j = cmod(j * 0x76 - 0x13 + (int)(int8_t)*p, n);
-            if (idx == j) j = cmod((int)(int8_t)name[0] + j, n);
+            for (const u8 *p = (const u8 *)name; *p; p++) j = (j * 0x76 - 0x13 + (int)(int8_t)*p) % n;
+            if (idx == j) j = ((int)(int8_t)name[0] + j) % n;
         }
     }
     return -1;
@@ -169,11 +164,6 @@ static void lower_name(char *dst, const char *src, size_t n) {
 static char *save_path(EG *e, int slot) {
     if (slot >= EG_SLOTS) return eg_fmt("%s/Save/VNDegenQuick.sav", e->saveDir);
     return eg_fmt("%s/Save/Save%d.sav", e->saveDir, slot);
-}
-
-static int msg_offset(Thread *t, const char **file) {
-    *file = t->sc ? t->sc->name : "";
-    return t->msgOff;
 }
 
 static void put_time(u8 *b) {
@@ -284,8 +274,8 @@ static void build_block(EG *e, u8 *b) {
             }
         }
     }
-    const char *file;
-    int off = msg_offset(&e->th[0], &file);
+    const char *file = e->th[0].sc ? e->th[0].sc->name : "";
+    int off = e->th[0].msgOff;
     wr32(b + THREAD_POS, (u32)off);
     snprintf((char *)b + THREAD_POS + 4, 32, "%s", file);
     wr32(b + THREAD_POS + 0x48, 1);
@@ -355,7 +345,7 @@ static u8 *build_trailer(EG *e, size_t *len) {
     }
     for (int l = 0; l < EG_PLANES; l++) {
         Layer *ly = &e->layer[l];
-        i32 v[12] = {ly->vis, ly->plane, ly->dx, ly->dy, ly->dw, ly->dh, ly->sx, ly->sy, ly->sw, ly->sh, ly->alpha, ly->movie};
+        i32 v[12] = {ly->vis, ly->plane, ly->dx, ly->dy, ly->dw, ly->dh, ly->sx, ly->sy, ly->sw, ly->sh, ly->alpha, 0};
         for (int k = 0; k < 12; k++) trailer_i32(&p, &n, &cap, v[k]);
         trailer_str(&p, &n, &cap, e->planeName[l]);
     }
@@ -381,24 +371,23 @@ bool save_slot(EG *e, int slot) {
     }
     u8 *block = eg_alloc(BLOCK);
     build_block(e, block);
-    size_t na, nb;
+    size_t na;
     u8 *pa = lzss_pack(block, BLOCK, &na);
-    u8 *pb = lzss_pack(block, BLOCK, &nb);
     size_t tl;
     u8 *tr = build_trailer(e, &tl);
-    size_t total = 128 + 8 + na + nb + 1 + tl;
+    size_t total = 128 + 8 + na * 2 + 1 + tl;
     u8 *f = eg_alloc(total);
     memcpy(f, banner, sizeof banner);
     wr32(f + 128, (u32)na);
-    wr32(f + 132, (u32)nb);
+    wr32(f + 132, (u32)na);
     memcpy(f + 136, pa, na);
-    memcpy(f + 136 + na, pb, nb);
+    memcpy(f + 136 + na, pa, na);
     i8 seedByte = (i8)(time(NULL) % 255);
     u32 seed;
     eg_rand_seed(&seed, seedByte);
-    xor_stream(f + 136, na + nb, &seed);
-    f[136 + na + nb] = (u8)seedByte;
-    memcpy(f + 137 + na + nb, tr, tl);
+    xor_stream(f + 136, na * 2, &seed);
+    f[136 + na * 2] = (u8)seedByte;
+    memcpy(f + 137 + na * 2, tr, tl);
     char dir[2048];
     snprintf(dir, sizeof dir, "%s/Save", e->saveDir);
     eg_mkdirs(dir);
@@ -408,14 +397,13 @@ bool save_slot(EG *e, int slot) {
     free(path);
     free(f);
     free(pa);
-    free(pb);
     free(tr);
     free(block);
     ui_slots_changed(e);
     return ok;
 }
 
-static u8 *read_save(EG *e, int slot, u8 **block2, u8 **trailer, size_t *trailerLen) {
+static u8 *read_save(EG *e, int slot, u8 **trailer, size_t *trailerLen) {
     char *path = save_path(e, slot);
     size_t n;
     u8 *d = eg_read_file(path, &n);
@@ -433,7 +421,6 @@ static u8 *read_save(EG *e, int slot, u8 **block2, u8 **trailer, size_t *trailer
     eg_rand_seed(&seed, (i32)(int8_t)d[136 + na + nb]);
     xor_stream(d + 136, (size_t)na + nb, &seed);
     u8 *b1 = lzss_unpack(d + 136, na, BLOCK);
-    if (block2) *block2 = lzss_unpack(d + 136 + na, nb, BLOCK);
     if (trailer) {
         size_t at = 137 + (size_t)na + nb;
         *trailerLen = n > at ? n - at : 0;
@@ -456,8 +443,7 @@ bool save_exists(EG *e, int slot) {
 
 bool save_info(EG *e, int slot, SlotInfo *info, Image **thumb) {
     memset(info, 0, sizeof *info);
-    if (!save_exists(e, slot)) return false;
-    u8 *b = read_save(e, slot, NULL, NULL, NULL);
+    u8 *b = read_save(e, slot, NULL, NULL);
     if (!b) return false;
     info->used = true;
     info->year = rd16(b);
@@ -565,7 +551,6 @@ static void restore_scene(EG *e, const u8 *b, const u8 *t, size_t tn) {
             ly->sw = v[8];
             ly->sh = v[9];
             ly->alpha = v[10];
-            ly->movie = 0;
             char name[64];
             rds(t, tn, &at, name, sizeof name);
             if (name[0] && !strstr(name, ".mpg")) gfx_load(e, name, l);
@@ -634,7 +619,7 @@ static void restore_scene(EG *e, const u8 *b, const u8 *t, size_t tn) {
 bool load_slot(EG *e, int slot) {
     u8 *trailer = NULL;
     size_t tn = 0;
-    u8 *b = read_save(e, slot, NULL, &trailer, &tn);
+    u8 *b = read_save(e, slot, &trailer, &tn);
     if (!b) return false;
     char file[64];
     snprintf(file, sizeof file, "%s", (const char *)b + THREAD_POS + 4);
@@ -851,7 +836,6 @@ void config_save(EG *e) {
     eg_write_file(path, out, n);
     free(path);
     free(out);
-    e->globalDirty = false;
     export_pc_globals(e);
 }
 
@@ -968,5 +952,3 @@ void global_load(EG *e) {
     config_load(e);
     import_pc_globals(e);
 }
-
-void global_save(EG *e) { config_save(e); }

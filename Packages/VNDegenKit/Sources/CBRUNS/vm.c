@@ -24,7 +24,6 @@ static i32 *local_ref(BR *e, i32 idx) {
 static i32 arg(BR *e, Node *n, int i) { return i < n->n ? vm_eval(e, n->k[i]) : 0; }
 
 i32 vm_eval(BR *e, Node *n) {
-    if (!n) return 0;
     if (n->t == N_INT) return n->i;
     if (n->t != N_LIST) return 0;
     i32 a, b, *r;
@@ -82,17 +81,15 @@ i32 vm_eval(BR *e, Node *n) {
     }
 }
 
-static bool push_frame(BR *e, Script *sc, Unit *u) {
-    if (!sc || !u) return false;
+static void push_frame(BR *e, Script *sc, Unit *u) {
     if (e->sp >= BR_STACK) {
         br_log(e, "call stack overflow in script %d", sc->num);
-        return false;
+        return;
     }
     Frame *f = &e->stack[e->sp++];
     memset(f, 0, sizeof *f);
     f->sc = sc;
     f->u = u;
-    return true;
 }
 
 void vm_start(BR *e, int script) {
@@ -105,8 +102,6 @@ void vm_start(BR *e, int script) {
     if (e->trace) br_log(e, "start script %d", script);
     push_frame(e, sc, &sc->set);
 }
-
-void vm_jump(BR *e, int script) { vm_start(e, script); }
 
 static void call(BR *e, int script, int sub) {
     Script *sc = script_get(e, script);
@@ -171,7 +166,7 @@ void vm_run(BR *e) {
                 e->sp = 0;
                 break;
             }
-            vm_jump(e, to);
+            vm_start(e, to);
             break;
         }
         case A_RETURN: e->sp--; break;

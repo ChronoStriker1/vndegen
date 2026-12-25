@@ -77,8 +77,7 @@ enum {
     A_SHR,
     A_NOT,
     A_NEG,
-    A_THREE_OP,
-    A_COUNT
+    A_THREE_OP
 };
 
 typedef struct Node {
@@ -133,8 +132,7 @@ enum { P_IMAGE, P_BUTTON, P_TEXT, P_ANIM, P_TOUCHMAP };
 #define BR_ANIM_FRAMES 64
 
 typedef struct Parts {
-    int id, type;
-    Node *def;
+    int type;
     Node *pic[4];
     int fontSize;
     u32 color;
@@ -151,9 +149,8 @@ typedef struct Obj {
     int kind, id, parts, layer, x, y, z, alpha, flag;
     int event, order;
     int hoverEvent;
-    bool disabled, hidden, hover, pressed, hasColor;
-    u32 color;
-    int fontSize, w, h;
+    bool disabled, hidden, hover, pressed;
+    int w, h;
     char *text;
 } Obj;
 
@@ -168,7 +165,7 @@ enum { CH_MUSIC = 0, CH_SE = 4, CH_VOICE = 12 };
 
 typedef struct MsgCfg {
     bool loaded;
-    int x, y, w, h, tx, ty, tw, th, size, pitch, ruby, cpl;
+    int x, y, tx, ty, tw, th, size, pitch, ruby, cpl;
     Node *bg;
     u32 edge;
     bool edgeOn;
@@ -184,7 +181,7 @@ typedef struct Glyph {
 
 typedef struct Msg {
     int win;
-    bool visible, instant;
+    bool visible;
     Glyph g[BR_MSG_GLYPHS];
     int count, shown, drawn;
     int cx, line;
@@ -206,7 +203,6 @@ typedef struct Choice {
 typedef struct Menu {
     bool show, autohide, enable, pinned, open, rclick;
     int hover;
-    bool off[32];
 } Menu;
 
 enum {
@@ -247,7 +243,7 @@ typedef struct Cfg {
     char scriptDir[64], scriptBase[32], scriptExt[16];
     int scriptDigits;
     char imageDir[64], partsDir[64], partsBase[32], musicDir[64], musicBase[32], effectDir[64], effectBase[32], voiceDir[64];
-    int partsDigits, musicDigits, effectDigits, voiceDigits, voiceSceneDigits;
+    int partsDigits, musicDigits, effectDigits, voiceDigits;
     int initialScript, titleScript;
 } Cfg;
 
@@ -270,7 +266,6 @@ typedef struct BR {
     int nextScript;
     int wait;
     u32 waitUntil;
-    int waitArg;
     u32 now;
     u32 tickAcc;
     u32 serial;
@@ -294,7 +289,7 @@ typedef struct BR {
     Anim overlay;
     u32 overlayColor;
     int event;
-    int eventMode, eventTimeout, eventFlag;
+    int eventMode, eventTimeout;
     Layer **layers;
     int layerCount, layerCap;
     Pic **pics;
@@ -304,23 +299,20 @@ typedef struct BR {
     bool frozen;
     Msg msg;
     MsgCfg msgCfg[BR_MSGWIN];
-    bool skipping, skipMode, autoMode, wheelDown, msgHidden;
-    int textSpeed, autoMs;
+    bool skipping, skipMode, autoMode;
+    int autoMs;
     Mixer *mixer;
     int music[4];
-    bool muted;
-    int vol[3], volMaster;
+    int vol[3];
     float chanGain[BR_CHANNELS];
     int voiceNum[10];
     Node *sysRoot, *gameSnap, *loadedState;
-    bool sysDirty, sysBlocked, slotShotDirty;
+    bool sysDirty, sysBlocked;
     u32 sysSavedAt;
     Menu menu;
-    int savedWait;
     int keyEvent;
     Choice choice;
     struct History *hist;
-    int voiceCh, voiceId;
     u32 rng;
     u32 eventStart;
     bool dialogs;
@@ -355,6 +347,7 @@ Node *sx_assoc(Node *list, i32 key);
 Node *sx_cdr_value(Node *pair);
 bool sx_sym(const Node *n, const char *name);
 int sx_int(const Node *n, int dflt);
+int sx_kv_int(Node *list, const char *key, int dflt);
 const char *sx_str(const Node *n);
 
 Script *script_get(BR *e, int num);
@@ -363,7 +356,6 @@ Unit *script_sub(Script *sc, int id);
 int unit_label(Unit *u, int id);
 
 void vm_start(BR *e, int script);
-void vm_jump(BR *e, int script);
 void vm_run(BR *e);
 i32 vm_eval(BR *e, Node *n);
 i32 *vm_word(BR *e, i32 idx);
@@ -414,11 +406,9 @@ void layers_draw(BR *e, u32 *dst);
 void msg_draw(BR *e, u32 *dst);
 const char *str_get(BR *e, int id);
 void str_set(BR *e, int id, const char *s);
-enum { BR_DIALOG_TEXT = 1, BR_DIALOG_LICENCE = 2 };
 bool layers_busy(BR *e);
 void msg_send(BR *e, Node *call);
 void msg_tick(BR *e);
-void snd_se_hover(BR *e);
 void blit_tinted(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int sw, int sh, int dx, int dy, int w, int h, int alpha, u32 tint);
 Layer *layer_find(BR *e, int no);
 Pic *pic_find(BR *e, int no);
@@ -434,7 +424,7 @@ void layers_visible(BR *e, int id, bool on);
 void layers_set(BR *e, int id, const i32 *a, int count);
 void layers_freeze(BR *e);
 void layers_transition(BR *e, int type, int ms);
-Stream *stream_open(BR *e, int num, int loop, u32 now);
+Stream *stream_open(BR *e, int num, u32 now);
 Image *stream_frame(BR *e, Stream *s, u32 now);
 void stream_free(Stream *s);
 void font_draw_layer(BR *e, Image *L, const u8 *p, int x, int y, int size, u32 color, u32 edge, int edgeW);
@@ -460,7 +450,6 @@ char *sx_print(Node *n, size_t *len);
 Node *sx_copy(const Node *n);
 void sys_load(BR *e);
 bool sys_save(BR *e);
-void sys_mark_dirty(BR *e);
 Node *state_capture(BR *e, bool globals);
 bool state_apply(BR *e, Node *st, bool globals);
 bool save_slot(BR *e, int slot, const char *comment);
@@ -473,17 +462,15 @@ bool seen_text_has(BR *e, int script, int line);
 void sys_call(BR *e, int script);
 void sys_return(BR *e);
 void sys_game_start(BR *e, int script, int sub);
-bool sys_info(BR *e, int slot, int wA, int wB, int sC);
+void sys_info(BR *e, int slot, int wA, int wB, int sC);
 bool sys_load_slot(BR *e, int slot);
 void sys_format_time(BR *e, int dst, i32 when);
 void sys_title(BR *e);
 void snd_stop_voices(BR *e);
 bool menu_allowed(BR *e);
-void menu_event(BR *e, const char *ev);
 bool menu_input(BR *e);
 void menu_draw(BR *e, u32 *dst);
 void menu_builtin(BR *e, int id, int a, int b);
-void snd_se_click(BR *e);
 void image_bbox(Image *im, int *x0, int *y0, int *x1, int *y1);
 u32 color_code(BR *e, int idx);
 int history_height(BR *e);
@@ -496,7 +483,6 @@ void choice_tick(BR *e);
 void choice_draw(BR *e, u32 *dst);
 void choice_free(BR *e);
 void cfg_apply(BR *e);
-bool stream_done(Stream *s, u32 now);
 void stream_restart(Stream *s, u32 now);
 void pics_activate(BR *e, int a, int b);
 void pics_delete(BR *e, int a, int b);
@@ -506,7 +492,6 @@ void layer_shake(BR *e, int no, int ms, int ax, int ay);
 void touch_attach(BR *e, int no, int parts);
 void touch_base(BR *e, int no, int mode, int base);
 void touch_cursor(BR *e, int no, int mode, const char *path);
-int touch_poll(BR *e, int no);
 int touch_position(BR *e);
 bool touch_event(BR *e, int *out);
 void touch_auto(BR *e, int no, int mode);

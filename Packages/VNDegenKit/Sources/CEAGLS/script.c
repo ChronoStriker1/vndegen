@@ -75,9 +75,9 @@ static char *take(const u8 *a, const u8 *b) {
     return s;
 }
 
-static bool parse_arg(Parser *ps, Arg *a, const char *stops);
+static void parse_arg(Parser *ps, Arg *a, const char *stops);
 
-static bool parse_var(Parser *ps, Arg *a) {
+static void parse_var(Parser *ps, Arg *a) {
     const u8 *s = ps->p;
     ps->p++;
     while (ps->p < ps->end && name_char(*ps->p)) ps->p++;
@@ -89,13 +89,12 @@ static bool parse_var(Parser *ps, Arg *a) {
         parse_arg(ps, a->index, "]");
         if (ps->p < ps->end && *ps->p == ']') ps->p++;
     }
-    return true;
 }
 
-static bool parse_arg(Parser *ps, Arg *a, const char *stops) {
+static void parse_arg(Parser *ps, Arg *a, const char *stops) {
     memset(a, 0, sizeof *a);
     skip_inline(ps);
-    if (ps->p >= ps->end) return false;
+    if (ps->p >= ps->end) return;
     u8 c = *ps->p;
     if (c == '"') {
         const u8 *s = ++ps->p;
@@ -104,12 +103,12 @@ static bool parse_arg(Parser *ps, Arg *a, const char *stops) {
         a->s = take(s, ps->p);
         if (ps->p < ps->end) ps->p++;
         skip_inline(ps);
-        return true;
+        return;
     }
     if (c == '_' || c == ':' || c == '@') {
         parse_var(ps, a);
         skip_inline(ps);
-        return true;
+        return;
     }
     if (isdigit(c) || (c == '-' && ps->p + 1 < ps->end && isdigit(ps->p[1]))) {
         const u8 *s = ps->p;
@@ -119,14 +118,14 @@ static bool parse_arg(Parser *ps, Arg *a, const char *stops) {
             while (ps->p < ps->end && !strchr(stops, *ps->p) && *ps->p != '\n') ps->p += eg_sjis_len(ps->p);
             a->kind = A_WORD;
             a->s = take(s, ps->p);
-            return true;
+            return;
         }
         char *t = take(s, ps->p);
         a->kind = A_NUM;
         a->num = (i32)strtol(t, NULL, 10);
         free(t);
         skip_inline(ps);
-        return true;
+        return;
     }
     const u8 *s = ps->p;
     while (ps->p < ps->end && !strchr(stops, *ps->p) && *ps->p != '\n') ps->p += eg_sjis_len(ps->p);
@@ -141,7 +140,6 @@ static bool parse_arg(Parser *ps, Arg *a, const char *stops) {
         a->kind = A_NUM;
         a->num = a->s[0] == 'T';
     }
-    return true;
 }
 
 static int parse_args(Parser *ps, Arg **out) {

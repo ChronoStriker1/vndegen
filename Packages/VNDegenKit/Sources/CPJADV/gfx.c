@@ -111,7 +111,7 @@ bool pj_sprite_load(PJ *p, Layer *l, const char *name) {
     size_t size;
     u8 *data = pj_pac_read(&p->pac, defName, &size);
     if (data) {
-        l->hasDef = pj_def_parse(&l->def, name, data, size);
+        l->hasDef = pj_def_parse(&l->def, data, size);
         free(data);
     }
     if (l->hasDef) {
@@ -333,8 +333,7 @@ void pj_layers_tick(PJ *p, int ms) {
             else if (t->kind == TW_MOVE) {
                 tween_value(&l->ox, &t->done0, t->d0, p->groupT, p->groupMs);
                 tween_value(&l->oy, &t->done1, t->d1, p->groupT, p->groupMs);
-            } else if (t->kind == TW_SCALE)
-                tween_value(&l->scale, &t->done0, t->d0, p->groupT, p->groupMs);
+            }
         }
         p->dirty = true;
         if (p->groupT >= p->groupMs) {
@@ -351,14 +350,6 @@ void pj_slider_place(PJ *p, Slider *s) {
     s->knob.y = s->args[9] + s->dy;
     s->knob.ox = s->knob.oy = 0;
     p->dirty = true;
-}
-
-static inline u32 blend(u32 d, u32 s, u32 a) {
-    if (a >= 255) return s | 0xff000000u;
-    u32 ia = 255 - a;
-    u32 rb = ((s & 0xff00ff) * a + (d & 0xff00ff) * ia) >> 8 & 0xff00ff;
-    u32 g = ((s & 0x00ff00) * a + (d & 0x00ff00) * ia) >> 8 & 0x00ff00;
-    return rb | g | 0xff000000u;
 }
 
 void pj_blit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int sw, int sh, int dx, int dy, int alpha, int scale, int cx, int cy) {
@@ -387,7 +378,7 @@ void pj_blit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int sw, 
             for (int x = x0; x < x1; x++) {
                 u32 c = s[x];
                 u32 a = (c >> 24) * (u32)alpha / 255;
-                if (a) d[dx + x] = blend(d[dx + x], c, a);
+                if (a) d[dx + x] = pj_blend(d[dx + x], c, a);
             }
         }
         return;
@@ -408,12 +399,12 @@ void pj_blit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int sw, 
             if (sxx >= sx + sw) continue;
             u32 c = s[sxx];
             u32 a = (c >> 24) * (u32)alpha / 255;
-            if (a) d[tx] = blend(d[tx], c, a);
+            if (a) d[tx] = pj_blend(d[tx], c, a);
         }
     }
 }
 
-static void draw_sprite(u32 *dst, const Layer *l, int px, int py) {
+void pj_draw_sprite(u32 *dst, const Layer *l, int px, int py) {
     if (!l->img) return;
     int x = l->x + l->ox + px, y = l->y + l->oy + py;
     pj_blit(dst, PJ_W, PJ_H, l->img, l->sx, l->sy, l->sw, l->sh, x, y, l->alpha, l->scale, l->hasDef ? l->def.cx : 0,
@@ -438,10 +429,10 @@ void pj_compose(PJ *p, u32 *dst) {
     qsort(list, (size_t)n, sizeof list[0], zcmp);
     for (int i = 0; i < n; i++) {
         const Layer *l = list[i];
-        draw_sprite(dst, l, 0, 0);
+        pj_draw_sprite(dst, l, 0, 0);
         for (int k = 0; k < PJ_LAYERS + PJ_SUBS && l->id >= 0; k++) {
             const Layer *c = &p->layer[k];
-            if (c->used && c->shown && c->parent == l->id && c != l) draw_sprite(dst, c, l->x + l->ox, l->y + l->oy);
+            if (c->used && c->shown && c->parent == l->id && c != l) pj_draw_sprite(dst, c, l->x + l->ox, l->y + l->oy);
         }
     }
     pj_msg_draw(p, dst);
@@ -477,7 +468,7 @@ void pj_frame_tick(PJ *p, int ms) {
     pj_compose(p, p->screen);
     if (p->transMs) {
         u32 a = (u32)(p->transT * 255 / p->transMs);
-        for (size_t i = 0; i < (size_t)PJ_W * PJ_H; i++) p->shown[i] = blend(p->from[i], p->screen[i], a);
+        for (size_t i = 0; i < (size_t)PJ_W * PJ_H; i++) p->shown[i] = pj_blend(p->from[i], p->screen[i], a);
     } else
         memcpy(p->shown, p->screen, (size_t)PJ_W * PJ_H * 4);
     p->serial++;

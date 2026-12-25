@@ -11,9 +11,7 @@ void input_init(AG *g) {
     in->keyAction[0x20] = 5;
     in->keyAction[0x08] = 6;
     in->actionCount = 7;
-    for (int i = 0; i < 32; i++) in->joyButton[i] = -1;
     in->mouseTarget = 0xffffffffu;
-    in->mouseOwner = -1;
     in->hit = in->hovered = -1;
     in->lastMx = in->lastMy = -100000;
 }
@@ -41,7 +39,6 @@ void co_enter(AG *g, int fi, u32 handler, u32 resume, int state) {
     Frame *f = &g->fr[fi];
     g->coState = state;
     g->coResume = resume;
-    g->coFrame = fi;
     f->pc = handler;
 }
 
@@ -136,7 +133,6 @@ void input_service(AG *g) {
         advance(g);
         return;
     }
-    if (in->autoMode && !g->snd.mixer) return;
     if (in->autoMode) {
         u32 wait = (u32)g->text.autoTime[1];
         if ((i32)(g->now - in->waitStart) >= (i32)wait) advance(g);
@@ -147,7 +143,6 @@ void input_end_frame(AG *g) {
     Input *in = &g->in;
     in->pressed = 0;
     in->clicks = 0;
-    in->prevMask = input_mask(g);
 }
 
 static int op_skip_set(AG *g) { g->in.skip = arg_i(g, 1) != 0; return OP_NEXT; }
@@ -190,12 +185,6 @@ static int op_action_count(AG *g) {
     return OP_NEXT;
 }
 
-static int op_map_joy(AG *g) {
-    i32 s = arg_i(g, 1);
-    if (s >= 0 && s < 32) g->in.joyButton[s] = arg_i(g, 2);
-    return OP_NEXT;
-}
-
 static int op_map_mouse(AG *g) {
     i32 slot = arg_i(g, 1), b = arg_i(g, 2);
     if (b >= 0 && b < 8) g->in.mouseSlot[b] = (u8)slot;
@@ -219,7 +208,6 @@ static int op_joy_register(AG *g) {
 static int op_joy_poll(AG *g) {
     g->in.mask = input_mask(g);
     g->in.scan = 0;
-    g->in.scanEmptyDone = false;
     return OP_NEXT;
 }
 
@@ -249,15 +237,14 @@ static int op_mouse_register(AG *g) {
     Input *in = &g->in;
     in->mouseInterval = arg_i(g, 1);
     in->mouseTarget = (u32)arg_i(g, 2);
-    in->mouseLast = vm_now(g);
-    in->mouseOwner = g->top;
+    in->mouseLast = g->now;
     return OP_NEXT;
 }
 
 static int op_mouse_dispatch(AG *g) {
     Input *in = &g->in;
-    if ((i32)(vm_now(g) - in->mouseLast) < in->mouseInterval && !in->skip) return OP_NEXT;
-    in->mouseLast = vm_now(g);
+    if ((i32)(g->now - in->mouseLast) < in->mouseInterval && !in->skip) return OP_NEXT;
+    in->mouseLast = g->now;
     if (in->mouseTarget == 0xffffffffu) return OP_NEXT;
     vm_call_local(g, in->mouseTarget);
     return OP_JUMP;
@@ -279,7 +266,7 @@ enum { LATCH_POLL_GAP_MS = 200 };
 
 static int op_buttons(AG *g) {
     Input *in = &g->in;
-    u32 now = vm_now(g);
+    u32 now = g->now;
     if (now - in->pollAt > LATCH_POLL_GAP_MS) in->latch = 0;
     in->pollAt = now;
     arg_set_i(g, 1, (i32)(in->buttons | in->latch));
@@ -297,7 +284,7 @@ static int op_sleep(AG *g) {
     i32 ms = arg_i(g, 1);
     if (ms < 1) ms = 1;
     g->wait = W_SLEEP;
-    g->waitUntil = vm_now(g) + (u32)ms;
+    g->waitUntil = g->now + (u32)ms;
     return OP_WAIT;
 }
 
@@ -395,7 +382,7 @@ void input_register(void) {
     vm_register(0xff, op_joy_poll);
     vm_register(0x100, op_joy_dispatch);
     vm_register(0x106, op_joy_count);
-    vm_register(0x107, op_map_joy);
+    vm_register(0x107, op_skip_reset);
     vm_register(0x108, op_buttons);
     vm_register(0x109, op_cursor_get);
     vm_register(0x10a, op_cursor_set);

@@ -38,7 +38,6 @@ void vneagls_text(VNEAGLS *eg, const char *utf8);
 
 void vneagls_audio(VNEAGLS *eg, float *out, int frames);
 void vneagls_set_paused(VNEAGLS *eg, bool paused);
-void vneagls_request_quit(VNEAGLS *eg);
 
 const char *vneagls_title(VNEAGLS *eg);
 const char *vneagls_problem(VNEAGLS *eg);

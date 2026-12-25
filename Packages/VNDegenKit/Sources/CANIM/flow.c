@@ -3,8 +3,6 @@
 enum { SYS_NODE_STATE = 0x17bc, SYS_HISTORY = 0x7f344, HISTORY_MAX = 512, NODE_BASE = 101, NODE_SPAN = 400 };
 enum { ZOOM_DEFAULT = 800, SYM = 25, DESC_X = 27, DESC_Y = 566, DESC_W = 1038, DESC_H = 134 };
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
 void an_flow_load(AN *a) {
     const u8 *d = a->def.data;
     size_t n = a->def.size;
@@ -110,7 +108,7 @@ static void line(AN *a, int x0, int y, int x1) {
     }
 }
 
-static void draw_flow(AN *a) {
+void an_flow_render(AN *a) {
     Image *canvas = an_image_load(a, "spFlowChartBG");
     an_gfx_fill(a->fb, a->W, a->H, 0xffeed8f0u);
     if (canvas)
@@ -227,10 +225,6 @@ static void flow_input(AN *a) {
     }
     int hit = flow_hit(a);
     if (hit >= 0) an_confirm(a, MSG_JUMP, ACT_JUMP, a->flow[hit].id);
-}
-
-void an_flow_render(AN *a) {
-    if (a->screen == SCR_FLOW) draw_flow(a);
 }
 
 bool an_flow_input(AN *a) {

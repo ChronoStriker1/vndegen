@@ -57,8 +57,6 @@ static const char *const artNames[ART_COUNT] = {"grw_a00.agf", "grw_a01.agf", "g
 static const char *const trainNames[10] = {"体力ＵＰ", "気力ＵＰ", "物理攻撃力ＵＰ", "魔法攻撃力ＵＰ", "物理防御力ＵＰ", "魔法防御力ＵＰ", "速度ＵＰ", "回避ＵＰ", "統治ＵＰ", "統率ＵＰ"};
 static const char *const statNames[10] = {"体力", "気力", "物理攻撃力", "魔法攻撃力", "物理防御力", "魔法防御力", "速度", "回避", "統治", "統率"};
 
-#define NO_EDGE 0xffffffffu
-
 void sa_train_init(Train *t, Vfs *vfs) {
     memset(t, 0, sizeof *t);
     sa_table_load(&t->costs, vfs, "StUp.obj");
@@ -76,8 +74,6 @@ static int cost(const Train *t, int k) { return sa_table_int(&t->costs, 0, 2 + k
 
 static int gain(const Train *t, int k) { return sa_table_int(&t->costs, 0, 3 + k * 2); }
 
-static int members(SA *s, Member *out) { return sa_party_member_list(&s->party, out); }
-
 void sa_train_open(SA *s) {
     Train *t = &s->train;
     t->member = t->pick = t->hover = -1;
@@ -86,23 +82,21 @@ void sa_train_open(SA *s) {
     s->dirty = true;
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int hit(SA *s, int x, int y) {
     Train *t = &s->train;
     if (t->pick >= 0) {
-        if (in(x, y, OK_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_OK;
-        if (in(x, y, CANCEL_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_CANCEL;
+        if (sa_in(x, y, OK_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_OK;
+        if (sa_in(x, y, CANCEL_X, CONFIRM_BTN_Y, BTN_W, BTN_H)) return HOVER_CANCEL;
         return -1;
     }
-    if (in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BTN_W, BTN_H)) return HOVER_BACK;
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int n = members(s, ms);
+    int n = sa_party_member_list(&s->party, ms);
     for (int i = 0; i < n; i++)
-        if (in(x, y, ROW_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_MEMBER + i;
+        if (sa_in(x, y, ROW_X, ROW_Y + i * ROW_H, ROW_W, ROW_H)) return HOVER_MEMBER + i;
     if (t->member >= 0)
         for (int k = 0; k < TRAIN_ROWS; k++)
-            if (in(x, y, TRAIN_X, TRAIN_Y + k * TRAIN_PITCH, TRAIN_W, TRAIN_H)) return HOVER_TRAIN + k;
+            if (sa_in(x, y, TRAIN_X, TRAIN_Y + k * TRAIN_PITCH, TRAIN_W, TRAIN_H)) return HOVER_TRAIN + k;
     return -1;
 }
 
@@ -141,7 +135,7 @@ static void draw(SA *s) {
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int n = members(s, ms);
+    int n = sa_party_member_list(&s->party, ms);
     for (int i = 0; i < n; i++) {
         int y = ROW_Y + i * ROW_H;
         int frame = t->member == i ? 2 : t->hover == HOVER_MEMBER + i ? 1 : 0;
@@ -163,7 +157,7 @@ static void draw(SA *s) {
     sa_card_draw(s, fb, shown >= 0 && shown < n ? &ms[shown] : NULL, CARD_X, CARD_Y);
     sa_blit_rect(fb, t->art[ART_BACK], 0, t->hover == HOVER_BACK ? BTN_H : 0, BTN_W, BTN_H, BACK_X, BACK_Y);
     if (t->pick < 0 || !m) return;
-    for (size_t i = 0; i < (size_t)SA_W * SA_H; i++) fb[i] = 0xff000000u | (fb[i] >> 1 & 0x7f7f7fu);
+    sa_battle_shade(fb, SA_W * SA_H);
     sa_blit(fb, t->art[ART_CONFIRM], CONFIRM_X, CONFIRM_Y);
     sa_font_set_spacing(0);
     sa_font_set_plain(true);
@@ -178,7 +172,7 @@ static void draw(SA *s) {
 static void apply(SA *s) {
     Train *t = &s->train;
     Member ms[PARTY_SLOTS + PARTY_BENCH];
-    int n = members(s, ms), k = t->pick;
+    int n = sa_party_member_list(&s->party, ms), k = t->pick;
     t->pick = -1;
     if (t->member < 0 || t->member >= n) return;
     Member *m = &ms[t->member];

@@ -1,62 +1,10 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
 #include "hostpng.h"
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
-
-static SG *open_game(const char *dir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-b", .audioRate = 44100};
-    char err[256];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
-    return g;
-}
-
-static const HeroDef *hero_named(const Tables *t, const char *name) {
-    for (int i = 0; i < t->heroCount; i++)
-        if (strcmp(t->heroes[i].name, name) == 0) return &t->heroes[i];
-    return NULL;
-}
-
-static const ItemDef *item_named(const Tables *t, const char *name) {
-    for (int i = 0; i < t->itemCount; i++)
-        if (strcmp(t->items[i].name, name) == 0) return &t->items[i];
-    return NULL;
-}
-
-static const SkillDef *skill_named(const Tables *t, const char *name) {
-    for (int i = 0; i < t->skillCount; i++)
-        if (strcmp(t->skills[i].name, name) == 0) return &t->skills[i];
-    return NULL;
-}
-
-static const MonsterDef *monster_named(const Tables *t, const char *name) {
-    for (int i = 0; i < t->monsterCount; i++)
-        if (strcmp(t->monsters[i].name, name) == 0) return &t->monsters[i];
-    return NULL;
-}
+#include "sgtest.h"
 
 static void test_colette(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, "/nonexistent-sgtest-b");
     CHECK(g != NULL);
     if (!g) return;
     Tables *t = &sgb(g)->tables;
@@ -122,7 +70,7 @@ static void test_colette(const char *dir) {
     CHECK(member_max_hp(t, m) == 32 && member_max_mp(t, m) == 10);
     CHECK(member_attack(t, m) == 25 && member_element_attack(t, m) == 0 && member_defense(t, m) == 15);
     CHECK(member_speed(t, m) == 15 && member_hit(t, m) == 95 && member_evasion(t, m) == 0);
-    CHECK(exp_for_level(m->level + 1) - m->exp == 26);
+    CHECK(battle_exp_for_level(m->level + 1) - m->exp == 26);
     Member bare = *m;
     bare.equip[SLOT_WEAPON] = (Guid){{0}};
     CHECK(member_attack(t, &bare) == 20);
@@ -139,7 +87,7 @@ static void test_colette(const char *dir) {
 }
 
 static void test_sacred(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, "/nonexistent-sgtest-b");
     CHECK(g != NULL);
     if (!g) return;
     Tables *t = &sgb(g)->tables;
@@ -165,7 +113,7 @@ static void test_sacred(const char *dir) {
     CHECK(m->level == 2 && m->hp == 55 && m->mp == 0 && member_max_hp(t, m) == 55);
     CHECK(member_attack(t, m) == 42 && member_defense(t, m) == 35 && member_speed(t, m) == 24);
     CHECK(member_hit(t, m) == 95 && member_evasion(t, m) == 0 && member_element_attack(t, m) == 0);
-    CHECK(m->exp == 26 && exp_for_level(3) - m->exp == 58);
+    CHECK(m->exp == 26 && battle_exp_for_level(3) - m->exp == 58);
     party_add_hero(g, aria->id);
     CHECK(p->count == 1);
     party_remove_hero(g, aria->id);
@@ -176,36 +124,30 @@ static void test_sacred(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
-static void frames(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    frames(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    frames(g, 300);
-}
-
-static void shot(SG *g, const char *out, const char *name) {
+static bool shot(SG *g, const char *out, const char *name) {
     int w, h;
     const uint32_t *px = vnsmilegame_pixels((VNSmileGame *)g, &w, &h);
     char path[1024];
     snprintf(path, sizeof path, "%s/%s.png", out, name);
-    write_png(path, px, w, h, 1, 1);
+    if (!write_png(path, px, w, h, 1, 1)) {
+        fprintf(stderr, "can't write %s\n", path);
+        return false;
+    }
     printf("%s %s\n", name, vnsmilegame_scene((VNSmileGame *)g));
+    return true;
 }
 
 static void keys(SG *g, const char *seq) {
     for (const char *c = seq; *c; c++) {
         int vk = *c == 'U' ? 0x26 : *c == 'D' ? 0x28 : *c == 'L' ? 0x25 : *c == 'R' ? 0x27 : *c == 'O' ? 0x0d : *c == 'X' ? 0x1b : 0;
-        if (vk) press(g, vk);
+        if (vk) press_ms(g, vk, 48, 300);
     }
 }
 
 static int shots(const char *which, const char *dir, const char *out) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, "/nonexistent-sgtest-b");
     if (!g) return 1;
+    bool ok = true;
     bool colette = strcmp(which, "colette") == 0;
     g->scene = SCENE_FIELD;
     Tables *t = &sgb(g)->tables;
@@ -220,33 +162,32 @@ static int shots(const char *which, const char *dir, const char *out) {
         party_add_hero(g, hero_named(t, "アリア")->id);
         p->playMs = 359000;
     }
-    frames(g, 100);
+    run(g, 100);
     g->interp.active = false;
-    g->fadeLevel = 0;
     keys(g, "X");
-    shot(g, out, "menu");
+    ok = shot(g, out, "menu") && ok;
     keys(g, "O");
-    shot(g, out, "items");
+    ok = shot(g, out, "items") && ok;
     keys(g, "XDO");
-    shot(g, out, "skill-who");
+    ok = shot(g, out, "skill-who") && ok;
     keys(g, "O");
-    shot(g, out, "skills");
+    ok = shot(g, out, "skills") && ok;
     keys(g, "XXDO");
-    shot(g, out, "equip-who");
+    ok = shot(g, out, "equip-who") && ok;
     keys(g, "O");
-    shot(g, out, "equip");
+    ok = shot(g, out, "equip") && ok;
     keys(g, "O");
-    shot(g, out, "equip-pick");
+    ok = shot(g, out, "equip-pick") && ok;
     keys(g, "XXXDO");
-    shot(g, out, "status-who");
+    ok = shot(g, out, "status-who") && ok;
     keys(g, "O");
-    shot(g, out, "status");
+    ok = shot(g, out, "status") && ok;
     keys(g, "XXDO");
-    shot(g, out, "save");
+    ok = shot(g, out, "save") && ok;
     keys(g, "XDO");
-    shot(g, out, "quit");
+    ok = shot(g, out, "quit") && ok;
     keys(g, "XDO");
-    shot(g, out, "config");
+    ok = shot(g, out, "config") && ok;
     keys(g, "X");
     if (colette) {
         Guid items[3] = {item_named(t, "薬草")->id, item_named(t, "毒消しハーブ")->id, item_named(t, "ロングソード")->id};
@@ -254,20 +195,20 @@ static int shots(const char *which, const char *dir, const char *out) {
         p->money = 500;
         keys(g, "X");
         shop_open(g, items, prices, 3);
-        frames(g, 300);
-        shot(g, out, "shop");
+        run(g, 300);
+        ok = shot(g, out, "shop") && ok;
         keys(g, "O");
-        shot(g, out, "shop-buy");
+        ok = shot(g, out, "shop-buy") && ok;
         keys(g, "O");
-        shot(g, out, "shop-bought");
+        ok = shot(g, out, "shop-bought") && ok;
         keys(g, "XX");
         inn_open(g, 20, true);
-        frames(g, 300);
-        shot(g, out, "inn");
+        run(g, 300);
+        ok = shot(g, out, "inn") && ok;
         keys(g, "X");
     }
     vnsmilegame_close((VNSmileGame *)g);
-    return 0;
+    return ok ? 0 : 1;
 }
 
 static SG *bare_menu_game(void) {
@@ -317,7 +258,7 @@ static void free_bare_menu(SG *g) {
 static void test_self_skill(void) {
     SG *g = bare_menu_game();
     menu_open(g);
-    frames(g, 200);
+    run(g, 200);
     keys(g, "DOOO");
     CHECK(menu_page(g) && strcmp(menu_page(g), "skills") == 0);
     CHECK(g->b.party.members[0].hp == 30);
@@ -336,7 +277,7 @@ static void test_config(void) {
     g->gameDir = ".";
     sg_save_new_game(g);
     menu_open(g);
-    frames(g, 200);
+    run(g, 200);
     keys(g, "DDDDDDO");
     CHECK(menu_page(g) && strcmp(menu_page(g), "config") == 0);
     keys(g, "LLLLLLDLLLDL");
@@ -367,7 +308,7 @@ static void test_config(void) {
     free(raw);
     free(path);
     keys(g, "XX");
-    frames(g, 200);
+    run(g, 200);
     Cmd msg = {CMD_MESSAGE, 0, sg_alloc(sizeof(CmdArg) * 3), 3};
     msg.args[0] = (CmdArg){ARG_STR, 0, {{0}}, sg_strdup("Hello world test message")};
     msg.args[1] = (CmdArg){ARG_INT, 2, {{0}}, NULL};
@@ -380,11 +321,11 @@ static void test_config(void) {
     vnsmilegame_key((VNSmileGame *)g, 0x0d, false);
     CHECK(!g->interp.active);
     menu_open(g);
-    frames(g, 200);
+    run(g, 200);
     keys(g, "O");
     keys(g, "RRR");
     keys(g, "XX");
-    frames(g, 200);
+    run(g, 200);
     interp_start(g, &sc);
     vnsmilegame_frame((VNSmileGame *)g, 16);
     vnsmilegame_key((VNSmileGame *)g, 0x0d, true);
@@ -435,7 +376,7 @@ static void test_face_cache(void) {
                 (PackEntry){.key = sg_fmt("f%d/f%d_normal.png", i, i), .offset = 0, .csize = (u32)pngSize, .usize = (u32)pngSize, .method = 0};
     }
     menu_open(g);
-    frames(g, 200);
+    run(g, 200);
     keys(g, "DDDOO");
     CHECK(menu_page(g) && strcmp(menu_page(g), "status") == 0);
     for (int i = 0; i < 9; i++) {
@@ -473,7 +414,7 @@ static void test_shop_stack_limit(void) {
     Guid items[1] = {t->items[0].id};
     i32 prices[1] = {10};
     shop_open(g, items, prices, 1);
-    frames(g, 200);
+    run(g, 200);
     keys(g, "O");
     CHECK(menu_page(g) && strcmp(menu_page(g), "shop-buy") == 0);
     keys(g, "OX");
@@ -493,6 +434,5 @@ int main(int argc, char **argv) {
     else printf("SG_COLETTE not set: Colette table checks skipped\n");
     if (sacred) test_sacred(sacred);
     else printf("SG_SACRED not set: Sacred table checks skipped\n");
-    printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }

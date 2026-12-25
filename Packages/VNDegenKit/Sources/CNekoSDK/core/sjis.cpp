@@ -16,13 +16,6 @@ int leadRow(unsigned char c) {
     return -1;
 }
 
-void putUtf8(std::string &out, char32_t cp) {
-    if (cp < 0x80) out += char(cp);
-    else if (cp < 0x800) { out += char(0xC0 | cp >> 6); out += char(0x80 | (cp & 0x3F)); }
-    else if (cp < 0x10000) { out += char(0xE0 | cp >> 12); out += char(0x80 | (cp >> 6 & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
-    else { out += char(0xF0 | cp >> 18); out += char(0x80 | (cp >> 12 & 0x3F)); out += char(0x80 | (cp >> 6 & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
-}
-
 const std::unordered_map<char32_t, uint16_t> &reverse() {
     static std::unordered_map<char32_t, uint16_t> map;
     static std::once_flag once;
@@ -40,6 +33,13 @@ const std::unordered_map<char32_t, uint16_t> &reverse() {
 }
 
 }  // namespace
+
+void putUtf8(std::string &out, char32_t cp) {
+    if (cp < 0x80) out += char(cp);
+    else if (cp < 0x800) { out += char(0xC0 | cp >> 6); out += char(0x80 | (cp & 0x3F)); }
+    else if (cp < 0x10000) { out += char(0xE0 | cp >> 12); out += char(0x80 | (cp >> 6 & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
+    else { out += char(0xF0 | cp >> 18); out += char(0x80 | (cp >> 12 & 0x3F)); out += char(0x80 | (cp >> 6 & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
+}
 
 bool isLeadByte(unsigned char c) { return leadRow(c) >= 0; }
 

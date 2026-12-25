@@ -15,15 +15,9 @@ namespace {
 
 constexpr size_t kCacheBytes = 256u * 1024 * 1024;
 
-int32_t rd32(const uint8_t *p) {
-    int32_t v;
-    std::memcpy(&v, p, 4);
-    return v;
-}
-
 bool decodeBmp(const std::vector<uint8_t> &d, Image &out) {
     if (d.size() < 54) return false;
-    int32_t offset = rd32(&d[10]), w = rd32(&d[18]), h = rd32(&d[22]);
+    int32_t offset = int32_t(rd32(&d[10])), w = int32_t(rd32(&d[18])), h = int32_t(rd32(&d[22]));
     int bits = d[28] | d[29] << 8;
     if (rd32(&d[30]) != 0 || (bits != 8 && bits != 24 && bits != 32) || w <= 0 || h == 0 || offset < 54) return false;
     bool bottomUp = h > 0;
@@ -35,7 +29,7 @@ bool decodeBmp(const std::vector<uint8_t> &d, Image &out) {
     const uint8_t *palette = nullptr;
     size_t colours = 0;
     if (bits == 8) {
-        int32_t header = rd32(&d[14]), used = rd32(&d[46]);
+        int32_t header = int32_t(rd32(&d[14])), used = int32_t(rd32(&d[46]));
         if (header < 40 || size_t(14) + size_t(header) > size_t(offset)) return false;
         palette = d.data() + 14 + header;
         colours = std::min({size_t(used > 0 ? used : 256), size_t(256), (size_t(offset) - 14 - size_t(header)) / 4});
@@ -98,6 +92,19 @@ ImageRef decodeBmpBytes(const std::vector<uint8_t> &data) {
     auto image = std::make_shared<Image>();
     if (data.size() < 54 || data[0] != 'B' || data[1] != 'M' || !decodeBmp(data, *image)) return nullptr;
     return image;
+}
+
+Image cropImage(const Image &from, int x, int y, int w, int h) {
+    Image part;
+    x = std::clamp(x, 0, from.w);
+    y = std::clamp(y, 0, from.h);
+    part.w = std::max(0, std::min(w, from.w - x));
+    part.h = std::max(0, std::min(h, from.h - y));
+    part.opaque = from.opaque;
+    part.rgba.resize(size_t(part.w) * size_t(part.h) * 4);
+    for (int row = 0; row < part.h; row++)
+        std::memcpy(&part.rgba[size_t(row) * size_t(part.w) * 4], &from.rgba[(size_t(y + row) * size_t(from.w) + size_t(x)) * 4], size_t(part.w) * 4);
+    return part;
 }
 
 std::vector<uint8_t> encodeThumbnail(const uint8_t *rgba, int frameW, int frameH, int w, int h) {

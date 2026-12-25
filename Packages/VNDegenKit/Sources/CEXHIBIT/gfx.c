@@ -35,7 +35,7 @@ float anim_value(EX *e, Anim *a, float cur) {
 
 static Billboard *bb_find(EX *e, int id, bool create);
 
-static Image *cg_image(EX *e, int id) {
+Image *cg_image(EX *e, int id) {
     char rel[64];
     snprintf(rel, sizeof rel, "res/g/ev/%02d/%04d.gyu", id / 100, id);
     return image_load(e, rel);
@@ -361,7 +361,6 @@ static void track_add(EX *e, int id, char *spec) {
         } else i++;
     }
     t->used = t->count > 0;
-    t->next = 0;
 }
 
 static void tracks_update(EX *e) {
@@ -403,6 +402,13 @@ void gfx_move(EX *e, char *args) {
     }
 }
 
+static void fade_val(EX *e, float *cur, Anim *anim, float to, int ms, bool instant) {
+    if (instant) {
+        *cur = to;
+        anim->active = false;
+    } else anim_start(e, anim, *cur, to, ms, 0);
+}
+
 void gfx_fade(EX *e, char *args) {
     char *f[40];
     int n = split_csv(args, f, 40);
@@ -414,31 +420,15 @@ void gfx_fade(EX *e, char *args) {
         int ms = field_int(f[i + 2]);
         bool instant = ms <= 0 || e->skipping || e->ctrlHeld;
         Billboard *b = bb_find(e, id, false);
-        if (b) {
-            if (instant) {
-                b->a = to;
-                b->alpha.active = false;
-            } else anim_start(e, &b->alpha, b->a, to, ms, 0);
-        }
+        if (b) fade_val(e, &b->a, &b->alpha, to, ms, instant);
         Actor *a = chara_actor(e, id);
-        if (a) {
-            if (instant) {
-                a->a = to;
-                a->fade.active = false;
-            } else anim_start(e, &a->fade, a->a, to, ms, 0);
-        }
+        if (a) fade_val(e, &a->a, &a->fade, to, ms, instant);
         Layer *l = view_layer(e, id);
-        if (l) {
-            if (instant) {
-                l->a = to;
-                l->fade.active = false;
-            } else anim_start(e, &l->fade, l->a, to, ms, 0);
-        }
+        if (l) fade_val(e, &l->a, &l->fade, to, ms, instant);
     }
 }
 
-static void draw_bb(EX *e, u32 *dst, Billboard *b) {
-    (void)e;
+static void draw_bb(u32 *dst, Billboard *b) {
     int a = (int)b->a;
     if (a <= 0) return;
     if (b->kind == 1) {
@@ -464,11 +454,7 @@ static void draw_bb(EX *e, u32 *dst, Billboard *b) {
                 if (v <= 0) continue;
                 if (v > 255) v = 255;
                 u32 sa = im->alpha ? (s[sx] >> 24) * (u32)v / 255 : (u32)v;
-                u32 sp = s[sx], dp = d[x], ia = 255 - sa;
-                u32 r = ((sp & 0xff) * sa + (dp & 0xff) * ia) / 255;
-                u32 g = ((sp >> 8 & 0xff) * sa + (dp >> 8 & 0xff) * ia) / 255;
-                u32 bl = ((sp >> 16 & 0xff) * sa + (dp >> 16 & 0xff) * ia) / 255;
-                d[x] = r | g << 8 | bl << 16 | 0xff000000u;
+                d[x] = blend_px(d[x], s[sx] & 0xffffff, sa);
             }
         }
         return;
@@ -604,7 +590,7 @@ static void compose(EX *e, u32 *dst, int below) {
             view_draw(e, dst);
             viewDrawn = true;
         }
-        draw_bb(e, dst, b);
+        draw_bb(dst, b);
     }
     if (!viewDrawn) view_draw(e, dst);
     if (below >= 0) return;

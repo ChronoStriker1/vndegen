@@ -1,16 +1,5 @@
 #include "ipac.h"
 
-static inline u32 over(u32 d, u32 s, int alpha) {
-    u32 a = (s >> 24) * (u32)alpha / 255;
-    if (a == 0) return d;
-    if (a == 255) return s | 0xff000000u;
-    u32 ia = 255 - a;
-    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
-    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
-    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
-    return r | g << 8 | b << 16 | 0xff000000u;
-}
-
 static inline u32 mix(u32 a, u32 b, u32 k) {
     u32 ik = 256 - k;
     u32 r = ((a & 0xff) * ik + (b & 0xff) * k) >> 8;
@@ -156,13 +145,6 @@ void gfx_finish_transition(IP *t) {
     t->dirty = true;
 }
 
-u32 gfx_click_at(IP *t, int x, int y) {
-    Image *m = t->clickMap;
-    if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
-    u32 p = m->px[(size_t)y * m->w + x];
-    return (p & 0xff) << 16 | (p & 0xff00) | (p >> 16 & 0xff);
-}
-
 void gfx_update(IP *t) {
     for (int i = 0; i < IP_OBJS; i++) {
         Obj *o = &t->obj[i];
@@ -240,8 +222,7 @@ void gfx_compose(IP *t) {
     t->serial++;
 }
 
-bool anim_pos(IP *t, const Obj *o, int *x, int *y) {
-    (void)t;
+bool anim_pos(const Obj *o, int *x, int *y) {
     int k = o->frame;
     if (k < 0 || k >= o->animFrames) return false;
     *x = o->x + o->animX[k];

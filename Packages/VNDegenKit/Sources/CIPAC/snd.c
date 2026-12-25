@@ -179,7 +179,6 @@ void snd_volumes(IP *t) {
     pthread_mutex_lock(&t->mixer->lock);
     t->mixer->chanVol[CH_BGM] = t->bgmOn ? (float)t->volBgm / 255.0f : 0;
     t->mixer->chanVol[CH_SE] = t->seOn ? (float)t->volSe / 255.0f : 0;
-    t->mixer->chanVol[CH_SYS] = t->seOn ? (float)t->volSe / 255.0f : 0;
     t->mixer->chanVol[CH_VOICE] = t->voiceOn ? (float)t->volVoice / 255.0f : 0;
     pthread_mutex_unlock(&t->mixer->lock);
 }
@@ -251,12 +250,6 @@ void snd_se(IP *t, int number) {
 }
 
 void snd_se_stop(IP *t) { install(t, CH_SE, NULL); }
-
-void snd_sys(IP *t, int number) {
-    char name[16];
-    snprintf(name, sizeof name, "SE%02d", number);
-    play_wav(t, CH_SYS, PK_SE, name);
-}
 
 void snd_voice(IP *t, const char *name) { play_wav(t, CH_VOICE, PK_VOICE, name); }
 

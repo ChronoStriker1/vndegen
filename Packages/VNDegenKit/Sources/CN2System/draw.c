@@ -4,17 +4,11 @@
 
 #include <math.h>
 #include <stdlib.h>
-#include <string.h>
 
 typedef struct DrawList {
     Obj **items;
     int count, cap;
 } DrawList;
-
-static bool flag(N2 *n, const char *name) {
-    Value *v = var_get(n, name);
-    return v && v_truthy(v);
-}
 
 static void gather(N2 *n, Obj *o, DrawList *l, bool textHidden) {
     for (int i = 0; i < o->childCount; i++) {
@@ -209,7 +203,7 @@ void n2_render_to(N2 *n, u32 *dst, bool gameOnly) {
     u32 *saved = n->screen;
     n->screen = dst;
     for (int i = 0; i < N2_W * N2_H; i++) dst[i] = 0xff000000u;
-    bool hidden = flag(n, "$SYSTEM_text_erase");
+    bool hidden = var_flag(n, "$SYSTEM_text_erase");
     Obj *roots[2] = {&n->root, &n->sysRoot};
     for (int r = 0; r < (gameOnly ? 1 : 2); r++) {
         DrawList l = {0};

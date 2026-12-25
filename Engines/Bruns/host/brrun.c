@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
         } else if (sscanf(c, "jump:%d", &k) == 1) {
             BR *e = (BR *)n;
             e->wait = W_NONE;
-            vm_jump(e, k);
+            vm_start(e, k);
             alive = run(n, 100);
         } else if (sscanf(c, "wheel:%d", &k) == 1) {
             vnbruns_wheel(n, k);

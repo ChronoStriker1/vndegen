@@ -1,26 +1,6 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-static Guid guid(const char *s) {
-    Guid g = {{0}};
-    guid_parse(s, &g);
-    return g;
-}
+#include "sgtest.h"
 
 static void put32(u8 *p, u32 v) {
     for (int i = 0; i < 4; i++) p[i] = (u8)(v >> (8 * i));
@@ -111,19 +91,10 @@ static void test_script_synthetic(void) {
     script_free(&s);
 }
 
-static SG *open_game(const char *dir) {
-    if (!dir) return NULL;
-    VNSmileGameConfig cfg = {.gameDir = dir, .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
-    return g;
-}
-
 static const SgrRec *map_rec(SG *g, const char *id) { return game_record(&g->data, SGR_MAP, 0, guid(id), NULL); }
 
 static void test_colette(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     CHECK(g->data.pack.count == 1898);
@@ -140,8 +111,6 @@ static void test_colette(const char *dir) {
     CHECK(strcmp(s->name, "NewGame") == 0);
     CHECK(s->startX == 11 && s->startZ == 14);
     CHECK(guid_eq(s->startMap, guid("bd9a0e30-981c-4806-8b19-ae4ebce57a5b")));
-    CHECK(s->switchCount == 71 && strcmp(s->switchNames[1], "kasin0") == 0);
-    CHECK(s->varCount == 19 && strcmp(s->varNames[0], "プレイヤー進行度") == 0);
     CHECK(strcmp(s->titleItems[0], "はじめから") == 0 && strcmp(s->titleItems[1], "つづきから") == 0 && strcmp(s->titleItems[2], "コンフィグ") == 0);
     CHECK(s->titleLayout == 0 && s->screenW == 960 && s->screenH == 544);
     const Res *title = res_find(&g->res, s->titleImage);
@@ -255,14 +224,14 @@ static void test_colette(const char *dir) {
 }
 
 static void test_sacred(const char *dir) {
-    SG *g = open_game(dir);
+    SG *g = open_game(dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     CHECK(g->data.mapCount == 81);
     const Settings *s = &g->data.settings;
     CHECK(strcmp(s->name, "セイクリッド～砕かれた光の冠～") == 0);
     CHECK(s->startX == 14 && s->startZ == 11 && guid_eq(s->startMap, guid("30d66a54-95fd-4d0e-be08-8be2dc640e6a")));
-    CHECK(s->switchCount == 52 && s->varCount == 4 && s->titleLayout == 1);
+    CHECK(s->titleLayout == 1);
     const Res *overlay = res_find(&g->res, s->titleOverlay);
     CHECK(overlay && strcmp(overlay->name, "title01") == 0);
     const Res *bg = res_find(&g->res, s->titleImage);

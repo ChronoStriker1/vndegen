@@ -45,7 +45,6 @@ struct MapPhase {
 
     Image *base, *over, *lock, *hit;
     Sprite frame, wno, wday, time, next, markers[32];
-    Image *nextHit;
     int dayAdjust;
     char dateVar[64];
     Icon icons[64];
@@ -54,23 +53,13 @@ struct MapPhase {
     bool hoverNext;
 };
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static bool sprite(BX *b, const char *sec, const char *key, Sprite *s) {
     const char *v = bx_cfg_get(&b->cfg, sec, key);
     memset(s, 0, sizeof *s);
     if (!v) return false;
     char name[64], f[64];
     bx_cfg_field(v, 0, name, sizeof name);
-    s->img = own(b, name);
+    s->img = bx_image_copy(b, name);
     s->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
     if (s->frames < 1) s->frames = 1;
     s->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
@@ -259,7 +248,6 @@ void bx_map_free(BX *b) {
     bx_image_free(m->over);
     bx_image_free(m->lock);
     bx_image_free(m->hit);
-    bx_image_free(m->nextHit);
     Sprite *ss[] = {&m->frame, &m->wno, &m->wday, &m->time, &m->next};
     for (int i = 0; i < 5; i++) bx_image_free(ss[i]->img);
     for (int i = 0; i < 32; i++) bx_image_free(m->markers[i].img);
@@ -277,22 +265,15 @@ bool bx_map_start(BX *b) {
         bx_map_free(b);
         return false;
     }
-    m->base = own(b, bx_cfg_get(&b->cfg, sec, "base"));
-    m->over = own(b, bx_cfg_get(&b->cfg, sec, "base over"));
-    m->lock = own(b, bx_cfg_get(&b->cfg, sec, "base on"));
-    m->hit = own(b, bx_cfg_get(&b->cfg, sec, "hit table"));
+    m->base = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base"));
+    m->over = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base over"));
+    m->lock = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "base on"));
+    m->hit = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "hit table"));
     sprite(b, sec, "frame", &m->frame);
     sprite(b, sec, "week no", &m->wno);
     sprite(b, sec, "week day", &m->wday);
     sprite(b, sec, "time zone", &m->time);
     sprite(b, sec, "next time", &m->next);
-    if (m->next.img) {
-        const char *v = bx_cfg_get(&b->cfg, sec, "next time");
-        char name[64], hit[80];
-        bx_cfg_field(v, 0, name, sizeof name);
-        snprintf(hit, sizeof hit, "%s_hit", name);
-        m->nextHit = own(b, hit);
-    }
     for (int i = 0; i < m->placeCount; i++) {
         char key[32];
         snprintf(key, sizeof key, "plase_%d", m->places[i].id);
@@ -405,8 +386,6 @@ void bx_map_draw(BX *b, u32 *dst) {
     sprite_draw(b, dst, &m->time, slot, m->timeCount, m->time.x, m->time.y);
     sprite_draw(b, dst, &m->next, m->hoverNext ? 1 : 0, 0, m->next.x, m->next.y);
 }
-
-int bx_map_hover(BX *b) { return b->map ? (b->map->lockedPlace ? b->map->lockedPlace : b->map->hoverPlace) : -1; }
 
 bool bx_map_choose(BX *b, int index) {
     MapPhase *m = b->map;

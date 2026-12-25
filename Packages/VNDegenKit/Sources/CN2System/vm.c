@@ -10,9 +10,8 @@
 // A runaway loop yields after this many instructions in one frame instead of hanging the app.
 #define STEP_BUDGET 2000000
 
-Thread *thread_new(N2 *n, const char *name) {
+Thread *thread_new(N2 *n) {
     Thread *t = n2_alloc(sizeof *t);
-    t->name = n2_strdup(name ? name : "");
     t->ctx = n->curRoot ? n->curRoot : &n->root;
     if (n->threadCount == n->threadCap) {
         n->threadCap = n->threadCap ? n->threadCap * 2 : 16;
@@ -41,11 +40,10 @@ void thread_free(Thread *t) {
     thread_clear(t);
     free(t->stack);
     free(t->frames);
-    free(t->name);
     free(t);
 }
 
-void thread_kill(N2 *n, Thread *t) {
+void thread_kill(Thread *t) {
     thread_clear(t);
     t->wait = WAIT_DONE;
 }
@@ -178,10 +176,6 @@ static Value compare(int op, Value a, Value b) {
     return v_bool(res);
 }
 
-static Value *var_slot(N2 *n, Thread *t, const char *name) {
-    return var_get(n, name);
-}
-
 void thread_run(N2 *n, Thread *t) {
     int budget = STEP_BUDGET;
     while (t->wait == WAIT_NONE && t->fp > 0 && !n->quit) {
@@ -201,14 +195,13 @@ void thread_run(N2 *n, Thread *t) {
         int op = (int)(ins & 0xff), arg = (int)(ins >> 8);
         f->pc = pc + 1;
         switch (op) {
-        case OP_NOP: break;
         case OP_CONST: vm_push(t, v_copy(&c->consts[arg])); break;
         case OP_NULL: vm_push(t, v_null()); break;
         case OP_TRUE: vm_push(t, v_bool(true)); break;
         case OP_FALSE: vm_push(t, v_bool(false)); break;
         case OP_DUP: vm_push(t, t->sp ? v_copy(&t->stack[t->sp - 1]) : v_null()); break;
         case OP_GETVAR: {
-            Value *v = var_slot(n, t, c->consts[arg].s->s);
+            Value *v = var_get(n, c->consts[arg].s->s);
             vm_push(t, v ? v_copy(v) : v_null());
             break;
         }
@@ -327,10 +320,9 @@ void thread_run(N2 *n, Thread *t) {
             }
             BuiltinFn b = builtin_find(name);
             Value ret = v_null();
-            bool waits = false;
             u32 gen = t->gen;
             if (b) {
-                waits = b(n, t, args, argc, &ret);
+                b(n, t, args, argc, &ret);
             } else {
                 static Map warned;
                 if (!map_get(&warned, name)) {
@@ -345,7 +337,6 @@ void thread_run(N2 *n, Thread *t) {
             for (int i = 0; i < argc; i++) v_free(&args[i]);
             t->sp -= argc;
             vm_push(t, ret);
-            (void)waits;
             break;
         }
         case OP_RET:

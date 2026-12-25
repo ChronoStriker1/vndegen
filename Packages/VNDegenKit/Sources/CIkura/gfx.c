@@ -70,14 +70,6 @@ bool gfx_animating(IK *t) {
 
 static const int fullColour[4] = {255, 255, 255, 255};
 
-static inline u32 over(u32 d, u32 r, u32 g, u32 b, u32 a) {
-    u32 da = d >> 24;
-    if (a == 255 || !da) return r | g << 8 | b << 16 | a << 24;
-    u32 ia = 255 - a, w = da * ia / 255, oa = a + w;
-    return (r * a + (d & 0xff) * w) / oa | ((g * a + ((d >> 8) & 0xff) * w) / oa) << 8 |
-           ((b * a + ((d >> 16) & 0xff) * w) / oa) << 16 | oa << 24;
-}
-
 void image_blit(Image *dst, const Image *src, int sx, int sy, int w, int h, int x0, int y0, const int argb[4], u32 minAlpha,
                 bool copy) {
     if (!dst || !src) return;
@@ -116,7 +108,6 @@ void gfx_blit_min(IK *t, const int argb[4], int img, int sx, int sy, int w, int 
 Image *layer_build(Layer *l, const Image *src) {
     image_free(l->surf);
     l->surf = image_new(l->w, l->h);
-    memset(l->surf->px, 0, sizeof(u32) * (size_t)l->w * (size_t)l->h);
     if (src) image_blit(l->surf, src, l->sx, l->sy, l->w, l->h, 0, 0, fullColour, 0, true);
     return l->surf;
 }
@@ -160,9 +151,8 @@ static void rotated(IK *t, const Layer *l) {
             if (sx < 0 || sy < 0 || sx >= im->w || sy >= im->h) continue;
             u32 p = im->px[(size_t)sy * im->w + sx], a = (p >> 24) * ca / 255;
             if (!a) continue;
-            u32 *o = &t->screen[(size_t)dy * t->W + dx], d = *o, ia = 255 - a;
-            *o = (((p & 0xff) * a + (d & 0xff) * ia) / 255) | ((((p >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255) << 8 |
-                 ((((p >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255) << 16 | 0xff000000u;
+            u32 *o = &t->screen[(size_t)dy * t->W + dx];
+            *o = over(*o, p & 0xff, p >> 8 & 0xff, p >> 16 & 0xff, a);
         }
     }
 }
@@ -176,11 +166,7 @@ static void fill(IK *t, const Layer *l) {
     int x0 = clampi(l->x, 0, t->W), y0 = clampi(l->y, 0, t->H), x1 = clampi(l->x + l->w, 0, t->W), y1 = clampi(l->y + l->h, 0, t->H);
     for (int y = y0; y < y1; y++) {
         u32 *row = t->screen + (size_t)y * t->W;
-        for (int x = x0; x < x1; x++) {
-            u32 d = row[x], ia = 255 - a;
-            row[x] = ((r * a + (d & 0xff) * ia) / 255) | (((g * a + ((d >> 8) & 0xff) * ia) / 255) << 8) |
-                     (((b * a + ((d >> 16) & 0xff) * ia) / 255) << 16) | 0xff000000u;
-        }
+        for (int x = x0; x < x1; x++) row[x] = over(row[x], r, g, b, a);
     }
 }
 
@@ -268,7 +254,7 @@ void gfx_compose(IK *t) {
         if (live) {
             for (int k = 0; k < IK_BUTTONS; k++) {
                 Button *b = &t->buttons[k];
-                if (!b->made || !b->shown || b->layer != i) continue;
+                if (!b->made || b->layer != i) continue;
                 if (b->type == 7) {
                     draw_scrollbar(t, k, b, l);
                     continue;
@@ -298,7 +284,7 @@ void gfx_compose(IK *t) {
 int button_at(IK *t, int x, int y) {
     for (int k = IK_BUTTONS - 1; k >= 0; k--) {
         Button *b = &t->buttons[k];
-        if (!b->made || !b->shown || b->layer < 0 || b->layer >= t->layerCount) continue;
+        if (!b->made || b->layer < 0 || b->layer >= t->layerCount) continue;
         if (!layer_drawn(t, b->layer)) continue;
         Layer *l = &t->layers[b->layer];
         int bx = l->x + b->x, by = l->y + b->y;
@@ -318,7 +304,7 @@ void buttons_input(IK *t) {
         t->dirty = true;
         t->pressed = -1;
     }
-    if (t->wait != W_INPUT && t->wait != W_MSG) return;
+    if (!buttons_live(t)) return;
     if (t->lDown && t->pressed >= 0 && t->buttons[t->pressed].type == 7 && t->buttons[t->pressed].bound) {
         Button *b = &t->buttons[t->pressed];
         int v = scroll_value(t, b);

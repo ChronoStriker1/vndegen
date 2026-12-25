@@ -7,23 +7,6 @@ static int cell_height(const Map *m, int x, int z) {
     return m->height[(size_t)z * (size_t)m->w + (size_t)x];
 }
 
-static const Res *hero_graphic(SG *g) { return res_find(&g->res, party_leader_graphic(g)); }
-
-static void actor_set_graphic(SG *g, Actor *a, const Res *res) {
-    a->graphic = res;
-    a->sheet = NULL;
-    a->model = NULL;
-    if (!res) return;
-    size_t n = strlen(res->path);
-    if (n > 4 && strcasecmp(res->path + n - 4, ".fbx") == 0) {
-        a->model = model_load(g, res->path);
-    } else if (n > 5 && strcasecmp(res->path + n - 5, ".ptcl") == 0) {
-        a->ptcl = sg_ptcl_load(g, res->path);
-    } else {
-        a->sheet = sg_image(g, res->id);
-    }
-}
-
 static bool cond_holds(SG *g, const EventDef *e, const EventCond *c) {
     if (c->kind == 0 || c->kind == 1) {
         SgaCond sc = {c->kind, c->op, c->index, c->value, {{0}}};
@@ -73,7 +56,7 @@ bool field_load(SG *g, Guid mapId, int x, int z, int dir) {
         if (!er || !event_parse(&f->events[i], er)) continue;
         int s = event_sheet(g, &f->events[i]);
         if (s >= 0) {
-            actor_set_graphic(g, a, res_find(&g->res, f->events[i].sheets[s].graphic));
+            sga_actor_graphic(g, a, f->events[i].sheets[s].graphic);
             a->visible = a->graphic != NULL;
         }
     }
@@ -86,7 +69,7 @@ bool field_load(SG *g, Guid mapId, int x, int z, int dir) {
     f->player.y = (float)cell_height(&f->map, x, z);
     f->player.dir = dir;
     f->player.moving = false;
-    if (!f->player.graphic) actor_set_graphic(g, &f->player, hero_graphic(g));
+    if (!f->player.graphic) sga_actor_graphic(g, &f->player, party_leader_graphic(g));
     f->player.visible = true;
     f->loaded = true;
     view_load(g);
@@ -135,11 +118,6 @@ int sg_key_dir(SG *g) {
     return (dir - (int)lroundf(v->pose.yaw / 90.0f) % 4 + 8) % 4;
 }
 
-static bool walkable(SG *g, Field *f, int fromX, int fromZ, int x, int z) {
-    (void)f;
-    return sgi_cell_free(g, fromX, fromZ, x, z, -1);
-}
-
 void field_update(SG *g, u32 ms) {
     Field *f = &g->field;
     if (!f->loaded) return;
@@ -153,7 +131,7 @@ void field_update(SG *g, u32 ms) {
                 int dx = kDx[dir], dz = kDz[dir];
                 p->dir = dir;
                 int cx = (int)p->x, cz = (int)p->z;
-                if (walkable(g, f, cx, cz, cx + dx, cz + dz)) {
+                if (sgi_cell_free(g, cx, cz, cx + dx, cz + dz, -1)) {
                     p->tx = (float)(cx + dx) + 0.5f;
                     p->tz = (float)(cz + dz) + 0.5f;
                     p->moving = true;

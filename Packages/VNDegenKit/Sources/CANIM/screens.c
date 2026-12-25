@@ -1,12 +1,10 @@
 #include "anim.h"
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
-typedef struct Rect {
+typedef struct Box {
     int x, y, w, h;
-} Rect;
+} Box;
 
-static const Rect MESSAGES[] = {
+static const Box MESSAGES[] = {
     [MSG_TITLE] = {60, 452, 390, 76},  [MSG_QUIT] = {60, 534, 390, 76},  [MSG_OVERWRITE] = {60, 712, 390, 42},
     [MSG_DELETE] = {556, 712, 400, 42}, [MSG_JUMP] = {556, 794, 410, 44}, [MSG_RESET_FLOW] = {556, 630, 400, 42},
     [MSG_RESET_SAVES] = {6, 794, 500, 44},
@@ -31,7 +29,7 @@ static void draw_confirm(AN *a) {
     Image *m = an_image_load(a, "spMsgbox");
     if (!m) return;
     an_gfx_blit(a->fb, a->W, a->H, m, 12, 13, 644, 254, BOX_X, BOX_Y, 255);
-    const Rect *r = &MESSAGES[a->confirmMsg];
+    const Box *r = &MESSAGES[a->confirmMsg];
     int ty = r->h > 50 ? 240 : 262;
     an_gfx_blit(a->fb, a->W, a->H, m, r->x, r->y, r->w, r->h, 640 - r->w / 2, ty, 255);
     bool yes = in_rect(a, YES_X, YESNO_Y, YESNO_W, YESNO_H), no = in_rect(a, NO_X, YESNO_Y, YESNO_W, YESNO_H);
@@ -59,13 +57,13 @@ enum { LABEL_CX = 171, LABEL_Y = 227, COMMENT_DX = 70, COMMENT_DY = 160, COMMENT
 
 static bool edits_comments(const AN *a) { return a->game == GAME_MGSW; }
 
-static Rect comment_box(Rect card) { return (Rect){card.x + COMMENT_DX, card.y + COMMENT_DY, COMMENT_W, COMMENT_H}; }
+static Box comment_box(Box card) { return (Box){card.x + COMMENT_DX, card.y + COMMENT_DY, COMMENT_W, COMMENT_H}; }
 enum { DEL_DX = 201, DEL_DY = 15, DEL_W = 78, DEL_H = 26, RESET_X = 1148, RESET_Y = 24, RESET_W = 110, RESET_H = 67 };
 enum { PAGE_X = 201, PAGE_Y = 16, PAGE_DX = 82, PAGE_DY = 45, PAGE_W = 78, PAGE_H = 38 };
 
-static Rect card(int i) { return (Rect){CARD_X + CARD_DX * (i % 4), CARD_Y + CARD_DY * (i / 4), CARD_W - 10, CARD_H - 10}; }
-static Rect delete_button(Rect card) { return (Rect){card.x + DEL_DX, card.y + DEL_DY, DEL_W, DEL_H}; }
-static Rect page_button(int i) { return (Rect){PAGE_X + PAGE_DX * (i % 10), PAGE_Y + PAGE_DY * (i / 10), PAGE_W, PAGE_H}; }
+static Box card(int i) { return (Box){CARD_X + CARD_DX * (i % 4), CARD_Y + CARD_DY * (i / 4), CARD_W - 10, CARD_H - 10}; }
+static Box delete_button(Box card) { return (Box){card.x + DEL_DX, card.y + DEL_DY, DEL_W, DEL_H}; }
+static Box page_button(int i) { return (Box){PAGE_X + PAGE_DX * (i % 10), PAGE_Y + PAGE_DY * (i / 10), PAGE_W, PAGE_H}; }
 
 static const int BIG_DIGIT_X[10] = {598, 641, 682, 724, 767, 809, 850, 893, 934, 976};
 
@@ -85,41 +83,12 @@ enum { CARD_TEXT_SIZE = 16 };
 
 static void wrap_comment(AN *a, const CardLayout *L, const char *raw, char *out, size_t cap) {
     char cut[128];
-    size_t n = 0;
-    while (raw[n] && n < sizeof cut - 1) {
-        size_t len = ((u8)raw[n] >= 0x81 && (u8)raw[n] <= 0x9f) || ((u8)raw[n] >= 0xe0 && (u8)raw[n] <= 0xfc) ? 2 : 1;
-        if (n + len > (size_t)L->commentBytes) break;
-        n += len;
-    }
+    size_t max = (size_t)L->commentBytes < sizeof cut - 1 ? (size_t)L->commentBytes : sizeof cut - 1;
+    size_t n = an_sjis_cut(raw, max);
     memcpy(cut, raw, n);
     cut[n] = 0;
     char *text = an_sjis_to_utf8(cut);
-    size_t o = 0;
-    int width = 0;
-    for (const char *p = text; *p && o + 6 < cap;) {
-        if (p[0] == '@' && p[1] == 'n') {
-            out[o++] = '@';
-            out[o++] = 'n';
-            p += 2;
-            width = 0;
-            continue;
-        }
-        u32 cp;
-        int len = an_utf8_decode(p, &cp);
-        char one[8];
-        snprintf(one, sizeof one, "%.*s", len, p);
-        int w = an_text_width(a, one, CARD_TEXT_SIZE);
-        if (width && width + w > L->commentWidth) {
-            out[o++] = '@';
-            out[o++] = 'n';
-            width = 0;
-        }
-        memcpy(out + o, p, (size_t)len);
-        o += (size_t)len;
-        width += w;
-        p += len;
-    }
-    out[o] = 0;
+    an_wrap_chars(a, text, CARD_TEXT_SIZE, L->commentWidth, out, cap);
     free(text);
 }
 
@@ -211,8 +180,6 @@ static void vertical(AN *a, Image *b, const char *s, int x, int y) {
 
 enum { AUTO_PAGE = 20, AUTO_X = 1031, AUTO_Y = 24, AUTO_W = 108, AUTO_H = 66 };
 
-static bool has_auto_page(AN *a, bool saving) { return !saving; }
-
 static void draw_slots(AN *a, bool saving) {
     const CardLayout *L = &CARD[a->game];
     Image *veil = an_image_load(a, saving ? "spSave" : "spLoad");
@@ -220,19 +187,19 @@ static void draw_slots(AN *a, bool saving) {
     Image *b = an_image_load(a, saving ? "spSaveButton" : "spLoadButton");
     if (!b) return;
     for (int i = 0; i < 20; i++) {
-        Rect r = page_button(i);
+        Box r = page_button(i);
         int row = i < 10 ? 3 : 129;
         int fy = i == a->slotPage ? row + 84 : in_rect(a, r.x, r.y, r.w, r.h) ? row + 42 : row;
         an_gfx_blit(a->fb, a->W, a->H, b, 3 + 82 * (i % 10), fy, PAGE_W, PAGE_H, r.x, r.y, 255);
     }
-    if (has_auto_page(a, saving)) {
+    if (!saving) {
         int fy = a->slotPage == AUTO_PAGE ? 148 : in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H) ? 76 : 4;
         an_gfx_blit(a->fb, a->W, a->H, b, 824, fy, AUTO_W, AUTO_H, AUTO_X, AUTO_Y, 255);
     }
     int newSlot = a->slotPage == AUTO_PAGE ? an_last_auto(a) : a->lastSlot;
     for (int i = 0; i < 8; i++) {
         int slot = a->slotPage * 8 + i;
-        Rect r = card(i);
+        Box r = card(i);
         SlotInfo info;
         bool used = an_slot_info(a, slot, &info);
         bool hover = in_rect(a, r.x, r.y, r.w, r.h);
@@ -242,7 +209,7 @@ static void draw_slots(AN *a, bool saving) {
             an_gfx_blit(a->fb, a->W, a->H, b, 816, 528, 48, 22, r.x + 63, r.y + 16, 255);
         }
         if (hover) an_gfx_blit(a->fb, a->W, a->H, b, 3, 745, 294, 258, r.x + 1, r.y + 1, 255);
-        Rect d = delete_button(r);
+        Box d = delete_button(r);
         an_gfx_blit(a->fb, a->W, a->H, b, 867, in_rect(a, d.x, d.y, d.w, d.h) ? 556 : 528, DEL_W, DEL_H, d.x, d.y, 255);
         int n = slot + 1;
         for (int k = 0; k < 3; k++) {
@@ -250,9 +217,8 @@ static void draw_slots(AN *a, bool saving) {
             an_gfx_blit(a->fb, a->W, a->H, b, BIG_DIGIT_X[digit], 482, 39, 34, r.x + L->digitX, r.y + 143 + L->digitPitch * k, 255);
         }
         if (hover && (used || saving)) {
-            Rect d = delete_button(r);
             bool del = used && in_rect(a, d.x, d.y, d.w, d.h);
-            Rect c = comment_box(r);
+            Box c = comment_box(r);
             bool edit = !del && used && edits_comments(a) && in_rect(a, c.x, c.y, c.w, c.h);
             int lx = del ? 603 : edit ? 629 : saving ? 659 : 658, lw = del ? 205 : edit ? 153 : saving ? 95 : 96;
             an_gfx_blit(a->fb, a->W, a->H, b, lx, del ? 586 : edit ? 613 : 532, lw, 17, r.x + LABEL_CX - lw / 2, r.y + LABEL_Y, 255);
@@ -292,19 +258,19 @@ void an_slots_open(AN *a, bool saving) {
 static void slots_input(AN *a, bool saving) {
     if (a->rclicked) {
         a->rclicked = false;
-        a->screen = a->phase == PH_TITLE ? SCR_NONE : SCR_NONE;
+        a->screen = SCR_NONE;
         return;
     }
     if (!a->clicked) return;
     a->clicked = false;
     for (int i = 0; i < 20; i++) {
-        Rect r = page_button(i);
+        Box r = page_button(i);
         if (in_rect(a, r.x, r.y, r.w, r.h)) {
             a->slotPage = i;
             return;
         }
     }
-    if (has_auto_page(a, saving) && in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H)) {
+    if (!saving && in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H)) {
         a->slotPage = AUTO_PAGE;
         return;
     }
@@ -325,17 +291,17 @@ static void slots_input(AN *a, bool saving) {
         return;
     }
     for (int i = 0; i < 8; i++) {
-        Rect r = card(i);
+        Box r = card(i);
         if (!in_rect(a, r.x, r.y, r.w, r.h)) continue;
         int slot = a->slotPage * 8 + i;
         SlotInfo info;
         bool used = an_slot_info(a, slot, &info);
-        Rect d = delete_button(r);
+        Box d = delete_button(r);
         if (in_rect(a, d.x, d.y, d.w, d.h)) {
             if (used) an_confirm(a, MSG_DELETE, ACT_DELETE, slot);
             return;
         }
-        Rect c = comment_box(r);
+        Box c = comment_box(r);
         if (used && edits_comments(a) && in_rect(a, c.x, c.y, c.w, c.h)) {
             a->commentSlot = slot;
             return;
@@ -389,10 +355,7 @@ static const VolumeLayout VOLUME[GAME_COUNT] = {
 
 static bool slider_shown(AN *a, int i) { return i < 6 || a->volumeChar < an_voice_tabs(a)->count - 1; }
 
-static const char *const TEST_SOUND[GAME_COUNT][5] = {
-    [GAME_DDD] = {NULL, "01", "wse20000", "b090001g", "b130008j"},
-    [GAME_MGSW] = {NULL, "01", "wse20000", "b090001g", "b130008j"},
-};
+static const char *const TEST_SOUND[5] = {NULL, "01", "wse20000", "b090001g", "b130008j"};
 static const char *const TEST_VOICE[GAME_COUNT][AN_VOICE_TABS] = {
     [GAME_DDD] = {"wrisa_sample", "wsiho_sample", "wothe_sample"},
     [GAME_MGSW] = {"wele_sample", "wmon_sample", "walp_sample", "wsel_sample", "wlan_sample", "wjen_sample", "wisa_sample",
@@ -430,7 +393,7 @@ static void test_stop(AN *a, int i) {
 
 static void test_start(AN *a, int i) {
     int c = a->volumeChar;
-    const char *name = i < 5 ? TEST_SOUND[a->game][i] : i == 5 ? TEST_VOICE[a->game][c] : i == 6 ? TEST_BGV[a->game][c] : TEST_TALK[a->game][c];
+    const char *name = i < 5 ? TEST_SOUND[i] : i == 5 ? TEST_VOICE[a->game][c] : i == 6 ? TEST_BGV[a->game][c] : TEST_TALK[a->game][c];
     if (!name) return;
     if (i == 1) snprintf(a->testBgm, sizeof a->testBgm, "%s", an_snd_playing(a, CH_BGM) ? a->bgm : "");
     a->volumeTests |= 1 << i;
@@ -652,9 +615,9 @@ static const Option OPTIONS[11] = {
 static const int OPTION_DEFAULT[11] = {0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0};
 enum { OPT_W = 147, OPT_H = 41, OPT_PITCH = 158, OPT_ATLAS_DX = 154, SET_KNOB_X = 710, SET_KNOB_RANGE = 430 };
 
-static bool option_rect(AN *a, int i, int k, Rect *r) {
+static bool option_rect(AN *a, int i, int k, Box *r) {
     if (i == OPT_HAIR && a->game != GAME_DDD) return false;
-    *r = (Rect){OPTIONS[i].x + OPT_PITCH * k, OPTIONS[i].y, OPT_W, OPT_H};
+    *r = (Box){OPTIONS[i].x + OPT_PITCH * k, OPTIONS[i].y, OPT_W, OPT_H};
     return true;
 }
 static const int SET_SLIDER_Y[3] = {281, 371, 461};
@@ -775,7 +738,7 @@ static void draw_settings(AN *a) {
     for (int i = 0; i < 11; i++) {
         const Option *o = &OPTIONS[i];
         for (int k = 0; k < 2; k++) {
-            Rect r;
+            Box r;
             if (!option_rect(a, i, k, &r)) continue;
             int row = a->option[i] == k ? 100 : in_rect(a, r.x, r.y, r.w, r.h) ? 50 : 0;
             an_gfx_blit(a->fb, a->W, a->H, b, o->ax + OPT_ATLAS_DX * k, o->ay + row, OPT_W, OPT_H, r.x, r.y, 255);
@@ -792,7 +755,7 @@ static void draw_settings(AN *a) {
     int info = -1;
     for (int i = 0; i < 11; i++)
         for (int k = 0; k < 2; k++) {
-            Rect r;
+            Box r;
             if (option_rect(a, i, k, &r) && in_rect(a, r.x, r.y, r.w, r.h)) info = OPTION_INFO[i] + 1 + k;
         }
     for (int i = 0; i < 3; i++)
@@ -844,7 +807,7 @@ static void settings_input(AN *a) {
     if (fonts_input(a)) return;
     for (int i = 0; i < 11; i++)
         for (int k = 0; k < 2; k++) {
-            Rect r;
+            Box r;
             if (option_rect(a, i, k, &r) && in_rect(a, r.x, r.y, r.w, r.h)) a->option[i] = k;
         }
     if (in_rect(a, 62, 670, 278, 40)) a->screen = SCR_NONE;

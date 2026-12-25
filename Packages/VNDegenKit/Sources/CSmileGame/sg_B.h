@@ -44,7 +44,7 @@ typedef struct CommandDef {
     char *desc;
     Guid icon;
     u8 iconX, iconY;
-    i32 kind, rate, flag, priority;
+    i32 kind;
 } CommandDef;
 
 enum {
@@ -78,8 +78,6 @@ typedef struct ItemDef {
     i32 attack;
     i32 element, elementAttack;
     Guid model;
-    const u8 *block;
-    i32 blockSize;
 } ItemDef;
 
 enum { TARGET_ALLY = 0, TARGET_ALLIES = 1, TARGET_ENEMY = 2, TARGET_ENEMIES = 3, TARGET_SELF = 4 };
@@ -220,7 +218,6 @@ enum {
 };
 
 typedef struct GameText {
-    Guid windows[6];
     char *shop[SHOP_COUNT];
     char **elements;
     int elementCount;
@@ -228,7 +225,6 @@ typedef struct GameText {
     Guid battleBgm;
     char *battle[23];
     Guid sounds[SND_COUNT];
-    char *textColor;
     char *yesNo[2];
     char *config[CFG_COUNT];
     char *money, *playTime;
@@ -266,7 +262,6 @@ const SkillDef *skill_def(const Tables *t, Guid id);
 const MonsterDef *monster_def(const Tables *t, Guid id);
 const CommandDef *command_def(const Tables *t, Guid id);
 int grow_stat(const GrowStat *s, int level);
-int exp_for_level(int level);
 
 enum { MEMBER_MAX_SKILLS = 64 };
 
@@ -319,7 +314,6 @@ void member_init(const Tables *t, Member *m, const HeroDef *h);
 void member_set_level(const Tables *t, Member *m, int level);
 int member_max_hp(const Tables *t, const Member *m);
 int member_max_mp(const Tables *t, const Member *m);
-int member_stat(const Tables *t, const Member *m, int stat);
 int member_equip_sum(const Tables *t, const Member *m, int eq);
 int member_attack(const Tables *t, const Member *m);
 int member_defense(const Tables *t, const Member *m);

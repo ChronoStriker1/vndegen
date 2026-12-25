@@ -31,7 +31,7 @@ class AudioMixer {
 public:
     static constexpr int kRate = 44100;
     // dwave channels are 0..49; these follow them.
-    static constexpr int kBgm = 50, kWave = 51, kMovie = 52, kLoopBgmTail = 53, kChannels = 54;
+    static constexpr int kBgm = 50, kWave = 51, kChannels = 52;
 
     AudioMixer();
     ~AudioMixer();
@@ -47,7 +47,6 @@ public:
     // A movie's decoded sound, at the movie's sample rate; the mixer resamples it to its own.
     void queueMovieSamples(const float *interleaved, int frames, int volume, int rate);
     void clearMovieSamples();
-    int movieQueuedFrames();
 
     void render(float *out, int frames);
 

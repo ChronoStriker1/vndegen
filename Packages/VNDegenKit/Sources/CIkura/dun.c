@@ -8,7 +8,6 @@
 #define CY 300.0f
 #define EYE 0.375f
 #define WALL_H 0.75f
-#define BACK 0.0f
 #define AMBIENT 0.0519f
 #define LIGHT_D0 0.6891f
 #define LIGHT_POW 2.506f
@@ -105,7 +104,7 @@ void dun_render(IK *t) {
         return;
     }
     float fx = sinf(yaw), fz = -cosf(yaw), rx = -fz, rz = fx;
-    float camx = px + 0.5f - BACK * fx, camz = pz + 0.5f - BACK * fz;
+    float camx = px + 0.5f, camz = pz + 0.5f;
     int W = t->W > IK_MAX_W ? IK_MAX_W : t->W, H = t->H;
     for (int i = 0; i < W; i++) {
         float a = ((float)i + 0.5f - CX) / FOCAL;
@@ -198,8 +197,6 @@ void dun_update(IK *t) {
     if (t->now - d->animStart >= STEP_MS) d->animating = false;
     place_markers(t);
 }
-
-static int val(IK *t, const u8 *p) { return (int)ik_value(t, rd32(p)); }
 
 static Image *load_tex(IK *t, const char *name) {
     size_t n;
@@ -358,19 +355,13 @@ static void automap_here(IK *t, const u8 *a, int n) {
 
 bool dun_exec(IK *t, u16 op, const u8 *a, int n) {
     Dungeon *d = &t->dun;
-    char name[16];
     switch (op) {
     case 0x0800: {
-        int k = 0;
-        while (k < n && k < 15 && a[k]) {
-            name[k] = (char)a[k];
-            k++;
-        }
-        name[k] = 0;
+        Name name = name_arg(a, n < 15 ? n : 15);
         size_t sz;
-        u8 *m = store_load(&t->store, AR_DATA, name, &sz);
+        u8 *m = store_load(&t->store, AR_DATA, name.s, &sz);
         if (!m || sz < sizeof d->map) {
-            ik_log(t, "missing map %s", name);
+            ik_log(t, "missing map %s", name.s);
             free(m);
             break;
         }
@@ -381,15 +372,10 @@ bool dun_exec(IK *t, u16 op, const u8 *a, int n) {
     }
     case 0x0801: {
         int slot = val(t, a);
-        int k = 0;
-        while (4 + k < n && k < 15 && a[4 + k]) {
-            name[k] = (char)a[4 + k];
-            k++;
-        }
-        name[k] = 0;
+        Name name = name_arg(a + 4, n > 4 ? (n - 4 < 15 ? n - 4 : 15) : 0);
         if (slot < 0 || slot > 3) break;
         image_free(d->tex[slot]);
-        d->tex[slot] = load_tex(t, name);
+        d->tex[slot] = load_tex(t, name.s);
         break;
     }
     case 0x0802: d->on = val(t, a) != 0; break;

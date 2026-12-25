@@ -124,7 +124,7 @@ map; 3D characters are added to it every frame. `r3d.c` rasterizes on up to six 
 in the order triangles were queued, so the image is the same as on one thread.
 
 `sg_D.h` is the camera interface event commands call: `sg_camera_get`, `sg_camera_to` (a pose and a time in ms),
-`sg_camera_reset` to the map's default, `sg_camera_moving`, and `sg_camera_command` for command 53's modes 0 and 3.
+`sg_camera_moving`, and `sg_camera_command` for command 53's modes 0 and 3.
 `sg_actor_motion` plays a named motion on a 3D character.
 
 Frame times on a 14-core Linux VM, 960 by 544, six threads, measured with `sgview` over 300 to 1,200 frames while two

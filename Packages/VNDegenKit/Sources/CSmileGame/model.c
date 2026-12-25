@@ -20,16 +20,11 @@ static u8 *read_texture(SG *g, const char *dir, const char *base, size_t *size) 
     return NULL;
 }
 
-static Image *find_texture(SG *g, const char *modelPath, const char *file) {
+static Image *find_texture(SG *g, const char *dir, const char *file) {
     const char *base = file;
     for (const char *p = file; *p; p++)
         if (*p == '\\' || *p == '/') base = p + 1;
     if (!*base) return NULL;
-    char dir[1024];
-    pack_key(modelPath, dir, sizeof dir);
-    char *slash = strrchr(dir, '/');
-    if (slash) slash[1] = 0;
-    else dir[0] = 0;
     size_t size = 0;
     u8 *data = read_texture(g, dir, base, &size);
     if (!data) {
@@ -47,13 +42,13 @@ static Image *find_texture(SG *g, const char *modelPath, const char *file) {
     return im;
 }
 
-static Image *find_ambient(SG *g, const char *modelPath, const char *file) {
+static Image *find_ambient(SG *g, const char *dir, const char *file) {
     char name[512];
     snprintf(name, sizeof name, "%s", file);
     char *dot = strrchr(name, '.');
     if (!dot || (size_t)(dot - name) + 13 > sizeof name) return NULL;
     strcpy(dot, "_ambient.png");
-    return find_texture(g, modelPath, name);
+    return find_texture(g, dir, name);
 }
 
 static void ambient_add(const Image *amb, const Tri *t, u8 out[3]) {
@@ -177,14 +172,12 @@ Model *model_load(SG *g, const char *path) {
         ufbx_texture *tex = mat->fbx.diffuse_color.texture;
         if (!tex && mat->textures.count) tex = mat->textures.data[0].texture;
         const char *file = tex ? (tex->relative_filename.length ? tex->relative_filename.data : tex->filename.data) : NULL;
-        m->textures[i] = file ? find_texture(g, path, file) : NULL;
-        ambient[i] = m->textures[i] ? find_ambient(g, path, file) : NULL;
+        m->textures[i] = file ? find_texture(g, rig->dir, file) : NULL;
+        ambient[i] = m->textures[i] ? find_ambient(g, rig->dir, file) : NULL;
     }
     m->textureCount = (int)nm;
-    m->modulate = sg_alloc(nm + 1);
     MatInfo *info = sg_alloc(sizeof(MatInfo) * (nm + 1));
     read_def(g, path, scene, info, rig);
-    for (size_t i = 0; i < nm; i++) m->modulate[i] = info[i].mode == TRI_MODULATE;
     int boneCap = 0;
     for (size_t ni = 0; ni < scene->nodes.count; ni++) {
         ufbx_node *node = scene->nodes.data[ni];
@@ -313,9 +306,8 @@ Model *model_load(SG *g, const char *path) {
     return m;
 }
 
-static void scan_motions(Rig *rig, SG *g) {
-    rig->clipsScanned = true;
-    if (!g) return;
+static void scan_motions(Rig *rig) {
+    SG *g = rig->g;
     char prefix[1100];
     snprintf(prefix, sizeof prefix, "%smotion/", rig->dir);
     size_t pn = strlen(prefix);
@@ -339,15 +331,15 @@ static void scan_motions(Rig *rig, SG *g) {
     }
 }
 
-static Clip *find_clip(Model *m, const char *name, SG *g) {
+static Clip *find_clip(Model *m, const char *name) {
     Rig *rig = m->rig;
-    if (!rig->clipsScanned && rig->clipCount == 0) scan_motions(rig, g);
+    if (!rig->clipsScanned && rig->clipCount == 0) scan_motions(rig);
     rig->clipsScanned = true;
     for (int i = 0; i < rig->clipCount; i++) {
         Clip *c = &rig->clips[i];
         if (strcasecmp(c->name, name) != 0) continue;
         if (c->start < 0) {
-            ufbx_scene *s = g ? load_scene(g, (const char *)c->scene) : NULL;
+            ufbx_scene *s = load_scene(rig->g, (const char *)c->scene);
             free(c->scene);
             c->scene = s;
             c->start = 0;
@@ -374,7 +366,7 @@ static Clip *find_clip(Model *m, const char *name, SG *g) {
 
 bool model_has_motion(const Model *m, const char *motion) {
     if (!m || !m->rig) return false;
-    return find_clip((Model *)m, motion, m->rig->g) != NULL;
+    return find_clip((Model *)m, motion) != NULL;
 }
 
 const char *model_rest_clip(Model *m) {
@@ -394,7 +386,7 @@ void model_pose(Model *m, const char *motion, float seconds) {
     Rig *rig = m->rig;
     if (!rig || !rig->animated) return;
     ufbx_scene *s = rig->scene;
-    Clip *c = motion && motion[0] ? find_clip(m, motion, rig->g) : NULL;
+    Clip *c = motion && motion[0] ? find_clip(m, motion) : NULL;
     double t = 0;
     if (c) {
         double len = c->end - c->start;
@@ -482,7 +474,6 @@ void model_free(Model *m) {
     mesh_free(&m->mesh);
     for (int i = 0; i < m->textureCount; i++) img_free(m->textures[i]);
     free(m->textures);
-    free(m->modulate);
     Rig *rig = m->rig;
     if (rig) {
         for (int i = 0; i < rig->clipCount; i++) {

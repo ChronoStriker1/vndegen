@@ -28,8 +28,8 @@ public:
     void play(PartHost &host, int group);
     // Lines given inline, as command 113's: each `《text》` or `《text》,X,Y`.
     void lines(PartHost &host, const std::vector<std::string> &texts);
-    // The comments end; command 111's parameter says how.
-    void end(PartHost &host, int how);
+    // Clears all comments and stops any further ones from starting.
+    void end(PartHost &host);
     // Whether a list is loaded, with or without a comment on screen.
     bool loaded() const { return !groups_.empty(); }
     // Whether any comment shows or is still to come.

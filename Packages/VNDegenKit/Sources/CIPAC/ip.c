@@ -1,7 +1,5 @@
 #include "ipac.h"
 
-#include <time.h>
-
 #define TICK_MS (1000.0 / 60.0)
 
 static bool game_info(Store *s, char **brand, char **title) {
@@ -21,7 +19,8 @@ static bool game_info(Store *s, char **brand, char **title) {
         char *b = ip_alloc((size_t)(e - c) + 1);
         memcpy(b, c, (size_t)(e - c));
         while (*e == ' ' || *e == '\t') e++;
-        *brand = b;
+        if (brand) *brand = b;
+        else free(b);
         *title = ip_strdup(e);
         found = true;
     }
@@ -34,14 +33,13 @@ bool vnipac_probe(const char *gameDir, char *title, size_t titleSize) {
     if (!store_open(&s, gameDir, NULL, 0)) return false;
     bool ok = store_has(&s, PK_SCR, "TITLE", ".ORG") && store_has(&s, PK_SCR, "seenINIT", ".ORG");
     if (ok && title && titleSize) {
-        char *b = NULL, *tt = NULL;
+        char *tt = NULL;
         title[0] = 0;
-        if (game_info(&s, &b, &tt)) {
+        if (game_info(&s, NULL, &tt)) {
             char *u = ip_sjis_to_utf8(tt);
             snprintf(title, titleSize, "%s", u);
             free(u);
         }
-        free(b);
         free(tt);
     }
     store_close(&s);
@@ -72,8 +70,6 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
     t->gameDir = ip_strdup(cfg->gameDir);
     t->saveDir = ip_strdup(cfg->saveDir ? cfg->saveDir : cfg->gameDir);
     t->audioRate = cfg->audioRate > 0 ? cfg->audioRate : 44100;
-    t->startTime = cfg->startTime ? cfg->startTime : (long long)time(NULL);
-    t->rng = (u32)t->startTime;
     t->trace = getenv("IPAC_TRACE") != NULL;
     if (!store_open(&t->store, t->gameDir, err, errSize)) {
         if (t->log) fclose(t->log);
@@ -82,7 +78,7 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
         free(t);
         return NULL;
     }
-    game_info(&t->store, &t->brand, &t->title);
+    game_info(&t->store, NULL, &t->title);
     if (!t->title) t->title = ip_strdup("");
     t->W = 800;
     t->H = 600;
@@ -97,7 +93,6 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
     t->menuEnabled = true;
     gfx_init(t);
     text_init(t);
-    ui_init(t);
     t->mixer = mixer_new(t->audioRate);
     load_system(t);
     snd_volumes(t);
@@ -120,16 +115,9 @@ void vnipac_close(VNIPAC *n) {
     msg_clear(t);
     msg_reset();
     free(t->pendingText);
-    for (int i = 0; i < t->logCount; i++) {
-        free(t->logs[i].name);
-        free(t->logs[i].text);
-    }
+    log_clear(t);
     free(t->logs);
     for (int i = 0; i < t->vlistCount; i++) free(t->vlist[i].img);
-    for (int i = 0; i < t->configCount; i++) {
-        free(t->config[i].menu);
-        free(t->config[i].item);
-    }
     gfx_close(t);
     ip_read_free(t);
     free(t->sys);
@@ -141,7 +129,6 @@ void vnipac_close(VNIPAC *n) {
     free(t->gameDir);
     free(t->saveDir);
     free(t->title);
-    free(t->brand);
     free(t);
 }
 
@@ -279,7 +266,7 @@ static void handle_input(IP *t) {
 }
 
 static void tick(IP *t) {
-    if (t->clickMap) t->clk = gfx_click_at(t, t->mx, t->my);
+    if (t->clickMap) t->clk = rgb_at(t->clickMap, t->mx, t->my);
     handle_input(t);
     gfx_update(t);
     switch (t->wait) {
@@ -303,7 +290,6 @@ static void tick(IP *t) {
     t->click = false;
     t->rclick = false;
     t->wheel = 0;
-    memset(t->keyPress, 0, sizeof t->keyPress);
 }
 
 bool vnipac_frame(VNIPAC *n, uint32_t elapsedMs) {
@@ -358,7 +344,6 @@ void vnipac_mouse_button(VNIPAC *n, int button, bool down) {
 void vnipac_key(VNIPAC *n, int vk, bool down) {
     IP *t = (IP *)n;
     if (vk < 0 || vk > 255) return;
-    if (down && !t->keyDown[vk]) t->keyPress[vk] = true;
     t->keyDown[vk] = down;
     if (down && (vk == 0x0d || vk == 0x20)) t->click = true;
 }
@@ -371,8 +356,6 @@ void vnipac_audio(VNIPAC *n, float *out, int frames) {
 }
 
 void vnipac_set_paused(VNIPAC *n, bool paused) { ((IP *)n)->paused = paused; }
-
-void vnipac_request_quit(VNIPAC *n) { ((IP *)n)->quit = true; }
 
 const char *vnipac_title(VNIPAC *n) {
     IP *t = (IP *)n;

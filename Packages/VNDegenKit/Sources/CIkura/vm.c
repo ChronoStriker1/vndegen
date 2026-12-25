@@ -70,9 +70,9 @@ void vm_branch(IK *t, Script *sc, int label, bool call) {
     t->dirty = true;
 }
 
-static bool flag(IK *t, u32 i) { return i < (u32)t->flagCount * 8 && (t->flags[i >> 3] >> (i & 7) & 1); }
+bool flag(IK *t, u32 i) { return i < (u32)t->flagCount * 8 && (t->flags[i >> 3] >> (i & 7) & 1); }
 
-static void set_flag(IK *t, u32 i, bool on) {
+void set_flag(IK *t, u32 i, bool on) {
     if (i >= (u32)t->flagCount * 8) return;
     if (on) t->flags[i >> 3] |= (u8)(1 << (i & 7));
     else t->flags[i >> 3] &= (u8)~(1 << (i & 7));
@@ -216,18 +216,20 @@ static void layer_reset(IK *t, Layer *l, int w, int h) {
     for (int k = 0; k < 4; k++) l->argb[k] = 255;
 }
 
+static Image *target(IK *t, u32 raw, bool toImage) {
+    if (toImage) {
+        int i = (int)ik_value(t, raw);
+        return i >= 0 && i < t->imageCount ? t->images[i] : NULL;
+    }
+    Layer *l = layer(t, raw);
+    return l ? layer_surface(t, l) : NULL;
+}
+
 static void draw_cell(IK *t, const u8 *a, bool toImage, bool copy) {
     int src = (int)ik_value(t, rd32(a)), c = (int)ik_value(t, rd32(a + 4));
     const Cell *ce = cell_at(t, src, c);
     if (!ce) return;
-    Image *dst = NULL;
-    if (toImage) {
-        int di = (int)ik_value(t, rd32(a + 8));
-        if (di >= 0 && di < t->imageCount) dst = t->images[di];
-    } else {
-        Layer *l = layer(t, rd32(a + 8));
-        if (l) dst = layer_surface(t, l);
-    }
+    Image *dst = target(t, rd32(a + 8), toImage);
     int x = (int)ik_value(t, rd32(a + 12)), y = (int)ik_value(t, rd32(a + 16));
     if (c < 0) {
         x += ce->dx;
@@ -263,14 +265,9 @@ static void cell_button(IK *t, u32 id, int type, int lay, int x, int y, bool pla
     b->y = y;
     b->mode = 1;
     b->enabled = true;
-    b->shown = true;
 }
 
-typedef struct {
-    char s[64];
-} Name;
-
-static Name name_arg(const u8 *a, int n) {
+Name name_arg(const u8 *a, int n) {
     Name r;
     int k = 0;
     while (k < n && k < 63 && a[k]) {
@@ -490,13 +487,7 @@ static void exec(IK *t, u16 op, const u8 *a, int n) {
         if (n >= 32) {
             int src = (int)ik_value(t, rd32(a));
             if (src < 0 || src >= t->imageCount || !t->images[src]) break;
-            Image *dst = NULL;
-            if (op <= 0x0104) {
-                if ((l = layer(t, rd32(a + 4)))) dst = layer_surface(t, l);
-            } else {
-                int di = (int)ik_value(t, rd32(a + 4));
-                if (di >= 0 && di < t->imageCount) dst = t->images[di];
-            }
+            Image *dst = target(t, rd32(a + 4), op > 0x0104);
             static const int white[4] = {255, 255, 255, 255};
             if (dst)
                 image_blit(dst, t->images[src], (int)ik_value(t, rd32(a + 8)), (int)ik_value(t, rd32(a + 12)),
@@ -511,7 +502,6 @@ static void exec(IK *t, u16 op, const u8 *a, int n) {
             image_free(t->images[slot]);
             int w = (int)ik_value(t, rd32(a + 4)), h = (int)ik_value(t, rd32(a + 8));
             t->images[slot] = image_new(w, h);
-            memset(t->images[slot]->px, 0, sizeof(u32) * (size_t)w * (size_t)h);
             t->imageNames[slot][0] = 0;
         }
         break;
@@ -789,7 +779,6 @@ static void exec(IK *t, u16 op, const u8 *a, int n) {
         b->h = (int)ik_value(t, rd32(a + 24));
         b->enabled = true;
         b->mode = 1;
-        b->shown = true;
         break;
     }
     case 0x0702: {
@@ -980,14 +969,7 @@ void vm_set_text(IK *t, int slot, const char *s, int len) {
 }
 
 static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
-    Image *s = NULL;
-    if (toImage) {
-        int i = (int)ik_value(t, rd32(a + 4));
-        if (i >= 0 && i < t->imageCount) s = t->images[i];
-    } else {
-        Layer *l = layer(t, rd32(a + 4));
-        if (l) s = layer_surface(t, l);
-    }
+    Image *s = target(t, rd32(a + 4), toImage);
     if (!s || slot < 0 || slot >= t->textCount || !t->texts[slot]) return;
     int x = (int)ik_value(t, rd32(a + 8)), y = (int)ik_value(t, rd32(a + 12)), w = (int)ik_value(t, rd32(a + 16)),
         h = (int)ik_value(t, rd32(a + 20)), pitch = (int)ik_value(t, rd32(a + 24)), font = (int)ik_value(t, rd32(a + 28)) & (IK_FONTS - 1);
@@ -1002,7 +984,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
     while (*p) {
         u32 cp;
         int k = ik_sjis_decode(p, &cp);
-        if (k <= 0) k = 1;
         if (cp == '\n') {
             penX = x;
             penY += pitch;
@@ -1014,7 +995,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
         for (bool first = true; *q; first = false) {
             u32 c2;
             int k2 = ik_sjis_decode(q, &c2);
-            if (k2 <= 0) k2 = 1;
             if (!first && (c2 == ' ' || c2 >= 0x80 || c2 == '\n')) break;
             wordW += text_advance(t, font, c2);
             q += k2;
@@ -1027,7 +1007,6 @@ static void layer_text(IK *t, int slot, const u8 *a, bool toImage) {
         while (p < q) {
             u32 c3;
             int k3 = ik_sjis_decode(p, &c3);
-            if (k3 <= 0) k3 = 1;
             text_draw_on(t, s, font, c3, penX, penY, colour, shadow, clip);
             penX += text_advance(t, font, c3);
             p += k3;

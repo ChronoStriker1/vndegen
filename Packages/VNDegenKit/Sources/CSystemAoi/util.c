@@ -140,6 +140,12 @@ int sa_utf8_put(char *out, u32 cp) {
     return 4;
 }
 
+int sa_utf8_len(const char *s) {
+    int n = 0;
+    for (u32 cp; *s; n++) s += sa_utf8_decode(s, &cp);
+    return n;
+}
+
 char *sa_utf16_to_utf8(const u8 *p, int chars) {
     int len = 0;
     while (len < chars && rd16(p + len * 2)) len++;
@@ -148,7 +154,6 @@ char *sa_utf16_to_utf8(const u8 *p, int chars) {
     int n = 0;
     for (int i = 0; i < chars; i++) {
         u32 c = rd16(p + i * 2);
-        if (!c) break;
         if (c >= 0xd800 && c < 0xdc00 && i + 1 < chars) {
             u32 lo = rd16(p + i * 2 + 2);
             if (lo >= 0xdc00 && lo < 0xe000) {
@@ -196,5 +201,12 @@ Image *sa_image_scale(const Image *im, int w, int h) {
             u32 a = sum[3];
             out->px[(size_t)y * w + x] = a ? (a / n) << 24 | (sum[2] / a) << 16 | (sum[1] / a) << 8 | sum[0] / a : 0;
         }
+    return out;
+}
+
+Image *sa_image_scale2(Image *im) {
+    if (!im) return NULL;
+    Image *out = sa_image_scale(im, im->w * 2, im->h * 2);
+    sa_image_free(im);
     return out;
 }

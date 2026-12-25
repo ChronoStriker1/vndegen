@@ -46,7 +46,6 @@ static float sanePerSecond(float speed) { return std::isfinite(speed) && std::fa
 constexpr int kCharFadeMs = 160;
 // How far the backlog dims the frame behind it, from the PC game's footage: about 0.29 of the brightness.
 constexpr int kLogDim = 182;
-// Eight cards to a page and ten pages of saves, and then the Q-Save page.
 
 // Scripts name a voice `voice\\x.ogg`, or in places in Test Game 84 just `x`, which plays all the same on the PC.
 static std::string voicePath(const std::string &name) {
@@ -62,16 +61,7 @@ constexpr int kAutoDelayMs = 1000;
 constexpr float kPi = 3.14159265f;
 constexpr float kShakeMs = 300, kShakePixelsX = 24, kShakePixelsY = 28;
 
-int field(const std::vector<std::string> &line, size_t index) { return index < line.size() ? std::atoi(line[index].c_str()) : 0; }
 bool inRect(int x, int y, int left, int top, int w, int h) { return x >= left && y >= top && x < left + w && y < top + h; }
-// A flipbook's picture: the first one's name with its last three digits counting up.
-std::string flipPicture(const std::string &first, int index) {
-    size_t dot = first.rfind('.');
-    if (dot == std::string::npos || dot < 3) return first;
-    char digits[8];
-    std::snprintf(digits, sizeof digits, "%03d", index);
-    return first.substr(0, dot - 3) + digits + first.substr(dot);
-}
 std::string nameInFolder(const std::string &folder, const std::string &name);
 std::string matchCase(const std::string &base, const std::string &relative);
 std::vector<uint8_t> readWhole(const std::string &path);
@@ -341,13 +331,11 @@ bool Engine::start(const std::string &root, const std::string &dataDir, const st
             textDY_ = field(*f, 1);
         }
     }
-    if (auto it = screens_.find("defaults"); it != screens_.end())
-        if (const auto *quick = it->second.setting("quickslots"); quick && quick->size() >= 2) {
-            firstQuickSlot_ = nextQuickSlot_ = field(*quick, 0);
-            lastQuickSlot_ = field(*quick, 1);
-        }
-    if (auto it = screens_.find("defaults"); it != screens_.end())
-        if (const auto *line = it->second.setting("routevar"); line && !line->empty()) routeVar_ = field(*line, 0);
+    if (const auto *quick = defaultsSetting("quickslots"); quick && quick->size() >= 2) {
+        firstQuickSlot_ = nextQuickSlot_ = field(*quick, 0);
+        lastQuickSlot_ = field(*quick, 1);
+    }
+    if (const auto *line = defaultsSetting("routevar"); line && !line->empty()) routeVar_ = field(*line, 0);
     log("started: %dx%d, %d scripts in scr, %s, movies %s", width_, height_, int(files_.list("scr").size()), screens_.empty() ? "no menus yet" : "menus",
         hasMovies_ ? "through the host's decoder" : "left out, with no decoder");
     loadGalleries();
@@ -356,15 +344,14 @@ bool Engine::start(const std::string &root, const std::string &dataDir, const st
     twoByteAdvance_ = defaultsHave("twobyteadvance");
     outfitSetting_.clear();
     outfitSwitch_.clear();
-    if (auto defaults = screens_.find("defaults"); defaults != screens_.end())
-        if (const auto *line = defaults->second.setting("outfitswitch"); line && line->size() >= 2) {
-            outfitSetting_ = (*line)[0];
-            for (size_t i = 1; i < line->size(); i++) {
-                std::vector<int> numbers;
-                for (const std::string &part : split((*line)[i], ':')) numbers.push_back(std::atoi(part.c_str()));
-                if (numbers.size() >= 2) outfitSwitch_[numbers[0]] = std::vector<int>(numbers.begin() + 1, numbers.end());
-            }
+    if (const auto *line = defaultsSetting("outfitswitch"); line && line->size() >= 2) {
+        outfitSetting_ = (*line)[0];
+        for (size_t i = 1; i < line->size(); i++) {
+            std::vector<int> numbers;
+            for (const std::string &part : split((*line)[i], ':')) numbers.push_back(std::atoi(part.c_str()));
+            if (numbers.size() >= 2) outfitSwitch_[numbers[0]] = std::vector<int>(numbers.begin() + 1, numbers.end());
         }
+    }
     loadGlobals();
     loadSettings();
     if (screens_.count("title")) openScreen("title");
@@ -410,7 +397,6 @@ void Engine::openScreen(const std::string &name) {
         if (GamePart *part = menuPart()) part->openScreen(*partHost_, name, {});
         else warnOnce("The screen " + name + " names a part the table doesn't turn on: " + (*line)[0]);
     }
-    pressed_.clear();
     dirty_ = true;
     page_ = 0;
     menuStage_ = screen_->setting("menustages") ? 1 : 2;
@@ -540,17 +526,20 @@ void Engine::endStory(const std::string &screen) {
     replayPage_ = -1;
 }
 
+void Engine::stopTitleMusic(int fadeMs) {
+    if (!titleMusic_) return;
+    audio_.fade(titleMusic_, fadeMs, 0, true);
+    audio_.retire(titleMusic_);
+    titleMusic_ = 0;
+}
+
 void Engine::startStory() {
     titleKept_ = false;
     choiceLine_ = false;
     setAside_.reset();
     setAsideChoice_.reset();
     stopTrack();
-    if (titleMusic_) {
-        audio_.fade(titleMusic_, 500, 0, true);
-        audio_.retire(titleMusic_);
-        titleMusic_ = 0;
-    }
+    stopTitleMusic(500);
     screen_ = nullptr;
     stack_.clear();
     scene_ = {};
@@ -604,8 +593,7 @@ std::string Engine::mainFlowKey() const {
 // Wine). Its replay's button file lists all five as the story's does, so the rule isn't in the game's files.
 bool Engine::replayOff(const std::string &action) const {
     if (!replaying_ || screen_) return false;
-    auto defaults = screens_.find("defaults");
-    const auto *off = defaults != screens_.end() ? defaults->second.setting("replayoff") : nullptr;
+    const auto *off = defaultsSetting("replayoff");
     return off && std::find(off->begin(), off->end(), action) != off->end();
 }
 
@@ -786,8 +774,7 @@ void Engine::runAction(const std::string &action) {
     // game's .url file names, which the PC opens in a browser. The table lists the files to look for, a patch's first.
     // A test host's press never asks for the survey, a page on the web.
     if (action == "manual" || (action == "websurvey" && !testPress_)) {
-        auto it = screens_.find("defaults");
-        const auto *files = it != screens_.end() ? it->second.setting(action) : nullptr;
+        const auto *files = defaultsSetting(action.c_str());
         for (size_t i = 0; files && i < files->size(); i++) {
             std::string relative = (*files)[i];
             std::replace(relative.begin(), relative.end(), '\\', '/');
@@ -1146,8 +1133,7 @@ bool Engine::movieShowing() const {
 }
 
 bool Engine::cameraActive() const {
-    auto it = screens_.find("defaults");
-    return it != screens_.end() && it->second.setting("animpanel") && setting("anim_manual") && !screen_ && movieShowing();
+    return defaultsHave("animpanel") && setting("anim_manual") && !screen_ && movieShowing();
 }
 
 bool Engine::cameraPanelShown() const { return cameraActive() && windowShown_ && !windowHiddenByPlayer_ && !logOpen_; }
@@ -1303,22 +1289,8 @@ void Engine::loadGalleries() {
         }
         return out;
     };
-    auto fields = [](const std::string &line) {
-        std::vector<std::string> out;
-        std::string word;
-        for (char c : line + " ") {
-            if (c == ' ' || c == '\t') {
-                if (!word.empty()) out.push_back(word);
-                word.clear();
-            } else {
-                word += c;
-            }
-        }
-        return out;
-    };
     auto listFiles = [&](const char *key, const char *otherwise) {
-        auto defaults = screens_.find("defaults");
-        const auto *named = defaults == screens_.end() ? nullptr : defaults->second.setting(key);
+        const auto *named = defaultsSetting(key);
         std::vector<std::string> files;
         for (const std::string &file : named ? *named : std::vector<std::string>{otherwise})
             for (const std::string &line : lines(file)) files.push_back(line);
@@ -1326,7 +1298,7 @@ void Engine::loadGalleries() {
     };
     // `#p page thumbnail 0 bgm flow`, then `0,n,picture` lines, then `##`.
     for (const std::string &line : listFiles("cglists", "cfg\\cg_view.ini")) {
-        auto f = fields(line);
+        auto f = words(line);
         if (f.empty()) continue;
         if (f[0] == "#p" && f.size() >= 3) {
             GalleryEntry e;
@@ -1364,7 +1336,7 @@ void Engine::loadGalleries() {
     }
     // `#p page thumbnail key bgm flow`, then a `0,0,movie` line for each of the entry's movies, then `##`.
     for (const std::string &line : lines("cfg\\anime_view.ini")) {
-        auto f = fields(line);
+        auto f = words(line);
         if (f.empty()) continue;
         if (f[0] == "#p" && f.size() >= 6) {
             GalleryEntry e;
@@ -1385,7 +1357,7 @@ void Engine::loadGalleries() {
     // replay plays that script alone and comes back (set 1, by a file trace under Wine). STEP is -1 on every line there
     // and NUMBER counts up by tab, and neither changes anything set 1 could see.
     for (const std::string &line : listFiles("scenelists", "cfg\\play_view.ini")) {
-        auto f = fields(line);
+        auto f = words(line);
         if (f.size() == 5 && normalizedPath(f[4]).find(".txt") != std::string::npos) {
             GalleryEntry e;
             e.page = std::atoi(f[0].c_str());
@@ -1420,7 +1392,7 @@ void Engine::loadGalleries() {
             if (line.find(',') != std::string::npos)
                 for (const std::string &part : split(line, ',')) f.push_back(trim(part));
             else
-                f = fields(line);
+                f = words(line);
             if (f.size() < 5 || f[0].empty() || !std::isdigit(uint8_t(f[0][0]))) continue;
             GalleryEntry e;
             e.page = std::atoi(f[0].c_str());
@@ -1440,7 +1412,7 @@ void Engine::loadGalleries() {
         int heroine = -1;
         std::string kind;
         for (const std::string &line : lines("cfg\\sc_view.ini")) {
-            auto f = fields(line);
+            auto f = words(line);
             if (f.empty()) continue;
             if (f[0] == "##") { heroine = -1; continue; }
             if (f[0] == "#p" && f.size() >= 2) {
@@ -1469,7 +1441,7 @@ void Engine::loadGalleries() {
     }
     // A track's file, then in Test Game 84 the picture of its title.
     for (const std::string &line : lines("cfg\\sound_view.ini")) {
-        auto f = fields(line);
+        auto f = words(line);
         if (f.empty()) continue;
         tracks_.push_back(f[0]);
         trackTitles_.push_back(f.size() > 1 ? f[1] : "");
@@ -1480,7 +1452,7 @@ void Engine::loadGalleries() {
         if (in >> plain >> styled && styled.find('.') != std::string::npos) plainArt_[normalizedPath(styled)] = plain;
         // Ore o Hoshigaru Tsuma to Gibo's lines instead name a CG group and whether it has a version with the protagonist
         // see-through and one without pubic hair.
-        else if (!plain.empty() && plain.rfind("//", 0) != 0 && !styled.empty() && std::isdigit(uint8_t(styled[0]))) {
+        else if (!styled.empty() && std::isdigit(uint8_t(styled[0]))) {
             int hair = 0;
             in >> hair;
             artVersions_[normalizedPath(plain)] = {std::atoi(styled.c_str()) != 0, hair != 0};
@@ -1492,7 +1464,7 @@ void Engine::loadGalleries() {
     for (const std::string &line : lines("cfg\\voice_type.ini")) {
         if (line.rfind("#type", 0) == 0) voiceType = std::atoi(line.c_str() + 5);
         else if (line == "##") voiceType = -1;
-        else if (voiceType >= 0) voiceTypes_.emplace_back(normalizedPath(fields(line)[0]), voiceType);
+        else if (voiceType >= 0) voiceTypes_.emplace_back(normalizedPath(words(line)[0]), voiceType);
     }
     std::stable_sort(voiceTypes_.begin(), voiceTypes_.end(), [](const auto &a, const auto &b) { return a.first.size() > b.first.size(); });
     // `#anime PICTURES FIRST MS`, and on some lines `N SOUND VOLUME` after. Each number is read as ms because an effect
@@ -1503,7 +1475,7 @@ void Engine::loadGalleries() {
         int count = 0, ms = 0, n = 0, volume = 100;
         if (!(in >> word >> count >> path >> ms) || word != "#anime" || count <= 0 || ms <= 0) continue;
         FlipbookInfo info{count, ms, "", 100};
-        if (in >> n >> sound >> volume && sound.rfind("//", 0) != 0) {
+        if (in >> n >> sound >> volume) {
             info.sound = sound;
             info.volume = volume;
         }
@@ -1680,7 +1652,6 @@ int Engine::nextTrack(int direction) {
     return at == heard.begin() ? heard.back() : *(at - 1);
 }
 
-// The title's or the story's music waits while the player plays, and while the host has the game paused.
 // The title's and the story's music wait while the session is paused or the music screen or CG viewer plays its own,
 // and the viewer's waits while the session is paused.
 void Engine::holdMusic() {
@@ -1819,8 +1790,7 @@ bool Engine::galleryImageSeen(const GalleryEntry &entry, size_t image) const {
 bool Engine::cgPictureSeen(const GalleryEntry &entry, size_t image) const {
     if (image >= entry.images.size()) return false;
     if (seen(entry.images[image])) return true;
-    auto defaults = screens_.find("defaults");
-    if (defaults == screens_.end() || !defaults->second.setting("cgwhole")) return false;
+    if (!defaultsHave("cgwhole")) return false;
     for (const std::string &other : entry.images)
         if (seen(other)) return true;
     return false;
@@ -1928,10 +1898,7 @@ void Engine::composeTrackTime(Canvas &out) {
         size_t dot = name.rfind('.');
         if (dot != std::string::npos && dot >= 3 && std::isdigit(uint8_t(name[dot - 1])) && std::isdigit(uint8_t(name[dot - 2])) && std::isdigit(uint8_t(name[dot - 3]))) {
             int number = std::atoi(name.substr(dot - 3, 3).c_str()) + currentTrack_;
-            char digits[8];
-            std::snprintf(digits, sizeof digits, "%03d", number % 1000);
-            name.replace(dot - 3, 3, digits);
-            if (ImageRef picture = number < 1000 ? images_->get(name) : nullptr) drawPart(out, *picture, field(*playing, 1), field(*playing, 2), 0, 0, picture->w, picture->h, 1);
+            if (ImageRef picture = number < 1000 ? images_->get(flipPicture(name, number)) : nullptr) drawPart(out, *picture, field(*playing, 1), field(*playing, 2), 0, 0, picture->w, picture->h, 1);
         } else {
             warnOnce("playingpic needs a file with three digits before its extension: " + name);
         }
@@ -2102,11 +2069,7 @@ bool Engine::startReplay(const GalleryEntry &scene) {
     choiceImage_.clear();
     choiceMade_ = false;
     stopTrack();
-    if (titleMusic_) {
-        audio_.fade(titleMusic_, 500, 0, true);
-        audio_.retire(titleMusic_);
-        titleMusic_ = 0;
-    }
+    stopTitleMusic(500);
     screen_ = nullptr;
     viewingImage_ = false;
     viewAuto_ = false;
@@ -2128,9 +2091,6 @@ bool Engine::startReplay(const GalleryEntry &scene) {
     dirty_ = true;
     return true;
 }
-
-// The gallery tab the viewer returns to.
-void Engine::viewerTab(int page) { galleryTab_ = page; }
 
 // MARK: Settings
 
@@ -2278,11 +2238,6 @@ void Engine::changeSetting(const std::string &name, int value) {
     dirty_ = true;
 }
 
-// Table lines: `slider NAME FILL X Y [FULL]` with the value that fills it, 100 unless given, `number NAME DIGITS X Y
-// [STEP | X2 X3]`, `range NAME MIN MAX` for what a slider or step can set, 0 to 100 unless given, `bar FILL X Y PERCENT` for one that can't change,
-// `radio NAME VALUE SHEET X Y COLS ROWS COL`, `check NAME SHEET X Y COLS ROWS COL [ON ONHOVER OFF OFFHOVER]` and
-// `step NAME DELTA SHEET X Y COLS ROWS COL`.
-// Sheets run normal, hover, selected, selected and hovered, as the PC's do.
 // `readswap SCRIPT FROM TO`: once that script has been read to its end, a settings widget's sheet FROM is drawn from TO,
 // as Moral Orc's Individual Voices box reads ???? until the story names Fiona.
 std::string Engine::readSwapped(const std::string &sheet) const {
@@ -2292,6 +2247,11 @@ std::string Engine::readSwapped(const std::string &sheet) const {
     return sheet;
 }
 
+// Table lines: `slider NAME FILL X Y [FULL]` with the value that fills it, 100 unless given, `number NAME DIGITS X Y
+// [STEP | X2 X3]`, `range NAME MIN MAX` for what a slider or step can set, 0 to 100 unless given, `bar FILL X Y PERCENT` for one that can't change,
+// `radio NAME VALUE SHEET X Y COLS ROWS COL`, `check NAME SHEET X Y COLS ROWS COL [ON ONHOVER OFF OFFHOVER]` and
+// `step NAME DELTA SHEET X Y COLS ROWS COL`.
+// Sheets run normal, hover, selected, selected and hovered, as the PC's do.
 void Engine::composeSettingsWidgets(Canvas &out) {
     auto lines = [&](const char *kind) { return screen_->settings.equal_range(kind); };
     // `rows` gives the sheet's rows for on, on and hovered, off, and off and hovered, when they aren't in the usual order.
@@ -2470,8 +2430,7 @@ bool Engine::pressSettingsWidget(int x, int y, bool dragging) {
 static bool validCgId(int id) { return id >= 0 && size_t(id) < (kTrackFlagsAt - kCgFlagsAt) / 4; }
 
 int Engine::cgFlagAt(const GalleryEntry &e, size_t picture) const {
-    auto defaults = screens_.find("defaults");
-    const auto *byGroup = defaults == screens_.end() ? nullptr : defaults->second.setting("cgflagsbygroup");
+    const auto *byGroup = defaultsSetting("cgflagsbygroup");
     if (byGroup && !byGroup->empty() && picture < e.imageGroups.size() && picture < e.imagePlaces.size()) {
         long at = long(kCgFlagsAt) + long(field(*byGroup, 0)) * e.imageGroups[picture] + 4L * e.imagePlaces[picture];
         return at >= long(kCgFlagsAt) && at + 4 <= long(configLayout("tracks", kTrackFlagsAt)) ? int(at) : -1;
@@ -2663,8 +2622,7 @@ SaveData Engine::captureSave() {
         if (asking)
             for (const Node &c : stack_.back().script->nodes)
                 if (c.opcode == 3 && stack_.back().node && c.next == stack_.back().node->id && c.p[kStoryPcNumber]) d.flowNode = c.p[kStoryPcNumber];
-        const Screen *defaults = screens_.count("defaults") ? &screens_.at("defaults") : nullptr;
-        const auto *mode = defaults ? defaults->setting("lastchoice") : nullptr;
+        const auto *mode = defaultsSetting("lastchoice");
         bool made = mode && !mode->empty() && (*mode)[0] == "made";
         d.lastChoice = asking || (made && !choiceImage_.empty()) ? 2 : choiceImage_.empty() ? -1 : choiceResult_;
     }
@@ -2914,11 +2872,7 @@ void Engine::restoreSave(const SaveData &d, const Sidecar &side, bool keepLine) 
     stopKind(kKindBgm, 300);
     stopKind(kKindSe, 300);
     stopKind(kKindVoice, 0);
-    if (titleMusic_) {
-        audio_.fade(titleMusic_, 300, 0, true);
-        audio_.retire(titleMusic_);
-        titleMusic_ = 0;
-    }
+    stopTitleMusic(300);
     screen_ = nullptr;
     stack_.clear();
     back_.clear();
@@ -3159,14 +3113,13 @@ int Engine::cardWidth(const Image &sheet) const {
     return sheet.w / std::max(1, cols ? field(*cols, 0) : 1);
 }
 
-// Where the card at this place on a page sits.
-// `pageoff N`: page N's button is disabled on this screen, as Test Game 89's Quick Save page is on its save screen.
 bool Engine::pageStepOff(const std::string &action) const {
     if (action == "pageprev") return page_ <= 0;
     if (action == "pagenext") return !galleryPageExists(page_ + 1);
     return false;
 }
 
+// `pageoff N`: page N's button is disabled on this screen, as Test Game 89's Quick Save page is on its save screen.
 bool Engine::pageOff(const std::string &action) const {
     if (!screen_ || action.rfind("page", 0) != 0) return false;
     for (auto [it, end] = screen_->settings.equal_range("pageoff"); it != end; ++it)
@@ -3182,8 +3135,7 @@ bool Engine::partDisables(const std::string &action) const {
 
 bool Engine::buttonOff(const std::string &action) const {
     if (!screen_) return false;
-    if (auto defaults = screens_.find("defaults"); defaults != screens_.end())
-        if (const auto *off = defaults->second.setting("buttonsoff"); off && std::find(off->begin(), off->end(), action) != off->end()) return true;
+    if (const auto *off = defaultsSetting("buttonsoff"); off && std::find(off->begin(), off->end(), action) != off->end()) return true;
     if (action.rfind("gtab", 0) == 0 && defaultsHave("emptytabsoff") && (isPictureGallery() || screen_->name == "scene")) {
         int tab = std::atoi(action.c_str() + 4);
         const auto &entries = galleryEntries();
@@ -3647,9 +3599,8 @@ bool Engine::pressAction(const std::string &action) {
         if (list)
             for (const Button &b : *list)
                 if (b.action == action) {
-                    std::string copy = action;
                     testPress_ = true;
-                    runAction(copy);
+                    runAction(action);
                     testPress_ = false;
                     return true;
                 }
@@ -3705,7 +3656,6 @@ bool Engine::shown(const Picture &p) const {
            (p.ifRead.empty() || seen(p.ifRead)) && (p.unlessRead.empty() || !seen(p.unlessRead)) && hoverAllows(p);
 }
 
-// Whether the submenu of this name is open, or one inside it.
 // `submenudim` on a title: while a submenu is open, the main buttons other than its opener are drawn in their sheet's
 // last row and take no pointer, as Test Games 82 and 87's titles do (sets 1 and 2, under Wine).
 bool Engine::dimmedBySubmenu(const Button &b) const {
@@ -3720,14 +3670,10 @@ bool Engine::dimmedBySubmenu(const Button &b) const {
 }
 
 std::string Engine::waitScale() const {
-    auto defaults = screens_.find("defaults");
-    const auto *line = defaults == screens_.end() ? nullptr : defaults->second.setting("waitscale");
+    const auto *line = defaultsSetting("waitscale");
     return line && !line->empty() ? (*line)[0] : "waittime";
 }
 
-// How wide a submenu's button draws as the submenu opens or closes, of its width; 1 when it isn't moving. Test Game 87's
-// title grows its submenu's buttons from their left edge by 1 - (1 - t)^2 and shrinks them by (1 - t)^2, each over 0.33 s,
-// squeezing their pictures, with the main buttons dimmed and lit at once (set 1, a 30 fps recording under Wine).
 // Notes a submenu opening or closing, on the menus' clock, from the step and from the frame drawn before it.
 void Engine::trackSubmenu() {
     if (subMenu_ != shownSubMenu_ && screen_ && screen_->setting("submenuopen")) {
@@ -3745,6 +3691,9 @@ float Engine::squeezeProgress() const {
     return std::min(1.0f, float(screenMs_ - squeezeAt_) / std::max(1, field(*open, 0)));
 }
 
+// How wide a submenu's button draws as the submenu opens or closes, of its width; 1 when it isn't moving. Test Game 87's
+// title grows its submenu's buttons from their left edge by 1 - (1 - t)^2 and shrinks them by (1 - t)^2, each over 0.33 s,
+// squeezing their pictures, with the main buttons dimmed and lit at once (set 1, a 30 fps recording under Wine).
 float Engine::squeezeOf(const Button &b) const {
     if (b.group.empty() || b.group != squeezeGroup_) return 1;
     float t = squeezeProgress();
@@ -3752,6 +3701,7 @@ float Engine::squeezeOf(const Button &b) const {
     return squeezeOpening_ ? 1 - (1 - t) * (1 - t) : (1 - t) * (1 - t);
 }
 
+// Whether the submenu of this name is open, or one inside it.
 bool Engine::submenuOpen(const std::string &name) const {
     return subMenu_ == name || subMenu_.rfind(name + "/", 0) == 0;
 }
@@ -3762,10 +3712,6 @@ bool Engine::anyGlobalSet(const std::vector<int> &numbers) const {
     return false;
 }
 
-// `opening TILE_MS FADE_FROM FADE_MS`: each quarter of the screen shows the stage 1 art from its outer edge, the top left
-// growing rightward, the top right downward, the bottom right leftward and the bottom left upward, with a quadratic ease
-// out, and then the stage 2 pictures and the buttons fade in. From Test Game 84 under Wine: the reveal fits 0.52 seconds
-// within 4 pixels over six launches, and the fade runs from 0.92 to 1.93 seconds.
 void Engine::pointerToward(float &x, float &y) const {
     x = pointerSeen_ ? std::clamp(mouseX_ * 2 - 1, -1.0f, 1.0f) : 0;
     y = pointerSeen_ ? std::clamp(mouseY_ * 2 - 1, -1.0f, 1.0f) : 0;
@@ -3778,8 +3724,7 @@ int Engine::soundGroup(int kind, const std::string &path) const {
     name = name.substr(name.find_last_of('\\') + 1);
     // `hseprefix PREFIX` under `screen defaults` names the sex effects another way, as Test Game 87's se_h files (set 1).
     std::string prefix = "hse";
-    if (auto defaults = screens_.find("defaults"); defaults != screens_.end())
-        if (const auto *line = defaults->second.setting("hseprefix"); line && !line->empty()) prefix = normalizedPath((*line)[0]);
+    if (const auto *line = defaultsSetting("hseprefix"); line && !line->empty()) prefix = normalizedPath((*line)[0]);
     if (kind == kKindSe && name.rfind(prefix, 0) == 0) return kGroupHse;
     if (kind == kKindVoice)
         for (const auto &[start, type] : voiceTypes_)
@@ -3805,6 +3750,10 @@ bool Engine::voiceAllowed(const std::string &voice) const {
     return true;
 }
 
+// `opening TILE_MS FADE_FROM FADE_MS`: each quarter of the screen shows the stage 1 art from its outer edge, the top left
+// growing rightward, the top right downward, the bottom right leftward and the bottom left upward, with a quadratic ease
+// out, and then the stage 2 pictures and the buttons fade in. From Test Game 84 under Wine: the reveal fits 0.52 seconds
+// within 4 pixels over six launches, and the fade runs from 0.92 to 1.93 seconds.
 bool Engine::composeTitleOpening(Canvas &out) {
     const auto *line = screen_->setting("opening");
     if (openingFrom_ < 0 || !line || line->size() < 3) return false;
@@ -3998,13 +3947,6 @@ void Engine::composeScreen(Canvas &out) {
         }
         if (b.action == "nav_save" && fromTitle) state = StateDisabled;
         if (pageOff(b.action) || pageStepOff(b.action) || buttonOff(b.action)) state = StateDisabled;
-        // The PC games show no help for the tab, page or menu already open.
-        if (current && b.help) {
-            Button shown = b;
-            shown.help = nullptr;
-            drawButton(out, shown, state);
-            continue;
-        }
         if (b.action == "quickload" && !newestQuickSlot()) state = StateDisabled;
         if (b.action == "track" + std::to_string(currentTrack_) && (trackPlayer_ || screen_->setting("trackselects"))) state = over ? StateSelectedHover : StateSelected;
         bool musicOn = musicLit(b);
@@ -4110,8 +4052,7 @@ void Engine::composeScreen(Canvas &out) {
 // within the last MS, as Test Game 87's do (set 1, under Wine: anywhere at y 360 and below). They fade in over the first
 // kBarFadeMs and out over the last, straight lines in a 30 fps recording: in from the move, out from 3.23 s, gone at 3.49.
 bool Engine::barHovered() const {
-    auto defaults = screens_.find("defaults");
-    const auto *line = defaults == screens_.end() ? nullptr : defaults->second.setting("barhover");
+    const auto *line = defaultsSetting("barhover");
     if (!line || line->size() < 2) return false;
     return pointerSeen_ && messagePointerY() >= field(*line, 0) && now_ - barMovedAt_ < field(*line, 1);
 }
@@ -4120,17 +4061,13 @@ constexpr int kBarFadeMs = 250;
 
 float Engine::barOpacity() const {
     if (!barHover() || barPinned_ || setting("bar_always")) return 1;
-    auto defaults = screens_.find("defaults");
-    const auto *line = defaults->second.setting("barhover");
-    if (line->size() < 2) return 1;
+    const auto *line = defaultsSetting("barhover");
+    if (!line || line->size() < 2) return 1;
     float in = float(now_ - barShownAt_) / kBarFadeMs, out = float(field(*line, 1) - (now_ - barMovedAt_)) / kBarFadeMs;
     return std::clamp(std::min(in, out), 0.0f, 1.0f);
 }
 
-bool Engine::barHover() const {
-    auto defaults = screens_.find("defaults");
-    return defaults != screens_.end() && defaults->second.setting("barhover");
-}
+bool Engine::barHover() const { return defaultsHave("barhover"); }
 
 // `inneralways` under `screen defaults`: the window's own buttons show whenever the window does, while the plate still
 // comes up only with the pointer, as Test Game 96's four are there with its plate resting (set 2, PC shots under Wine).
@@ -4150,8 +4087,6 @@ bool Engine::plateUp() const {
 // A plate as wide as the screen carries both rows of buttons, and comes up with the pointer on it, as in Test Game 85.
 bool Engine::fullWidthPlate() const { return buttonPlate_ && buttonPlate_->w >= width_; }
 
-// `partplate` under `screen defaults`: a game part's open screen keeps the message window's plate and its buttons over
-// it, as Test Game 96's hub and vote show the plate's Menu tab at its resting place (set 2).
 Picture Engine::turned(const Picture &p) const {
     Picture now = p;
     now.angle = p.turn * float(screenMs_) / 1000 * kPi / 180;
@@ -4181,13 +4116,7 @@ void Engine::drawDisc(Canvas &out, const ImageRef &picture, int x, int y, int co
     auto key = std::make_tuple(&sheet, column, row);
     auto made = discCells_.find(key);
     if (made == discCells_.end()) {
-        auto cell = std::make_shared<Image>();
-        cell->w = w;
-        cell->h = h;
-        cell->opaque = sheet.opaque;
-        cell->rgba.resize(size_t(w) * size_t(h) * 4);
-        for (int line = 0; line < h; line++)
-            std::copy_n(&sheet.rgba[(size_t(row * h + line) * size_t(sheet.w) + size_t(column * w)) * 4], size_t(w) * 4, &cell->rgba[size_t(line) * size_t(w) * 4]);
+        auto cell = std::make_shared<Image>(cropImage(sheet, column * w, row * h, w, h));
         if (discCells_.size() > 16) discCells_.clear();
         made = discCells_.emplace(key, std::make_pair(picture, ImageRef(cell))).first;
     }
@@ -4243,11 +4172,15 @@ ImageRef Engine::darkened(const Picture &p, const std::vector<const Picture *> &
     return copy;
 }
 
-bool Engine::defaultsHave(const char *key) const {
+const std::vector<std::string> *Engine::defaultsSetting(const char *key) const {
     auto defaults = screens_.find("defaults");
-    return defaults != screens_.end() && defaults->second.setting(key);
+    return defaults == screens_.end() ? nullptr : defaults->second.setting(key);
 }
 
+bool Engine::defaultsHave(const char *key) const { return defaultsSetting(key) != nullptr; }
+
+// `partplate` under `screen defaults`: a game part's open screen keeps the message window's plate and its buttons over
+// it, as Test Game 96's hub and vote show the plate's Menu tab at its resting place (set 2).
 bool Engine::partPlate() const {
     return partScreen_ && waiting_ == Waiting::PartScreen && defaultsHave("partplate") && partScreen_->showsPlate();
 }
@@ -4259,11 +4192,10 @@ bool Engine::underButtonsShown() const {
     // `underbelow Y` under `screen defaults`: a game with no plate shows its lower row while the pointer is at or below
     // Y, at any x, as Test Game 90's PC does from 632 (set 1, under Wine).
     if (!buttonPlate_) {
-        auto defaults = screens_.find("defaults");
-        const auto *below = defaults != screens_.end() ? defaults->second.setting("underbelow") : nullptr;
+        const auto *below = defaultsSetting("underbelow");
         return below && !below->empty() && pointerSeen_ && messagePointerY() >= field(*below, 0);
     }
-    return buttonPlate_ && pointerSeen_ && messagePointerY() >= plateY_ && pointerX_ < plateX_ + buttonPlate_->w;
+    return pointerSeen_ && messagePointerY() >= plateY_ && pointerX_ < plateX_ + buttonPlate_->w;
 }
 
 ButtonState Engine::messageButtonState(const Button &b) {
@@ -4320,16 +4252,15 @@ void Engine::composeMessageButtons(Canvas &out) {
             drawButtonHelp(c, b);
         }
     };
-    auto state = [&](const Button &b) { return messageButtonState(b); };
     // `barhover`'s rows fade: drawn on a copy of the frame, mixed back in by how much of them shows.
     float opacity = barOpacity();
     barDrawnOpacity_ = opacity;
     if (opacity < 1 && innerButtonsShown()) {
         barLayer_ = out;
         Canvas &shown = barLayer_;
-        for (const Button &b : bar().inner) drawButton(shown, b, state(b));
+        for (const Button &b : bar().inner) drawButton(shown, b, messageButtonState(b));
         if (underButtonsShown())
-            for (const Button &b : bar().under) drawButton(shown, b, state(b));
+            for (const Button &b : bar().under) drawButton(shown, b, messageButtonState(b));
         blendFrame(out, shown, int(opacity * 256));
         return;
     }
@@ -4338,7 +4269,7 @@ void Engine::composeMessageButtons(Canvas &out) {
     if (fullWidthPlate() && plateUp() && (innerButtonsShown() || underButtonsShown()))
         drawPart(out, *buttonPlate_, plateX_, plateY_, 0, 0, buttonPlate_->w, buttonPlate_->h, 1);
     if (innerButtonsShown())
-        for (const Button &b : bar().inner) drawButton(out, b, state(b));
+        for (const Button &b : bar().inner) drawButton(out, b, messageButtonState(b));
     if (!underButtonsShown()) {
         if (plateRests_) drawPart(out, *buttonPlate_, plateHiddenX_, plateHiddenY_, 0, 0, buttonPlate_->w, buttonPlate_->h, 1);
         return;
@@ -4346,7 +4277,7 @@ void Engine::composeMessageButtons(Canvas &out) {
     if (buttonPlate_ && !fullWidthPlate()) drawPart(out, *buttonPlate_, plateX_, plateY_, 0, 0, buttonPlate_->w, buttonPlate_->h, 1);
     // What a game part draws behind the lower row, as Test Game 90's has a moving picture there (set 1).
     drawParts(out, Layer::ButtonRow);
-    for (const Button &b : bar().under) drawButton(out, b, state(b));
+    for (const Button &b : bar().under) drawButton(out, b, messageButtonState(b));
 }
 
 // The backlog: the story's frame, dimmed, with a page of the last lines, oldest at the top.
@@ -4590,7 +4521,7 @@ void Engine::runFlow(const Node &n) {
     case 20:  // the same in a replay
         beginChoice(n);
         break;
-    case 4:  // the other target when the option in parameter 0 was chosen, `next` otherwise: a save the PC wrote after the first
+    case 4:  // the other target when the option in parameter 0 was chosen, `next` otherwise
     case 21:
         flow.node = flow.script->node(choiceResult_ == (n.opcode == 4 ? n.p[0] : 0) ? n.otherwise : n.next);
         break;
@@ -4769,18 +4700,6 @@ void Engine::composeChoice(Canvas &out) {
     auto table = screens_.find("choice");
     float cx = float(width_) / 2, cy = float(height_) / 2;
     std::vector<std::pair<Image, std::pair<float, float>>> pieces;  // a piece's pixels and its middle
-    auto crop = [](const Image &from, int x, int y, int w, int h) {
-        Image part;
-        x = std::clamp(x, 0, from.w);
-        y = std::clamp(y, 0, from.h);
-        part.w = std::max(0, std::min(w, from.w - x));
-        part.h = std::max(0, std::min(h, from.h - y));
-        part.opaque = from.opaque;
-        part.rgba.resize(size_t(part.w) * size_t(part.h) * 4);
-        for (int row = 0; row < part.h; row++)
-            std::copy_n(&from.rgba[(size_t(y + row) * size_t(from.w) + size_t(x)) * 4], size_t(part.w) * 4, &part.rgba[size_t(row) * size_t(part.w) * 4]);
-        return part;
-    };
     if (table != screens_.end()) {
         bool first = true;
         for (const Picture &p : table->second.pictures) {
@@ -4791,14 +4710,14 @@ void Engine::composeChoice(Canvas &out) {
                 cy = float(p.y) + float(h) / 2;
                 first = false;
             }
-            pieces.push_back({crop(*p.image, p.column * w, p.row * h, w, h), {float(p.x) + float(w) / 2, float(p.y) + float(h) / 2}});
+            pieces.push_back({cropImage(*p.image, p.column * w, p.row * h, w, h), {float(p.x) + float(w) / 2, float(p.y) + float(h) / 2}});
         }
     }
     int cellW = choiceSheet_->w / choiceColumns(), cellH = choiceSheet_->h / 5, x, top, step, slant;
     choicePlace(x, top, step, slant);
     for (int i = 0; i < choiceCount_; i++) {
         int column = size_t(i) < choiceCells_.size() ? choiceCells_[size_t(i)] : i;
-        pieces.push_back({crop(*choiceSheet_, column * cellW, (i == choiceResult_ ? 2 : 0) * cellH, cellW, cellH),
+        pieces.push_back({cropImage(*choiceSheet_, column * cellW, (i == choiceResult_ ? 2 : 0) * cellH, cellW, cellH),
                           {float(x + i * slant) + float(cellW) / 2, float(top + i * step) + float(cellH) / 2}});
     }
     for (const auto &[image, middle] : pieces)
@@ -5049,7 +4968,7 @@ void Engine::runScene(const Node &n) {
         gtBegin(n);
         break;
     case 154:
-        gtReachMarker(n);
+        gtReachMarker();
         break;
     case 120: {  // a sprite moves to another slot
         for (auto *set : {&back_, &front_}) {
@@ -5249,7 +5168,6 @@ void Engine::mouseMove(float x, float y) {
             dirty_ = true;
         }
     }
-    if (spriteScreen() && moved) spritePointerMoved();
     if (partScreen_ && moved && !screen_ && !dialogOpen_ && !logOpen_) partScreen_->pointer(*partHost_, px, py);
     if (moved && screen_ && !dialogOpen_)
         if (GamePart *part = menuPart()) {
@@ -5261,6 +5179,15 @@ void Engine::mouseMove(float x, float y) {
         if (viewingImage_ && viewerPanel()) dragViewerSlider(px, py);
         else if (!viewingImage_ && !dragSetting_.empty()) pressSettingsWidget(px, py, true);
     }
+}
+
+bool Engine::pressMessageButton() {
+    Button *b = innerWereShown_ ? buttonAt(pointerX_, messagePointerY(), bar().inner) : nullptr;
+    if (!b && underWereShown_) b = buttonAt(pointerX_, messagePointerY(), bar().under);
+    if (!b) return false;
+    std::string action = b->action;
+    if (!partDisables(action)) runAction(action);
+    return true;
 }
 
 void Engine::mouseButton(int button, bool down) {
@@ -5287,15 +5214,7 @@ void Engine::mouseButton(int button, bool down) {
     // A game part's open screen takes the presses, unless a menu or dialog is over it, or with `partplate` the message
     // window's buttons showing over it.
     if (partScreen_ && waiting_ == Waiting::PartScreen && !screen_ && !dialogOpen_ && !logOpen_) {
-        if (partPlate()) {
-            Button *b = innerWereShown_ ? buttonAt(pointerX_, messagePointerY(), bar().inner) : nullptr;
-            if (!b && underWereShown_) b = buttonAt(pointerX_, messagePointerY(), bar().under);
-            if (b) {
-                std::string action = b->action;
-                if (!partDisables(action)) runAction(action);
-                return;
-            }
-        }
+        if (partPlate() && pressMessageButton()) return;
         if (partScreen_->press(*partHost_, pointerX_, pointerY_, button)) dirty_ = true;
         return;
     }
@@ -5465,18 +5384,7 @@ void Engine::mouseButton(int button, bool down) {
         // A touch has no hover, so a tap where hidden buttons sit shows them, and the next tap presses one.
         int rises = fullWidthPlate() && plateRests_ && defaultsHave("plateholds") ? plateHiddenY_ : barTop_;
         if (messagePointerY() >= rises && !innerWereShown_ && !underWereShown_ && !setting("bar_always")) return;
-        if (innerWereShown_)
-            if (Button *b = buttonAt(pointerX_, messagePointerY(), bar().inner)) {
-                std::string action = b->action;
-                if (!partDisables(action)) runAction(action);
-                return;
-            }
-        if (underWereShown_)
-            if (Button *b = buttonAt(pointerX_, messagePointerY(), bar().under)) {
-                std::string action = b->action;
-                if (!partDisables(action)) runAction(action);
-                return;
-            }
+        if (pressMessageButton()) return;
     }
     // A click with an older line in the window brings the line in play back and goes no further (Test Game 83).
     if (windowLog_ > 0) {
@@ -6028,7 +5936,7 @@ void Engine::gtBegin(const Node &n) {
     dirty_ = true;
 }
 
-void Engine::gtReachMarker(const Node &) {
+void Engine::gtReachMarker() {
     gt_.shownCount = 0;
     dirty_ = true;
     if (!gt_.active) return;
@@ -6217,8 +6125,7 @@ std::string Engine::versionPath(const std::string &path) const {
 
 std::string Engine::plainVariant(const std::string &path) const {
     if (setting("express")) return path;
-    auto it = screens_.find("defaults");
-    if (it == screens_.end() || !it->second.setting("plainvariants")) return path;
+    if (!defaultsHave("plainvariants")) return path;
     std::string name = normalizedPath(path);
     auto slash = name.rfind('\\');
     size_t at = (slash == std::string::npos ? 0 : slash + 1) + 19;
@@ -6279,13 +6186,7 @@ void Engine::drawNoise(Canvas &out, const Sprite &s) {
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
         z ^= z >> 31;
         int ox = int(z % uint64_t(w)), oy = int((z >> 32) % uint64_t(h));
-        auto crop = std::make_shared<Image>();
-        crop->w = w;
-        crop->h = h;
-        crop->opaque = false;
-        crop->rgba.resize(size_t(w) * size_t(h) * 4);
-        for (int y = 0; y < h; y++)
-            std::memcpy(&crop->rgba[size_t(y) * size_t(w) * 4], &frame.rgba[(size_t(oy + y) * size_t(frame.w) + size_t(ox)) * 4], size_t(w) * 4);
+        auto crop = std::make_shared<Image>(cropImage(frame, ox, oy, w, h));
         noiseCrop_ = crop;
         noiseCropStep_ = int64_t(key);
     }
@@ -6399,8 +6300,7 @@ std::shared_ptr<Movie> Engine::openMovie(const std::string &path, bool loop) {
 }
 
 std::string Engine::cameraMovie(const std::string &path) const {
-    auto defaults = screens_.find("defaults");
-    if (defaults == screens_.end() || !defaults->second.setting("cameramovies")) return path;
+    if (!defaultsHave("cameramovies")) return path;
     bool manual = setting("anim_manual") != 0;
     const std::string from = manual ? "_camera" : "_hard", to = manual ? "_hard" : "_camera";
     std::string lowered = path;
@@ -6448,23 +6348,25 @@ void Engine::loadMovie(const Node &n) {
 }
 
 // The staff roll sits in a slot above any a script uses, with the message window put away. A game whose table names no
-// staff roll goes straight on: Test Game 84's draws its own, which isn't built yet.
+// staff roll goes straight on.
 constexpr int kStaffRollSlot = 1 << 20;
 
 void Engine::startStaffRoll(const std::string &name) {
     auto it = screens_.find(name.empty() ? "staffroll" : "staffroll_" + name);
     const auto *movie = it == screens_.end() ? nullptr : it->second.setting("movie");
+    bool skips = false;
+    if (it != screens_.end())
+        if (const auto *skip = it->second.setting("skipif"); skip && !skip->empty()) {
+            std::vector<int> numbers;
+            for (const std::string &number : *skip) numbers.push_back(std::atoi(number.c_str()));
+            skips = anyGlobalSet(numbers);
+        }
     if (it != screens_.end() && !movie && !it->second.pictures.empty()) {
         const Screen &roll = it->second;
         log("staff roll, %d layers", int(roll.pictures.size()));
         staffRollLayers_ = &roll;
         staffRollFrom_ = now_;
-        staffRollSkips_ = false;
-        if (const auto *skip = roll.setting("skipif"); skip && !skip->empty()) {
-            std::vector<int> numbers;
-            for (const std::string &number : *skip) numbers.push_back(std::atoi(number.c_str()));
-            staffRollSkips_ = anyGlobalSet(numbers);
-        }
+        staffRollSkips_ = skips;
         stopKind(kKindBgm, 500);
         if (const auto *music = roll.setting("music"); music && !music->empty())
             if (Bytes data = files_.read((*music)[0]))
@@ -6494,13 +6396,7 @@ void Engine::startStaffRoll(const std::string &name) {
     auto opened = openMovie((*movie)[pick + 1], false);
     if (!opened) return;
     log("staff roll %s", (*movie)[pick + 1].c_str());
-    const auto *skip = it->second.setting("skipif");
-    staffRollSkips_ = false;
-    if (skip && !skip->empty()) {
-        std::vector<int> numbers;
-        for (const std::string &number : *skip) numbers.push_back(std::atoi(number.c_str()));
-        staffRollSkips_ = anyGlobalSet(numbers);
-    }
+    staffRollSkips_ = skips;
     Sprite roll;
     roll.path = (*movie)[pick + 1];
     roll.movie = opened;
@@ -6615,7 +6511,6 @@ void Engine::stopMovieSound() {
     soundMovie_.reset();
 }
 
-// Parameters 6 and 7 are the point in the picture a scale keeps in place, and 8 and 9 say the middle instead.
 // The point a scale keeps still: a running named animation's pivot, or a restored animation's while it runs, else the
 // sprite's own anchor, which neither changes.
 void Engine::anchorOf(const Sprite &s, int &x, int &y) const {
@@ -6632,6 +6527,7 @@ void Engine::anchorOf(const Sprite &s, int &x, int &y) const {
     }
 }
 
+// Parameters 6 and 7 are the point in the picture a scale keeps in place, and 8 and 9 say the middle instead.
 void Engine::takeScaleAnchor(Sprite &s, const Node &n) {
     s.anchorX = n.p[8] ? -1 : n.p[6];
     s.anchorY = n.p[9] ? -1 : n.p[7];
@@ -6683,8 +6579,7 @@ void Engine::changeOverTime(Sprite &s, const Node &n) {
     SpriteView current = view(s);
     // With Config's camera work off an event CG isn't moved or scaled, and with effects off a change happens at once.
     bool still = !setting("camera") && isCgPath(s.path);
-    int frameMs = 1000;
-    int delay = p[24] * frameMs / std::max(1, fps_), length = std::abs(p[25]) * frameMs / std::max(1, fps_);
+    int delay = p[24] * 1000 / std::max(1, fps_), length = std::abs(p[25]) * 1000 / std::max(1, fps_);
     Animation a;
     a.begunMs = now_;
     a.periodMs = delay + length;
@@ -6901,7 +6796,7 @@ void Engine::showText(const Node &n) {
 // Parameters: the channel, volume, position, fade-in ms, then the loop count, where 0 repeats for ever.
 void Engine::playSound(const Node &n, int kind) {
     const auto &p = n.p;
-    std::map<int, int> &channels = kind == kKindBgm ? bgm_ : kind == kKindSe ? se_ : voice_;
+    auto &channels = channelsOf(kind);
     int channel = p[0];
     auto old = channels.find(channel);
     if (old != channels.end()) {
@@ -6954,7 +6849,7 @@ void Engine::changeVolume(int kind, int channel, int volume, int ms) {
 }
 
 void Engine::stopChannel(int kind, int channel, int ms) {
-    std::map<int, int> &channels = kind == kKindBgm ? bgm_ : kind == kKindSe ? se_ : voice_;
+    auto &channels = channelsOf(kind);
     if (kind == kKindBgm) bgmNow_.erase(channel);
     if (kind == kKindSe) seNow_.erase(channel);
     auto it = channels.find(channel);
@@ -6965,7 +6860,7 @@ void Engine::stopChannel(int kind, int channel, int ms) {
 }
 
 void Engine::stopKind(int kind, int ms) {
-    std::map<int, int> &channels = kind == kKindBgm ? bgm_ : kind == kKindSe ? se_ : voice_;
+    auto &channels = channelsOf(kind);
     for (auto &[channel, player] : channels) {
         audio_.fade(player, std::max(ms, 0), 0, true);
         audio_.retire(player);
@@ -7300,8 +7195,7 @@ void Engine::composeMessage(Canvas &out) {
         // `squarewindow ROWS` under `screen defaults` gives another game's: Test Game 83's PC puts it exactly where the
         // layer moves, 0 (set 3, on the window's top border in its PC's two frames).
         int drop = 2;
-        if (auto defaults = screens_.find("defaults"); defaults != screens_.end())
-            if (const auto *rows = defaults->second.setting("squarewindow"); rows && !rows->empty()) drop = field(*rows, 0);
+        if (const auto *rows = defaultsSetting("squarewindow"); rows && !rows->empty()) drop = field(*rows, 0);
         int top = windowY_ + (square_ ? drop : 0), y = top;
         if (windowShowType_ == 2) {
             int elapsed = int(now_ - windowShownAt_);
@@ -7387,11 +7281,9 @@ void Engine::drawMark(Canvas &out) {
 
 int Engine::debugTextAdvance(uint32_t cp) {
     if (!cp) return fontMissingAdvance(fontFace_, fontSize_);
+    if (cp >= 0x10000) return -1;
     std::string text;
-    if (cp < 0x80) text = {char(cp)};
-    else if (cp < 0x800) text = {char(0xC0 | (cp >> 6)), char(0x80 | (cp & 0x3F))};
-    else if (cp < 0x10000) text = {char(0xE0 | (cp >> 12)), char(0x80 | ((cp >> 6) & 0x3F)), char(0x80 | (cp & 0x3F))};
-    else return -1;
+    sjis::putUtf8(text, cp);
     std::vector<Glyph> laid;
     layoutRun("A" + text + "A", 0, 0, false, laid);
     int gap = int(std::lround(textGap_));
@@ -7403,13 +7295,7 @@ int Engine::debugTextAdvance(uint32_t cp) {
 int Engine::textAdvance(uint32_t cp, int own) const {
     if (!twoByteAdvance_ || cp < 0x80) return own;
     std::string utf8;
-    if (cp < 0x800) {
-        utf8 = {char(0xC0 | (cp >> 6)), char(0x80 | (cp & 0x3F))};
-    } else if (cp < 0x10000) {
-        utf8 = {char(0xE0 | (cp >> 12)), char(0x80 | ((cp >> 6) & 0x3F)), char(0x80 | (cp & 0x3F))};
-    } else {
-        return own;
-    }
+    sjis::putUtf8(utf8, cp);
     std::string bytes = sjis::fromUtf8(utf8);
     if (bytes.size() != 2) return own;
     static const uint16_t kHigh[32] = {0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,

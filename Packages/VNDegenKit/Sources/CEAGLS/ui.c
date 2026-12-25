@@ -4,17 +4,14 @@
 
 typedef struct Sheet {
     Image *base, *hover, *mask, *parts;
-    char name[32];
 } Sheet;
 
 enum { MB_NONE, MB_TITLE, MB_EXIT };
 
 struct UI {
-    Sheet win;
     Sheet save, load, loadT, check, hist;
     Sheet option, bra, bgm;
     int track;
-    int saveMode;
     bool fromTitle;
     int page;
     int hover;
@@ -52,7 +49,6 @@ static void sheet_load(EG *e, Sheet *s, const char *base) {
     s->mask = eg_image_load(e, n);
     snprintf(n, sizeof n, "%sP", base);
     s->parts = eg_image_load(e, n);
-    snprintf(s->name, sizeof s->name, "%s", base);
 }
 
 static void sheet_free(Sheet *s) {
@@ -63,14 +59,14 @@ static void sheet_free(Sheet *s) {
     memset(s, 0, sizeof *s);
 }
 
-static int mask_color(const Image *m, int x, int y) {
+int mask_color(const Image *m, int x, int y) {
     if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
     u32 p = m->px[(size_t)y * m->w + x];
     if (m->alpha && !(p >> 24)) return 0;
     return (int)(p & 0xff);
 }
 
-static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image *mask, int color, int ox, int oy) {
+void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image *mask, int color, int ox, int oy) {
     if (!src || !mask || !color) return;
     int w = src->w < mask->w ? src->w : mask->w, h = src->h < mask->h ? src->h : mask->h;
     for (int y = 0; y < h; y++) {
@@ -85,24 +81,12 @@ static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image 
             if (dx < 0 || dx >= dw) continue;
             u32 p = s[x];
             u32 a = src->alpha ? p >> 24 : 255;
-            if (a >= 255) d[dx] = p | 0xff000000u;
-            else if (a) {
-                u32 ia = 255 - a, q = d[dx];
-                d[dx] = (((p & 0xff) * a + (q & 0xff) * ia) / 255) | ((((p >> 8) & 0xff) * a + ((q >> 8) & 0xff) * ia) / 255) << 8 |
-                        ((((p >> 16) & 0xff) * a + ((q >> 16) & 0xff) * ia) / 255) << 16 | 0xff000000u;
-            }
+            if (a) d[dx] = blend_px(d[dx], p, a);
         }
     }
 }
 
 static int ini_rect(EG *e, const char *key, int *r, int max) { return ini_ints(&e->ini, key, r, max); }
-
-static i32 sysvar(EG *e, const char *name) {
-    Var *v = var_find(&e->vars, name);
-    return v ? var_at(v, 0)->i : 0;
-}
-
-static void set_sysvar(EG *e, const char *name, i32 value) { var_at(var_get(&e->vars, name, true), 0)->i = value; }
 
 static void sound(EG *e, const char *name) { snd_play(e, name, 0, 2, 0); }
 
@@ -115,7 +99,7 @@ void ui_init(EG *e) {
 void ui_free(EG *e) {
     UI *u = e->ui;
     if (!u) return;
-    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
+    Sheet *sheets[] = {&u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
     for (size_t i = 0; i < sizeof sheets / sizeof *sheets; i++) sheet_free(sheets[i]);
     for (int i = 0; i < EG_SLOTS; i++) image_free(u->thumbs[i]);
     free(u);
@@ -242,7 +226,7 @@ static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, i
         if (y + size > y1) break;
         char ch[3] = {0};
         memcpy(ch, p, (size_t)len);
-        text_draw(e, dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, false);
+        text_draw(dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, false);
         fx += adv;
         p += len;
     }
@@ -303,7 +287,6 @@ static void draw_saveload(EG *e, u32 *dst) {
 
 static void do_save(EG *e, int slot) {
     if (save_slot(e, slot)) {
-        e->ui->newest = slot;
         e->ui->infoLoaded = false;
         load_infos(e);
         e->ui->newest = slot;
@@ -407,7 +390,7 @@ static void log_draw(EG *e, u32 *dst) {
         if (l->name && ini_ints(&e->ini, key, nr, 4) == 4) {
             const Font *nf = msg_font(e, 1);
             int tw = text_width(l->name, nf->size, nf->spacing);
-            text_draw(e, dst, W, H, l->name, (nr[0] + nr[2] - tw) / 2, (nr[1] + nr[3] - nf->size) / 2, nf->size, nf->spacing, 0xffffffffu, false);
+            text_draw(dst, W, H, l->name, (nr[0] + nr[2] - tw) / 2, (nr[1] + nr[3] - nf->size) / 2, nf->size, nf->spacing, 0xffffffffu, false);
         }
         int fx = r[0] * 8, y = r[1];
         for (const u8 *p = (const u8 *)l->text; *p;) {
@@ -434,7 +417,7 @@ static void log_draw(EG *e, u32 *dst) {
             }
             char ch[3] = {0};
             memcpy(ch, p, (size_t)len);
-            text_draw(e, dst, W, H, ch, fx / 8, y, size, spacing, color, true);
+            text_draw(dst, W, H, ch, fx / 8, y, size, spacing, color, true);
             fx += adv;
             p += len;
         }
@@ -577,7 +560,7 @@ static void button(EG *e, u32 *dst, Rect r, const char *label, bool hot) {
     fill_rect(dst, W, H, r.x, r.y, r.w, r.h, hot ? 0xfff6e8d9u : 0xfff0f0f0u);
     frame(dst, W, H, r, 0xffffffffu, 0xff707070u);
     int tw = text_width(label, 14, 0);
-    text_draw(e, dst, W, H, label, r.x + (r.w - tw) / 2, r.y + (r.h - 14) / 2, 14, 0, 0xff000000u, false);
+    text_draw(dst, W, H, label, r.x + (r.w - tw) / 2, r.y + (r.h - 14) / 2, 14, 0, 0xff000000u, false);
 }
 
 static void config_draw(EG *e, u32 *dst) {
@@ -589,7 +572,7 @@ static void config_draw(EG *e, u32 *dst) {
         Rect t = tab_rect(i);
         fill_rect(dst, W, H, t.x, t.y, t.w, t.h, i == u->cfgTab ? 0xffffffffu : 0xffe0e0e0u);
         frame(dst, W, H, t, 0xffffffffu, 0xff909090u);
-        text_draw(e, dst, W, H, cfgTabs[i], t.x + 8, t.y + 3, 14, 0, 0xff000000u, false);
+        text_draw(dst, W, H, cfgTabs[i], t.x + 8, t.y + 3, 14, 0, 0xff000000u, false);
     }
     frame(dst, W, H, (Rect){DLG_X + 6, DLG_Y + 26, DLG_W - 12, DLG_H - 62}, 0xff909090u, 0xffffffffu);
     Ctl c[8];
@@ -601,18 +584,18 @@ static void config_draw(EG *e, u32 *dst) {
             continue;
         }
         if (c[i].kind == CTL_RADIO) {
-            text_draw(e, dst, W, H, c[i].label, r.x, r.y - 4, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x, r.y - 4, 14, 0, 0xff000000u, false);
             for (int k = 0; k <= c[i].max; k++) {
                 Rect o = radio_rect(i, k);
                 fill_rect(dst, W, H, o.x, o.y, 16, 16, 0xffffffffu);
                 frame(dst, W, H, (Rect){o.x, o.y, 16, 16}, 0xff606060u, 0xffd0d0d0u);
                 if (*c[i].value == k) fill_rect(dst, W, H, o.x + 5, o.y + 5, 6, 6, 0xff000000u);
-                text_draw(e, dst, W, H, c[i].opts[k], o.x + 24, o.y + 1, 14, 0, 0xff000000u, false);
+                text_draw(dst, W, H, c[i].opts[k], o.x + 24, o.y + 1, 14, 0, 0xff000000u, false);
             }
             continue;
         }
         if (c[i].kind == 0) {
-            text_draw(e, dst, W, H, c[i].label, r.x, r.y - 18, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x, r.y - 18, 14, 0, 0xff000000u, false);
             fill_rect(dst, W, H, r.x, r.y + 6, r.w, 4, 0xffc8c8c8u);
             frame(dst, W, H, (Rect){r.x, r.y + 6, r.w, 4}, 0xff808080u, 0xffffffffu);
             int kx = r.x + (r.w - 12) * *c[i].value / c[i].max;
@@ -620,12 +603,12 @@ static void config_draw(EG *e, u32 *dst) {
             frame(dst, W, H, (Rect){kx, r.y, 12, r.h}, 0xffffffffu, 0xff606060u);
             char val[16];
             snprintf(val, sizeof val, "%d", *c[i].value);
-            text_draw(e, dst, W, H, val, r.x + r.w - text_width(val, 14, 0), r.y - 18, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, val, r.x + r.w - text_width(val, 14, 0), r.y - 18, 14, 0, 0xff000000u, false);
         } else {
             fill_rect(dst, W, H, r.x, r.y, r.w, r.h, 0xffffffffu);
             frame(dst, W, H, r, 0xff606060u, 0xffd0d0d0u);
-            if (*c[i].value) text_draw(e, dst, W, H, "v", r.x + 4, r.y, 14, 0, 0xff000000u, false);
-            text_draw(e, dst, W, H, c[i].label, r.x + 24, r.y + 1, 14, 0, 0xff000000u, false);
+            if (*c[i].value) text_draw(dst, W, H, "v", r.x + 4, r.y, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x + 24, r.y + 1, 14, 0, 0xff000000u, false);
         }
     }
     button(e, dst, ok_rect(), "OK", u->cfgHover == 1);
@@ -702,7 +685,7 @@ static void mb_draw(EG *e, u32 *dst) {
     frame(dst, W, H, r, 0xffd0d0d0u, 0xff404040u);
     const char *q = u->mb == MB_TITLE ? "Return to title?" : "Exit game?";
     int tw = text_width(q, 14, 0);
-    text_draw(e, dst, W, H, q, r.x + (r.w - tw) / 2, r.y + 16, 14, 0, 0xff000000u, false);
+    text_draw(dst, W, H, q, r.x + (r.w - tw) / 2, r.y + 16, 14, 0, 0xff000000u, false);
     button(e, dst, mb_button(0), "OK", u->mbHover == 0);
     button(e, dst, mb_button(1), "Cancel", u->mbHover == 1);
 }
@@ -723,11 +706,6 @@ static void mb_update(EG *e) {
         config_save(e);
         e->quit = true;
     }
-}
-
-static void option_draw(EG *e, u32 *dst, Sheet *s, int hover) {
-    blit(dst, e->W, e->H, s->base, 0, 0, 255);
-    if (hover) draw_masked(dst, e->W, e->H, s->hover, s->mask, hover, 0, 0);
 }
 
 static const Rect soundTracks[10] = {{24, 72, 373, 63},  {24, 172, 373, 64},  {24, 271, 373, 63},  {24, 370, 373, 63},  {24, 470, 373, 64},
@@ -850,7 +828,7 @@ void ui_update(EG *e) {
 
 static void anim_draw(EG *e, u32 *dst) {
     UI *u = e->ui;
-    option_draw(e, dst, &u->option, 0);
+    blit(dst, e->W, e->H, u->option.base, 0, 0, 255);
     int on1 = sysvar(e, ":OptionNum1") ? 10 : 20, on2 = sysvar(e, ":OptionNum2") ? 30 : 40;
     draw_masked(dst, e->W, e->H, u->option.hover, u->option.mask, on1, 0, 0);
     draw_masked(dst, e->W, e->H, u->option.hover, u->option.mask, on2, 0, 0);
@@ -871,7 +849,7 @@ static void edit_draw(EG *e, u32 *dst) {
     int size = h > 44 ? 40 : h - 4;
     if (size < 12) size = 12;
     fill_rect(dst, e->W, e->H, r[0], r[1], r[2] - r[0], h, 0xff000000u);
-    int x = text_draw(e, dst, e->W, e->H, e->editBuf, r[0] + 8, r[1] + (h - size) / 2, size, 0, 0xffffffffu, false);
+    int x = text_draw(dst, e->W, e->H, e->editBuf, r[0] + 8, r[1] + (h - size) / 2, size, 0, 0xffffffffu, false);
     if ((e->now / 500) % 2 == 0) fill_rect(dst, e->W, e->H, x + 1, r[1] + (h - size) / 2, 2, size, 0xffffffffu);
 }
 
@@ -895,7 +873,7 @@ void ui_draw(EG *e, u32 *dst) {
     if (u->noticeUntil && (i32)(e->now - u->noticeUntil) < 0) {
         int tw = text_width(u->notice, 16, 0);
         fill_rect(dst, e->W, e->H, e->W - tw - 24, 8, tw + 16, 26, 0xc0000000u);
-        text_draw(e, dst, e->W, e->H, u->notice, e->W - tw - 16, 13, 16, 0, 0xffffffffu, false);
+        text_draw(dst, e->W, e->H, u->notice, e->W - tw - 16, 13, 16, 0, 0xffffffffu, false);
     }
 }
 

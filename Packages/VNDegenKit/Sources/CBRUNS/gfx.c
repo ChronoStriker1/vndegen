@@ -73,8 +73,7 @@ bool obj_hit(BR *e, Obj *o, int mx, int my) {
     if (!p) return false;
     if (p->type == P_TEXT) {
         const char *t = obj_text(e, o, p);
-        int size = o->fontSize ? o->fontSize : p->fontSize;
-        return mx >= o->x && my >= o->y && mx < o->x + font_text_width(t, size) && my < o->y + size;
+        return mx >= o->x && my >= o->y && mx < o->x + font_text_width(t, p->fontSize) && my < o->y + p->fontSize;
     }
     Image *im = parts_image(e, p, 0, e->now);
     if (!im) return false;
@@ -90,9 +89,7 @@ static void obj_draw(BR *e, u32 *dst, Obj *o) {
     Parts *p = parts_get(e, o->parts);
     if (!p) return;
     if (p->type == P_TEXT) {
-        int size = o->fontSize ? o->fontSize : p->fontSize;
-        u32 color = o->hasColor ? o->color : p->color;
-        font_draw(e, dst, BR_W, BR_H, obj_text(e, o, p), o->x, o->y, size, color, 0, 0, o->alpha);
+        font_draw(e, dst, BR_W, BR_H, obj_text(e, o, p), o->x, o->y, p->fontSize, p->color, 0, 0, o->alpha);
         return;
     }
     Image *im = obj_image(e, o, p);
@@ -125,8 +122,6 @@ void bg_set(BR *e, int num, int ms) {
     if (ms > 0) {
         e->bgPrev = image_new(BR_W, BR_H);
         if (e->bg) blit(e->bgPrev->px, BR_W, BR_H, e->bg, (int)anim_value(e, &e->bgPanX), (int)anim_value(e, &e->bgPanY), BR_W, BR_H, 0, 0, 255);
-        else
-            for (int i = 0; i < BR_W * BR_H; i++) e->bgPrev->px[i] = 0;
     }
     image_free(e->bg);
     e->bg = num >= 0 ? image_storage(e, num) : NULL;

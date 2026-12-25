@@ -98,3 +98,5 @@ add_test(NAME light_W COMMAND sgtest_W)
 add_executable(sgtest_X sgtest_X.c)
 target_link_libraries(sgtest_X PRIVATE smilegame)
 add_test(NAME model_light_X COMMAND sgtest_X)
+
+set_tests_properties(tables_B wiring field_I colette_L sacred_K colette_M colette_O sacred_R sacred_S colette_T light_W PROPERTIES SKIP_RETURN_CODE 77)

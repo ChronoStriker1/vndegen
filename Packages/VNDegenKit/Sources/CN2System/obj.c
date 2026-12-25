@@ -94,7 +94,7 @@ void obj_destroy(N2 *n, Obj *o) {
     if (o->parent) remove_child(o->parent, o);
     n2_forget_obj(n, o);
     if (o->thread) {
-        thread_kill(n, o->thread);
+        thread_kill(o->thread);
         o->thread->owner = NULL;
         o->thread->textOwner = NULL;
     }
@@ -102,7 +102,6 @@ void obj_destroy(N2 *n, Obj *o) {
     if (o->sound) sound_free(n, o->sound);
     img_unref(o->image);
     for (int i = 0; i < ANIM_COUNT; i++) {
-        free(o->anims[i].mask);
         img_unref(o->anims[i].maskImage);
     }
     free(o->children);
@@ -121,7 +120,6 @@ void obj_set_alias(N2 *n, Obj *o, const char *alias) {
     o->alias = n2_strdup(alias[0] == '@' ? alias + 1 : alias);
 }
 
-// Matches one path part against the children of each object in `in`.
 typedef struct Set {
     Obj **items;
     int count, cap;
@@ -263,8 +261,6 @@ static void anim_apply(N2 *n, Obj *o, int which, const double *v) {
     case ANIM_ZOOM: o->zoomX = v[0]; o->zoomY = v[1]; break;
     case ANIM_ROTATE: o->rotX = v[0]; o->rotY = v[1]; o->rotZ = v[2]; break;
     case ANIM_TRANSITION: o->transition = v[0]; break;
-    case ANIM_SHAKE: break;
-    case ANIM_VOLUME: break;
     }
     n->dirty = true;
 }
@@ -272,8 +268,6 @@ static void anim_apply(N2 *n, Obj *o, int which, const double *v) {
 static void finish_transition(Obj *o, Anim *a) {
     o->opacity = a->to[0] >= 1000 ? 1000 : (a->to[0] <= 0 ? 0 : o->opacity);
     o->transition = -1;
-    free(a->mask);
-    a->mask = NULL;
     img_unref(a->maskImage);
     a->maskImage = NULL;
 }
@@ -294,8 +288,6 @@ void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, in
     a->active = true;
 }
 
-bool obj_anim_running(Obj *o, int which) { return o->anims[which].active; }
-
 void obj_update_anims(N2 *n, Obj *o) {
     for (int w = 0; w < ANIM_COUNT; w++) {
         Anim *a = &o->anims[w];
@@ -313,10 +305,6 @@ void obj_update_anims(N2 *n, Obj *o) {
                 o->shakeY = (k & 1) ? a->to[1] : a->from[1];
             }
             n->dirty = true;
-            continue;
-        }
-        if (w == ANIM_VOLUME) {
-            if (t >= 1) a->active = false;
             continue;
         }
         double e = ease_apply(a->ease, t), v[3];
@@ -348,14 +336,8 @@ static void bounds_of(Obj *o, double *x0, double *y0, double *x1, double *y1, bo
     for (int i = 0; i < o->childCount; i++) bounds_of(o->children[i], x0, y0, x1, y1, any);
 }
 
-static Obj *state_node(Obj *choice, const char *name) {
-    for (int i = 0; i < choice->childCount; i++)
-        if (n2_streq_ci(choice->children[i]->name, name)) return choice->children[i];
-    return NULL;
-}
-
 static bool hit(Obj *choice, int mx, int my) {
-    Obj *usual = state_node(choice, "MouseUsual");
+    Obj *usual = find_child(choice, "MouseUsual");
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     bool any = false;
     if (usual) bounds_of(usual, &x0, &y0, &x1, &y1, &any);
@@ -370,7 +352,7 @@ static void start_state_children(N2 *n, Obj *node) {
         if (c->kind == OBJ_PROCESS && c->thread && c->procTarget) {
             Chunk *fn = n2_find_function(n, c->procTarget);
             if (fn) {
-                thread_kill(n, c->thread);
+                thread_kill(c->thread);
                 thread_call(n, c->thread, fn, NULL, 0);
             }
         } else if (c->kind == OBJ_SOUND && c->sound) {
@@ -445,11 +427,11 @@ static void update_choice(N2 *n, Obj *o, bool *consumed) {
         state = MOUSE_USUAL;
     }
     if (state != o->mouseState) {
-        if (state == MOUSE_OVER) show_state_children(state_node(o, "MouseOver"));
-        if (state == MOUSE_CLICK) show_state_children(state_node(o, "MouseClick"));
-        if (state == MOUSE_OVER && o->mouseState == MOUSE_USUAL) start_state_children(n, state_node(o, "MouseOver"));
-        if (state == MOUSE_USUAL && o->mouseState != MOUSE_USUAL) start_state_children(n, state_node(o, "MouseLeave"));
-        if (state == MOUSE_CLICK) start_state_children(n, state_node(o, "MouseClick"));
+        if (state == MOUSE_OVER) show_state_children(find_child(o, "MouseOver"));
+        if (state == MOUSE_CLICK) show_state_children(find_child(o, "MouseClick"));
+        if (state == MOUSE_OVER && o->mouseState == MOUSE_USUAL) start_state_children(n, find_child(o, "MouseOver"));
+        if (state == MOUSE_USUAL && o->mouseState != MOUSE_USUAL) start_state_children(n, find_child(o, "MouseLeave"));
+        if (state == MOUSE_CLICK) start_state_children(n, find_child(o, "MouseClick"));
         o->mouseState = state;
         n->dirty = true;
     }
@@ -469,7 +451,7 @@ void obj_set_focus(N2 *n, const char *from, const char *to, int dir) {
 
 static bool choice_shown(Obj *c) {
     if (c->erased || c->unclickable) return false;
-    Obj *usual = state_node(c, "MouseUsual");
+    Obj *usual = find_child(c, "MouseUsual");
     if (!usual) return false;
     for (int i = 0; i < usual->childCount; i++)
         if (usual->children[i]->opacity > 0 && !usual->children[i]->erased) return true;
@@ -489,7 +471,7 @@ static Obj *find_choice(Obj *o, const char *name, bool hovered) {
 }
 
 static void point_at(N2 *n, Obj *c) {
-    Obj *usual = state_node(c, "MouseUsual");
+    Obj *usual = find_child(c, "MouseUsual");
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     bool any = false;
     bounds_of(usual ? usual : c, &x0, &y0, &x1, &y1, &any);
@@ -546,7 +528,7 @@ bool obj_state_visible(Obj *o) {
     if (!p || !p->parent || p->parent->kind != OBJ_CHOICE) return true;
     Obj *choice = p->parent;
     const char *want = choice->mouseState == MOUSE_CLICK ? "MouseClick" : choice->mouseState == MOUSE_OVER ? "MouseOver" : "MouseUsual";
-    if (!state_node(choice, want)) want = choice->mouseState == MOUSE_CLICK && state_node(choice, "MouseOver") ? "MouseOver" : "MouseUsual";
+    if (!find_child(choice, want)) want = choice->mouseState == MOUSE_CLICK && find_child(choice, "MouseOver") ? "MouseOver" : "MouseUsual";
     if (n2_streq_ci(p->name, "MouseLeave")) return false;
     return n2_streq_ci(p->name, want);
 }

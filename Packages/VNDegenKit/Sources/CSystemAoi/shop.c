@@ -103,8 +103,6 @@ static const char *const artNames[ART_COUNT] = {"shp_a00.agf", "shp_a01.agf", "s
 
 static const int tabX[6] = {263, 342, 421, 500, 579, 658};
 
-#define NO_EDGE 0xffffffffu
-
 void sa_shop_init(Shop *p, Vfs *vfs) {
     memset(p, 0, sizeof *p);
     for (int i = 0; i < ART_COUNT; i++) p->art[i] = sa_load_image(vfs, artNames[i]);
@@ -145,7 +143,7 @@ static int sell_price(const SA *s, int r) { return price(s, r) / SELL_DIVISOR; }
 
 static void totals(SA *s, int *buy, int *sell) {
     *buy = *sell = 0;
-    for (int r = 0; r < items(s)->rows && r < SHOP_ROWS_MAX; r++) {
+    for (int r = 0; r < items(s)->rows && r < SHOP_ROWS; r++) {
         int t = s->shop.trade[r];
         if (t > 0) *buy += t * price(s, r);
         if (t < 0) *sell += -t * sell_price(s, r);
@@ -170,34 +168,34 @@ void sa_shop_open(SA *s) {
     s->dirty = true;
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int hit(SA *s, int x, int y) {
-    if (in(x, y, OK_X, OK_Y, BTN_W, BIG_H)) return HOVER_OK;
-    if (in(x, y, BACK_X, BACK_Y, BTN_W, BIG_H)) return HOVER_BACK;
+    if (sa_in(x, y, OK_X, OK_Y, BTN_W, BIG_H)) return HOVER_OK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BTN_W, BIG_H)) return HOVER_BACK;
     int rows[SHOP_ROWS], n = list(s, rows);
     for (int i = 0; i < ROWS && s->shop.scroll + i < n; i++) {
         int y0 = ROW_Y + i * ROW_H, k = s->shop.scroll + i;
-        if (in(x, y, BUY_X, y0 + BTN_DY, 72, BTN_H)) return HOVER_BUY + k;
-        if (in(x, y, SELLB_X, y0 + BTN_DY, 72, BTN_H)) return HOVER_SELL + k;
-        if (in(x, y, CANCEL_X, y0 + BTN_DY, 92, BTN_H)) return HOVER_CANCEL + k;
-        if (in(x, y, LIST_X, y0, ROW_W, ROW_H)) return HOVER_ROW + k;
+        if (sa_in(x, y, BUY_X, y0 + BTN_DY, 72, BTN_H)) return HOVER_BUY + k;
+        if (sa_in(x, y, SELLB_X, y0 + BTN_DY, 72, BTN_H)) return HOVER_SELL + k;
+        if (sa_in(x, y, CANCEL_X, y0 + BTN_DY, 92, BTN_H)) return HOVER_CANCEL + k;
+        if (sa_in(x, y, LIST_X, y0, ROW_W, ROW_H)) return HOVER_ROW + k;
     }
     return -1;
 }
 
-static Image *icon(SA *s, int r, bool big) {
-    int n = sa_table_int(items(s), r, I_ICON);
-    if (n < 0 || n >= SHOP_ICONS) return NULL;
-    Image **slot = big ? &s->shop.bigIcon[n] : &s->shop.icon[n];
-    if (!*slot) {
-        char name[16];
+Image *sa_item_icon(Vfs *vfs, Image **cache, int cap, int n, int size) {
+    if (n < 0 || n >= cap) return NULL;
+    if (!cache[n]) {
+        char name[24];
         snprintf(name, sizeof name, "item%02d.agf", n);
-        Image *im = sa_load_image(&s->vfs, name);
-        *slot = im && !big ? sa_image_scale(im, ICON, ICON) : im;
-        if (im && !big) sa_image_free(im);
+        Image *im = sa_load_image(vfs, name);
+        cache[n] = im && size ? sa_image_scale(im, size, size) : im;
+        if (im && size) sa_image_free(im);
     }
-    return *slot;
+    return cache[n];
+}
+
+static Image *icon(SA *s, int r, bool big) {
+    return sa_item_icon(&s->vfs, big ? s->shop.bigIcon : s->shop.icon, SHOP_ICONS, sa_table_int(items(s), r, I_ICON), big ? 0 : ICON);
 }
 
 static void num(u32 *fb, int v, int right, int y, bool dashes) {
@@ -205,27 +203,6 @@ static void num(u32 *fb, int v, int right, int y, bool dashes) {
     if (dashes) snprintf(t, sizeof t, "--------");
     else snprintf(t, sizeof t, "%d", v);
     sa_text_draw(fb, SA_W, SA_H, t, -1, right - sa_text_width(t, -1, 14), y, 14, 0x000000, NO_EDGE);
-}
-
-static void wrapped(u32 *fb, const char *text, int x, int y) {
-    int line = 0;
-    const char *p = text;
-    while (*p && line < 5) {
-        int n = 0, w = 0;
-        const char *q = p;
-        while (*q && *q != '|') {
-            u32 cp;
-            int len = sa_utf8_decode(q, &cp);
-            int cw = sa_char_width(cp, SMALL);
-            if (n && w + cw > CARD_TEXT_W) break;
-            w += cw;
-            q += len;
-            n++;
-        }
-        sa_text_draw(fb, SA_W, SA_H, p, n, x, y + line * 16, SMALL, 0x000000, NO_EDGE);
-        line++;
-        p = *q == '|' ? q + 1 : q;
-    }
 }
 
 static void draw_card(SA *s, u32 *fb, int r) {
@@ -240,8 +217,8 @@ static void draw_card(SA *s, u32 *fb, int r) {
     if (ic) sa_blit(fb, ic, CARD_ICON_X, CARD_ICON_Y);
     num(fb, price(s, r), CARD_RIGHT, CARD_PRICE_Y, !for_sale(s, r));
     num(fb, sell_price(s, r), CARD_RIGHT, CARD_SELL_Y, false);
-    wrapped(fb, sa_table_text(items(s), r, I_EFFECT_TEXT), CARD_TEXT_X, CARD_EFFECT_Y);
-    wrapped(fb, sa_table_text(items(s), r, I_DESC), CARD_TEXT_X, CARD_DESC_Y);
+    sa_card_wrap(fb, sa_table_text(items(s), r, I_EFFECT_TEXT), CARD_TEXT_X, CARD_EFFECT_Y, CARD_TEXT_W, SMALL, 16, 5);
+    sa_card_wrap(fb, sa_table_text(items(s), r, I_DESC), CARD_TEXT_X, CARD_DESC_Y, CARD_TEXT_W, SMALL, 16, 5);
 }
 
 static void draw(SA *s) {
@@ -303,7 +280,7 @@ static void settle(SA *s) {
     totals(s, &buy, &sell);
     if (s->vm.c[C_MONEY] + sell - buy < 0) return;
     s->vm.c[C_MONEY] += sell - buy;
-    for (int r = 0; r < items(s)->rows && r < SHOP_ROWS_MAX; r++) {
+    for (int r = 0; r < items(s)->rows && r < SHOP_ROWS; r++) {
         int t = s->shop.trade[r];
         if (t) sa_party_add_item(&s->party, sa_table_int(items(s), r, I_ID), t);
         if (t > 0) sa_records_item(s, sa_table_int(items(s), r, I_ID));

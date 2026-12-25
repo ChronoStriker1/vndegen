@@ -71,9 +71,7 @@ static size_t utf8_to_utf16(const char *s, u8 *out, size_t maxUnits) {
 
 static void put_wide_fixed(Buf *b, const char *s, size_t units) {
     u8 tmp[1024] = {0};
-    if (units * 2 > sizeof tmp) units = sizeof tmp / 2;
-    size_t n = utf8_to_utf16(s, tmp, units - 1);
-    (void)n;
+    utf8_to_utf16(s, tmp, units - 1);
     put(b, tmp, units * 2);
 }
 
@@ -107,28 +105,8 @@ void bx_thumb_size(BX *b, int *w, int *h) {
 void bx_save_capture_thumb(BX *b) {
     int tw, th;
     bx_thumb_size(b, &tw, &th);
-    if (b->thumb && (b->thumb->w != tw || b->thumb->h != th)) {
-        bx_image_free(b->thumb);
-        b->thumb = NULL;
-    }
-    if (!b->thumb) b->thumb = bx_image_new(tw, th);
-    for (int y = 0; y < th; y++)
-        for (int x = 0; x < tw; x++) {
-            u32 r = 0, g = 0, bl = 0;
-            int sx0 = x * b->W / tw, sx1 = (x + 1) * b->W / tw;
-            int sy0 = y * b->H / th, sy1 = (y + 1) * b->H / th;
-            int n = 0;
-            for (int sy = sy0; sy < sy1; sy++)
-                for (int sx = sx0; sx < sx1; sx++) {
-                    u32 p = b->screen[(size_t)sy * b->W + sx];
-                    r += p & 0xff;
-                    g += p >> 8 & 0xff;
-                    bl += p >> 16 & 0xff;
-                    n++;
-                }
-            if (!n) n = 1;
-            b->thumb->px[(size_t)y * tw + x] = (r / n) | (g / n) << 8 | (bl / n) << 16 | 0xff000000u;
-        }
+    bx_image_free(b->thumb);
+    b->thumb = bx_scaled(b, b->screen, tw, th);
 }
 
 
@@ -458,7 +436,7 @@ bool bx_load_slot(BX *b, int slot) {
         }
         if (kind == OK_OVERLAY && last && last->kind == OK_BG && !strncmp(name, last->name, strlen(last->name))) bx_obj_face(b, last, name);
         else {
-            last = bx_obj_put(b, kind, 0, name, x, y);
+            last = bx_obj_put(b, kind, name, x, y);
             if (last) last->alpha = alpha;
         }
         free(name);

@@ -27,16 +27,10 @@ const char *const kTreeFiles[3] = {"cfg\\ayano_tree.ini", "cfg\\misuzu_tree.ini"
 
 // One stage of one truth for one heroine, as her tree file has it.
 struct Stage {
-    int questions = 3, answer = 0;
+    int questions = 3;
     std::string ask, after;  // the question sheets before and after asking
     std::string line;        // the red line from this stage's right answer to the next's
     int linePos = 0;
-};
-
-// A rectangle on the screen.
-struct Rect {
-    int x, y, w, h;
-    bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
 class YabaiTreePart : public GamePart {
@@ -108,22 +102,22 @@ public:
     void draw(PartHost &host, Canvas &out, Layer layer, int, int) override {
         if (!open_ || layer != Layer::Screen) return;
         if (!loaded_) readTrees(host);
-        put(host, out, "obj\\m000_000.bmp", 0, 8);
-        put(host, out, "obj\\m000_003.bmp", 21, 34);
-        put(host, out, "obj\\m000_004.bmp", 880, 92);
-        cell(host, out, "obj\\m000_001.bmp", 1, 5, 0, kClose.contains(px_, py_) ? 1 : 0, 1222, 0);
-        put(host, out, "obj\\m000_002.bmp", 1222, 52);
-        put(host, out, "obj\\m000_006.bmp", 161, 677);
+        partPut(host, out, "obj\\m000_000.bmp", 0, 8);
+        partPut(host, out, "obj\\m000_003.bmp", 21, 34);
+        partPut(host, out, "obj\\m000_004.bmp", 880, 92);
+        partCell(host, out, "obj\\m000_001.bmp", 1, 5, 0, kClose.contains(px_, py_) ? 1 : 0, 1222, 0);
+        partPut(host, out, "obj\\m000_002.bmp", 1222, 52);
+        partPut(host, out, "obj\\m000_006.bmp", 161, 677);
         for (int h = 0; h < 3; h++) {
             Rect r = tab(h);
-            cell(host, out, "obj\\l002_003.bmp", 3, 5, h, h == heroine_ ? 2 : r.contains(px_, py_) ? 1 : 0, r.x, r.y);
+            partCell(host, out, "obj\\l002_003.bmp", 3, 5, h, h == heroine_ ? 2 : r.contains(px_, py_) ? 1 : 0, r.x, r.y);
         }
         for (int t = 1; t <= truth_; t++) {
             Rect r = plate(t);
-            cell(host, out, "obj\\m000_005.bmp", 5, 5, t - 1, t == viewed_ ? 2 : r.contains(px_, py_) ? 1 : 0, r.x, r.y);
+            partCell(host, out, "obj\\m000_005.bmp", 5, 5, t - 1, t == viewed_ ? 2 : r.contains(px_, py_) ? 1 : 0, r.x, r.y);
         }
-        cell(host, out, "obj\\m001_000.bmp", 3, 1, heroine_, 0, 842, 598);
-        cell(host, out, "obj\\m001_001.bmp", 3, 1, heroine_, 0, 810, 639);
+        partCell(host, out, "obj\\m001_000.bmp", 3, 1, heroine_, 0, 842, 598);
+        partCell(host, out, "obj\\m001_001.bmp", 3, 1, heroine_, 0, 810, 639);
 
         int shown = shownStages(host);
         bool done = !askable(host, shown);
@@ -131,10 +125,10 @@ public:
             const Stage &st = stage(viewed_, s);
             int top = rowTop(s);
             // The grey joint from the stage above to this one's questions.
-            if (s > 1) put(host, out, st.questions == 2 ? "obj\\m010_001.bmp" : st.questions >= 4 ? "obj\\m010_003.bmp" : "obj\\m010_002.bmp", 353, top - 22);
+            if (s > 1) partPut(host, out, st.questions == 2 ? "obj\\m010_001.bmp" : st.questions >= 4 ? "obj\\m010_003.bmp" : "obj\\m010_002.bmp", 353, top - 22);
             // The red line from this stage's right answer to the next's, once the next is solved too.
             bool nextSolved = s + 1 < shown || (s + 1 == shown && done);
-            if (nextSolved && !st.line.empty()) put(host, out, st.line, 353 + kColStep * st.linePos, top + 55);
+            if (nextSolved && !st.line.empty()) partPut(host, out, st.line, 353 + kColStep * st.linePos, top + 55);
         }
         for (int s = 1; s <= shown; s++) {
             const Stage &st = stage(viewed_, s);
@@ -143,21 +137,21 @@ public:
                 bool asked = isAsked(host, viewed_, s, q);
                 Rect r = panel(st, s, q, !solved && !asked);
                 if (!solved && !asked) {
-                    cell(host, out, st.ask, 4, 5, q, r.contains(px_, py_) ? 1 : 0, r.x, r.y);
+                    partCell(host, out, st.ask, 4, 5, q, r.contains(px_, py_) ? 1 : 0, r.x, r.y);
                     continue;
                 }
-                cell(host, out, st.after, 4, 1, q, 0, r.x, r.y, asked ? 1.0f : 0.313f);
+                partCell(host, out, st.after, 4, 1, q, 0, r.x, r.y, asked ? 1.0f : 0.313f);
                 if (!asked) continue;
-                put(host, out, "obj\\m012_000.bmp", r.x + 57, r.y - 13);
+                partPut(host, out, "obj\\m012_000.bmp", r.x + 57, r.y - 13);
                 Rect play = replay(st, s, q);
-                cell(host, out, "obj\\m009_000.bmp", 1, 5, 0, play.contains(px_, py_) ? 1 : 0, play.x, play.y);
+                partCell(host, out, "obj\\m009_000.bmp", 1, 5, 0, play.contains(px_, py_) ? 1 : 0, play.x, play.y);
             }
         }
         if (done) {
-            cell(host, out, "obj\\m012_001.bmp", 5, 1, viewed_ - 1, 0, 1012, 603);
+            partCell(host, out, "obj\\m012_001.bmp", 5, 1, viewed_ - 1, 0, 1012, 603);
         } else {
             // The hint under the questions to ask, 5 rows below them.
-            put(host, out, "obj\\m002_000.bmp", 30, rowTop(shown) + 89 + 5);
+            partPut(host, out, "obj\\m002_000.bmp", 30, rowTop(shown) + 89 + 5);
         }
     }
 
@@ -250,36 +244,23 @@ private:
                 if (level < 1 || level > 5) continue;
                 auto &stages = tree_[size_t(h)][size_t(level - 1)];
                 std::string rest = key.substr(7);
-                std::string path = value;
-                for (size_t d; (d = path.find("\\\\")) != std::string::npos;) path.erase(d, 1);
                 if (rest.rfind("Rank", 0) == 0 && rest.size() > 6) {
                     int rank = std::atoi(rest.substr(4, 2).c_str());
                     if (rank < 1 || rank > 8) continue;
                     Stage &st = stages[size_t(rank - 1)];
                     std::string field = rest.substr(6);
                     if (field == "Num") st.questions = std::clamp(std::atoi(value.c_str()), 1, 4);
-                    else if (field == "Ans") st.answer = std::atoi(value.c_str());
-                    else if (field == "Filename") st.ask = path;
-                    else if (field == "AfterFilename") st.after = path;
+                    else if (field == "Filename") st.ask = value;
+                    else if (field == "AfterFilename") st.after = value;
                 } else if (rest.rfind("RedLineFile", 0) == 0) {
                     int k = std::atoi(rest.substr(11).c_str());
-                    if (k >= 1 && k <= 8) stages[size_t(k - 1)].line = path;
+                    if (k >= 1 && k <= 8) stages[size_t(k - 1)].line = value;
                 } else if (rest.rfind("RedLinePos", 0) == 0) {
                     int k = std::atoi(rest.substr(10).c_str());
                     if (k >= 1 && k <= 8) stages[size_t(k - 1)].linePos = std::atoi(value.c_str());
                 }
             }
         }
-    }
-
-    void put(PartHost &host, Canvas &out, const std::string &path, int x, int y, float alpha = 1) {
-        if (ImageRef image = host.image(path)) drawPart(out, *image, x, y, 0, 0, image->w, image->h, alpha);
-    }
-    void cell(PartHost &host, Canvas &out, const std::string &path, int cols, int rows, int col, int row, int x, int y, float alpha = 1) {
-        ImageRef image = path.empty() ? nullptr : host.image(path);
-        if (!image) return;
-        int w = image->w / cols, h = image->h / rows;
-        drawPart(out, *image, x, y, col * w, row * h, w, h, alpha);
     }
 
     bool loaded_ = false, open_ = false;

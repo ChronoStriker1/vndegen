@@ -162,12 +162,12 @@ static void play(IK *t, int ch, int kind, const char *name, bool loop) {
 
 void snd_se_load(IK *t, int slot, const char *name) {
     if (slot < 0 || slot >= IK_SLOTS) return;
-    snprintf(t->slots[slot].name, sizeof t->slots[slot].name, "%s", name);
+    snprintf(t->seNames[slot], sizeof t->seNames[slot], "%s", name);
 }
 
 void snd_se_play(IK *t, int slot, bool loop) {
-    if (slot < 0 || slot >= IK_SLOTS || !t->slots[slot].name[0]) return;
-    play(t, CH_SE + slot, AR_SE, t->slots[slot].name, loop);
+    if (slot < 0 || slot >= IK_SLOTS || !t->seNames[slot][0]) return;
+    play(t, CH_SE + slot, AR_SE, t->seNames[slot], loop);
 }
 
 void snd_se_stop(IK *t, int slot) {

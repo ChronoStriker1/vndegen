@@ -82,13 +82,8 @@ static void put(u32 *dst, int dw, int dh, const Glyph *g, int x, int y, u32 colo
         for (int i = 0; i < g->w; i++) {
             int px = x + g->x0 + i;
             if (px < 0 || px >= dw) continue;
-            u32 a = g->bm[j * g->w + i] * (color >> 24) / 255;
-            if (!a) continue;
-            u32 *d = &dst[(size_t)py * dw + px], ia = 255 - a;
-            u32 r = ((color & 0xff) * a + (*d & 0xff) * ia) / 255;
-            u32 gg = (((color >> 8) & 0xff) * a + ((*d >> 8) & 0xff) * ia) / 255;
-            u32 b = (((color >> 16) & 0xff) * a + ((*d >> 16) & 0xff) * ia) / 255;
-            *d = r | gg << 8 | b << 16 | 0xff000000u;
+            u32 *d = &dst[(size_t)py * dw + px];
+            *d = over(*d, color, g->bm[j * g->w + i]);
         }
     }
 }

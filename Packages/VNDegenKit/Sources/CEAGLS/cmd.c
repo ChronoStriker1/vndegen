@@ -17,8 +17,6 @@ static void set_int(EG *e, const Ins *in, int k, i32 v) {
     }
 }
 
-static void set_str(EG *e, const char *name, const char *s) { vm_set_str_name(e, name, s); }
-
 static void unknown(EG *e, const Ins *in) {
     static u8 seen[2048];
     int n = in->n < 2048 ? in->n : 2047;
@@ -54,7 +52,7 @@ static void sprintf_cmd(EG *e, const Ins *in) {
         for (int i = 0; i < l && *p && k + 1 < sizeof out; i++) out[k++] = *p++;
     }
     out[k] = 0;
-    set_str(e, N(e, in, 0), out);
+    vm_set_str_name(e, N(e, in, 0), out);
 }
 
 static void substring(EG *e, const Ins *in) {
@@ -69,7 +67,7 @@ static void substring(EG *e, const Ins *in) {
         if (n > 511) n = 511;
         memcpy(out, src + a, (size_t)n);
     }
-    set_str(e, N(e, in, 0), out);
+    vm_set_str_name(e, N(e, in, 0), out);
     set_int(e, in, 4, out[0] != 0);
 }
 
@@ -83,16 +81,19 @@ static void layer_draw(EG *e, const Ins *in, bool full) {
     bool now = full ? I(e, in, 15) != 0 : I(e, in, 13) != 0;
     if (layer < 0 || layer >= EG_PLANES) return;
     gfx_set_layer(e, layer, plane, r, alpha);
-    e->layer[layer].movie = full && in->argc > 16 ? I(e, in, 16) + 1 : 0;
     if (now) gfx_present(e);
+}
+
+static void wait_ui(EG *e, Thread *t) {
+    e->scriptUi = true;
+    e->scriptUiDone = false;
+    t->wait = W_UI;
 }
 
 static void screen(EG *e, Thread *t, int mode) {
     if (mode == UI_SAVE) save_capture_thumb(e);
     ui_open(e, mode);
-    e->scriptUi = true;
-    e->scriptUiDone = false;
-    t->wait = W_UI;
+    wait_ui(e, t);
 }
 
 static void name_field(EG *e, const Ins *in) {
@@ -113,7 +114,7 @@ static void name_field(EG *e, const Ins *in) {
     int size = f->size > 0 ? f->size : 21;
     int tw = text_width(s, size, f->spacing);
     u32 color = (u32)clampi(I(e, in, 5), 0, 255) | (u32)clampi(I(e, in, 6), 0, 255) << 8 | (u32)clampi(I(e, in, 7), 0, 255) << 16;
-    text_draw(e, im->px, im->w, im->h, s, (x0 + x1 - tw) / 2, (y0 + y1 - size) / 2, size, f->spacing, color, true);
+    text_draw(im->px, im->w, im->h, s, (x0 + x1 - tw) / 2, (y0 + y1 - size) / 2, size, f->spacing, color, true);
 }
 
 static void wait_frames(Thread *t, int n) {
@@ -144,7 +145,7 @@ void cmd_exec(EG *e, Thread *t, const Ins *in) {
         int p = I(e, in, 0);
         Image *im = p >= 0 && p < EG_PLANES ? e->plane[p] : NULL;
         set_int(e, in, 1, im != NULL);
-        if (in->argc > 2) set_str(e, N(e, in, 2), im ? e->planeName[p] : "");
+        if (in->argc > 2) vm_set_str_name(e, N(e, in, 2), im ? e->planeName[p] : "");
         set_int(e, in, 3, im ? im->w : 0);
         set_int(e, in, 4, im ? im->h : 0);
         break;
@@ -207,7 +208,7 @@ void cmd_exec(EG *e, Thread *t, const Ins *in) {
         break;
     }
     case 51: var_remove(&e->vars, N(e, in, 0)); break;
-    case 52: set_str(e, N(e, in, 0), S(e, in, 1)); break;
+    case 52: vm_set_str_name(e, N(e, in, 0), S(e, in, 1)); break;
     case 53: set_int(e, in, 1, var_find(&e->vars, S(e, in, 0)) != NULL); break;
     case 54: substring(e, in); break;
     case 56: {
@@ -324,42 +325,32 @@ void cmd_exec(EG *e, Thread *t, const Ins *in) {
     case 137:
         if (I(e, in, 0) == 0) {
             ui_open_title_load(e);
-            e->scriptUi = true;
-            e->scriptUiDone = false;
-            t->wait = W_UI;
+            wait_ui(e, t);
         } else screen(e, t, UI_LOAD);
         break;
     case 146: screen(e, t, UI_CONFIG); break;
     case 130:
         ui_open_sound(e);
-        e->scriptUi = true;
-        e->scriptUiDone = false;
-        t->wait = W_UI;
+        wait_ui(e, t);
         break;
     case 135: screen(e, t, UI_CONFIG); break;
     case 147:
         if (in->argc > 0) {
             oppai_open(e);
-            e->scriptUi = true;
-            e->scriptUiDone = false;
-            t->wait = W_UI;
+            wait_ui(e, t);
         }
         break;
     case 131:
     case 132:
         gallery_open(e, in->n == 131 ? UI_CG : UI_SCENE);
-        e->scriptUi = true;
-        e->scriptUiDone = false;
-        t->wait = W_UI;
+        wait_ui(e, t);
         break;
     case 140:
         gallery_scene_end(e, t);
         break;
     case 133:
         ui_message_box(e, 2);
-        e->scriptUi = true;
-        e->scriptUiDone = false;
-        t->wait = W_UI;
+        wait_ui(e, t);
         break;
     case 90: break;
     case 91: {
@@ -373,7 +364,7 @@ void cmd_exec(EG *e, Thread *t, const Ins *in) {
     case 92:
         set_int(e, in, 0, e->editing ? 1 : 0);
         break;
-    case 93: set_str(e, N(e, in, 0), e->editBuf); break;
+    case 93: vm_set_str_name(e, N(e, in, 0), e->editBuf); break;
     case 159: name_field(e, in); break;
     case 12:
     case 49:

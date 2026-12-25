@@ -155,7 +155,6 @@ public:
         skip_ = on && !skipStopped_;
         if (!on) skipStopped_ = false;
     }
-    bool inMenu() const { return screen_ != nullptr; }
     // For test hosts: presses a menu button by its action, as a click on it does.
     bool pressAction(const std::string &action);
     void setPaused(bool paused);
@@ -176,9 +175,9 @@ public:
     int textCount() const { return textCount_; }
     int textAdvance(uint32_t cp, int own) const;
     int debugTextAdvance(uint32_t cp);
-    // A global (scope 0) or scenario variable (1) by its number, for tests.
     // Whether a sound still plays in this channel of music (kind 0), effects (1) or voices (2).
     bool soundPlaying(int kind, int channel);
+    // A global (scope 0) or scenario variable (1) by its number, for tests.
     int variable(int scope, int number) const {
         const auto &table = scope == 1 ? scenario_ : globals_;
         auto it = table.find(number);
@@ -349,6 +348,7 @@ private:
     Picture turned(const Picture &p) const;
     bool plateUp() const;
     bool partPlate() const;
+    const std::vector<std::string> *defaultsSetting(const char *key) const;
     // Whether the table's `screen defaults` has this setting.
     bool defaultsHave(const char *key) const;
     bool composeTitleOpening(Canvas &out);
@@ -401,14 +401,14 @@ private:
     // the commands' numbers and the look of the PC game.
     struct Droplet { float x, y, vx, vy, scale; int bornMs, lifeMs; };
     // Command 200's emitter, with its picture's name and the numbers a save keeps, in the save's order.
-    struct Splash { ImageRef image; std::string path; std::array<int, 12> saved{}; int perBurstScale = 1000, gravity = 0, minLife = 500, maxLife = 1000, speed = 300, cap = 100; std::vector<Droplet> droplets; };
+    struct Splash { ImageRef image; std::string path; std::array<int, 12> saved{}; int minLife = 500, maxLife = 1000, speed = 300, cap = 100; std::vector<Droplet> droplets; };
     std::map<int, Splash> splashes_;
     void splashBurst(const Node &n);
     void composeSplashes(Canvas &out, int fromSlot, int toSlot);
     bool readGtConfig(const std::string &path);
     void gtMeasure(const Script &script, int marker);
     void gtBegin(const Node &n);
-    void gtReachMarker(const Node &n);
+    void gtReachMarker();
     void gtEjaculate();
     bool gtNextScript();
     bool gtBackToStory();
@@ -495,20 +495,18 @@ private:
     void openSprites();
     void closeSprites();
     void playSpriteMusic();
-    bool spriteAvailable(const std::string &thumbnail) const;
     std::vector<int> spriteChoices(int picker) const;
     int &spriteChoice(int picker);
     int spriteChoice(int picker) const { return const_cast<Engine *>(this)->spriteChoice(picker); }
     void stepSpriteChoice(int picker, int direction);
     std::string spriteThumbnail(int picker, int index) const;
-    std::string spriteFigure() const;
+    std::string spriteFigure(int pose = -1) const;
     std::string spriteBackground() const;
     bool spritePanelsShown() const;
     float spriteSlide() const;
     std::pair<std::string, int> spriteControlAt(int x, int y) const;
     void pressSprites(int x, int y);
     void stepSprites();
-    void spritePointerMoved();
     void composeSprites(Canvas &out);
     void composeSpriteList(Canvas &out);
     void pressSpriteList(int x, int y);
@@ -520,7 +518,7 @@ private:
     std::string spriteListFigure(int picker, int index) const;
     std::pair<int, int> spriteListPlace(int position) const;
     int spriteListRows() const;
-    int spriteListAt(int x, int y, bool *onCheck = nullptr) const;
+    int spriteListAt(int x, int y) const;
     // The figures a list shows tinted, by file and state, as last drawn.
     std::map<std::string, ImageRef> spriteTinted_;
     // Whether each bonus patch folder the lists name is there.
@@ -573,7 +571,6 @@ private:
     void viewerAdvance();
     void viewerZoom(int notches);
     void closeViewer();
-    void viewerTab(int page);
     const GalleryEntry *viewerScene() const;
     void composeViewerPicture(Canvas &out);
     void composeViewer(Canvas &out);
@@ -626,6 +623,8 @@ private:
     void closeScreen();
     void runAction(const std::string &action);
     void startStory();
+    void stopTitleMusic(int fadeMs);
+    bool pressMessageButton();
     void composeScreen(Canvas &out);
     void composeMessageButtons(Canvas &out);
     bool innerButtonsShown() const;
@@ -663,7 +662,7 @@ private:
     Canvas barLayer_;
     void playVoiceAgain(const std::string &voice);
     bool logVoiceButton(int row, int &x, int &y, int &w, int &h, ImageRef &sheet, int &col) const;
-    int autoPerCharMs_ = -1;
+    int autoPerCharMs_ = -1;  // auto's pause for each character of the line, from `autocurve`, or -1 for a fixed pause
     int autoBaseMs_ = 0;
     // `autowithvoice`: auto's pause runs alongside the voice, not after it.
     bool autoWithVoice_ = false;
@@ -675,7 +674,7 @@ private:
     void stepWindowLog(int lines);
     int plateHiddenX_ = 0;
     bool plateRests_ = false, plateRaised_ = false;
-    int charFadeMs_ = 160;  // each character's fade in, `textfade` or 160  // auto's pause for each character of the line, from `autocurve`, or -1 for a fixed pause
+    int charFadeMs_ = 160;  // each character's fade in, `textfade` or 160
     // The setting a wait command scales by, Config's wait time unless `waitscale SETTING` names another that scales only
     // waits, not fades, as Test Game 82's auto wait does (set 2, timed under Wine).
     std::string waitScale() const;
@@ -941,7 +940,7 @@ private:
     std::map<int, Playing> bgmNow_, seNow_;
     bool dialogOpen_ = false;
     std::string dialogOpener_;  // the action of the menu button whose question is open
-    int dialogQuestion_ = 0, dialogHover_ = -1;
+    int dialogQuestion_ = 0;
     std::function<void()> dialogYes_;
     int testPlayer_ = 0;  // Config's test sound
     bool dialogNoAsk_ = false;  // the "don't ask again" box, ticked
@@ -960,7 +959,6 @@ private:
     int plateX_ = 0, plateY_ = 0, plateHiddenY_ = 0;
     int pointerX_ = 0, pointerY_ = 0;
     bool pointerSeen_ = false;
-    std::string pressed_;
     const Node *prefetchedFrom_ = nullptr;
     bool innerWereShown_ = false, underWereShown_ = false;
     bool autoMode_ = false, skipToggle_ = false, windowHiddenByPlayer_ = false;

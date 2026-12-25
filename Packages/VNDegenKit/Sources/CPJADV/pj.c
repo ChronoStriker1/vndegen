@@ -82,7 +82,6 @@ VNPJADV *vnpjadv_open(const VNPJADVConfig *config, char *err, size_t errSize) {
     p->shown = pj_alloc((size_t)PJ_W * PJ_H * 4);
     p->from = pj_alloc((size_t)PJ_W * PJ_H * 4);
     for (size_t i = 0; i < (size_t)PJ_W * PJ_H; i++) p->shown[i] = 0xff000000u;
-    p->hover = -1;
     p->pressBtn = -1;
     p->dragSlider = -1;
     p->activeGroup = -1;
@@ -173,7 +172,6 @@ static void update_hover(PJ *p) {
             p->dirty = true;
         }
     }
-    p->hover = h;
     if (p->mdown && p->dragSlider >= 0) slider_drag(p, p->dragSlider);
 }
 
@@ -224,7 +222,6 @@ void vnpjadv_mouse_button(VNPJADV *v, int button, bool down) {
             p->dragSlider = -1;
         }
     } else if (button == VNPJADV_MOUSE_RIGHT) {
-        p->rdown = down;
         if (!down) handle_click(p, true);
     }
 }
@@ -272,10 +269,6 @@ uint32_t vnpjadv_frame_serial(VNPJADV *v) { return ((PJ *)v)->serial; }
 
 void vnpjadv_audio(VNPJADV *v, float *out, int frames) {
     PJ *p = (PJ *)v;
-    if (!p->mix) {
-        memset(out, 0, sizeof(float) * (size_t)frames * 2);
-        return;
-    }
     pj_mixer_mix(p->mix, out, frames, p->paused);
 }
 

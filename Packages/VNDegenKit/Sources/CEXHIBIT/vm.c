@@ -422,8 +422,6 @@ static bool exec(EX *e, Op *op) {
             if (!e->blockR) e->blockR = ex_alloc(sizeof(i32) * (size_t)e->nR);
             memcpy(e->blockR, e->R, sizeof(i32) * (size_t)e->nR);
             e->blockCg = e->cgId;
-            e->blockPc = e->pc;
-            e->blockSc = e->sc;
         }
         char *f[8];
         int n = split_csv(s0, f, 8);
@@ -540,7 +538,7 @@ static bool exec(EX *e, Op *op) {
         break;
     case 56:
     case 58:
-        if (op->nv) snd_play_id(e, op->v[0], EX_CH_SE, op->nv > 3 && op->v[3] == 1 && op->op == 56 && false, 0);
+        if (op->nv) snd_play_id(e, op->v[0], EX_CH_SE, false, 0);
         break;
     case 57:
         snd_stop(e, EX_CH_SE, 0);
@@ -608,7 +606,7 @@ static bool exec(EX *e, Op *op) {
         if (op->ns) view_prepare(e, op->s[0]);
         break;
     case 204:
-        view_show(e, s0);
+        view_show(e);
         break;
     case 205:
         view_select(e, s0);

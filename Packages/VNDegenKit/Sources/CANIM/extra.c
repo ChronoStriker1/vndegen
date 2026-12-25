@@ -47,8 +47,6 @@ static const ExtraLayout EXTRA[GAME_COUNT] = {
                   6, 101, 681, 136, 85, DDD_TRACKS, 11},
 };
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
 static int group_count(AN *a) {
     int n = 0;
     for (int i = 0; i < a->def.cgCount; i++)
@@ -142,16 +140,17 @@ void an_extra_open(AN *a) {
     snprintf(a->extraBgm, sizeof a->extraBgm, "%s", a->bgm);
 }
 
-static void draw_tabs(AN *a, Image *b, int tab) {
+static void draw_tabs(AN *a, Image *b) {
     const ExtraLayout *L = &EXTRA[a->game];
+    bool music = a->extraTab == EX_MUSIC;
     for (int k = 0; k < EX_TABS; k++) {
         int state = k == a->extraTab ? 2 : in_rect(a, TAB_X + TAB_DX * k, TAB_Y, TAB_W, TAB_H) ? 1 : 0;
-        int ax = tab == EX_MUSIC ? L->musicTabX + 186 * k : 3 + 186 * k, ay = tab == EX_MUSIC ? L->musicTabY + 42 * state : 284 + 42 * state;
-        an_gfx_blit(a->fb, a->W, a->H, b, ax, ay, TAB_W, TAB_H, TAB_X + TAB_DX * k, TAB_Y + (tab == EX_MUSIC && a->game == GAME_DDD), 255);
+        int ax = music ? L->musicTabX + 186 * k : 3 + 186 * k, ay = music ? L->musicTabY + 42 * state : 284 + 42 * state;
+        an_gfx_blit(a->fb, a->W, a->H, b, ax, ay, TAB_W, TAB_H, TAB_X + TAB_DX * k, TAB_Y + (music && a->game == GAME_DDD), 255);
     }
-    int by = tab == EX_MUSIC ? L->musicBackY : 200;
+    int by = music ? L->musicBackY : 200;
     an_gfx_blit(a->fb, a->W, a->H, b, 3, by + (in_rect(a, BACK_X, BACK_Y, BACK_W, BACK_H) ? 42 : 0), BACK_W, BACK_H, BACK_X,
-                BACK_Y + (tab == EX_MUSIC && a->game == GAME_DDD ? 1 : 0), 255);
+                BACK_Y + (music && a->game == GAME_DDD ? 1 : 0), 255);
 }
 
 static void draw_pages(AN *a, Image *b) {
@@ -205,7 +204,7 @@ static void draw_cg(AN *a, Image *b) {
     draw_big_cells(a, b, L, a->def.cgCount ? have * 100 / a->def.cgCount : 0, L->percentRight, L->percentY);
 }
 
-static void wrap_chars(AN *a, const char *in, int size, int width, char *out, size_t cap) {
+void an_wrap_chars(AN *a, const char *in, int size, int width, char *out, size_t cap) {
     size_t o = 0;
     int line = 0;
     while (*in && o + 8 < cap) {
@@ -265,7 +264,7 @@ static void draw_scenes(AN *a, Image *b) {
     if (hover >= 0 && an_memory_unlocked(a, first + hover + 1)) {
         char text[2048];
         if (a->game == GAME_DDD) snprintf(text, sizeof text, "%s", a->def.memory[first + hover]);
-        else wrap_chars(a, a->def.memory[first + hover], L->textSize, L->textW, text, sizeof text);
+        else an_wrap_chars(a, a->def.memory[first + hover], L->textSize, L->textW, text, sizeof text);
         a->fractionalText = a->game == GAME_DDD;
         an_text_draw(a, L->textX, L->textY, text, L->textSize, L->textColor, L->textShadow, a->game == GAME_DDD ? L->textW : 0, L->textPitch);
         a->fractionalText = false;
@@ -327,7 +326,7 @@ void an_extra_render(AN *a) {
     else if (a->extraTab == EX_SCENES) draw_scenes(a, b);
     else draw_music(a, b);
     Image *chrome = a->extraTab == EX_MUSIC ? b : an_image_load(a, "pCgButton");
-    if (chrome) draw_tabs(a, chrome, a->extraTab);
+    if (chrome) draw_tabs(a, chrome);
 }
 
 static void play_movie(AN *a, int from) {

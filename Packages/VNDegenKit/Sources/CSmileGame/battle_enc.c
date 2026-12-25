@@ -59,19 +59,10 @@ Guid battle_background_for(SG *g, const BattleSetup *s, Guid mapId) {
     return (Guid){{0}};
 }
 
-static u32 enc_rand(BattleEnc *e) {
-    u32 x = e->rng ? e->rng : 0x2545f491u;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    e->rng = x;
-    return x;
-}
-
 static void enc_next(BattleEnc *e) {
     int r = e->info.rate > 0 ? e->info.rate : 0;
     e->steps = 0;
-    e->next = r * 3 / 4 + (int)(enc_rand(e) % (u32)(r / 2 + 1));
+    e->next = r * 3 / 4 + (int)(next_rand(&e->rng) % (u32)(r / 2 + 1));
 }
 
 static void enc_load(SG *g, BattleEnc *e) {
@@ -91,11 +82,11 @@ bool battle_encounter_roll(BattleEnc *e) {
 
 void battle_encounter_setup(SG *g, BattleEnc *e, BattleSetup *s) {
     memset(s, 0, sizeof *s);
-    const BattleEncounterEntry *en = &e->info.entries[enc_rand(e) % (u32)e->info.count];
+    const BattleEncounterEntry *en = &e->info.entries[next_rand(&e->rng) % (u32)e->info.count];
     const MonsterDef *m = monster_def(&sgb(g)->tables, en->monster);
     static const int most[3] = {1, 2, 5};
     int size = m && m->tail > 0 ? (m->tail < 2 ? m->tail : 2) : 0;
-    int n = 1 + (int)(enc_rand(e) % (u32)most[size]);
+    int n = 1 + (int)(next_rand(&e->rng) % (u32)most[size]);
     for (int i = 0; i < n && i < BATTLE_MAX_MONSTERS; i++) s->monsters[s->count++] = en->monster;
 }
 

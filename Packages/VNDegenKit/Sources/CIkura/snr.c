@@ -17,7 +17,6 @@ Script *script_load(IK *t, const char *name) {
     Script *s = ik_alloc(sizeof *s);
     snprintf(s->name, sizeof s->name, "%s", name);
     s->data = d;
-    s->size = n;
     s->labelCount = (int)(labelBytes / 4);
     s->labels = ik_alloc(sizeof(u32) * (size_t)(s->labelCount + 1));
     for (int i = 0; i < s->labelCount; i++) s->labels[i] = rd32(d + 16 + 4 * i);

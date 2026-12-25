@@ -74,7 +74,7 @@ void sa_vm_free(VM *vm) {
 
 static Frame *top(VM *vm) { return vm->depth ? &vm->frames[vm->depth - 1] : NULL; }
 
-i32 sa_vm_get(VM *vm, const u8 *code, const Operand *o) {
+i32 sa_vm_get(VM *vm, const Operand *o) {
     Frame *f = top(vm);
     switch (o->kind) {
     case OPD_INT:
@@ -123,17 +123,12 @@ void sa_vm_set(VM *vm, const Operand *o, i32 v) {
     }
 }
 
-static bool term(VM *vm, const char **s, i32 *out);
-static u32 next_random(VM *vm);
-
-u32 sa_vm_random(VM *vm) { return next_random(vm); }
-
 enum { RNG_VAR = 6 };
 #define RNG_MOD 2147483647u
 #define RNG_MUL 48271u
 #define RNG_FALLBACK 0x2545f491u
 
-static u32 next_random(VM *vm) {
+u32 sa_vm_random(VM *vm) {
     u32 x = (u32)vm->c[RNG_VAR] % RNG_MOD;
     if (!x) x = vm->rng % RNG_MOD;
     if (!x) x = RNG_FALLBACK % RNG_MOD;
@@ -184,7 +179,7 @@ static bool term(VM *vm, const char **s, i32 *out) {
         e = (char *)q + 1;
     }
     o.index = (u16)idx;
-    *out = sa_vm_get(vm, NULL, &o);
+    *out = sa_vm_get(vm, &o);
     *s = e;
     return true;
 }
@@ -256,13 +251,6 @@ static char *str_of(const u8 *code, const Operand *o) {
     return o->kind == OPD_STR ? sa_utf16_to_utf8(code + o->strOffset, o->strLen) : sa_strdup("");
 }
 
-static bool unknown_once(VM *vm, u8 op) {
-    u32 bit = 1u << (op & 31);
-    if (vm->unknownSeen[op >> 5] & bit) return false;
-    vm->unknownSeen[op >> 5] |= bit;
-    return true;
-}
-
 int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
     while (budget-- > 0 && vm->state == VM_RUN) {
         Frame *f = top(vm);
@@ -284,7 +272,7 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
             if (in.count == 1 && o[0].kind == OPD_ADDR && f->loopActive) {
                 Insn hdr;
                 if (sa_insn_decode(code, be->size, f->loopHeader, &hdr) && hdr.count >= 2 &&
-                    sa_vm_get(vm, code, &hdr.o[0]) >= sa_vm_get(vm, code, &hdr.o[1])) {
+                    sa_vm_get(vm, &hdr.o[0]) >= sa_vm_get(vm, &hdr.o[1])) {
                     f->loopActive = false;
                     f->pc = (u32)o[0].value;
                 }
@@ -294,9 +282,9 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
             break;
         case 0x20:
             if (in.count >= 3) {
-                if (f->loopActive && f->loopHeader == in.at) sa_vm_set(vm, &o[0], sa_vm_get(vm, code, &o[0]) + 1);
+                if (f->loopActive && f->loopHeader == in.at) sa_vm_set(vm, &o[0], sa_vm_get(vm, &o[0]) + 1);
                 else {
-                    sa_vm_set(vm, &o[0], sa_vm_get(vm, code, &o[2]));
+                    sa_vm_set(vm, &o[0], sa_vm_get(vm, &o[2]));
                     f->loopActive = true;
                     f->loopHeader = in.at;
                 }
@@ -307,19 +295,19 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
             break;
         case 0x2e:
             if (in.count >= 3) {
-                i32 lo = sa_vm_get(vm, code, &o[1]), hi = sa_vm_get(vm, code, &o[2]);
+                i32 lo = sa_vm_get(vm, &o[1]), hi = sa_vm_get(vm, &o[2]);
                 if (hi < lo) {
                     i32 t = lo;
                     lo = hi;
                     hi = t;
                 }
-                sa_vm_set(vm, &o[0], lo + (i32)(next_random(vm) % (u32)(hi - lo + 1)));
+                sa_vm_set(vm, &o[0], lo + (i32)(sa_vm_random(vm) % (u32)(hi - lo + 1)));
             }
             break;
         case 0x02:
             for (int i = 0; i < in.count; i++) {
                 char *s = str_of(code, &o[i]);
-                if (h->text) h->text(h->ctx, s, true);
+                if (h->text) h->text(h->ctx, s);
                 free(s);
             }
             break;
@@ -348,22 +336,22 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
             if (in.count >= 3 && o[0].kind == OPD_IVAR) {
                 Operand dst = o[1];
                 Operand idx = {.kind = OPD_VAR, .bank = 0x22, .index = o[0].index};
-                dst.index = (u16)(dst.index + sa_vm_get(vm, code, &idx));
-                sa_vm_set(vm, &dst, sa_vm_get(vm, code, &o[2]));
+                dst.index = (u16)(dst.index + sa_vm_get(vm, &idx));
+                sa_vm_set(vm, &dst, sa_vm_get(vm, &o[2]));
             } else if (in.count >= 2) {
-                sa_vm_set(vm, &o[0], sa_vm_get(vm, code, &o[1]));
+                sa_vm_set(vm, &o[0], sa_vm_get(vm, &o[1]));
             }
             break;
         case 0x0b:
-            if (in.count >= 3) sa_vm_set(vm, &o[0], sa_vm_get(vm, code, &o[1]) + sa_vm_get(vm, code, &o[2]));
-            else if (in.count == 2) sa_vm_set(vm, &o[0], sa_vm_get(vm, code, &o[0]) + sa_vm_get(vm, code, &o[1]));
+            if (in.count >= 3) sa_vm_set(vm, &o[0], sa_vm_get(vm, &o[1]) + sa_vm_get(vm, &o[2]));
+            else if (in.count == 2) sa_vm_set(vm, &o[0], sa_vm_get(vm, &o[0]) + sa_vm_get(vm, &o[1]));
             break;
         case 0x0c:
         case 0x0d:
         case 0x0e:
         case 0x0f:
             if (in.count >= 3) {
-                i32 x = sa_vm_get(vm, code, &o[1]), y = sa_vm_get(vm, code, &o[2]), r = 0;
+                i32 x = sa_vm_get(vm, &o[1]), y = sa_vm_get(vm, &o[2]), r = 0;
                 if (in.op == 0x0c) r = x - y;
                 else if (in.op == 0x0d) r = x * y;
                 else if (y) r = in.op == 0x0e ? x / y : x % y;
@@ -413,8 +401,7 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *h, int budget) {
             if (in.count >= 1) sa_vm_set(vm, &o[0], 0);
             break;
         default:
-            if (h->command) h->command(h->ctx, code, &in, vm);
-            else if (unknown_once(vm, in.op)) vlog(h, "opcode %02x not handled (%s #%d at %x)", in.op, vm->boxes[f->box].file, f->entry, in.at);
+            h->command(h->ctx, code, &in, vm);
             break;
         }
     }

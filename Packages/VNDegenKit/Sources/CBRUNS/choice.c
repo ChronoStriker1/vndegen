@@ -7,28 +7,25 @@ typedef struct SelCfg {
     bool edgeOn;
 } SelCfg;
 
-static int kv(Node *en, const char *k, int d) { return sx_int(sx_cdr_value(sx_find(en, k)), d); }
-
-static SelCfg sel_cfg(BR *e, int id) {
-    Node *en = sx_assoc(sx_find(e->cfg.root, ":select-window"), id);
-    if (!en) en = sx_assoc(sx_find(e->cfg.root, ":select-window"), 0);
+static SelCfg sel_cfg(BR *e) {
+    Node *en = sx_assoc(sx_find(e->cfg.root, ":select-window"), 0);
     SelCfg c;
-    c.x = kv(en, "window-x", 50);
-    c.y = kv(en, "window-y", 100);
-    c.w = kv(en, "window-width", 700);
-    c.base = kv(en, "window-height-base", 20);
-    c.itemW = kv(en, "item-width", 680);
-    c.itemH = kv(en, "item-height", 32);
-    c.gap = kv(en, "item-height-gap", 4);
-    c.ox = kv(en, "item-offset-x", 10);
-    c.oy = kv(en, "item-offset-y", 10);
-    c.win = (u32)kv(en, "window-color-r", 0) | (u32)kv(en, "window-color-g", 120) << 8 | (u32)kv(en, "window-color-b", 120) << 16;
-    c.winA = kv(en, "window-color-a", 255);
-    c.cursor = (u32)kv(en, "cursor-color-r", 255) | (u32)kv(en, "cursor-color-g", 255) << 8 | (u32)kv(en, "cursor-color-b", 255) << 16;
-    c.cursorA = kv(en, "cursor-color-a", 178);
-    c.text = (u32)kv(en, "item-text-color.r", 255) | (u32)kv(en, "item-text-color.g", 255) << 8 | (u32)kv(en, "item-text-color.b", 255) << 16;
-    c.edge = (u32)kv(en, "item-text-edge-color.r", 0) | (u32)kv(en, "item-text-edge-color.g", 0) << 8 | (u32)kv(en, "item-text-edge-color.b", 0) << 16;
-    c.edgeOn = kv(en, "item-text-edge-color.a", 255) > 0;
+    c.x = sx_kv_int(en, "window-x", 50);
+    c.y = sx_kv_int(en, "window-y", 100);
+    c.w = sx_kv_int(en, "window-width", 700);
+    c.base = sx_kv_int(en, "window-height-base", 20);
+    c.itemW = sx_kv_int(en, "item-width", 680);
+    c.itemH = sx_kv_int(en, "item-height", 32);
+    c.gap = sx_kv_int(en, "item-height-gap", 4);
+    c.ox = sx_kv_int(en, "item-offset-x", 10);
+    c.oy = sx_kv_int(en, "item-offset-y", 10);
+    c.win = (u32)sx_kv_int(en, "window-color-r", 0) | (u32)sx_kv_int(en, "window-color-g", 120) << 8 | (u32)sx_kv_int(en, "window-color-b", 120) << 16;
+    c.winA = sx_kv_int(en, "window-color-a", 255);
+    c.cursor = (u32)sx_kv_int(en, "cursor-color-r", 255) | (u32)sx_kv_int(en, "cursor-color-g", 255) << 8 | (u32)sx_kv_int(en, "cursor-color-b", 255) << 16;
+    c.cursorA = sx_kv_int(en, "cursor-color-a", 178);
+    c.text = (u32)sx_kv_int(en, "item-text-color.r", 255) | (u32)sx_kv_int(en, "item-text-color.g", 255) << 8 | (u32)sx_kv_int(en, "item-text-color.b", 255) << 16;
+    c.edge = (u32)sx_kv_int(en, "item-text-edge-color.r", 0) | (u32)sx_kv_int(en, "item-text-edge-color.g", 0) << 8 | (u32)sx_kv_int(en, "item-text-edge-color.b", 0) << 16;
+    c.edgeOn = sx_kv_int(en, "item-text-edge-color.a", 255) > 0;
     return c;
 }
 
@@ -58,9 +55,8 @@ static int item_at(BR *e, SelCfg *c) {
 
 void choice_tick(BR *e) {
     Choice *ch = &e->choice;
-    SelCfg c = sel_cfg(e, 0);
+    SelCfg c = sel_cfg(e);
     int h = item_at(e, &c);
-    if (h != ch->hover && h >= 0) snd_se_hover(e);
     ch->hover = h;
     if (e->lPress && h >= 0) {
         e->reflag = ch->index[h];
@@ -72,7 +68,7 @@ void choice_tick(BR *e) {
 void choice_draw(BR *e, u32 *dst) {
     Choice *ch = &e->choice;
     if (!ch->active || e->wait != W_CHOICE) return;
-    SelCfg c = sel_cfg(e, 0);
+    SelCfg c = sel_cfg(e);
     int h = c.base + ch->count * (c.itemH + c.gap) - c.gap;
     fill_rect(dst, BR_W, BR_H, c.x, c.y, c.w, h, c.win, c.winA);
     int size = c.itemH;

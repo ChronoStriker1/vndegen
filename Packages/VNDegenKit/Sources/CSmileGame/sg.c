@@ -137,11 +137,8 @@ static void start_new_game(SG *g) {
     g->localCount = 0;
     interp_free(&g->interp);
     g->pendingTransfer = false;
-    g->fadeLevel = 0;
-    g->fadeTotal = 0;
     g->scene = SCENE_FIELD;
     party_new(g);
-    sga_new_game(g);
     sg_log(g, "new game");
     sg_save_new_game(g);
     field_load(g, s->startMap, s->startX, s->startZ, 2);
@@ -182,7 +179,6 @@ static void title_draw(SG *g) {
     if (bg) blit(g->fb, g->w, g->h, bg, 0, 0, bg->w, bg->h, (g->w - bg->w) / 2, (g->h - bg->h) / 2, bg->w, bg->h, 255);
     Image *over = sg_image(g, s->titleOverlay);
     if (over) blit(g->fb, g->w, g->h, over, 0, 0, over->w, over->h, (g->w - over->w) / 2, (g->h - over->h) / 2, over->w, over->h, 255);
-    Image *cursor = sg_image(g, s->titleCursor);
     for (int i = 0; i < 3; i++) {
         const char *item = s->titleItems[i] ? s->titleItems[i] : "";
         int tw = font_width(g->font, kTitlePx, item);
@@ -198,7 +194,6 @@ static void title_draw(SG *g) {
         text_outlined(g, x, y, kTitlePx, item, color);
         if (i == g->titleCursor) {
             fill_rect(g->fb, g->w, g->h, x - 17, y + 5, 7, 14, 0xffffffffu);
-            (void)cursor;
             fill_rect(g->fb, g->w, g->h, x - 3, y + 39, tw + 11, 2, 0xffffffffu);
         }
     }
@@ -219,12 +214,6 @@ bool vnsmilegame_frame(VNSmileGame *vg, uint32_t ms) {
             g->pendingTransfer = false;
             field_load(g, g->pendingMap, g->pendingX, g->pendingZ, g->pendingDir);
         }
-        if (g->fadeTotal) {
-            g->fadeMs += ms;
-            float t = g->fadeMs >= g->fadeTotal ? 1.0f : (float)g->fadeMs / (float)g->fadeTotal;
-            g->fadeLevel = g->fadeFrom + (g->fadeTo - g->fadeFrom) * t;
-            if (t >= 1.0f) g->fadeTotal = 0;
-        }
         if (!g->interp.active && sg_pressed(g, KEY_OK)) {
             Field *f = &g->field;
             static const int dx[4] = {0, 1, 0, -1}, dz[4] = {-1, 0, 1, 0};
@@ -240,10 +229,6 @@ bool vnsmilegame_frame(VNSmileGame *vg, uint32_t ms) {
         }
         field_update(g, ms);
         field_draw(g);
-        if (g->fadeLevel > 0) {
-            u32 a = (u32)(g->fadeLevel * 255.0f + 0.5f);
-            fill_rect(g->fb, g->w, g->h, 0, 0, g->w, g->h, a << 24);
-        }
         interp_draw(g);
     }
     if (g->scene != SCENE_TITLE) g->titleSaves = -1;

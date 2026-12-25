@@ -7,7 +7,6 @@ enum {
     F_ROOF = 1,
     F_FLOOR = 5,
     F_OBJECT = 6,
-    F_MARK = 7,
     F_WALL_N = 9,
     F_WALL_E = 12,
     F_WALL_S = 15,
@@ -136,7 +135,7 @@ static int texture_index(Dungeon *d, Vfs *vfs, const char *name, bool alpha) {
     if (d->texCount == DUN_TEX) return -1;
     size_t n;
     u8 *data = sa_vfs_read(vfs, name, &n);
-    Image *im = data ? alpha ? sa_bmp_decode_alpha(data, n) : sa_bmp_decode(data, n) : NULL;
+    Image *im = data ? sa_bmp_decode(data, n, alpha) : NULL;
     free(data);
     if (!im) return -1;
     d->tex[d->texCount] = im;
@@ -352,15 +351,6 @@ bool sa_dungeon_load(Dungeon *d, Vfs *vfs, const char *set, const char *map) {
     return true;
 }
 
-static Image *scale2(Image *im) {
-    if (!im) return NULL;
-    Image *out = sa_image_new(im->w * 2, im->h * 2);
-    for (int y = 0; y < out->h; y++)
-        for (int x = 0; x < out->w; x++) out->px[(size_t)y * out->w + x] = im->px[(size_t)(y / 2) * im->w + x / 2];
-    sa_image_free(im);
-    return out;
-}
-
 static Image *rotate_quarter(const Image *im, int q) {
     if (!im) return NULL;
     q &= 3;
@@ -393,13 +383,13 @@ void sa_dungeon_art(Dungeon *d, Vfs *vfs, const char *platform) {
         for (int i = 0; i < DUN_ART_PLATFORM; i++) d->art[i] = sa_load_image(vfs, names[i]);
         for (int q = 0; q < 4; q++) d->needle[q] = rotate_quarter(d->art[DUN_ART_NEEDLE], q);
         static const char *const icons[] = {"mmf0003.agf", "mmf0004.agf", "mma0001.agf", "mma0000.agf"};
-        for (int i = 0; i < DUN_ICONS; i++) d->icon[i] = scale2(sa_load_image(vfs, icons[i]));
+        for (int i = 0; i < DUN_ICONS; i++) d->icon[i] = sa_image_scale2(sa_load_image(vfs, icons[i]));
         for (int q = 0; q < 4; q++) d->arrow[q] = rotate_quarter(d->icon[DUN_ICON_PARTY], q);
         for (int i = 0; i < DUN_TRAP_ICONS; i++) {
             if (trapIcons[i].object < 0) continue;
             char name[16];
             snprintf(name, sizeof name, "mmf%04d.agf", trapIcons[i].icon);
-            d->trapIcon[i] = scale2(sa_load_image(vfs, name));
+            d->trapIcon[i] = sa_image_scale2(sa_load_image(vfs, name));
         }
         d->plates = sa_load_image(vfs, "dgn_b02.agf");
         for (int i = 0; i < DUN_WALKS; i++) d->walk[i] = lower_half(sa_load_image(vfs, walkArrows[i].art));
@@ -537,16 +527,6 @@ bool sa_dungeon_find_entrance(const Dungeon *d, int *x, int *y, int *dir) {
     for (int c = 0; c < DUN_CELLS; c++)
         for (int side = 0; side < 4; side++)
             if (d->cell[c][F_FLOOR] >= 0 && d->cell[c][wallField[side]] == WALL_PASSAGE && step_in(d, c, x, y, dir)) return true;
-    return false;
-}
-
-bool sa_dungeon_find_mark(const Dungeon *d, int mark, int *x, int *y) {
-    for (int c = 0; c < DUN_CELLS; c++)
-        if (d->cell[c][F_MARK] == mark && d->cell[c][F_FLOOR] >= 0) {
-            *x = c % DUN_SIDE;
-            *y = c / DUN_SIDE;
-            return true;
-        }
     return false;
 }
 
@@ -1043,7 +1023,7 @@ static const Image *icon_at(Dungeon *d, const Image *base, int scale) {
     return d->big[d->bigCount++];
 }
 
-static void draw_map(Dungeon *d, u32 *fb, int ox, int oy, int scale) {
+void sa_dungeon_draw_map(Dungeon *d, u32 *fb, int ox, int oy, int scale) {
     const int cs = MINI_CELL * scale, ws = MINI_WALL * scale, ms = MINI_MARK * scale, inset = 2 * scale;
     if (sa_dungeon_in_dark(d)) return;
     if (d->blind) {
@@ -1104,8 +1084,6 @@ static void draw_map(Dungeon *d, u32 *fb, int ox, int oy, int scale) {
     if (d->arrow[d->dir]) sa_blit(fb, icon_at(d, d->arrow[d->dir], scale), cx, cy);
 }
 
-void sa_dungeon_draw_map(Dungeon *d, u32 *fb, int x, int y, int scale) { draw_map(d, fb, x, y, scale); }
-
 static void draw_panel(const Dungeon *d, u32 *fb) {
     int lit = d->hover == HOVER_FOLD ? FOLD_SIZE : 0;
     if (d->folded) {
@@ -1124,7 +1102,7 @@ void sa_dungeon_draw_hud(Dungeon *d, u32 *fb, struct Party *party, int rankLimit
     static const int nudge[4][2] = {{2, 1}, {1, 0}, {0, 1}, {1, 2}};
     const Image *n = d->needle[(4 - d->dir) & 3];
     if (n) sa_blit(fb, n, NEEDLE_CX - n->w / 2 + nudge[d->dir][0], NEEDLE_CY - n->h / 2 + nudge[d->dir][1]);
-    draw_map(d, fb, MINI_X, MINI_Y, 1);
+    sa_dungeon_draw_map(d, fb, MINI_X, MINI_Y, 1);
     char digits[12];
     int len = snprintf(digits, sizeof digits, "%d", d->steps);
     for (int i = 0; i < len && d->art[DUN_ART_DIGITS]; i++)
@@ -1178,15 +1156,10 @@ int sa_dungeon_get(const Dungeon *d, const char *name, int x, int y, int dir) {
     return c && f >= 0 ? c[f] : -1;
 }
 
-void sa_dungeon_set(Dungeon *d, const char *name, int value, int x, int y, int mode, int dir) {
+void sa_dungeon_set(Dungeon *d, const char *name, int value, int x, int y, int dir) {
     int f = field_of(name, dir);
     if (f < 0 || !cell_at(d, x, y)) return;
     d->cell[y * DUN_SIDE + x][f] = value;
-    if (mode == 2 && f != F_OBJECT) {
-        int nx = x + stepX[dir & 3], ny = y + stepY[dir & 3];
-        int g = field_of(name, dir + 2);
-        if (cell_at(d, nx, ny)) d->cell[ny * DUN_SIDE + nx][g] = value;
-    }
 }
 
 static void log_edit(Dungeon *d, int x, int y, int field, int value, int mode) {
@@ -1267,7 +1240,3 @@ void sa_dungeon_reveal(Dungeon *d) {
 }
 
 bool sa_dungeon_in_dark(const Dungeon *d) { return sa_dungeon_object(d) == OBJECT_DARK; }
-
-void sa_dungeon_clear_object(Dungeon *d) {
-    if (cell_at(d, d->x, d->y)) d->cell[d->y * DUN_SIDE + d->x][F_OBJECT] = -1;
-}

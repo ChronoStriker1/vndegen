@@ -49,7 +49,6 @@ typedef struct YTask {
     int waitFrames;
     u64 order;        // creation order, for tasks of equal priority
     bool enabled;     // TASK[E=0] stops a task without ending it
-    YValues tvals;    // TINT, TFLT and TSTR given at creation, read as @_TINT(n) and the like
     bool clearText;   // rested at a RETURNCODE: $_TEXT and $_TEXT_FLAG empty when it runs again
 } YTask;
 
@@ -109,15 +108,12 @@ struct YR {
     bool pressedThisFrame[YR_CODE_COUNT];
     int wheel;
     int mouseX, mouseY;
-    int lastKey, lastMouse;
 
     // System variable storage that isn't per task.
     char *text, *textFlag;      // $_TEXT and $_TEXT_FLAG
     i64 menuCode;
     char **argv;
     int argc;
-    i64 sysInts[1000];
-    char *sysStrs[1000];
 
     YGfx *gfx;
     YSnd *snd;
@@ -143,6 +139,7 @@ YTask *yr_task_new(YR *y, const char *id, int z, u16 script, u32 ip);
 void yr_task_free(YTask *t);
 YTask *yr_task_find(YR *y, const char *id);
 bool yr_gosub(YR *y, YTask *t, const char *label, YScript *from, u32 retIp);
+u32 yr_chain_end(YR *y, YScript *s, u32 ip);
 void yr_fail(YR *y, const char *fmt, ...);
 
 // ---- expr.c ----
@@ -168,20 +165,23 @@ i64 yc_int_or(const YCall *c, const char *key, i64 def);
 bool yc_flt(const YCall *c, const char *key, double *out);
 char *yc_str(const YCall *c, const char *key);  // malloc'd, or NULL when absent
 bool yc_ref(const YCall *c, const char *key, YRef *out);
+void yc_set_result(YCall *c, YVal v);
 void yc_unknown(const YCall *c, const char *what);
+void yc_unknown_once(const YCall *c, int id);
 
 // ---- sysvar.c ----
 YVal yr_sys_get(YR *y, YTask *t, const YSysVar *s, int n, const i64 *sub);
 void yr_sys_set(YR *y, YTask *t, const YSysVar *s, int n, const i64 *sub, const YVal *v);
+void yr_input_frame(YR *y);             // advances the held counters once per frame
 
 // ---- commands (cmd_*.c). Each returns YR_NEXT, YR_JUMPED, YR_YIELD or YR_STOP. ----
 int yr_cmd_vars(YCall *c, int id);      // INT, FLT, STR, S_*, F_*, G_*, LET, VARACT, VARINFO, MATH
-int yr_cmd_system(YCall *c, int id);    // WAIT, END, INPUT, MOUSE, FPS, SYSTEM, WINDOW, FILE*, SAVE, LOAD, ...
+int yr_cmd_system(YCall *c, int id);    // WAIT, END, INPUT, MOUSE, FPS, SYSTEM, WINDOW, FILE*, ...
 int yr_product_lex(YCall *c);
 int yr_product_lines(YCall *c);
 int yr_cmd_text(YCall *c, int id);      // _, WORD, RETURNCODE, TEXT, TEXTINFO, FONT, FONTINFO
 int yr_cmd_cg(YCall *c, int id);        // CG, CGACT, CGEND, CGINFO
-int yr_cmd_sound(YCall *c, int id);     // SOUND, SOUNDEND, SOUNDINFO, MOVIE...
+int yr_cmd_sound(YCall *c, int id);     // SOUND, SOUNDEND, SOUNDINFO...
 int yr_cmd_task(YCall *c, int id);      // TASK, TASKEND, TASKINFO
 int yr_cmd_save(YCall *c, int id);
 void yr_snd_open(YR *y);
@@ -204,8 +204,5 @@ bool yr_scriptpos_set(YR *y, YTask *t, const char *pos);
 bool yr_save_exists(YR *y, const char *name);
 char *yr_save_path(YR *y, const char *name);   // malloc'd host path inside the save folder, or NULL
 void yr_save_mkdir(YR *y, const char *name);
-
-// ---- input.c ----
-void yr_input_frame(YR *y);             // advances the held counters once per frame
 
 #endif

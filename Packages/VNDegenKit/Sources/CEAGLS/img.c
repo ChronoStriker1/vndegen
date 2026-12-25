@@ -8,13 +8,6 @@ Image *image_new(int w, int h) {
     return im;
 }
 
-Image *image_copy(const Image *src) {
-    Image *im = image_new(src->w, src->h);
-    memcpy(im->px, src->px, sizeof(u32) * (size_t)src->w * (size_t)src->h);
-    im->alpha = src->alpha;
-    return im;
-}
-
 void image_free(Image *im) {
     if (!im) return;
     free(im->px);

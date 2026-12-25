@@ -2,7 +2,6 @@
 // runtime uses it for NScripter's NSLua scripts; nslua.cpp is the bridge.
 #define luaall_c
 #define LUA_USE_POSIX 1
-#define LUA_USE_POPEN 1
 
 // The C library first: ldebug.h defines a getline macro that would otherwise break stdio.h's declaration.
 #include <ctype.h>

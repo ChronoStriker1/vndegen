@@ -131,9 +131,8 @@ static void draw_scene(AN *a, u32 *fb) {
         if (l->kind == LK_NONE) continue;
         int x, y;
         an_layer_pos(a, l, &x, &y);
-        int alpha = lerp(l->fromAlpha, l->toAlpha, l->fadeStart, l->fadeTime, a->now);
         if (l->kind == LK_EMOTE) {
-            an_emote_draw(a, fb, i, l, x, y, alpha);
+            an_emote_draw(a, fb, i, l, x, y, 255);
             continue;
         }
         Image *im = an_image_load(a, l->name);
@@ -142,9 +141,9 @@ static void draw_scene(AN *a, u32 *fb) {
         int ls = an_layer_scale(a, l);
         double scale = ls > 0 ? ls / 1000.0 : 1.0;
         if (scale != 1.0)
-            blit_scaled(fb, a->W, a->H, im, x, y, scale, alpha);
+            blit_scaled(fb, a->W, a->H, im, x, y, scale, 255);
         else
-            an_gfx_blit(fb, a->W, a->H, im, 0, 0, im->w, im->h, x, y, alpha);
+            an_gfx_blit(fb, a->W, a->H, im, 0, 0, im->w, im->h, x, y, 255);
     }
 }
 

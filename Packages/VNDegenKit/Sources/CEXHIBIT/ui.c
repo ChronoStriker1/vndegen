@@ -46,7 +46,6 @@ struct Ui {
     Image *mark, *voiceMark, *rowOn;
     int newest;
     bool fromTitle;
-    bool dragging;
     Cfg *cfg;
     bool asking;
     int askAction, askSlot, askHover, askX, askY, yesX, yesY, noX, noY;
@@ -122,6 +121,17 @@ static const char *get(Ui *u, const char *key) {
 static int get_int(Ui *u, const char *key, int def) {
     const char *v = get(u, key);
     return v ? (int)strtol(v, NULL, 0) : def;
+}
+
+static int get_ints(Ui *u, const char *key, int *out, int max) {
+    const char *v = get(u, key);
+    if (!v) return 0;
+    char buf[64];
+    snprintf(buf, sizeof buf, "%s", v);
+    char *f[8];
+    int n = split_csv(buf, f, 8);
+    for (int i = 0; i < n && i < max; i++) out[i] = field_int(f[i]);
+    return n;
 }
 
 static ULayer *layer(Ui *u, int id) {
@@ -216,8 +226,7 @@ static bool hit(EX *e, Ui *u, const UItem *it) {
     return e->mouseX >= x && e->mouseX < x + cell_w(it) && e->mouseY >= y && e->mouseY < y + it->img->h;
 }
 
-static void draw_item(EX *e, Ui *u, u32 *dst, const UItem *it, int state) {
-    (void)e;
+static void draw_item(Ui *u, u32 *dst, const UItem *it, int state) {
     if (!it->img) return;
     int x, y, w = cell_w(it);
     item_pos(u, it, &x, &y);
@@ -263,6 +272,17 @@ static void open_sysmenu(EX *e, Ui *u) {
     free(buf);
 }
 
+static int newest_slot(EX *e) {
+    int best = -1;
+    long long t = 0;
+    for (int i = 0; i < EX_SLOTS; i++)
+        if (e->slots[i].used && e->slots[i].time >= t) {
+            t = e->slots[i].time;
+            best = i;
+        }
+    return best;
+}
+
 static void open_slots(EX *e, Ui *u, bool save) {
     rnf_load(e, u, save ? "res/c/save.layout.rnf" : "res/c/load.layout.rnf");
     build_from_rnf(e, u);
@@ -271,17 +291,12 @@ static void open_slots(EX *e, Ui *u, bool save) {
     for (int p = 0; p < u->pages; p++) {
         char key[32];
         snprintf(key, sizeof key, "page.%d", p);
-        const char *v = get(u, key);
         u->pageStart[p] = p * 9;
         u->pageCount[p] = 9;
-        if (v) {
-            char buf[64];
-            snprintf(buf, sizeof buf, "%s", v);
-            char *f[4];
-            if (split_csv(buf, f, 4) >= 2) {
-                u->pageStart[p] = field_int(f[0]);
-                u->pageCount[p] = field_int(f[1]);
-            }
+        int v[2];
+        if (get_ints(u, key, v, 2) >= 2) {
+            u->pageStart[p] = v[0];
+            u->pageCount[p] = v[1];
         }
     }
     ULayer *ml = layer(u, 854);
@@ -289,13 +304,7 @@ static void open_slots(EX *e, Ui *u, bool save) {
         u->mark = ml->img;
         ml->img = NULL;
     }
-    u->newest = -1;
-    long long best = 0;
-    for (int i = 0; i < EX_SLOTS; i++)
-        if (e->slots[i].used && e->slots[i].time >= best) {
-            best = e->slots[i].time;
-            u->newest = i;
-        }
+    u->newest = newest_slot(e);
     u->page = e->lastPage >= 0 && e->lastPage < u->pages ? e->lastPage : 0;
 }
 
@@ -309,8 +318,6 @@ static void open_backlog(EX *e, Ui *u) {
     if (u->top < 0) u->top = 0;
 }
 
-bool ui_active(EX *e) { return e->ui != NULL; }
-
 void ui_close(EX *e) {
     if (!e->ui) return;
     free_ui(e->ui);
@@ -323,13 +330,7 @@ static void capture_shot(EX *e) {
 }
 
 static bool resume_latest(EX *e) {
-    int best = -1;
-    long long t = 0;
-    for (int i = 0; i < EX_SLOTS; i++)
-        if (e->slots[i].used && e->slots[i].time >= t) {
-            t = e->slots[i].time;
-            best = i;
-        }
+    int best = newest_slot(e);
     return best >= 0 && load_slot(e, best);
 }
 
@@ -483,11 +484,6 @@ bool ui_open(EX *e, int action) {
             } else i++;
         }
         cfg_build(e, u);
-        for (int i = 0; i < u->nl; i++)
-            if (u->layers[i].id >= 852 && u->layers[i].id <= 856) {
-                ULayer tmp = u->layers[i];
-                (void)tmp;
-            }
     }
     e->lPress = e->rPress = false;
     return true;
@@ -671,64 +667,47 @@ static void draw_slots(EX *e, Ui *u, u32 *dst) {
         bool used = k < u->pageCount[u->page] && slot < EX_SLOTS && e->slots[slot].used;
         int state = u->hover == it->id ? 1 : 0;
         if (u->kind == UI_LOAD && !used) state = 2;
-        draw_item(e, u, dst, it, state);
+        draw_item(u, dst, it, state);
         char key[32];
+        int v[3];
         snprintf(key, sizeof key, "tn.%d.settings", 10 + k);
-        const char *tn = get(u, key);
-        if (used && tn) {
-            char buf[64];
-            snprintf(buf, sizeof buf, "%s", tn);
-            char *f[6];
-            if (split_csv(buf, f, 6) >= 3) {
-                ULayer *l = layer(u, it->layer);
-                Image *th = slot_thumb(e, slot);
-                if (th) blit(dst, EX_W, EX_H, th, (l ? l->x : 0) + field_int(f[1]), (l ? l->y : 0) + field_int(f[2]), 255);
-            }
+        if (used && get_ints(u, key, v, 3) >= 3) {
+            ULayer *l = layer(u, it->layer);
+            Image *th = slot_thumb(e, slot);
+            if (th) blit(dst, EX_W, EX_H, th, (l ? l->x : 0) + v[1], (l ? l->y : 0) + v[2], 255);
         }
         snprintf(key, sizeof key, "info.clip.%d", 10 + k);
-        const char *clip = get(u, key);
         int cx = 0, cy = 0;
-        if (clip) {
-            char buf[64];
-            snprintf(buf, sizeof buf, "%s", clip);
-            char *f[6];
-            if (split_csv(buf, f, 6) >= 2) {
-                cx = field_int(f[0]);
-                cy = field_int(f[1]);
-            }
+        if (get_ints(u, key, v, 2) >= 2) {
+            cx = v[0];
+            cy = v[1];
         }
         char label[16];
         snprintf(label, sizeof label, "%03d", slot);
-        text_draw_sjis(e, dst, label, ix + cx + 4, iy + cy + 44, 42, 0xf0f0f0, 0, 255);
+        text_draw_sjis(e, dst, label, ix + cx + 4, iy + cy + 44, 42, 0xf0f0f0, 255);
         if (used) {
             char date[32], tod[32];
             fmt_time(e->slots[slot].time, date, sizeof date, true);
             fmt_time(e->slots[slot].time, tod, sizeof tod, false);
-            text_draw_sjis(e, dst, date, ix + cx + 4, iy + cy + 72, 24, 0xf0f0f0, 0, 255);
-            text_draw_sjis(e, dst, tod, ix + cx + 20, iy + cy + 98, 24, 0xf0f0f0, 0, 255);
-            if (e->slots[slot].memo) text_wrap_sjis(e, dst, e->slots[slot].memo, ix + cx + 4, iy + cy + 112, 182, 24, 18, 0xf0f0f0, 0, 255, 4);
+            text_draw_sjis(e, dst, date, ix + cx + 4, iy + cy + 72, 24, 0xf0f0f0, 255);
+            text_draw_sjis(e, dst, tod, ix + cx + 20, iy + cy + 98, 24, 0xf0f0f0, 255);
+            if (e->slots[slot].memo) text_wrap_sjis(e, dst, e->slots[slot].memo, ix + cx + 4, iy + cy + 112, 182, 24, 18, 0xf0f0f0, 255, 4);
             if (slot == u->newest && u->mark) {
                 snprintf(key, sizeof key, "mark.%d", 10 + k);
-                const char *mk = get(u, key);
-                if (mk) {
-                    char buf[64];
-                    snprintf(buf, sizeof buf, "%s", mk);
-                    char *f[3];
-                    if (split_csv(buf, f, 3) >= 2) blit(dst, EX_W, EX_H, u->mark, field_int(f[0]), field_int(f[1]), 255);
-                }
+                if (get_ints(u, key, v, 2) >= 2) blit(dst, EX_W, EX_H, u->mark, v[0], v[1], 255);
             }
         }
     }
     for (int p = 0; p < u->pages; p++) {
         UItem *it = item(u, 30 + p);
-        if (it) draw_item(e, u, dst, it, p == u->page ? 2 : u->hover == it->id ? 1 : 0);
+        if (it) draw_item(u, dst, it, p == u->page ? 2 : u->hover == it->id ? 1 : 0);
     }
     for (int id = 98; id <= 99; id++) {
         UItem *it = item(u, id);
         if (!it) continue;
         int state = u->hover == id ? 1 : 0;
         if (id == 98 && u->kind == UI_LOAD && u->fromTitle) state = 2;
-        draw_item(e, u, dst, it, state);
+        draw_item(u, dst, it, state);
     }
 }
 
@@ -741,15 +720,15 @@ static void draw_backlog(EX *e, Ui *u, u32 *dst) {
         int y = 81 + r * ROW_H;
         if (r == over && u->rowOn) blit_part(dst, EX_W, EX_H, u->rowOn, 117, y, 1704, ROW_H, 117, y, 255);
         UItem *jump = h->state ? item(u, 10 + r) : NULL;
-        if (jump) draw_item(e, u, dst, jump, u->hover == jump->id ? 1 : 0);
-        if (h->name && *h->name) text_draw_sjis(e, dst, h->name, 117, y + 40, 32, 0xffffff, 0, 255);
+        if (jump) draw_item(u, dst, jump, u->hover == jump->id ? 1 : 0);
+        if (h->name && *h->name) text_draw_sjis(e, dst, h->name, 117, y + 40, 32, 0xffffff, 255);
         if (h->voice >= 0 && u->voiceMark) blit(dst, EX_W, EX_H, u->voiceMark, 527, y + 3, 255);
-        text_wrap_sjis(e, dst, h->text, 581, y + 40 - text_ascent(e, 32), 1240, 50, 32, 0xffffff, 0, 255, 3);
+        text_wrap_sjis(e, dst, h->text, 581, y + 40 - text_ascent(e, 32), 1240, 50, 32, 0xffffff, 255, 3);
     }
     for (int i = 0; i < u->ni; i++) {
         UItem *it = &u->items[i];
         if (it->layer != 850) continue;
-        draw_item(e, u, dst, it, u->hover == it->id ? 1 : 0);
+        draw_item(u, dst, it, u->hover == it->id ? 1 : 0);
     }
     Image *thumb = image_load(e, "res/g/sy/01/1920_150t.gyu");
     if (thumb) {
@@ -773,14 +752,14 @@ void ui_draw(EX *e, u32 *dst) {
         return;
     }
     if (u->kind == UI_SYSMENU) {
-        for (int i = 0; i < u->ni; i++) draw_item(e, u, dst, &u->items[i], u->hover == u->items[i].id ? 1 : 0);
+        for (int i = 0; i < u->ni; i++) draw_item(u, dst, &u->items[i], u->hover == u->items[i].id ? 1 : 0);
     } else if (u->kind == UI_SAVE || u->kind == UI_LOAD) draw_slots(e, u, dst);
     else if (u->kind == UI_BACKLOG) draw_backlog(e, u, dst);
     if (u->asking) ask_draw(u, dst);
 }
 
 typedef struct CItem {
-    int id, layer, kind, x, y, w, states, action, target, step, var;
+    int id, layer, kind, x, y, w, states, action, target, step;
     Image *img, *knob, *track, *digits;
     int digitX, digitY;
     char *cond;
@@ -797,11 +776,10 @@ typedef struct Cfg {
     CRelate rel[96];
     int nr;
     int page;
-    int pageLayer[5];
     int dragging;
 } Cfg;
 
-static int *cfg_value(EX *e, int var, int itemId) {
+static int *cfg_value(EX *e, int itemId) {
     switch (itemId) {
     case 38: return &e->cfg.windowT;
     case 41: return &e->cfg.textSpeed;
@@ -819,7 +797,6 @@ static int *cfg_value(EX *e, int var, int itemId) {
     case 101: return &e->cfg.charVol[4];
     default: break;
     }
-    (void)var;
     return NULL;
 }
 
@@ -835,27 +812,17 @@ static bool *cfg_flag(EX *e, int itemId) {
 }
 
 static bool cfg_on(EX *e, CItem *c) {
-    if (c->id >= 46 && c->id <= 66 && c->layer == 854) {
-        int k = (c->id - 46) / 5;
-        return k >= 0 && k < 6 && e->cfg.mute[k];
-    }
-    if (c->id >= 79 && c->id <= 99 && c->layer == 855) {
-        int k = (c->id - 79) / 5;
-        return k >= 0 && k < 5 && e->cfg.charMute[k];
-    }
+    if (c->id >= 46 && c->id <= 66 && c->layer == 854) return e->cfg.mute[(c->id - 46) / 5];
+    if (c->id >= 79 && c->id <= 99 && c->layer == 855) return e->cfg.charMute[(c->id - 79) / 5];
     if (c->id == 32) return e->L[12] == 0;
     bool *f = cfg_flag(e, c->id);
     return f && *f;
 }
 
 static void cfg_toggle(EX *e, CItem *c) {
-    if (c->id >= 46 && c->id <= 66 && c->layer == 854) {
-        int k = (c->id - 46) / 5;
-        if (k >= 0 && k < 6) e->cfg.mute[k] = !e->cfg.mute[k];
-    } else if (c->id >= 79 && c->id <= 99 && c->layer == 855) {
-        int k = (c->id - 79) / 5;
-        if (k >= 0 && k < 5) e->cfg.charMute[k] = !e->cfg.charMute[k];
-    } else if (c->id == 32) e->L[12] = e->L[12] == 0 ? 1 : 0;
+    if (c->id >= 46 && c->id <= 66 && c->layer == 854) e->cfg.mute[(c->id - 46) / 5] = !e->cfg.mute[(c->id - 46) / 5];
+    else if (c->id >= 79 && c->id <= 99 && c->layer == 855) e->cfg.charMute[(c->id - 79) / 5] = !e->cfg.charMute[(c->id - 79) / 5];
+    else if (c->id == 32) e->L[12] = e->L[12] == 0 ? 1 : 0;
     else {
         bool *f = cfg_flag(e, c->id);
         if (f) *f = !*f;
@@ -963,8 +930,6 @@ static void cfg_build(EX *e, Ui *u) {
     Cfg *cf = ex_alloc(sizeof *cf);
     u->cfg = cf;
     cf->dragging = -1;
-    int pl[5] = {852, 853, 854, 855, 856};
-    memcpy(cf->pageLayer, pl, sizeof pl);
     for (int i = 0; i < u->nkv; i++) {
         char *k = u->kv[i].k;
         if (strncmp(k, "layer.", 6)) continue;
@@ -1048,10 +1013,8 @@ static void cfg_free(Cfg *cf) {
     free(cf);
 }
 
-static ULayer *cfg_layer(Ui *u, int id) { return layer(u, id); }
-
 static void citem_rect(Ui *u, CItem *c, int *x, int *y, int *w, int *h) {
-    ULayer *l = cfg_layer(u, c->layer);
+    ULayer *l = layer(u, c->layer);
     *x = c->x + (l ? l->x : 0);
     *y = c->y + (l ? l->y : 0);
     if (c->kind >= 4) {
@@ -1074,13 +1037,13 @@ static int slider_value_at(Ui *u, CItem *c, int mx) {
 
 static void cfg_draw(EX *e, Ui *u, u32 *dst) {
     Cfg *cf = u->cfg;
-    int pageLayer = cf->pageLayer[cf->page];
-    ULayer *pl = cfg_layer(u, pageLayer);
+    int pageLayer = 852 + cf->page;
+    ULayer *pl = layer(u, pageLayer);
     if (pl && pl->img) blit(dst, EX_W, EX_H, pl->img, pl->x, pl->y, 255);
     for (int i = 0; i < cf->nr; i++) {
         CRelate *r = &cf->rel[i];
         if (r->layer != pageLayer || !r->img) continue;
-        ULayer *l = cfg_layer(u, r->layer);
+        ULayer *l = layer(u, r->layer);
         int lx = l ? l->x : 0, ly = l ? l->y : 0;
         if (r->type == 2 && r->cellH > 0) {
             bool on = false;
@@ -1096,7 +1059,7 @@ static void cfg_draw(EX *e, Ui *u, u32 *dst) {
         citem_rect(u, c, &x, &y, &w, &h);
         bool hov = e->mouseX >= x && e->mouseX < x + w && e->mouseY >= y && e->mouseY < y + h;
         if (c->kind >= 4) {
-            int *v = cfg_value(e, 0, c->id);
+            int *v = cfg_value(e, c->id);
             int val = v ? *v : 50;
             if (c->track) blit_part(dst, EX_W, EX_H, c->track, 0, 0, c->track->w, 76, x, y, 255);
             if (c->knob) {
@@ -1104,7 +1067,7 @@ static void cfg_draw(EX *e, Ui *u, u32 *dst) {
                 blit_part(dst, EX_W, EX_H, c->knob, (hov || cf->dragging == c->id) ? kw : 0, 0, kw, c->knob->h, x + 8 + span * val / 100, y + 1, 255);
             }
             if (c->digits) {
-                ULayer *l = cfg_layer(u, c->layer);
+                ULayer *l = layer(u, c->layer);
                 int dw = c->digits->w / 11, dx = c->digitX + (l ? l->x : 0), dy = c->digitY + (l ? l->y : 0);
                 char num[8];
                 snprintf(num, sizeof num, "%3d", val);
@@ -1126,18 +1089,18 @@ static void cfg_draw(EX *e, Ui *u, u32 *dst) {
         if (it->layer != 851) continue;
         int st = u->hover == it->id ? 1 : 0;
         if (it->id >= 10 && it->id <= 14 && it->id - 10 == cf->page) st = 2;
-        draw_item(e, u, dst, it, st);
+        draw_item(u, dst, it, st);
     }
 }
 
 static void cfg_input(EX *e, Ui *u) {
     Cfg *cf = u->cfg;
-    int pageLayer = cf->pageLayer[cf->page];
+    int pageLayer = 852 + cf->page;
     if (cf->dragging >= 0) {
         for (int i = 0; i < cf->ni; i++) {
             CItem *c = &cf->items[i];
             if (c->id != cf->dragging || c->layer != pageLayer) continue;
-            int *v = cfg_value(e, 0, c->id);
+            int *v = cfg_value(e, c->id);
             if (v) *v = slider_value_at(u, c, e->mouseX);
         }
         if (!e->lDown) {
@@ -1182,13 +1145,13 @@ static void cfg_input(EX *e, Ui *u) {
         if (e->mouseX < x || e->mouseX >= x + w || e->mouseY < y || e->mouseY >= y + h) continue;
         if (c->kind >= 4) {
             cf->dragging = c->id;
-            int *v = cfg_value(e, 0, c->id);
+            int *v = cfg_value(e, c->id);
             if (v) *v = slider_value_at(u, c, e->mouseX);
             return;
         }
         snd_play_file(e, "res/s/e/990.wav", EX_CH_UI);
         if (c->action == 251) {
-            int *v = cfg_value(e, 0, c->target);
+            int *v = cfg_value(e, c->target);
             if (v) {
                 *v += c->step * 5;
                 if (*v < 0) *v = 0;

@@ -249,14 +249,13 @@ static Voice *voice_find(EG *e, const char *name) {
 static float channel_volume(EG *e, int ch) {
     if (e->mute) return 0;
     int v = ch <= 1 ? e->volBgm : ch == 6 ? e->volVoice : e->volSe;
-    return (float)v / 100.0f * (float)e->volMaster / 100.0f;
+    return (float)v / 100.0f;
 }
 
 void snd_volumes(EG *e) {
-    if (!e->mixer) return;
     pthread_mutex_lock(&e->mixer->lock);
     for (int c = 0; c < EG_CHANNELS; c++) e->mixer->chanVol[c] = channel_volume(e, c);
-    e->mixer->movieVol = e->mute ? 0 : (float)e->volMovie / 100.0f * (float)e->volMaster / 100.0f;
+    e->mixer->movieVol = e->mute ? 0 : (float)e->volMovie / 100.0f;
     pthread_mutex_unlock(&e->mixer->lock);
 }
 
@@ -272,7 +271,7 @@ static void fade_out(EG *e, Voice *v, int ms) {
 }
 
 void snd_play(EG *e, const char *name, int mode, int ch, int fadeMs) {
-    if (ch < 0 || ch >= EG_CHANNELS || !e->mixer) return;
+    if (ch < 0 || ch >= EG_CHANNELS) return;
     if (ch <= 1) {
         bool stop = mode == 3 || mode == 4 || !name || !*name || !strcmp(name, "0") || !strcmp(name, "NULL");
         if (mode == 4) e->bgmName[0][0] = e->bgmName[1][0] = 0;
@@ -307,7 +306,6 @@ void snd_play(EG *e, const char *name, int mode, int ch, int fadeMs) {
 }
 
 void snd_stop_all(EG *e) {
-    if (!e->mixer) return;
     pthread_mutex_lock(&e->mixer->lock);
     for (int c = 0; c < EG_CHANNELS; c++)
         if (e->mixer->v[c]) e->mixer->v[c]->done = true;
@@ -315,7 +313,7 @@ void snd_stop_all(EG *e) {
 }
 
 bool snd_playing(EG *e, int ch) {
-    if (!e->mixer || ch < 0 || ch >= EG_CHANNELS) return false;
+    if (ch < 0 || ch >= EG_CHANNELS) return false;
     pthread_mutex_lock(&e->mixer->lock);
     bool r = e->mixer->v[ch] && !e->mixer->v[ch]->done;
     pthread_mutex_unlock(&e->mixer->lock);

@@ -4,7 +4,6 @@
 #include "vnfont.h"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 
 #if __APPLE__

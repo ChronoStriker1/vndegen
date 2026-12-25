@@ -28,8 +28,7 @@ bool gametext_parse(GameText *t, const SgrRec *rec) {
     rd_skip(&r, 16 * (size_t)party + 8 + 8 + 16);
     skip_names(&r);
     skip_names(&r);
-    for (int i = 0; i < 6; i++) t->windows[i] = rd_guid(&r);
-    rd_skip(&r, 2);
+    rd_skip(&r, 98);
     read_strs(&r, t->shop, SHOP_COUNT);
     i32 n = rd_i32(&r);
     if (n < 0 || n > 1000) return false;
@@ -42,7 +41,7 @@ bool gametext_parse(GameText *t, const SgrRec *rec) {
     read_strs(&r, t->battle, 23);
     for (int i = 0; i < SND_COUNT; i++) t->sounds[i] = rd_guid(&r);
     rd_skip(&r, 33);
-    t->textColor = rd_str(&r);
+    free(rd_str(&r));
     rd_skip(&r, 28 + 32 + 16);
     for (int i = 0; i < 3; i++) free(rd_str(&r));
     rd_skip(&r, 8);
@@ -69,7 +68,6 @@ static void gametext_free(GameText *t) {
     free(t->elements);
     for (int i = 0; i < MT_COUNT; i++) free(t->menu[i]);
     for (int i = 0; i < 23; i++) free(t->battle[i]);
-    free(t->textColor);
     for (int i = 0; i < 2; i++) free(t->yesNo[i]);
     for (int i = 0; i < CFG_COUNT; i++) free(t->config[i]);
     free(t->money);
@@ -153,9 +151,6 @@ static bool command_parse(CommandDef *c, const SgrRec *rec) {
     c->iconX = rd_u8(&r);
     c->iconY = rd_u8(&r);
     c->kind = rd_i32(&r);
-    c->rate = rd_i32(&r);
-    c->flag = rd_i32(&r);
-    c->priority = rd_i32(&r);
     return !r.bad;
 }
 
@@ -184,7 +179,7 @@ bool item_parse(ItemDef *it, const SgrRec *rec) {
     it->iconY = rd_u8(&r);
     it->kind = rd_i32(&r);
     Rd b;
-    if (!sub_block(&r, &b, &it->block, &it->blockSize)) return false;
+    if (!sub_block(&r, &b, NULL, NULL)) return false;
     if (it->kind == ITEM_EXPENDABLE) {
         it->effect = rd_guid(&b);
         it->hp = rd_i32(&b);
@@ -291,20 +286,6 @@ static void monster_free(MonsterDef *m) {
     free(m->actions);
 }
 
-static bool load_file(Pack *p, const char *name, Sgr *out) {
-    size_t size = 0;
-    u8 *data = pack_read(p, name, &size);
-    if (!data) {
-        memset(out, 0, sizeof *out);
-        return false;
-    }
-    if (!sgr_parse(out, data, size)) {
-        sgr_free(out);
-        return false;
-    }
-    return true;
-}
-
 static int count_type(const Sgr *s, u8 type) {
     int n = 0;
     for (int i = 0; i < s->count; i++)
@@ -333,7 +314,7 @@ bool tables_load(SG *g, Tables *t) {
             if (command_parse(&t->commands[t->commandCount], rec)) t->commandCount++;
         }
     }
-    load_file(&d->pack, "Item.sgr", &t->itemFile);
+    load_sgr(&d->pack, "Item.sgr", &t->itemFile);
     t->items = sg_alloc(sizeof(ItemDef) * (size_t)(t->itemFile.count + 1));
     for (int i = 0; i < t->itemFile.count; i++) {
         if (t->itemFile.recs[i].type != SGR_ITEM) continue;
@@ -344,7 +325,7 @@ bool tables_load(SG *g, Tables *t) {
             ok = false;
         }
     }
-    load_file(&d->pack, "Skill.sgr", &t->skillFile);
+    load_sgr(&d->pack, "Skill.sgr", &t->skillFile);
     t->skills = sg_alloc(sizeof(SkillDef) * (size_t)(t->skillFile.count + 1));
     for (int i = 0; i < t->skillFile.count; i++) {
         if (t->skillFile.recs[i].type != SGR_SKILL) continue;
@@ -355,7 +336,7 @@ bool tables_load(SG *g, Tables *t) {
             ok = false;
         }
     }
-    load_file(&d->pack, "Monster.sgr", &t->monsterFile);
+    load_sgr(&d->pack, "Monster.sgr", &t->monsterFile);
     t->monsters = sg_alloc(sizeof(MonsterDef) * (size_t)(t->monsterFile.count + 1));
     for (int i = 0; i < t->monsterFile.count; i++) {
         if (t->monsterFile.recs[i].type != SGR_MONSTER) continue;
@@ -366,7 +347,7 @@ bool tables_load(SG *g, Tables *t) {
             ok = false;
         }
     }
-    load_file(&d->pack, "Effect.sgr", &t->effectFile);
+    load_sgr(&d->pack, "Effect.sgr", &t->effectFile);
     t->effects = sg_alloc(sizeof(EffectDef) * (size_t)(t->effectFile.count + 1));
     for (int i = 0; i < t->effectFile.count; i++) {
         const SgrRec *rec = &t->effectFile.recs[i];
@@ -446,8 +427,6 @@ int grow_stat(const GrowStat *s, int level) {
     return s->base + (int)((double)s->growth * sum + 1e-6);
 }
 
-int exp_for_level(int level) { return battle_exp_for_level(level); }
-
 int slot_kind(int slot) {
     static const int kinds[SLOT_COUNT] = {ITEM_WEAPON, ITEM_SHIELD, ITEM_HEAD, ITEM_BODY, ITEM_ACCESSORY, ITEM_ACCESSORY};
     return slot >= 0 && slot < SLOT_COUNT ? kinds[slot] : 0;
@@ -462,8 +441,6 @@ int member_equip_sum(const Tables *t, const Member *m, int eq) {
     return sum;
 }
 
-int member_stat(const Tables *t, const Member *m, int stat) { return stat >= 0 && stat < STAT_COUNT ? m->stat[stat] : 0; }
-
 int member_max_hp(const Tables *t, const Member *m) { return m->maxHp + member_equip_sum(t, m, EQ_HP); }
 
 int member_max_mp(const Tables *t, const Member *m) { return m->maxMp + member_equip_sum(t, m, EQ_MP); }
@@ -472,7 +449,7 @@ void member_init(const Tables *t, Member *m, const HeroDef *h) {
     memset(m, 0, sizeof *m);
     m->hero = h->id;
     m->level = h->level > 0 ? h->level : 1;
-    m->exp = exp_for_level(m->level);
+    m->exp = battle_exp_for_level(m->level);
     for (int i = 0; i < STAT_COUNT; i++) m->stat[i] = grow_stat(&h->stats[i], m->level);
     m->maxHp = grow_stat(&h->hp, m->level);
     m->maxMp = grow_stat(&h->mp, m->level);
@@ -493,14 +470,17 @@ void member_set_level(const Tables *t, Member *m, int level) {
 
 int member_attack(const Tables *t, const Member *m) {
     const ItemDef *w = item_def(t, m->equip[SLOT_WEAPON]);
-    return member_stat(t, m, STAT_POWER) + (w ? w->attack : 0) + member_equip_sum(t, m, EQ_POWER);
+    return m->stat[STAT_POWER] + (w ? w->attack : 0) + member_equip_sum(t, m, EQ_POWER);
 }
 
 int member_defense(const Tables *t, const Member *m) {
-    return member_stat(t, m, STAT_VITALITY) + member_equip_sum(t, m, EQ_DEFENSE);
+    return m->stat[STAT_VITALITY] + member_equip_sum(t, m, EQ_DEFENSE);
 }
 
-int member_speed(const Tables *t, const Member *m) { return member_stat(t, m, STAT_SPEED); }
+int member_speed(const Tables *t, const Member *m) {
+    (void)t;
+    return m->stat[STAT_SPEED];
+}
 
 int member_element_attack(const Tables *t, const Member *m) {
     const ItemDef *w = item_def(t, m->equip[SLOT_WEAPON]);

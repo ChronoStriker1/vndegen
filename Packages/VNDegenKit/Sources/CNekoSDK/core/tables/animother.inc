@@ -630,35 +630,6 @@ default onahole 1
 default bar_always 1
 default opacity 100
 
-screen cfgsav
-run 4 2 1
-run 16 2 50
-run 24 1 100
-run 36 1 100
-run 40 1 1
-run 48 1 2
-run 52 1 1
-run 76 1 1
-run 108 1 1
-run 116 1 60
-run 120 1 1
-run 168 1 1
-run 244 1 32
-run 280 1 9
-run 324 2 1
-run 340 1 1
-run 348 1 1
-run 360 6 1
-run 400 100 1
-run 848 1 1
-run 852 1 480
-run 860 1 1
-run 1996 1 1
-run 2000 1 100
-run 2004 8 80
-run 2120 9 1
-run 2160 1 1
-
 screen defaults
 # How the PC sets the message window's text, measured under Wine against the same lines here, with VNDegen's stand-in
 # fonts in place of the Windows ones.

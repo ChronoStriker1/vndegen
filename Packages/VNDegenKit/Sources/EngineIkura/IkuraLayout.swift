@@ -6,14 +6,13 @@ nonisolated struct IkuraLayout: Equatable, Sendable {
     var evidence: String
 
     init?(_ probe: FolderProbe) {
-        let lower = Set(probe.entries.map { $0.lowercased() })
         var best: IkuraLayout?
         for entry in probe.entries.sorted() {
             let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
             guard parts.count <= 3, parts.last?.lowercased() == "snr" else { continue }
             let folder = parts.dropLast().joined(separator: "/")
-            let prefix = folder.isEmpty ? "" : folder.lowercased() + "/"
-            guard lower.contains(prefix + "grp") else { continue }
+            let prefix = folder.isEmpty ? "" : folder + "/"
+            guard probe.contains(prefix + "grp") else { continue }
             if let current = best, parts.count - 1 >= current.depth { continue }
             best = IkuraLayout(root: folder, evidence: entry)
         }

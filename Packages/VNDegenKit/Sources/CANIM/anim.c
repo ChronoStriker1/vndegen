@@ -9,7 +9,7 @@ static char *find_base(const char *dir) {
     struct dirent *e;
     while ((e = readdir(d))) {
         size_t n = strlen(e->d_name);
-        if (n > 8 && an_ieq(e->d_name + n - 8, "_sce.dat")) {
+        if (n > 8 && !strcasecmp(e->d_name + n - 8, "_sce.dat")) {
             base = an_alloc(n - 7);
             memcpy(base, e->d_name, n - 8);
             break;
@@ -48,7 +48,7 @@ VNANIM *vnanim_open(const VNANIMConfig *cfg, char *err, size_t errSize) {
     a->dir = an_strdup(cfg->gameDir);
     a->saveDir = an_strdup(cfg->saveDir ? cfg->saveDir : cfg->gameDir);
     a->base = base;
-    a->game = an_ieq(base, "mgsw") ? GAME_MGSW : GAME_DDD;
+    a->game = !strcasecmp(base, "mgsw") ? GAME_MGSW : GAME_DDD;
     a->rate = cfg->audioRate > 0 ? cfg->audioRate : 44100;
     if (cfg->logPath) a->log = fopen(cfg->logPath, "a");
     snprintf(a->title, sizeof a->title, "%s", base);
@@ -188,8 +188,6 @@ void vnanim_set_paused(VNANIM *n, bool paused) {
     if (paused && !a->paused) an_system_save(a);
     a->paused = paused;
 }
-
-void vnanim_request_quit(VNANIM *n) { ((AN *)n)->quit = true; }
 
 const char *vnanim_title(VNANIM *n) { return ((AN *)n)->title; }
 

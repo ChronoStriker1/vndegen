@@ -21,7 +21,6 @@ static void group_add(PakGroup *g, char *key, u32 off, u32 size, int file) {
 }
 
 static void group_index(PakGroup *g) {
-    free(g->hash);
     g->hashSize = 16;
     while (g->hashSize < g->count * 2) g->hashSize *= 2;
     g->hash = ip_alloc(sizeof(int) * (size_t)g->hashSize);
@@ -34,7 +33,6 @@ static void group_index(PakGroup *g) {
 }
 
 static const PakEntry *group_find(const PakGroup *g, const char *key) {
-    if (!g->hashSize) return NULL;
     u32 h = hash_str(key) & (u32)(g->hashSize - 1);
     while (g->hash[h] >= 0) {
         if (!strcmp(g->entries[g->hash[h]].key, key)) return &g->entries[g->hash[h]];
@@ -90,6 +88,8 @@ static bool pak_read(Store *s, const char *path, int kind) {
     return true;
 }
 
+static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
 bool store_open(Store *s, const char *gameDir, char *err, size_t errSize) {
     memset(s, 0, sizeof *s);
     char want[2048], real[2048];
@@ -114,13 +114,7 @@ bool store_open(Store *s, const char *gameDir, char *err, size_t errSize) {
         names[count++] = ip_strdup(de->d_name);
     }
     closedir(d);
-    for (int i = 0; i < count; i++)
-        for (int j = i + 1; j < count; j++)
-            if (strcmp(names[j], names[i]) < 0) {
-                char *x = names[i];
-                names[i] = names[j];
-                names[j] = x;
-            }
+    if (count > 1) qsort(names, (size_t)count, sizeof *names, cmp_str);
     for (int i = 0; i < count; i++) {
         char path[2048];
         snprintf(path, sizeof path, "%s/%s", real, names[i]);

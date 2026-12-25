@@ -14,10 +14,8 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
-typedef uint64_t u64;
 typedef int16_t i16;
 typedef int32_t i32;
-typedef int64_t i64;
 
 typedef struct IP IP;
 
@@ -41,6 +39,20 @@ static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p
 static inline void wr16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline u32 over(u32 d, u32 s, int alpha) {
+    u32 a = (s >> 24) * (u32)alpha / 255;
+    if (a == 0) return d;
+    if (a == 255) return s | 0xff000000u;
+    u32 ia = 255 - a;
+    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
+    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
+    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
+    return r | g << 8 | b << 16 | 0xff000000u;
+}
+
+typedef struct Rect {
+    int x, y, w, h;
+} Rect;
 
 enum { PK_BG, PK_CHR, PK_PARTS, PK_SCR, PK_SE, PK_VOICE, PK_BGM, PK_KINDS };
 
@@ -125,7 +137,7 @@ Mixer *mixer_new(int rate);
 void mixer_free(Mixer *m);
 void mixer_mix(Mixer *m, float *out, int frames, bool paused);
 
-enum { CH_BGM, CH_SE, CH_VOICE, CH_SYS, CH_COUNT };
+enum { CH_BGM, CH_SE, CH_VOICE, CH_COUNT };
 
 void snd_bgm(IP *t, int number, int fadeFrames);
 void snd_bgm_stop(IP *t, int fadeFrames);
@@ -134,7 +146,6 @@ void snd_se_stop(IP *t);
 void snd_voice(IP *t, const char *name);
 void snd_voice_stop(IP *t);
 bool snd_voice_playing(IP *t);
-void snd_sys(IP *t, int number);
 void snd_volumes(IP *t);
 
 #define IP_ANIM 64
@@ -148,9 +159,6 @@ typedef struct Obj {
     int x, y, alpha;
     bool vis;
     int mx, my, malpha;
-    bool moving;
-    int sx, sy, salpha;
-    u32 mstart, mdur;
 } Obj;
 
 enum { SP_L, SP_C, SP_R, SP_COUNT };
@@ -174,7 +182,7 @@ enum {
     W_QUIT,
 };
 
-enum { UI_NONE, UI_SAVE, UI_LOAD, UI_CONFIG, UI_MENU, UI_LOG, UI_EXIT, UI_TITLE_CONFIRM };
+enum { UI_NONE, UI_SAVE, UI_LOAD, UI_CONFIG, UI_LOG, UI_EXIT, UI_TITLE_CONFIRM };
 
 #define IP_VARS 1000
 #define IP_OBJS 16
@@ -203,18 +211,11 @@ typedef struct VListItem {
     char *img;
 } VListItem;
 
-typedef struct ConfigItem {
-    char *menu, *item;
-    int x, y, w, h, bx, by;
-} ConfigItem;
-
 struct IP {
     char *gameDir, *saveDir;
     FILE *log;
     char problem[512];
     char *title;
-    char *brand;
-    long long startTime;
     Store store;
     int W, H;
     u32 *screen;
@@ -239,8 +240,6 @@ struct IP {
     int pc;
     int wait;
     u32 waitUntil;
-    bool waitSkippable;
-    int depth;
 
     i32 vf[IP_VARS], vw[IP_VARS];
     u32 clk;
@@ -252,7 +251,6 @@ struct IP {
     Sprite spr[SP_COUNT];
     Obj obj[IP_OBJS];
     Image *clickMap;
-    char clickName[96];
     int layerMode;
     Image *work;
     Image *workBg;
@@ -304,7 +302,7 @@ struct IP {
 
     int uiMode;
     UI *ui;
-    int textSpeed, autoSpeed;
+    int textSpeed;
     int speedSlider, autoSlider;
     bool skipUnread, voiceWait, inGame;
     int volBgm, volSe, volVoice;
@@ -312,19 +310,16 @@ struct IP {
     char sceneName[128];
     VListItem vlist[256];
     int vlistCount;
-    ConfigItem config[96];
-    int configCount;
 
     int mx, my;
     bool lDown, rDown;
     bool click, rclick;
     int wheel;
-    bool keyDown[256], keyPress[256];
+    bool keyDown[256];
 
     Mixer *mixer;
     int audioRate;
     int bgmNumber;
-    u32 rng;
 };
 
 void gfx_init(IP *t);
@@ -340,7 +335,6 @@ bool gfx_move_sprite(IP *t, int from, int toward);
 bool gfx_moving(IP *t);
 int gfx_slot_x(int slot);
 void gfx_update(IP *t);
-u32 gfx_click_at(IP *t, int x, int y);
 void blit(u32 *dst, int dw, int dh, const Image *im, int dx, int dy, int alpha);
 void blit_part(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int w, int h, int dx, int dy, int alpha);
 void fill_rect(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 rgba);
@@ -364,16 +358,16 @@ void msg_update(IP *t);
 void msg_reveal(IP *t);
 int msg_button_at(IP *t, int x, int y);
 void msg_reset(void);
+void log_clear(IP *t);
 void choice_update(IP *t);
 void choice_draw(IP *t);
 
-void ui_init(IP *t);
 void ui_free(IP *t);
 void ui_update(IP *t);
 void ui_draw(IP *t);
 void ui_open(IP *t, int mode);
-bool ui_window_update(IP *t);
-void ui_window_draw(IP *t);
+u32 rgb_at(const Image *m, int x, int y);
+bool find_rect(const Image *a, u32 rgb, int y0, int y1, Rect *r);
 
 typedef struct SlotInfo {
     char scene[128];
@@ -391,7 +385,7 @@ void cg_mark(IP *t, const char *name);
 bool scene_seen(IP *t, int n);
 void scene_mark(IP *t, int n);
 bool frame_rect(Image *im, int frames, int k, int *x, int *y, int *w, int *h);
-bool anim_pos(IP *t, const Obj *o, int *x, int *y);
+bool anim_pos(const Obj *o, int *x, int *y);
 void viewer_open(IP *t, int page, int slot);
 void viewer_next(IP *t);
 void load_system(IP *t);

@@ -1,7 +1,7 @@
 #include "audio.h"
+#include "archive.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -21,7 +21,6 @@ float loudness(float level) {
     return level <= 0 ? 0 : std::pow(std::min(level, 1.0f), kExponent);
 }
 
-uint32_t rd32(const uint8_t *p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
 uint16_t rd16(const uint8_t *p) { uint16_t v; std::memcpy(&v, p, 2); return v; }
 }  // namespace
 
@@ -112,10 +111,8 @@ struct Audio::Player {
     int64_t panLen = 0, panPos = 0;
     int loops = 1;                // 0 forever
     int played = 0;
-    int64_t loopStart = 0, loopEnd = 0;
     int64_t pos = 0;              // frames of the source played
     int group = 0;
-    std::vector<float> buf;
     double frac = 0;              // resampling position between source frames
     float prev[2] = {0, 0}, cur[2] = {0, 0};
     bool primed = false;
@@ -125,9 +122,6 @@ struct Audio::Player {
         double step = double(dec->rate) / kRate;
         while (!primed || frac >= 1.0) {
             float f[16];
-            if (loopEnd > 0 && pos >= loopEnd) {
-                if (!loopAgain()) return false;
-            }
             int n = dec->read(f, 1);
             if (n <= 0) {
                 if (!loopAgain()) return false;
@@ -151,8 +145,8 @@ struct Audio::Player {
     bool loopAgain() {
         played++;
         if (loops != 0 && played >= loops) return false;
-        dec->seek(loopStart);
-        pos = loopStart;
+        dec->seek(0);
+        pos = 0;
         return true;
     }
 };
@@ -209,10 +203,8 @@ void Audio::retire(int h) {
     if (it->second->paused) players_.erase(it);
     else it->second->retired = true;
 }
-void Audio::stop(int h) { WITH(h); it->second->playing = false; }
 void Audio::pause(int h, bool v) { WITH(h); it->second->paused = v; }
 bool Audio::playing(int h) { WITH(h) false; return it->second->playing; }
-bool Audio::paused(int h) { WITH(h) false; return it->second->paused; }
 void Audio::fade(int h, int ms, int volume, bool stop) {
     WITH(h);
     auto &p = *it->second;
@@ -229,8 +221,6 @@ void Audio::fade(int h, int ms, int volume, bool stop) {
     p.fadePos = 0;
     p.fadeStop = stop;
 }
-bool Audio::fading(int h) { WITH(h) false; return it->second->fadeLen > 0 && it->second->playing; }
-void Audio::stopFade(int h) { WITH(h); it->second->fadeLen = 0; }
 void Audio::setPan(int h, int pan, int ms) {
     WITH(h);
     auto &p = *it->second;
@@ -246,10 +236,6 @@ void Audio::setPan(int h, int pan, int ms) {
     p.panPos = 0;
 }
 void Audio::setLoops(int h, int count) { WITH(h); it->second->loops = std::max(0, count); }
-int Audio::loops(int h) { WITH(h) 0; return it->second->loops; }
-void Audio::setLoopPoints(int h, int64_t s, int64_t e) { WITH(h); it->second->loopStart = s; it->second->loopEnd = e; }
-int64_t Audio::positionSamples(int h) { WITH(h) 0; return it->second->pos; }
-int64_t Audio::lengthSamples(int h) { WITH(h) 0; return it->second->dec->length; }
 int64_t Audio::positionMs(int h) { WITH(h) 0; return it->second->pos * 1000 / std::max(1, it->second->dec->rate); }
 int64_t Audio::lengthMs(int h) { WITH(h) 0; return it->second->dec->length * 1000 / std::max(1, it->second->dec->rate); }
 void Audio::seekMs(int h, int64_t ms) {
@@ -269,25 +255,15 @@ void Audio::setStream(std::function<int(float *, int)> read, int group, int volu
     streamGroup_ = group;
     streamVolume_ = std::clamp(volume, 0, 100) / 100.0f;
 }
-void Audio::setStreamVolume(int volume) {
-    std::lock_guard<std::mutex> lock(mu_);
-    streamVolume_ = std::clamp(volume, 0, 100) / 100.0f;
-}
 void Audio::clearStream() {
     std::lock_guard<std::mutex> lock(mu_);
     stream_ = nullptr;
 }
 
-Audio::Timing Audio::takeTiming() { return {slow_.exchange(0), longestUs_.exchange(0)}; }
-
 void Audio::render(float *out, int frames) {
-    auto began = std::chrono::steady_clock::now();
     std::memset(out, 0, sizeof(float) * 2 * frames);
     renderMix(out, frames);
     if (mute_) std::memset(out, 0, sizeof(float) * 2 * frames);
-    int us = int(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count());
-    if (us > int(int64_t(frames) * 500000 / kRate)) slow_++;
-    if (us > longestUs_.load()) longestUs_ = us;
 }
 
 void Audio::renderMix(float *out, int frames) {

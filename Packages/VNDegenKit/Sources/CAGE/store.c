@@ -1,4 +1,5 @@
 #include "age.h"
+#include "ag_casepath.h"
 
 #include <dirent.h>
 #include <strings.h>
@@ -38,7 +39,7 @@ static int cmp_name(const void *a, const void *b) { return strcasecmp(*(char *co
 static char **list_dir(const char *dir, int *count) {
     char real[2048];
     *count = 0;
-    if (ag_path_resolve(dir, real, sizeof real) <= 0) return NULL;
+    if (ag_casepath_resolve(dir, real, sizeof real) <= 0) return NULL;
     DIR *d = opendir(real);
     if (!d) return NULL;
     char **names = NULL;
@@ -197,20 +198,18 @@ const CatEntry *store_entry(Store *s, u32 id) {
     return &c->e[i];
 }
 
-static u8 *read_path(const char *path, size_t *size) { return ag_read_file(path, size); }
-
 static u8 *read_loose(Store *s, const char *name, size_t *size) {
     const char *hit = s->patchCount ? find_name(s->patchNames, s->patchCount, name) : NULL;
     if (hit) {
         char *p = ag_fmt("%s/patch/%s", s->dir, hit);
-        u8 *d = read_path(p, size);
+        u8 *d = ag_read_file(p, size);
         free(p);
         if (d) return d;
     }
     hit = s->looseCount ? find_name(s->looseNames, s->looseCount, name) : NULL;
     if (hit) {
         char *p = ag_fmt("%s/%s", s->dir, hit);
-        u8 *d = read_path(p, size);
+        u8 *d = ag_read_file(p, size);
         free(p);
         if (d) return d;
     }
@@ -222,7 +221,7 @@ static u8 *read_archived(Store *s, Catalog *c, const CatEntry *e, size_t *size) 
     if (!c->files[e->arc]) {
         char *p = ag_fmt("%s/%s", s->dir, c->arcs[e->arc]);
         char real[2048];
-        if (ag_path_resolve(p, real, sizeof real) > 0) c->files[e->arc] = fopen(real, "rb");
+        if (ag_casepath_resolve(p, real, sizeof real) > 0) c->files[e->arc] = fopen(real, "rb");
         free(p);
         if (!c->files[e->arc]) return NULL;
     }

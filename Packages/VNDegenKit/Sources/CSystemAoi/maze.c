@@ -58,8 +58,6 @@ static int rule(const SA *s, int id, int col) {
     return 0;
 }
 
-static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 void sa_maze_reset(SA *s) {
     memset(&s->maze, 0, sizeof s->maze);
     s->vm.c[C_MAZE_FLOORS] = 2;
@@ -126,10 +124,10 @@ static int mark_of(int v) {
 void sa_maze_update(SA *s) {
     Maze *m = &s->maze;
     sa_town_derive(&s->town, &s->vm);
-    m->floors = clamp(s->vm.c[C_MAZE_FLOORS], 1, MAZE_FLOORS);
+    m->floors = clampi(s->vm.c[C_MAZE_FLOORS], 1, MAZE_FLOORS);
     for (int k = 0; k < MAZE_FLOORS; k++) {
         int most = rule(s, RULE_MAX_SIZE, k + 2);
-        s->mazeView.size[k] = clamp(s->vm.c[C_MAZE_SIZE + k], 1, most > 0 ? most : MAZE_SIZES);
+        s->mazeView.size[k] = clampi(s->vm.c[C_MAZE_SIZE + k], 1, most > 0 ? most : MAZE_SIZES);
     }
     m->intruders = s->vm.c[C_MAZE_INTRUDERS];
     m->food = s->vm.c[C_MAZE_FOOD];
@@ -249,24 +247,18 @@ static int pick(SA *s, const int *weight, int count) {
     return -1;
 }
 
-static int holder_lead(const SA *s, int post) {
+static int holder_stat(const SA *s, int post, bool wantGov) {
     int gov, lead;
     post_stats(s, post, &gov, &lead);
-    return s->party.post[post] && sa_maze_post_open(&s->maze, &s->vm, post) ? lead : -1;
-}
-
-static int holder_gov(const SA *s, int post) {
-    int gov, lead;
-    post_stats(s, post, &gov, &lead);
-    return s->party.post[post] && sa_maze_post_open(&s->maze, &s->vm, post) ? gov : -1;
+    return s->party.post[post] && sa_maze_post_open(&s->maze, &s->vm, post) ? (wantGov ? gov : lead) : -1;
 }
 
 enum { KIND_BATTLE, KIND_TRAP, KIND_CHEST, KIND_LOST, KINDS };
 
 static void resolve(SA *s, int floor, int left, int *e) {
     const Maze *m = &s->maze;
-    int head = holder_lead(s, POST_FLOOR1 + floor), chief = holder_lead(s, POST_HEAD), deputy = holder_lead(s, POST_DEPUTY);
-    int raid = holder_lead(s, POST_RAID), support = holder_lead(s, POST_SUPPORT);
+    int head = holder_stat(s, POST_FLOOR1 + floor, false), chief = holder_stat(s, POST_HEAD, false), deputy = holder_stat(s, POST_DEPUTY, false);
+    int raid = holder_stat(s, POST_RAID, false), support = holder_stat(s, POST_SUPPORT, false);
     int w[KINDS] = {20 * m->townGuard + (head >= 0 ? 18 * head : 0), 20 * m->townTrap + (chief >= 0 ? 300 : 0) + (deputy >= 0 ? 300 : 0),
                     20 * m->townChest + (chief >= 0 ? 200 : 0) + (deputy >= 0 ? 200 : 0),
                     (chief >= 0 ? 180 + 4 * chief : 0) + (head >= 0 ? 15 * head : 0)};
@@ -294,7 +286,7 @@ static void resolve(SA *s, int floor, int left, int *e) {
         id = ids[i < 0 ? 3 : i];
     } else if (kind == KIND_CHEST) {
         static const int ids[] = {300, 301, 302, 303, 304, 305, 306, 307, 308};
-        int govChief = holder_gov(s, POST_HEAD), govDeputy = holder_gov(s, POST_DEPUTY);
+        int govChief = holder_stat(s, POST_HEAD, true), govDeputy = holder_stat(s, POST_DEPUTY, true);
         int cw[9] = {3 * m->townChest, chief >= 0 ? 30 + govChief : 0, deputy >= 0 ? 30 + govDeputy : 0, 10, chief < 0 ? 30 : 0, 10, chief < 0 ? 30 : 0, 10, chief < 0 ? 30 : 0};
         int i = pick(s, cw, 9);
         id = ids[i < 0 ? 3 : i];
@@ -459,8 +451,6 @@ static void place_holders(SA *s) {
             continue;
         }
         v->holder[i] = sa_sheet_strip(sheet, &sh, HOLDER_SCALE_PERCENT, holderMotion[m].steps, &v->holderFrames[i]);
-        v->holderCols[i] = v->holderFrames[i];
-        v->holderRows[i] = 1;
         sa_image_free(sheet);
         int floors = s->maze.floors > 0 ? s->maze.floors : 1;
         int k = post >= POST_FLOOR1 && post < POST_FLOOR1 + MAZE_FLOORS ? post - POST_FLOOR1 : (int)(sa_vm_random(&s->vm) % (u32)floors);
@@ -475,10 +465,10 @@ static void draw_holders(SA *s, u32 *fb) {
     MazeView *v = &s->mazeView;
     for (int i = 0; i < HOLDERS; i++) {
         const Image *h = v->holder[i];
-        if (!h) continue;
-        int cols = v->holderCols[i], fw = h->w / cols, fh = h->h / v->holderRows[i];
-        int frame = v->holderFrames[i] > 0 ? (int)(v->ms / HOLDER_FRAME_MS + (u32)i * 7) % v->holderFrames[i] : 0;
-        sa_blit_rect(fb, h, frame % cols * fw, frame / cols * fh, fw, fh, v->holderX[i] - fw / 2, floorAt[v->holderFloor[i]].y + HOLDER_FEET - fh / 2);
+        if (!h || v->holderFrames[i] <= 0) continue;
+        int fw = h->w / v->holderFrames[i], fh = h->h;
+        int frame = (int)(v->ms / HOLDER_FRAME_MS + (u32)i * 7) % v->holderFrames[i];
+        sa_blit_rect(fb, h, frame * fw, 0, fw, fh, v->holderX[i] - fw / 2, floorAt[v->holderFloor[i]].y + HOLDER_FEET - fh / 2);
     }
 }
 
@@ -489,14 +479,12 @@ void sa_maze_open(SA *s) {
     s->dirty = true;
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int hit(SA *s, int x, int y) {
     int w = sa_town_role_window_hit(&s->town, &s->vm, x, y);
     if (w >= 0) return -w - 10;
-    if (in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
+    if (sa_in(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) return HOVER_BACK;
     for (int i = 0; i < 2; i++)
-        if (in(x, y, TAB_X + i * TAB_DX, TAB_Y, TAB_W, TAB_H)) return HOVER_TAB + i;
+        if (sa_in(x, y, TAB_X + i * TAB_DX, TAB_Y, TAB_W, TAB_H)) return HOVER_TAB + i;
     return 0;
 }
 

@@ -30,7 +30,7 @@ static EX *make_ex(void) {
     e->msg.tempA = 255;
     e->audioRate = 44100;
     e->mixer = mixer_new(e->audioRate);
-    e->volMaster = e->volBgm = e->volSe = e->volVoice = e->volEnv = e->volLoop = e->volUi = 100;
+    e->volBgm = e->volSe = e->volVoice = e->volEnv = e->volLoop = e->volUi = 100;
     e->gameDir = ex_strdup(".");
     e->saveDir = ex_strdup(default_save_dir);
     return e;
@@ -53,7 +53,7 @@ static void setup_scene(EX *e) {
     Op op = {.op = 37, .nv = 5, .v = v};
     chara_enter(e, &op);
     view_prepare(e, "layer.500.create=0,20,30,100,100\n");
-    view_show(e, NULL);
+    view_show(e);
 }
 
 static void test_entry1_mode(bool useCtrl) {

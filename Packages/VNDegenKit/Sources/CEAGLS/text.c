@@ -107,8 +107,7 @@ static void put_outline(u32 *dst, int dw, int dh, Glyph *g, int ox, int oy) {
         }
 }
 
-int text_draw(EG *e, u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, int spacing, u32 color, bool outline) {
-    if (!font.ok) text_init(e);
+int text_draw(u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, int spacing, u32 color, bool outline) {
     if (!font.ok) return x;
     float sc = stbtt_ScaleForMappingEmToPixels(&font.info, (float)size);
     int ascent, descent, gap;

@@ -116,23 +116,16 @@ bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size) {
             memset(ly, 0, sizeof *ly);
             snprintf(ly->name, sizeof ly->name, "%s", parts[0]);
             ly->parent = sp ? stack[sp - 1] : -1;
-            ly->diffuse = 0xffffffff;
             if (l.p < l.end && *l.p == '{') {
                 l.p++;
                 if (sp < 64) stack[sp++] = m->count;
             }
             m->count++;
-        } else if (!strcmp(word, "Attribute")) {
-            if (!strcmp(parts[0], "BackFace")) m->backFace = true;
         } else if (!cur) {
             continue;
         } else if (!strcmp(word, "Switch")) {
             cur->sw = atoi(parts[0]);
         } else if (!strcmp(word, "Material") && n >= 5) {
-            cur->diffuse = color(parts[0]);
-            cur->ambient = color(parts[1]);
-            cur->power = strtof(parts[2], NULL);
-            cur->specular = color(parts[3]);
             cur->emissive = color(parts[4]);
         } else if (!strcmp(word, "Stage")) {
             for (int i = 1; i < n; i++)
@@ -142,9 +135,6 @@ bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size) {
         } else if (!strcmp(word, "Translate") && n >= 3) {
             for (int i = 0; i < 3; i++) cur->translate[i] = strtof(parts[i], NULL);
             cur->hasTranslate = true;
-        } else if (!strcmp(word, "Range") && n >= 3) {
-            for (int i = 0; i < 3; i++) cur->range[i] = atoi(parts[i]);
-            cur->hasRange = true;
         } else if (!strcmp(word, "Face") && n >= 3) {
             if (cur->tcount == cur->tcap) {
                 cur->tcap = cur->tcap ? cur->tcap * 2 : 64;

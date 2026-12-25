@@ -15,21 +15,13 @@ struct LogPhase {
     int rows[16][2];
 };
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static void log_btn(BX *b, const char *key, LogBtn *bt) {
     memset(bt, 0, sizeof *bt);
     const char *v = bx_cfg_get(&b->cfg, "log screen", key);
     if (!v) return;
     char name[64], f[64];
     bx_cfg_field(v, 0, name, sizeof name);
-    bt->img = own(b, name);
+    bt->img = bx_image_copy(b, name);
     bt->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
     if (bt->frames < 1) bt->frames = 1;
     bt->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
@@ -70,9 +62,9 @@ bool bx_log_open(BX *b) {
     log_btn(b, "bar", &l->bar);
     log_btn(b, "up button", &l->up);
     log_btn(b, "down button", &l->down);
-    l->icon = own(b, bx_cfg_get(&b->cfg, "log screen", "voice icon"));
-    l->base = own(b, bx_cfg_get(&b->cfg, "log screen", "base"));
-    l->frame = own(b, bx_cfg_get(&b->cfg, "log screen", "voice frame"));
+    l->icon = bx_image_copy(b, bx_cfg_get(&b->cfg, "log screen", "voice icon"));
+    l->base = bx_image_copy(b, bx_cfg_get(&b->cfg, "log screen", "base"));
+    l->frame = bx_image_copy(b, bx_cfg_get(&b->cfg, "log screen", "voice frame"));
     l->top = max_top(b, l);
     l->hoverEntry = -1;
     b->phaseBack = b->phase;

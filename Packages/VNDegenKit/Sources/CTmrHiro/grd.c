@@ -18,13 +18,6 @@ void image_free(Image *im) {
     free(im);
 }
 
-Image *image_copy(const Image *im) {
-    Image *c = image_new(im->cw, im->ch, im->x, im->y, im->w, im->h);
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    c->opaque = im->opaque;
-    return c;
-}
-
 typedef struct Bits {
     const u8 *p, *end;
     u32 cur;

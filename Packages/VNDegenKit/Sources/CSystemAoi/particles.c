@@ -23,7 +23,7 @@ void sa_fx_load(DunFx *fx, Vfs *vfs, const char *def) {
     if (!sa_def_string(def, "type", type, sizeof type) || !sa_def_string(def, "File", file, sizeof file)) return;
     size_t n;
     u8 *data = sa_vfs_read(vfs, file, &n);
-    fx->tex = data ? sa_bmp_decode_alpha(data, n) : NULL;
+    fx->tex = data ? sa_bmp_decode(data, n, true) : NULL;
     free(data);
     if (!fx->tex) return;
     fx->rng = 0x2545f491u;

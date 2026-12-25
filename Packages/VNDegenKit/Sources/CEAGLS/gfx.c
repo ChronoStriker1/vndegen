@@ -1,15 +1,5 @@
 #include "eagls.h"
 
-static inline u32 blend_px(u32 d, u32 s, u32 a) {
-    if (a >= 255) return s | 0xff000000u;
-    if (!a) return d;
-    u32 ia = 255 - a;
-    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
-    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
-    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
-    return r | g << 8 | b << 16 | 0xff000000u;
-}
-
 void fill_rect(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 rgba) {
     u32 a = rgba >> 24;
     for (int j = y < 0 ? 0 : y; j < y + h && j < dh; j++)
@@ -190,7 +180,7 @@ void gfx_transition(EG *e, int effect, const char *mask, int ms, bool reverse) {
     else memcpy(e->from, e->shown, sizeof(u32) * (size_t)e->W * (size_t)e->H);
     image_free(e->transMask);
     e->transMask = NULL;
-    bool skip = e->skipMode || e->keyDown[0x11] || !e->effects;
+    bool skip = e->keyDown[0x11] || !e->effects;
     if (effect == 0 || ms <= 0 || skip) {
         e->transActive = false;
         gfx_present(e);

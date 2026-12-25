@@ -579,7 +579,7 @@ void an_define_free(Define *def) {
 
 const char *an_define_sprite(const Define *def, const char *name) {
     for (int i = 0; i < def->spriteCount; i++)
-        if (an_ieq(def->sprites[i].name, name)) return def->sprites[i].file;
+        if (!strcasecmp(def->sprites[i].name, name)) return def->sprites[i].file;
     return NULL;
 }
 
@@ -659,7 +659,7 @@ const PackEntry *an_pack_find(const Pack *p, const char *name) {
     if (!p->hashSize) return NULL;
     u32 h = an_hash(name) & (u32)(p->hashSize - 1);
     for (int i; (i = p->hash[h]) >= 0; h = (h + 1) & (u32)(p->hashSize - 1))
-        if (an_ieq(p->e[i].name, name)) return &p->e[i];
+        if (!strcasecmp(p->e[i].name, name)) return &p->e[i];
     return NULL;
 }
 

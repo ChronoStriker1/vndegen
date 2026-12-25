@@ -157,10 +157,8 @@ bool bx_hit_mask(const Image *im, int h) {
 
 static bool mbtn_load(BX *b, MBtn *t, const char *name, int frames, int x, int y) {
     memset(t, 0, sizeof *t);
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return false;
-    t->img = bx_image_new(im->w, im->h);
-    memcpy(t->img->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
+    t->img = bx_image_copy(b, name);
+    if (!t->img) return false;
     t->frames = clampi(frames, 1, 16);
     t->skip = t->frames > 2 && bx_hit_mask(t->img, t->img->h / t->frames) ? 1 : 0;
     t->x = x;

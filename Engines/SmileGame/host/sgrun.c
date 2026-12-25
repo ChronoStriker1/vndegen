@@ -60,7 +60,11 @@ int main(int argc, char **argv) {
             const uint32_t *px = vnsmilegame_pixels(g, &w, &h);
             char path[1400];
             snprintf(path, sizeof path, "%s/%s.png", argv[2], name);
-            write_png(path, px, w, h, 1, 1);
+            if (!write_png(path, px, w, h, 1, 1)) {
+                fprintf(stderr, "can't write %s\n", path);
+                vnsmilegame_close(g);
+                return 1;
+            }
             printf("shot %s scene %s\n", path, vnsmilegame_scene(g));
         } else {
             fprintf(stderr, "unknown command %s\n", c);

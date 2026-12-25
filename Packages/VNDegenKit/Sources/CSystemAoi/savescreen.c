@@ -98,8 +98,7 @@ enum {
     ART_OK,
     ART_CANCEL,
     ART_TAB0,
-    ART_ROW0 = ART_TAB0 + 20,
-    ART_COUNT = ART_ROW0 + 20
+    ART_ROW0 = ART_TAB0 + 20
 };
 
 void sa_savescreen_init(SaveScreen *v, Vfs *vfs) {
@@ -167,18 +166,10 @@ void sa_autosave_at(SA *s, int level) {
     sa_save_write(s, SAVE_SLOTS + count % SAVE_AUTOS, count);
 }
 
-void sa_autosave(SA *s) { sa_autosave_at(s, AUTOSAVE_TRAVEL); }
-
 static u32 full_width(u32 cp) {
     if (cp == ' ') return 0x3000;
     if (cp > ' ' && cp < 0x7f) return cp + 0xfee0;
     return cp;
-}
-
-static int utf8_chars(const char *t) {
-    int n = 0;
-    for (u32 cp; *t; n++) t += sa_utf8_decode(t, &cp);
-    return n;
 }
 
 void sa_save_comment_put(const SA *s, u8 *img) {
@@ -205,7 +196,7 @@ void sa_savescreen_text(SA *s, const char *utf8) {
     SaveScreen *v = &s->saves;
     if (s->mode != MODE_SAVES || v->ask != ASK_COMMENT) return;
     size_t len = strlen(v->comment);
-    int n = utf8_chars(v->comment);
+    int n = sa_utf8_len(v->comment);
     for (const char *t = utf8; *t && n < COMMENT_CHARS;) {
         u32 cp;
         t += sa_utf8_decode(t, &cp);
@@ -248,8 +239,6 @@ static void cells(u32 *fb, const char *t, int x, int y, int size, int pitch, u32
     }
 }
 
-static bool in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
-
 static int row_x(int i) { return i < 5 ? ROW_X0 : ROW_X1; }
 
 static int row_y(int i) { return ROW_Y + i % 5 * ROW_DY; }
@@ -262,18 +251,18 @@ static int hit(SA *s, int x, int y) {
     SaveScreen *v = &s->saves;
     if (v->ask != ASK_NONE) {
         int by = v->ask == ASK_COMMENT ? OK_Y : YES_Y;
-        if (in(x, y, YES_X, by, YES_W, YES_H)) return HOVER_YES;
-        if (in(x, y, NO_X, by, YES_W, YES_H)) return HOVER_NO;
+        if (sa_in(x, y, YES_X, by, YES_W, YES_H)) return HOVER_YES;
+        if (sa_in(x, y, NO_X, by, YES_W, YES_H)) return HOVER_NO;
         return -1;
     }
-    if (in(x, y, BACK_X, BAR_Y, BACK_W, TAB_H)) return HOVER_BACK;
-    if (has_action(v) && in(x, y, ACTION_X, BUTTON_Y, ACTION_W, BUTTON_H)) return HOVER_ACTION;
-    if (can_delete(v) && in(x, y, DEL_X, BUTTON_Y, DEL_W, BUTTON_H)) return HOVER_DEL;
-    if (!v->saving && v->autoLatest >= 0 && in(x, y, AUTO_X, AUTO_Y, 252, 355)) return HOVER_AUTO;
+    if (sa_in(x, y, BACK_X, BAR_Y, BACK_W, TAB_H)) return HOVER_BACK;
+    if (has_action(v) && sa_in(x, y, ACTION_X, BUTTON_Y, ACTION_W, BUTTON_H)) return HOVER_ACTION;
+    if (can_delete(v) && sa_in(x, y, DEL_X, BUTTON_Y, DEL_W, BUTTON_H)) return HOVER_DEL;
+    if (!v->saving && v->autoLatest >= 0 && sa_in(x, y, AUTO_X, AUTO_Y, 252, 355)) return HOVER_AUTO;
     for (int i = 0; i < 10; i++)
-        if (in(x, y, TAB_X + i * TAB_DX, BAR_Y, TAB_W, TAB_H)) return HOVER_TAB + i;
+        if (sa_in(x, y, TAB_X + i * TAB_DX, BAR_Y, TAB_W, TAB_H)) return HOVER_TAB + i;
     for (int i = 0; i < SLOTS_PER_PAGE; i++)
-        if (in(x, y, row_x(i), row_y(i), ROW_W, ROW_H)) return HOVER_ROW + i;
+        if (sa_in(x, y, row_x(i), row_y(i), ROW_W, ROW_H)) return HOVER_ROW + i;
     return -1;
 }
 
@@ -312,7 +301,7 @@ static void draw_row(SA *s, u32 *fb, int i) {
     right(fb, t, x + COUNT_RIGHT, y + ROW_TEXT_Y, color);
     text(fb, m->place[0], x + ROW_TEXT_X + 30, y + ROW_TEXT_Y + ROW_LINE, color);
     if (m->comment[0])
-        cells(fb, m->comment, x + ROW_TEXT_X + 30 + (utf8_chars(m->place[0]) + 1) * ROW_COMMENT_PITCH, y + ROW_TEXT_Y + ROW_LINE, TEXT,
+        cells(fb, m->comment, x + ROW_TEXT_X + 30 + (sa_utf8_len(m->place[0]) + 1) * ROW_COMMENT_PITCH, y + ROW_TEXT_Y + ROW_LINE, TEXT,
               ROW_COMMENT_PITCH, color, 0x000000);
 }
 
@@ -453,7 +442,7 @@ static void draw(SA *s) {
         sa_font_set_spacing(0);
         cells(fb, v->comment, CARET_X, COMMENT_TEXT_Y, COMMENT_SIZE, COMMENT_SIZE, 0xffffff, 0xffffffffu);
         sa_font_set_spacing(1);
-        sa_fill(fb, CARET_X + utf8_chars(v->comment) * COMMENT_SIZE, CARET_Y, 2, CARET_H, 0xffffffffu);
+        sa_fill(fb, CARET_X + sa_utf8_len(v->comment) * COMMENT_SIZE, CARET_Y, 2, CARET_H, 0xffffffffu);
         button(v, fb, ART_OK, HOVER_YES, YES_X, OK_Y, YES_W, YES_H);
         button(v, fb, ART_CANCEL, HOVER_NO, NO_X, OK_Y, YES_W, YES_H);
         return;

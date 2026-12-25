@@ -11,14 +11,10 @@
 #include <cstring>
 #include <fstream>
 
+#include "sjis.h"
+
 namespace neko {
 namespace {
-
-uint32_t rd32(const uint8_t *p) {
-    uint32_t v;
-    std::memcpy(&v, p, 4);
-    return v;
-}
 
 // Lowers ASCII only, walking CP932 pairs: a trail byte can look like an upper-case letter or a backslash.
 std::string lower(std::string s) {
@@ -26,7 +22,7 @@ std::string lower(std::string s) {
     for (auto &c : s) {
         auto u = static_cast<unsigned char>(c);
         if (lead) { lead = false; continue; }
-        if ((u >= 0x81 && u <= 0x9F) || (u >= 0xE0 && u <= 0xFC)) { lead = true; continue; }
+        if (sjis::isLeadByte(u)) { lead = true; continue; }
         if (u >= 'A' && u <= 'Z') c = char(u + 32);
     }
     return s;
@@ -37,7 +33,7 @@ bool hasFolder(const std::string &name) {
     for (char c : name) {
         auto u = static_cast<unsigned char>(c);
         if (lead) { lead = false; continue; }
-        if ((u >= 0x81 && u <= 0x9F) || (u >= 0xE0 && u <= 0xFC)) { lead = true; continue; }
+        if (sjis::isLeadByte(u)) { lead = true; continue; }
         if (c == '\\' || c == '/') return true;
     }
     return false;
@@ -80,7 +76,7 @@ std::string normalizedPath(std::string path) {
         bool isSeparator = false;
         if (lead) {
             lead = false;
-        } else if ((u >= 0x81 && u <= 0x9F) || (u >= 0xE0 && u <= 0xFC)) {
+        } else if (sjis::isLeadByte(u)) {
             lead = true;
         } else {
             if (c == '/') c = '\\';

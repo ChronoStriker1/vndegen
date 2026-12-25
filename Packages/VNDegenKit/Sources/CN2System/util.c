@@ -123,7 +123,7 @@ static int sjis_index(u8 lead, u8 trail) {
     return slot * 189 + (trail - 0x40);
 }
 
-static void put_utf8(Buf *b, u32 cp) {
+void put_utf8(Buf *b, u32 cp) {
     u8 t[4];
     int n;
     if (cp < 0x80) { t[0] = (u8)cp; n = 1; }

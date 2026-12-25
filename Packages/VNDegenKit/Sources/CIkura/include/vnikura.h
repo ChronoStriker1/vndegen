@@ -36,7 +36,6 @@ void vnikura_wheel(VNIkura *ip, int notches);
 
 void vnikura_audio(VNIkura *ip, float *out, int frames);
 void vnikura_set_paused(VNIkura *ip, bool paused);
-void vnikura_request_quit(VNIkura *ip);
 
 const char *vnikura_title(VNIkura *ip);
 const char *vnikura_problem(VNIkura *ip);

@@ -7,16 +7,6 @@
 
 namespace vnns {
 
-static uint32_t parseColor(std::string_view s) {
-    if (!s.empty() && s[0] == '#') s.remove_prefix(1);
-    unsigned v = 0;
-    for (size_t i = 0; i < 6 && i < s.size(); i++) {
-        char c = s[i];
-        v = v << 4 | unsigned(isdigit(uint8_t(c)) ? c - '0' : (tolower(c) - 'a' + 10) & 15);
-    }
-    return rgba(int(v >> 16 & 255), int(v >> 8 & 255), int(v & 255));
-}
-
 ImageRef Engine::loadFileImage(const std::string &file, bool *hasAlpha) {
     std::string key = normalizePath(file);
     if (auto it = imageCache_.find(key); it != imageCache_.end()) {
@@ -34,7 +24,7 @@ ImageRef Engine::loadFileImage(const std::string &file, bool *hasAlpha) {
         if (p != std::string::npos) h = atoi(key.c_str() + p + 1);
         std::vector<uint32_t> colors;
         for (size_t k = key.find('#'); k != std::string::npos; k = key.find('#', k + 1))
-            colors.push_back(parseColor(key.substr(k)));
+            colors.push_back(parseHexColor(key.substr(k)));
         if (w <= 0 || h <= 0 || colors.empty()) return nullptr;
         img = Image(w, h);
         for (size_t c = 0; c < colors.size(); c++) {
@@ -120,7 +110,7 @@ bool Engine::loadImage(const std::string &tag, LoadedImage &out) {
                 p = end == std::string::npos ? tag.size() : end;
             } else if (m == '#') {
                 mode = "#";
-                keyColor = parseColor(tag.substr(p));
+                keyColor = parseHexColor(tag.substr(p));
                 keyByColor = true;
                 p = std::min(tag.size(), p + 7);
             } else if (m == '!') {
@@ -224,27 +214,22 @@ Sprite *Engine::spriteRef(int n) {
 
 // ---- effects ----
 
-bool Engine::readEffectArgs(Effect &e) {
-    // ",n" names a defined effect; ",type,duration[,mask]" gives one directly.
-    if (!readComma()) {
-        e = Effect{1, 0, ""};
-        return false;
-    }
+void Engine::readEffectSpec(Effect &e) {
     int n = readInt();
     if (readComma()) {
         e.type = n;
         e.duration = readInt();
         e.mask.clear();
         if (readComma()) e.mask = readStr();
-        return true;
+        return;
     }
     if (n == 0) {
         e.type = 0;
-        return true;
+        return;
     }
     if (n == 1) {
         e = Effect{1, 0, ""};
-        return true;
+        return;
     }
     auto it = effects_.find(n);
     if (it == effects_.end()) {
@@ -253,6 +238,15 @@ bool Engine::readEffectArgs(Effect &e) {
     } else {
         e = it->second;
     }
+}
+
+bool Engine::readEffectArgs(Effect &e) {
+    // ",n" names a defined effect; ",type,duration[,mask]" gives one directly.
+    if (!readComma()) {
+        e = Effect{1, 0, ""};
+        return false;
+    }
+    readEffectSpec(e);
     return true;
 }
 
@@ -263,21 +257,10 @@ void Engine::commitScene() {
     if (bltState_ > 0 && --bltState_ == 0) clearBlt();
 }
 
-void Engine::printWithEffect(int effectNo) {
-    Effect e{1, 0, ""};
-    if (effectNo == 0) return;
-    if (effectNo != 1) {
-        auto it = effects_.find(effectNo);
-        if (it != effects_.end()) e = it->second;
-    }
-    printWithEffect(e);
-}
-
 void Engine::printWithEffect(const Effect &e) {
     if (e.type == 0) return;
     if (eraseOnEffect_ && windowShown_) {
         windowShown_ = false;
-        windowHiddenByEffect_ = true;
     }
     if (e.type == 1 || e.duration <= 0 || (effectCut_ && (skipMode_ || ctrlSkip()))) {
         commitScene();
@@ -410,13 +393,13 @@ void Engine::drawEffect(Image &out, double t) {
 
 // ---- compositing ----
 
-static void drawSprite(Image &out, const Sprite &s, int ox = 0, int oy = 0) {
+static void drawSprite(Image &out, const Sprite &s) {
     if (!s.loaded || !s.visible || !s.img.image) return;
     // Layer sprites ("*n") are drawn by Engine::renderScene.
     const Image &img = *s.img.image;
     int cw = s.img.cellWidth > 0 ? s.img.cellWidth : img.w;
     int cell = std::clamp(s.cell, 0, std::max(0, s.img.cells - 1));
-    blit(out, img, s.x + ox, s.y + oy, cell * cw, 0, cw, img.h, s.drawAlpha());
+    blit(out, img, s.x, s.y, cell * cw, 0, cw, img.h, s.drawAlpha());
 }
 
 void Engine::renderScene(const Scene &s, Image &out, bool withWindow) {
@@ -465,7 +448,7 @@ void Engine::renderScene(const Scene &s, Image &out, bool withWindow) {
         if (p.on) {
             // prnum draws its number in full-width digits, w x h per character.
             std::string digits = fullWidthDigits(std::to_string(p.value));
-            drawGlyphs(out, digits, p.x, p.y, p.w, p.h, 0, p.color, win_.bold, win_.shadow, 0, 0);
+            drawGlyphs(out, digits, p.x, p.y, p.w, p.h, 0, p.color, win_.bold, win_.shadow);
         }
     if (effectsOnScene) {
         for (uint32_t &p : out.px) {
@@ -558,7 +541,7 @@ void cmdBg(E &e, const std::string &) {
     } else if (low == "white") {
         e.scene_.bgColor = rgba(255, 255, 255);
     } else if (!s.empty() && s[0] == '#') {
-        e.scene_.bgColor = parseColor(s);
+        e.scene_.bgColor = parseHexColor(s);
     } else {
         LoadedImage img;
         if (e.loadBackground(s, img)) e.scene_.bg = img;
@@ -627,17 +610,7 @@ void cmdTal(E &e, const std::string &) {
 void cmdPrint(E &e, const std::string &) {
     e.skipSpaces();
     Effect ef{1, 0, ""};
-    int n = e.readInt();
-    if (e.readComma()) {
-        ef.type = n;
-        ef.duration = e.readInt();
-        if (e.readComma()) ef.mask = e.readStr();
-    } else if (n == 0) {
-        return;
-    } else if (n != 1) {
-        auto it = e.effects_.find(n);
-        if (it != e.effects_.end()) ef = it->second;
-    }
+    e.readEffectSpec(ef);
     e.printWithEffect(ef);
 }
 
@@ -788,7 +761,7 @@ void cmdMonocro(E &e, const std::string &) {
         e.scene_.monocro = false;
         return;
     }
-    e.scene_.monocroColor = parseColor(s);
+    e.scene_.monocroColor = parseHexColor(s);
     e.scene_.monocro = true;
 }
 
@@ -832,7 +805,7 @@ void cmdBar(E &e, const std::string &) {
     e.readComma();
     b.max = e.readInt();
     e.readComma();
-    b.color = parseColor(e.readStr());
+    b.color = parseHexColor(e.readStr());
     if (n >= 0 && n < int(e.scene_.bars.size())) e.scene_.bars[size_t(n)] = b;
 }
 
@@ -856,7 +829,7 @@ void cmdPrnum(E &e, const std::string &) {
     e.readComma();
     p.h = e.readInt();
     e.readComma();
-    p.color = parseColor(e.readStr());
+    p.color = parseHexColor(e.readStr());
     if (n >= 0 && n < int(e.scene_.prnums.size())) e.scene_.prnums[size_t(n)] = p;
 }
 

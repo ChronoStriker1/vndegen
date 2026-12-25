@@ -55,8 +55,6 @@ enum {
     TOGGLE_H = 18,
 };
 
-#define NO_EDGE 0xffffffffu
-
 #define FIXED_PREFIX "固定／"
 
 static const char *const iconOrder[] = {"斬", "打", "射", "無", "光", "闇", "火", "水", "土", "風", "雷", "回", "異"};
@@ -73,14 +71,7 @@ void sa_card_init(Card *c, Vfs *vfs) {
     c->desc = sa_load_image(vfs, "pun_b00.agf");
     c->detail = sa_load_image(vfs, "pun_a02.agf");
     c->toggle = sa_load_image(vfs, "pun_e00.agf");
-    Image *icons = sa_load_image(vfs, "pun_d00.agf");
-    if (icons) {
-        for (int i = 0; i < CARD_ICONS && (i + 1) * 20 <= icons->h; i++) {
-            c->icon[i] = sa_image_new(20, 20);
-            for (int y = 0; y < 20; y++) memcpy(c->icon[i]->px + (size_t)y * 20, icons->px + (size_t)(i * 20 + y) * icons->w, 20 * 4);
-        }
-        sa_image_free(icons);
-    }
+    c->icons = sa_load_image(vfs, "pun_d00.agf");
 }
 
 void sa_card_free(Card *c) {
@@ -91,13 +82,13 @@ void sa_card_free(Card *c) {
     sa_image_free(c->detail);
     sa_image_free(c->toggle);
     sa_image_free(c->portrait);
-    for (int i = 0; i < CARD_ICONS; i++) sa_image_free(c->icon[i]);
+    sa_image_free(c->icons);
     memset(c, 0, sizeof *c);
 }
 
 static void digits(const Card *c, u32 *fb, const char *s, int right, int y) { sa_draw_number(fb, c->digits, s, right, y, 0, CW, CH); }
 
-static void value(const Card *c, u32 *fb, int v, int right, int y) {
+void sa_card_value(const Card *c, u32 *fb, int v, int right, int y) {
     char s[16];
     snprintf(s, sizeof s, "%d", v);
     digits(c, fb, s, right, y);
@@ -109,11 +100,9 @@ static void signed_value(const Card *c, u32 *fb, int v, int right, int y) {
     sa_draw_number(fb, c->digits, t, right, y, v < 0 ? LOWER_ROW : RAISE_ROW, CW, CH);
 }
 
-static void pair(const Card *c, u32 *fb, int a, int b, int right, int y) {
+void sa_card_pair(const Card *c, u32 *fb, int a, int b, int right, int y) {
     char s[24];
     snprintf(s, sizeof s, "%d/%3d", a, b);
-    for (char *p = s; *p; p++)
-        if (*p == ' ') *p = '?';
     sa_draw_number(fb, c->digits, s, right, y, 0, CW, CH);
 }
 
@@ -121,7 +110,7 @@ static void text_right(u32 *fb, const char *t, int right, int y, int size) {
     sa_text_draw(fb, SA_W, SA_H, t, -1, right - sa_text_width(t, -1, size), y, size, 0x000000, NO_EDGE);
 }
 
-static int icon_of(const char *attribute) {
+int sa_card_icon(const char *attribute) {
     for (size_t i = 0; i < sizeof iconOrder / sizeof iconOrder[0]; i++)
         if (!strncmp(attribute, iconOrder[i], strlen(iconOrder[i]))) return (int)i;
     return 3;
@@ -129,7 +118,7 @@ static int icon_of(const char *attribute) {
 
 static void draw_status(SA *s, u32 *fb, const Member *m, int x, int y);
 
-static void wrap(u32 *fb, const char *d, int x, int y, int width, int size, int pitch, int lines) {
+int sa_card_wrap(u32 *fb, const char *d, int x, int y, int width, int size, int pitch, int lines) {
     int line = 0;
     while (*d && line < lines) {
         int n = 0, w = 0;
@@ -147,9 +136,10 @@ static void wrap(u32 *fb, const char *d, int x, int y, int width, int size, int 
         line++;
         d = *q == '|' ? q + 1 : q;
     }
+    return line;
 }
 
-static const char *ability_text(const SA *s, const char *name) {
+const char *sa_card_ability_text(const SA *s, const char *name) {
     const Table *a = &s->party.abilities;
     for (int r = 0; r < a->rows; r++)
         if (!strcmp(sa_table_text(a, r, 2), name)) return sa_table_text(a, r, 6);
@@ -171,12 +161,12 @@ static void draw_detail(SA *s, u32 *fb, const Member *m, int x, int y) {
     int r = sa_party_unit_row(p, m->unit);
     const Table *u = &p->units;
     sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, r, 2), -1, x + NAME_X, y + NAME_Y + DETAIL_HEAD_DY, 16, 0x000000, NO_EDGE);
-    value(c, fb, *m->level, x + RIGHT_A - 2, y + ROW0 + DETAIL_HEAD_DY);
+    sa_card_value(c, fb, *m->level, x + RIGHT_A - 2, y + ROW0 + DETAIL_HEAD_DY);
     for (int k = 0; k < 3; k++) {
         const char *name = sa_table_text(u, r, 34 + k);
         int sy = y + DETAIL_Y + k * DETAIL_PITCH;
         sa_text_draw(fb, SA_W, SA_H, name, -1, x + DETAIL_NAME_X, sy, TEXT, 0x000000, NO_EDGE);
-        wrap(fb, ability_text(s, name), x + DETAIL_TEXT_X, sy + DETAIL_TEXT_DY, DETAIL_W, DETAIL_SIZE, DETAIL_LINE, 6);
+        sa_card_wrap(fb, sa_card_ability_text(s, name), x + DETAIL_TEXT_X, sy + DETAIL_TEXT_DY, DETAIL_W, DETAIL_SIZE, DETAIL_LINE, 6);
     }
     const char *item = *m->equip ? item_name(s, *m->equip) : NULL;
     text_right(fb, item ? item : "なし", x + ABILITY_RIGHT, y + DETAIL_ITEM_Y, TEXT);
@@ -209,7 +199,7 @@ void sa_card_draw(SA *s, u32 *fb, const Member *m, int x, int y) {
     draw_toggle(s, fb);
     if (s->card.showDetail) {
         draw_detail(s, fb, m, x, y);
-        if (m) wrap(fb, sa_table_text(&s->party.units, sa_party_unit_row(&s->party, m->unit), 76), DESC_TEXT_X, DESC_TEXT_Y, DESC_W, DESC_SIZE, 17, 8);
+        if (m) sa_card_wrap(fb, sa_table_text(&s->party.units, sa_party_unit_row(&s->party, m->unit), 76), DESC_TEXT_X, DESC_TEXT_Y, DESC_W, DESC_SIZE, 17, 8);
         sa_font_set_plain(false);
         sa_font_set_spacing(1);
         return;
@@ -254,6 +244,32 @@ static void draw_portrait(SA *s, u32 *fb, int number, int x, int y) {
     sa_sheet_draw(fb, c->portrait, &sheet, (int)(s->party.ms / PARTY_CELL_MS), x + SPRITE_ANCHOR_X, y + SPRITE_ANCHOR_Y);
 }
 
+void sa_card_draw_skills(SA *s, u32 *fb, int r, int x, int y, const char *item) {
+    const Card *c = &s->card;
+    const Table *u = &s->party.units;
+    int known = 0;
+    bool fixed = !strncmp(sa_table_text(u, r, 41), FIXED_PREFIX, strlen(FIXED_PREFIX));
+    for (int k = 0; k < 8 && known < SKILLS && (!fixed || known < 1); k++) {
+        const char *name = sa_table_text(u, r, 41 + k * 3);
+        if (!*name || !strcmp(name, "*")) continue;
+        int sr = sa_row_by_text(&s->battle.skills, 1, name);
+        int ry = y + SKILL_Y + known * PITCH;
+        if (sr >= 0) {
+            sa_blit_rect(fb, c->icons, 0, sa_card_icon(sa_table_text(&s->battle.skills, sr, 14)) * 20, 20, 20, x + SKILL_ICON_X, ry + SKILL_ICON_DY);
+            sa_card_value(c, fb, sa_table_int(&s->battle.skills, sr, 13), x + SKILL_MP_RIGHT, ry + 1);
+        }
+        bool isFixed = !strncmp(name, FIXED_PREFIX, strlen(FIXED_PREFIX));
+        if (isFixed) sa_text_draw(fb, SA_W, SA_H, "★", -1, x + STAR_X, ry, TEXT, 0x000000, NO_EDGE);
+        sa_text_draw(fb, SA_W, SA_H, isFixed ? name + strlen(FIXED_PREFIX) : name, -1, x + SKILL_NAME_X, ry, TEXT, 0x000000, NO_EDGE);
+        known++;
+    }
+    char slots[16];
+    snprintf(slots, sizeof slots, "%d/%d", known, sa_table_int(u, r, 38) + (fixed ? 1 : 0));
+    digits(c, fb, slots, x + SLOTS_X + (int)strlen(slots) * CW, y + SLOTS_Y);
+    for (int k = 0; k < 3; k++) text_right(fb, sa_table_text(u, r, 34 + k), x + ABILITY_RIGHT, y + ABILITY_Y + k * PITCH, TEXT);
+    text_right(fb, item ? item : "なし", x + ABILITY_RIGHT, y + ABILITY_Y + 3 * PITCH, TEXT);
+}
+
 static void draw_status(SA *s, u32 *fb, const Member *m, int x, int y) {
     const Card *c = &s->card;
     Party *p = &s->party;
@@ -266,58 +282,33 @@ static void draw_status(SA *s, u32 *fb, const Member *m, int x, int y) {
     sa_font_set_plain(true);
     sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, r, 2), -1, x + NAME_X, y + NAME_Y, 16, 0x000000, NO_EDGE);
     sa_text_draw(fb, SA_W, SA_H, sa_table_text(u, r, 4), -1, x + NAME_X - 1, y + RACE_Y, TEXT, 0x000000, NO_EDGE);
-    value(c, fb, *m->level, x + RIGHT_A - 2, y + ROW0);
+    sa_card_value(c, fb, *m->level, x + RIGHT_A - 2, y + ROW0);
     int need = s->battle.lvup.rows ? sa_battle_exp_needed(&s->battle, r, *m->level) - *m->exp : 0;
-    value(c, fb, need, x + RIGHT_A, y + ROW0 + 22);
+    sa_card_value(c, fb, need, x + RIGHT_A, y + ROW0 + 22);
     int badge = sa_party_member_badge(p, m);
     int bi = badge < 0 ? -1 : badge < 20 ? badge : badge - 78;
     if (bi >= 0 && bi < CARD_LABELS) sa_blit(fb, c->label[bi], x + BADGE_X, y + BADGE_Y);
-    const Image *attr = c->icon[icon_of(sa_table_text(u, r, 14))];
-    if (attr) sa_blit(fb, attr, x + ATTR_X, y + ATTR_Y);
-    value(c, fb, sa_table_int(u, r, 15), x + RIGHT_A, y + ROW0 + 63);
-    pair(c, fb, *m->hp, sa_party_member_value(p, m, 0), x + RIGHT_A, y + ROW0 + 83);
-    pair(c, fb, *m->mp, sa_party_member_value(p, m, 1), x + RIGHT_A, y + ROW0 + 103);
-    value(c, fb, *m->sp, x + RIGHT_A, y + ROW0 + 123);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_SPEED), x + RIGHT_B, y + ROW0 + 143);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_EVASION), x + RIGHT_B, y + ROW0 + 163);
+    sa_blit_rect(fb, c->icons, 0, sa_card_icon(sa_table_text(u, r, 14)) * 20, 20, 20, x + ATTR_X, y + ATTR_Y);
+    sa_card_value(c, fb, sa_table_int(u, r, 15), x + RIGHT_A, y + ROW0 + 63);
+    sa_card_pair(c, fb, *m->hp, sa_party_member_value(p, m, 0), x + RIGHT_A, y + ROW0 + 83);
+    sa_card_pair(c, fb, *m->mp, sa_party_member_value(p, m, 1), x + RIGHT_A, y + ROW0 + 103);
+    sa_card_value(c, fb, *m->sp, x + RIGHT_A, y + ROW0 + 123);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_SPEED), x + RIGHT_B, y + ROW0 + 143);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_EVASION), x + RIGHT_B, y + ROW0 + 163);
     int gov = sa_party_member_value(p, m, 2 + STAT_GOVERN), lead = sa_party_member_value(p, m, 2 + STAT_COMMAND);
-    value(c, fb, gov, x + RIGHT_C, y + ROW0 + 183);
-    value(c, fb, lead, x + RIGHT_B, y + ROW0 + 183);
+    sa_card_value(c, fb, gov, x + RIGHT_C, y + ROW0 + 183);
+    sa_card_value(c, fb, lead, x + RIGHT_B, y + ROW0 + 183);
     int shown[2], tone[2];
     sa_deploy_govern(p, m->unit, sa_party_post_of(p, m->unit), shown, tone);
     if (shown[0] != gov) signed_value(c, fb, shown[0] - gov, x + RIGHT_C + RAISE_DX, y + ROW0 + 183);
     if (shown[1] != lead) signed_value(c, fb, shown[1] - lead, x + RIGHT_B + RAISE_DX, y + ROW0 + 183);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_ATTACK), x + RIGHT_C, y + ROW0 + 223);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_MAGIC), x + RIGHT_B, y + ROW0 + 223);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_DEFENCE), x + RIGHT_C, y + ROW0 + 243);
-    value(c, fb, sa_party_member_value(p, m, 2 + STAT_RESIST), x + RIGHT_B, y + ROW0 + 243);
-    int known = 0;
-    bool fixed = !strncmp(sa_table_text(u, r, 41), FIXED_PREFIX, strlen(FIXED_PREFIX));
-    for (int k = 0; k < 8 && known < SKILLS && (!fixed || known < 1); k++) {
-        const char *name = sa_table_text(u, r, 41 + k * 3);
-        if (!*name || !strcmp(name, "*")) continue;
-        int sr = -1;
-        for (int i = 0; i < s->battle.skills.rows && sr < 0; i++)
-            if (!strcmp(sa_table_text(&s->battle.skills, i, 1), name)) sr = i;
-        int ry = y + SKILL_Y + known * PITCH;
-        if (sr >= 0) {
-            const Image *ic = c->icon[icon_of(sa_table_text(&s->battle.skills, sr, 14))];
-            if (ic) sa_blit(fb, ic, x + SKILL_ICON_X, ry + SKILL_ICON_DY);
-            value(c, fb, sa_table_int(&s->battle.skills, sr, 13), x + SKILL_MP_RIGHT, ry + 1);
-        }
-        bool isFixed = !strncmp(name, FIXED_PREFIX, strlen(FIXED_PREFIX));
-        if (isFixed) sa_text_draw(fb, SA_W, SA_H, "★", -1, x + STAR_X, ry, TEXT, 0x000000, NO_EDGE);
-        sa_text_draw(fb, SA_W, SA_H, isFixed ? name + strlen(FIXED_PREFIX) : name, -1, x + SKILL_NAME_X, ry, TEXT, 0x000000, NO_EDGE);
-        known++;
-    }
-    char slots[16];
-    snprintf(slots, sizeof slots, "%d/%d", known, sa_table_int(u, r, 38) + (fixed ? 1 : 0));
-    digits(c, fb, slots, x + SLOTS_X + (int)strlen(slots) * CW, y + SLOTS_Y);
-    for (int k = 0; k < 3; k++) text_right(fb, sa_table_text(u, r, 34 + k), x + ABILITY_RIGHT, y + ABILITY_Y + k * PITCH, TEXT);
-    const char *item = *m->equip ? item_name(s, *m->equip) : NULL;
-    text_right(fb, item ? item : "なし", x + ABILITY_RIGHT, y + ABILITY_Y + 3 * PITCH, TEXT);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_ATTACK), x + RIGHT_C, y + ROW0 + 223);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_MAGIC), x + RIGHT_B, y + ROW0 + 223);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_DEFENCE), x + RIGHT_C, y + ROW0 + 243);
+    sa_card_value(c, fb, sa_party_member_value(p, m, 2 + STAT_RESIST), x + RIGHT_B, y + ROW0 + 243);
+    sa_card_draw_skills(s, fb, r, x, y, *m->equip ? item_name(s, *m->equip) : NULL);
     draw_portrait(s, fb, sa_table_int(u, r, 11), x, y);
-    wrap(fb, sa_table_text(u, r, 76), DESC_TEXT_X, DESC_TEXT_Y, DESC_W, DESC_SIZE, 17, 8);
+    sa_card_wrap(fb, sa_table_text(u, r, 76), DESC_TEXT_X, DESC_TEXT_Y, DESC_W, DESC_SIZE, 17, 8);
     sa_font_set_plain(false);
     sa_font_set_spacing(1);
 }

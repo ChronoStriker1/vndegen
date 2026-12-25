@@ -56,7 +56,7 @@ void vnage_close(VNAge *g) {
     free(g->gameDir);
     free(g->saveDir);
     free(g->problem);
-    if (g->log && g->log != stderr) fclose(g->log);
+    if (g->log) fclose(g->log);
     free(g);
 }
 
@@ -159,6 +159,5 @@ void vnage_set_paused(VNAge *g, bool paused) {
     }
     g->snd.paused = paused;
 }
-void vnage_request_quit(VNAge *g) { g->quit = true; }
 const char *vnage_title(VNAge *g) { return g->title; }
 const char *vnage_problem(VNAge *g) { return g->problem; }

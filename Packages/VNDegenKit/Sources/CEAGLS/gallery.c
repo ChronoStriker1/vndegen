@@ -40,7 +40,6 @@ static bool seen(EG *e, const char *flag) {
 }
 
 static bool slot_open(EG *e, Gallery *g, int i) {
-    if (i < 0 || i >= g->count) return false;
     const char *s = g->slots[i];
     if (g->kind == UI_SCENE) {
         char f[32];
@@ -106,27 +105,10 @@ void gallery_open(EG *e, int kind) {
     }
     char n[32];
     snprintf(n, sizeof n, "%sMask", prefix);
-    g->mask = eg_image_load(e, n);
+    opaque(g->mask = eg_image_load(e, n));
     g->page = kind == UI_SCENE ? g->lastScenePage : 0;
     g->hover = 0;
     e->uiMode = kind;
-}
-
-static int mask_at(Gallery *g, int x, int y) {
-    const Image *m = g->mask;
-    if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
-    return (int)(m->px[(size_t)y * m->w + x] & 0xff);
-}
-
-static void copy_color(EG *e, u32 *dst, const Image *src, const Image *mask, int color) {
-    if (!src || !mask) return;
-    int w = src->w < mask->w ? src->w : mask->w, h = src->h < mask->h ? src->h : mask->h;
-    for (int y = 0; y < h && y < e->H; y++) {
-        const u32 *m = mask->px + (size_t)y * mask->w, *s = src->px + (size_t)y * src->w;
-        u32 *d = dst + (size_t)y * e->W;
-        for (int x = 0; x < w && x < e->W; x++)
-            if ((int)(m[x] & 0xff) == color) d[x] = s[x] | 0xff000000u;
-    }
 }
 
 static int slot_index(Gallery *g, int color) {
@@ -196,7 +178,7 @@ void gallery_update(EG *e) {
         } else if (e->click) view_next(e, g);
         return;
     }
-    int c = mask_at(g, e->mx, e->my);
+    int c = mask_color(g->mask, e->mx, e->my);
     int idx = slot_index(g, c);
     if (idx >= 0 && !slot_open(e, g, idx)) c = 0;
     if (c >= G_PAGE1 && c < G_PAGE1 + MAX_PAGES && c - G_PAGE1 >= g->pages) c = 0;
@@ -231,10 +213,10 @@ void gallery_draw(EG *e, u32 *dst) {
     blit(dst, e->W, e->H, g->base[p], 0, 0, 255);
     for (int k = 0; k < PAGE_SLOTS; k++) {
         int i = p * PAGE_SLOTS + k;
-        if (i < g->count && slot_open(e, g, i)) copy_color(e, dst, g->thumb[p], g->mask, G_SLOT0 + k);
+        if (i < g->count && slot_open(e, g, i)) draw_masked(dst, e->W, e->H, g->thumb[p], g->mask, G_SLOT0 + k, 0, 0);
     }
-    copy_color(e, dst, g->sel[p], g->mask, G_PAGE1 + p);
-    if (g->hover) copy_color(e, dst, g->sel[p], g->mask, g->hover);
+    draw_masked(dst, e->W, e->H, g->sel[p], g->mask, G_PAGE1 + p, 0, 0);
+    if (g->hover) draw_masked(dst, e->W, e->H, g->sel[p], g->mask, g->hover, 0, 0);
 }
 
 bool gallery_scene_end(EG *e, Thread *t) {

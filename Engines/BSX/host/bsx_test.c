@@ -640,7 +640,7 @@ static void test_close_frees_thumb_and_anims(void) {
     assert(v != NULL);
     BX *b = (BX *)v;
     bx_save_capture_thumb(b);
-    bx_obj_put(b, OK_OVERLAY, 1, "a", 0, 0);
+    bx_obj_put(b, OK_OVERLAY, "a", 0, 0);
     bx_obj_keyframes(b, 1, "move1");
     assert(b->thumb != NULL && b->animCount == 1);
 
@@ -892,7 +892,7 @@ static void test_load_play_once_bgm_and_save_roundtrip(void) {
     b->locals[0].v = 42;
     b->dressRec[0][1] = 4;
     b->dressAll = 5;
-    bx_obj_put(b, OK_BG, 0, "bg01", 0, 0);
+    bx_obj_put(b, OK_BG, "bg01", 0, 0);
     b->viewLevel = 2;
     b->sight = 0.5f;
     b->winLayer = true;
@@ -916,7 +916,7 @@ static void test_load_play_once_bgm_and_save_roundtrip(void) {
     assert(b->dressRec[0][1] == 4 && b->dressAll == 5);
     assert(b->viewLevel == 2 && b->sight > 0.49f && b->sight < 0.51f);
     assert(b->winLayer == true && b->menuLayer == true && b->infoLayer == false);
-    assert(bx_obj_find(b, OK_BG, 0) != NULL && strcmp(bx_obj_find(b, OK_BG, 0)->name, "bg01") == 0);
+    assert(bx_bg_obj(b) != NULL && strcmp(bx_bg_obj(b)->name, "bg01") == 0);
 
     assert(bx_save_slot(b, 2));
     bx_snd_stop(b, CH_BGM, 0);

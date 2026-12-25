@@ -28,19 +28,16 @@ void sgr_free(Sgr *s) {
     memset(s, 0, sizeof *s);
 }
 
-static char **name_list(Rd *r, int *count) {
+static void skip_name_list(Rd *r) {
     i32 n = rd_i32(r);
     if (n < 0 || n > 100000) {
         r->bad = true;
-        n = 0;
+        return;
     }
-    char **names = sg_alloc(sizeof(char *) * (size_t)(n ? n : 1));
     for (int i = 0; i < n && !r->bad; i++) {
         rd_i32(r);
-        names[i] = rd_str(r);
+        free(rd_str(r));
     }
-    *count = n;
-    return names;
 }
 
 static void skip_strs(Rd *r, int n) {
@@ -62,8 +59,8 @@ bool settings_parse(Settings *s, const SgrRec *rec) {
     s->startX = rd_i32(&r);
     s->startZ = rd_i32(&r);
     s->startMap = rd_guid(&r);
-    s->switchNames = name_list(&r, &s->switchCount);
-    s->varNames = name_list(&r, &s->varCount);
+    skip_name_list(&r);
+    skip_name_list(&r);
     s->windowImage = rd_guid(&r);
     rd_skip(&r, 16 * 5 + 2);
     skip_strs(&r, 8);
@@ -82,13 +79,12 @@ bool settings_parse(Settings *s, const SgrRec *rec) {
     rd_skip(&r, 16);
     for (int i = 0; i < 3; i++) s->titleItems[i] = rd_str(&r);
     s->titleLayout = rd_i32(&r);
-    for (int i = 0; i < 4; i++) s->titlePlace[i] = rd_u8(&r);
+    rd_skip(&r, 4);
     char *color = rd_str(&r);
     s->titleColor = color_parse(color);
     free(color);
     rd_skip(&r, 8);
     s->titleCursor = rd_guid(&r);
-    s->logo = rd_guid(&r);
     if (rec->size >= 8) {
         Rd t = rd_make(rec->body + rec->size - 8, 8);
         s->screenW = rd_i32(&t);
@@ -103,10 +99,6 @@ bool settings_parse(Settings *s, const SgrRec *rec) {
 
 void settings_free(Settings *s) {
     free(s->name);
-    for (int i = 0; i < s->switchCount; i++) free(s->switchNames[i]);
-    for (int i = 0; i < s->varCount; i++) free(s->varNames[i]);
-    free(s->switchNames);
-    free(s->varNames);
     for (int i = 0; i < 3; i++) free(s->titleItems[i]);
     memset(s, 0, sizeof *s);
 }
@@ -164,7 +156,8 @@ bool map_parse(Map *m, const SgrRec *rec) {
     for (int i = 0; i < 8; i++) m->colors[i] = rd_i32(&r);
     m->env = rd_guid(&r);
     m->bgm = rd_guid(&r);
-    rd_skip(&r, 48 + 4 + 2);
+    m->bgs = rd_guid(&r);
+    rd_skip(&r, 32 + 4 + 2);
     n = rd_i32(&r);
     if (n < 0 || n > 4096) return false;
     m->chips = sg_alloc(sizeof(MapChip) * (size_t)(n ? n : 1));

@@ -30,10 +30,7 @@ struct Voice {
     int16_t buf[4096];
     int bufLen, bufPos;
     u32 played, loopStart, loopEnd;
-    Voice *then;
 };
-
-enum { SLOTS_BGM = 2, SLOTS_SE = 16, SLOTS_VOICE = 2, SLOTS = SLOTS_BGM + SLOTS_SE + SLOTS_VOICE };
 
 struct Mixer {
     int rate;
@@ -41,16 +38,9 @@ struct Mixer {
     void (*log)(void *ctx, const char *msg);
     void *logCtx;
     pthread_mutex_t lock;
-    Voice *v[SLOTS];
-    Voice *retired;
+    Voice *v[CH_COUNT];
     float chanVol[CH_COUNT];
 };
-
-static int slot_index(int ch, int slot) {
-    int base = ch == CH_BGM ? 0 : ch == CH_SE ? SLOTS_BGM : SLOTS_BGM + SLOTS_SE;
-    int n = ch == CH_BGM ? SLOTS_BGM : ch == CH_SE ? SLOTS_SE : SLOTS_VOICE;
-    return slot >= 0 && slot < n ? base + slot : -1;
-}
 
 Mixer *sa_mixer_new(int rate, Vfs *vfs) {
     Mixer *m = sa_alloc(sizeof *m);
@@ -62,19 +52,15 @@ Mixer *sa_mixer_new(int rate, Vfs *vfs) {
 }
 
 static void voice_free(Voice *v) {
-    while (v) {
-        Voice *n = v->then;
-        if (v->ogg) stb_vorbis_close(v->ogg);
-        free(v->data);
-        free(v);
-        v = n;
-    }
+    if (!v) return;
+    if (v->ogg) stb_vorbis_close(v->ogg);
+    free(v->data);
+    free(v);
 }
 
 void sa_mixer_free(Mixer *m) {
     if (!m) return;
-    for (int i = 0; i < SLOTS; i++) voice_free(m->v[i]);
-    voice_free(m->retired);
+    for (int i = 0; i < CH_COUNT; i++) voice_free(m->v[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
 }
@@ -130,20 +116,11 @@ void sa_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     memset(out, 0, sizeof(float) * (size_t)frames * 2);
     if (!m || paused) return;
     pthread_mutex_lock(&m->lock);
-    for (int s = 0; s < SLOTS; s++) {
+    for (int s = 0; s < CH_COUNT; s++) {
         int i = 0;
         while (i < frames) {
             Voice *v = m->v[s];
-            if (!v) break;
-            if (v->done) {
-                if (v->then && !v->stopAtZero) {
-                    m->v[s] = v->then;
-                    v->then = m->retired;
-                    m->retired = v;
-                    continue;
-                }
-                break;
-            }
+            if (!v || v->done) break;
             if (!v->primed) {
                 if (!read_frame(v, v->cur) || !read_frame(v, v->next)) {
                     v->done = true;
@@ -267,28 +244,25 @@ static void fade_out(Mixer *m, Voice *v, int ms) {
     v->delta = -v->gain / ((float)ms * (float)m->rate / 1000.0f);
 }
 
-static void install(Mixer *m, int ch, int slot, Voice *v) {
-    int s = slot_index(ch, slot);
-    if (s < 0) {
+static void install(Mixer *m, int ch, Voice *v) {
+    if (ch < 0 || ch >= CH_COUNT) {
         voice_free(v);
         return;
     }
     pthread_mutex_lock(&m->lock);
-    Voice *gone = m->v[s], *retired = m->retired;
-    m->v[s] = v;
-    m->retired = NULL;
+    Voice *gone = m->v[ch];
+    m->v[ch] = v;
     pthread_mutex_unlock(&m->lock);
     voice_free(gone);
-    voice_free(retired);
 }
 
-void sa_play(Mixer *m, int ch, int slot, const char *name, bool loop) {
+void sa_play(Mixer *m, int ch, const char *name) {
     if (!m || !name || !*name) return;
-    Voice *v = open_voice(m, ch, name, loop);
-    if (v) install(m, ch, slot, v);
+    Voice *v = open_voice(m, ch, name, false);
+    if (v) install(m, ch, v);
 }
 
-void sa_play_loop(Mixer *m, int ch, int slot, const char *name, double loopTo, double loopFrom) {
+void sa_play_loop(Mixer *m, int ch, const char *name, double loopTo, double loopFrom) {
     if (!m || !name || !*name) return;
     Voice *v = open_voice(m, ch, name, true);
     if (!v) return;
@@ -296,18 +270,14 @@ void sa_play_loop(Mixer *m, int ch, int slot, const char *name, double loopTo, d
         v->loopStart = (u32)(loopTo * v->rate + 0.5);
         v->loopEnd = (u32)(loopFrom * v->rate + 0.5);
     }
-    install(m, ch, slot, v);
+    install(m, ch, v);
 }
 
-void sa_stop(Mixer *m, int ch, int slot, int fadeMs) {
-    int s = slot_index(ch, slot);
-    if (!m || s < 0) return;
+void sa_stop(Mixer *m, int ch, int fadeMs) {
+    if (!m || ch < 0 || ch >= CH_COUNT) return;
     pthread_mutex_lock(&m->lock);
-    fade_out(m, m->v[s], fadeMs);
-    Voice *retired = m->retired;
-    m->retired = NULL;
+    fade_out(m, m->v[ch], fadeMs);
     pthread_mutex_unlock(&m->lock);
-    voice_free(retired);
 }
 
 void sa_set_volume(Mixer *m, int ch, float v) {
@@ -317,15 +287,12 @@ void sa_set_volume(Mixer *m, int ch, float v) {
     pthread_mutex_unlock(&m->lock);
 }
 
-bool sa_playing(Mixer *m, int ch, int slot) {
-    int s = slot_index(ch, slot);
-    if (!m || s < 0) return false;
+bool sa_playing(Mixer *m, int ch) {
+    if (!m || ch < 0 || ch >= CH_COUNT) return false;
     pthread_mutex_lock(&m->lock);
-    Voice *v = m->v[s], *retired = m->retired;
-    bool r = v && (!v->done || v->then) && !v->stopAtZero;
-    m->retired = NULL;
+    Voice *v = m->v[ch];
+    bool r = v && !v->done && !v->stopAtZero;
     pthread_mutex_unlock(&m->lock);
-    voice_free(retired);
     return r;
 }
 

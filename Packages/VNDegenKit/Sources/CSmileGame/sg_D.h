@@ -25,13 +25,8 @@ typedef struct ViewPose {
     bool follow;
 } ViewPose;
 
-typedef struct SlopeChip {
-    i32 index;
-    Guid id;
-} SlopeChip;
-
 typedef struct MapLook {
-    SlopeChip *slopes;
+    MapChip *slopes;
     int slopeCount;
     Guid outsideChip;
     i32 outsideHeight;
@@ -78,7 +73,6 @@ typedef struct R3x {
     float modelAmb[3], modelSun[3];
     float sunDir[3];
     float animU;
-    int threads;
 } R3x;
 
 typedef struct Clip {
@@ -112,7 +106,6 @@ typedef struct Rig {
     int clipCount;
     bool clipsScanned;
     char motion[32];
-    int clip;
     bool animated;
 } Rig;
 
@@ -151,11 +144,10 @@ View *sg_view(SG *g);
 
 void sg_camera_get(SG *g, ViewPose *out);
 void sg_camera_to(SG *g, const ViewPose *pose, u32 ms);
-void sg_camera_reset(SG *g, u32 ms);
 bool sg_camera_moving(SG *g);
 void sg_camera_command(SG *g, const Cmd *c);
 
-void sg_actor_motion(SG *g, Actor *a, const char *motion);
+void sg_actor_motion(Actor *a, const char *motion);
 
 void r3_light(R3 *r, const float amb[3], const float sun[3], const float dir[3]);
 void r3_shadow_begin(R3 *r, const float dir[3], const float min[3], const float max[3], int texelsPerUnit);
@@ -167,7 +159,7 @@ void r3_tri_ex(R3 *r, const Cam *c, const Tri *t, u8 mode, u8 flags);
 void r3_set_anim(R3 *r, float u);
 void r3_threads(R3 *r, int n);
 void r3_flush(R3 *r);
-bool r3_box_visible(const Cam *c, int w, int h, const float min[3], const float max[3]);
+bool r3_box_visible(const Cam *c, const float min[3], const float max[3]);
 
 void model_pose(Model *m, const char *motion, float seconds);
 bool model_has_motion(const Model *m, const char *motion);

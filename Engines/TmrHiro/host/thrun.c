@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
             for (int j = 0; j < k && alive; j++) {
                 int cx = 640, cy = 360;
                 if (t->wait == W_CHOICE && t->choiceCount) {
-                    int w = ini_int(&t->sys, "SELECT", "SELECT_WIDTH", 800), h = ini_int(&t->sys, "SELECT", "SELECT_HEIGHT", 60);
+                    int h = ini_int(&t->sys, "SELECT", "SELECT_HEIGHT", 60);
                     int top = ini_int(&t->sys, "SELECT", "SELECT_POSY", 200), ny = ini_int(&t->sys, "SELECT", "SELECT_NEXT_Y", 8);
                     char ck[160];
                     snprintf(ck, sizeof ck, "%s:%d", t->scene, t->pc);
@@ -119,7 +119,6 @@ int main(int argc, char **argv) {
                             if (!strcmp(t->choices[c].label, prefer[q])) i = c;
                     cx = t->W / 2;
                     cy = top - h / 2 - total / 2 + (h + ny) * i + h / 2;
-                    (void)w;
                 } else if (t->wait == W_TEXT && t->mini[0].defined && t->mini[0].shown) {
                     char ck[160];
                     snprintf(ck, sizeof ck, "%s:%d", t->scene, t->savePc);

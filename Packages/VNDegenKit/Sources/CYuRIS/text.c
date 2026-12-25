@@ -84,11 +84,11 @@ int yr_text_width(YR *y, int bno, const char *s) {
     return (int)ceilf(w);
 }
 
-static void put(YLayer *l, int x, int y, u32 rgb, u32 a, int drawmode) {
+static void put(YLayer *l, int x, int y, u32 rgb, u32 a) {
     if (x < 0 || y < 0 || x >= l->w || y >= l->h || !a) return;
     u32 *d = &l->px[(size_t)y * l->w + x];
     u32 da = *d >> 24;
-    if (drawmode == 0 || !da) { *d = rgb | a << 24; return; }
+    if (!da) { *d = rgb | a << 24; return; }
     // Straight-alpha "over".
     u32 oa = a + yr_mul8(da, 255 - a);
     u32 out = 0;
@@ -144,8 +144,8 @@ void yr_text_draw(YR *y, YLayer *l, int bno, const char *s, int x, int y0) {
                     u32 a = bm[(size_t)j * gw + i];
                     if (!slot->aa) a = a >= 128 ? 255 : 0;
                     if (!a) continue;
-                    put(l, ox + i, oy + j, rgb, a, 1);
-                    if (embolden) put(l, ox + i + 1, oy + j, rgb, a, 1);
+                    put(l, ox + i, oy + j, rgb, a);
+                    if (embolden) put(l, ox + i + 1, oy + j, rgb, a);
                 }
             }
             free(bm);

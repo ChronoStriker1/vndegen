@@ -96,36 +96,6 @@ void oppai_open(EG *e) {
     e->uiMode = UI_OPPAI;
 }
 
-static u32 mix(u32 d, u32 s, u32 a) {
-    if (a >= 255) return s | 0xff000000u;
-    u32 ia = 255 - a;
-    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
-    u32 g = ((s >> 8 & 0xff) * a + (d >> 8 & 0xff) * ia) / 255;
-    u32 b = ((s >> 16 & 0xff) * a + (d >> 16 & 0xff) * ia) / 255;
-    return r | g << 8 | b << 16 | 0xff000000u;
-}
-
-static int mask_at(const Image *m, int x, int y) {
-    if (!m || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
-    u32 p = m->px[(size_t)y * m->w + x];
-    if (m->alpha && !(p >> 24)) return 0;
-    return (int)(p & 0xff);
-}
-
-static void copy_masked(EG *e, u32 *dst, const Image *src, const Image *mask, int id) {
-    if (!src || !mask) return;
-    int w = src->w < mask->w ? src->w : mask->w, h = src->h < mask->h ? src->h : mask->h;
-    for (int y = 0; y < h && y < e->H; y++)
-        for (int x = 0; x < w && x < e->W; x++) {
-            if (mask_at(mask, x, y) != id) continue;
-            u32 p = src->px[(size_t)y * src->w + x];
-            u32 a = src->alpha ? p >> 24 : 255;
-            if (!a) continue;
-            u32 *d = &dst[(size_t)y * e->W + x];
-            *d = mix(*d, p, a);
-        }
-}
-
 static void shaded(EG *e, u32 *dst, const Image *im, const Image *shade, int ox, int oy) {
     if (!im) return;
     for (int y = 0; y < im->h; y++) {
@@ -144,7 +114,7 @@ static void shaded(EG *e, u32 *dst, const Image *im, const Image *shade, int ox,
             }
             u32 r = (p & 0xff) * keep / 255, g = (p >> 8 & 0xff) * keep / 255, b = (p >> 16 & 0xff) * keep / 255;
             u32 *d = &dst[(size_t)dy * e->W + dx];
-            *d = mix(*d, r | g << 8 | b << 16, a);
+            *d = blend_px(*d, r | g << 8 | b << 16, a);
         }
     }
 }
@@ -194,9 +164,9 @@ static void carousel_draw(EG *e, Oppai *o, u32 *dst) {
     shaded(e, dst, figure(e, o, o->centre), open ? NULL : o->dark, CENTRE_X - FIG_W / 2 + front, FIG_Y);
     if (open) draw_crown(e, o, dst, o->centre, CENTRE_X + front);
     blit(dst, e->W, e->H, o->frame, 0, 0, 255);
-    copy_masked(e, dst, o->frameLit, o->mask, O_TAB0 + 10 * group_of(o->centre));
-    if (o->hover == O_CENTRE || o->hover == O_FRAME) copy_masked(e, dst, o->frameLit, o->mask, O_FRAME);
-    else if (o->hover) copy_masked(e, dst, o->frameLit, o->mask, o->hover);
+    draw_masked(dst, e->W, e->H, o->frameLit, o->mask, O_TAB0 + 10 * group_of(o->centre), 0, 0);
+    if (o->hover == O_CENTRE) draw_masked(dst, e->W, e->H, o->frameLit, o->mask, O_FRAME, 0, 0);
+    else if (o->hover) draw_masked(dst, e->W, e->H, o->frameLit, o->mask, o->hover, 0, 0);
     if (open && o->names) blit_part(dst, e->W, e->H, o->names, 0, (o->centre - 1) * NAME_H, o->names->w, NAME_H, 610, 6, 255);
 }
 
@@ -221,15 +191,14 @@ static int next_scouted(EG *e, int k, int dir) {
 static void page_draw(EG *e, Oppai *o, u32 *dst) {
     blit(dst, e->W, e->H, o->pageOff, 0, 0, 255);
     if (o->scouter) {
-        copy_masked(e, dst, o->pageOn, o->pageMask, P_SCOUTER);
-        copy_masked(e, dst, o->pageOn, o->pageMask, P_FIGURE);
+        draw_masked(dst, e->W, e->H, o->pageOn, o->pageMask, P_SCOUTER, 0, 0);
+        draw_masked(dst, e->W, e->H, o->pageOn, o->pageMask, P_FIGURE, 0, 0);
     }
-    if (o->hover == P_RETURN || o->hover == P_BACK || o->hover == P_NEXT) copy_masked(e, dst, o->pageOn, o->pageMask, o->hover);
+    if (o->hover == P_RETURN || o->hover == P_BACK || o->hover == P_NEXT) draw_masked(dst, e->W, e->H, o->pageOn, o->pageMask, o->hover, 0, 0);
 }
 
 void oppai_draw(EG *e, u32 *dst) {
     Oppai *o = e->oppai;
-    if (!o) return;
     if (o->page) page_draw(e, o, dst);
     else carousel_draw(e, o, dst);
 }
@@ -242,8 +211,7 @@ static void close_gallery(EG *e) {
 
 void oppai_update(EG *e) {
     Oppai *o = e->oppai;
-    if (!o) return;
-    int c = mask_at(o->page ? o->pageMask : o->mask, e->mx, e->my);
+    int c = mask_color(o->page ? o->pageMask : o->mask, e->mx, e->my);
     if (o->page && c == P_FIGURE) c = 0;
     if (!o->page && c == O_FRAME) c = O_CENTRE;
     if (!o->page && c == O_CENTRE && !oppai_scouted(e, o->centre)) c = 0;
