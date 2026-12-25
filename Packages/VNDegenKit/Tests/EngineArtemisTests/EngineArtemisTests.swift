@@ -204,3 +204,16 @@ import VNCore
     #expect(changes.count == 1)
     #expect((host as GamePictureSource).pictureSize == CGSize(width: 1280, height: 720))
 }
+
+@MainActor
+@Suite struct ArtemisAudioTests {
+    @Test func missingOrUnreadableSoundReportsFinishedAtOnce() {
+        let audio = ArtemisAudio { path in path == "bad.ogg" ? Data("not ogg".utf8) : nil }
+        var finished: [String?] = []
+        audio.onFinished = { finished.append($0) }
+        audio.handle("audio_voice_play", ["id": "v1", "file": "missing.ogg"])
+        audio.handle("audio_se_play", ["id": "se1", "file": "bad.ogg", "loop": false])
+        audio.handle("audio_bgm_play", ["file": "missing_bgm.ogg"])
+        #expect(finished == ["v1", "se1", nil])
+    }
+}

@@ -158,7 +158,10 @@ final class ArtemisAudio {
 
     private func play(_ payload: [String: Any], kind: String, id: String?, fade: Double) -> Channel? {
         guard let file = payload["resolved_file"] as? String ?? payload["file"] as? String,
-              let buffer = buffer(for: file) else { return nil }
+              let buffer = buffer(for: file) else {
+            onFinished?(id)
+            return nil
+        }
         let loops = payload["loop"] as? Bool ?? false
         let target = Self.gain(payload["gain"])
         let channel = Channel(kind: kind, gain: fade > 0 ? 0 : target)
