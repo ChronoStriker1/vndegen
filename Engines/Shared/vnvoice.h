@@ -288,7 +288,7 @@ static bool vnvoice_parse_wav(Voice *v, const uint8_t *d, size_t n) {
         uint32_t len = (uint32_t)d[p + 4] | (uint32_t)d[p + 5] << 8 | (uint32_t)d[p + 6] << 16 | (uint32_t)d[p + 7] << 24;
         if (!memcmp(d + p, "fmt ", 4) && len >= 16 && len <= n - p - 8) {
             uint16_t tag = (uint16_t)(d[p + 8] | (uint16_t)d[p + 9] << 8);
-            if (tag != 1) return false;
+            if (tag != 1 && tag != 0xfffe) return false;
             v->pcmChannels = (int)(d[p + 10] | (uint16_t)d[p + 11] << 8);
             v->rate = (int)((uint32_t)d[p + 12] | (uint32_t)d[p + 13] << 8 | (uint32_t)d[p + 14] << 16 | (uint32_t)d[p + 15] << 24);
             v->pcmBits = (int)(d[p + 22] | (uint16_t)d[p + 23] << 8);

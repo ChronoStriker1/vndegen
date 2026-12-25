@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(VNUTIL_WANT_MKDIRS) || defined(VNUTIL_WANT_WRITE_FILE)
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #define VNUTIL_CAT2(a, b) a##b
 #define VNUTIL_CAT(a, b) VNUTIL_CAT2(a, b)
@@ -142,7 +144,7 @@ bool VNUTIL_FN(write_file)(const char *path, const void *data, size_t size) {
     snprintf(tmp, n, "%s.XXXXXX", target);
     int fd = mkstemp(tmp);
     bool ok = fd >= 0;
-    if (ok && had && fchmod(fd, old.st_mode & 0777) != 0) {
+    if (ok && fchmod(fd, had ? old.st_mode & 0777 : 0644) != 0) {
         close(fd);
         remove(tmp);
         ok = false;

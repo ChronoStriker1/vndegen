@@ -90,8 +90,7 @@ void an_movie_mix(AN *a, float *out, int frames, float vol) {
     if (a->movie) vnvideo_mix_audio(a->movie->video, out, (size_t)frames, a->rate, vol);
 }
 
-static double movie_time(AN *a, struct Movie *m) {
-    (void)a;
+static double movie_time(struct Movie *m) {
     if (m->info.audio_rate > 0) return vnvideo_mixed_time(m->video);
     return m->clock;
 }
@@ -101,7 +100,7 @@ bool an_movie_update(AN *a) {
     if (!m) return false;
     m->clock += (double)(a->now - m->lastNow) / 1000.0;
     m->lastNow = a->now;
-    if (!m->loop && vnvideo_ended(m->video, movie_time(a, m))) {
+    if (!m->loop && vnvideo_ended(m->video, movie_time(m))) {
         const char *err = vnvideo_error(m->video);
         if (err) an_log(a, "movie stopped: %s", err);
         an_movie_stop(a);
@@ -114,7 +113,7 @@ void an_movie_draw(AN *a, u32 *dst) {
     struct Movie *m = a->movie;
     if (!m) return;
     int changed = 0;
-    const u8 *px = vnvideo_frame(m->video, movie_time(a, m), &changed);
+    const u8 *px = vnvideo_frame(m->video, movie_time(m), &changed);
     if (!px) {
         if (!m->loop) an_gfx_fill(dst, a->W, a->H, 0xff000000u);
         return;

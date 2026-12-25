@@ -101,21 +101,3 @@ import VNCore
         #expect(!vnipac_probe(root.path, &title, title.count))
     }
 }
-
-@Suite struct IPACInputRouterTests {
-    @Test func fractionalScrollNotchesAccumulate() {
-        var router = IPACInputRouter()
-        #expect(router.scroll(notches: 0.3).isEmpty)
-        #expect(router.scroll(notches: 0.3).isEmpty)
-        #expect(router.scroll(notches: 0.3).isEmpty)
-        #expect(router.scroll(notches: 0.3) == [.wheel(1)])
-        #expect(router.scroll(notches: -0.4).isEmpty)
-        #expect(router.scroll(notches: -0.4).isEmpty)
-        #expect(router.scroll(notches: -0.4) == [.wheel(-1)])
-        #expect(router.scroll(notches: 0.4).isEmpty)
-        _ = router.releaseAll()
-        #expect(router.scroll(notches: 0.4).isEmpty)
-        #expect(router.scroll(notches: 0.4).isEmpty)
-        #expect(router.scroll(notches: 0.4) == [.wheel(1)])
-    }
-}

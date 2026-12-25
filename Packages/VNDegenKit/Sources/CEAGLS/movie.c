@@ -131,8 +131,7 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
     vnvideo_mix_audio(m->video, out, (size_t)frames, rate, vol);
 }
 
-static double movie_time(EG *e, Movie *m) {
-    (void)e;
+static double movie_time(Movie *m) {
     if (m->info.audio_rate > 0) return vnvideo_mixed_time(m->video);
     return m->clock;
 }
@@ -144,7 +143,7 @@ void movie_update(EG *e) {
         m->clock += (double)(e->now - m->lastNow) / 1000.0;
         m->lastNow = e->now;
         int changed = 0;
-        const u8 *px = vnvideo_frame(m->video, movie_time(e, m), &changed);
+        const u8 *px = vnvideo_frame(m->video, movie_time(m), &changed);
         if (px && changed && m->plane >= 0 && m->plane < EG_PLANES && e->plane[m->plane]) {
             m->newFrames++;
             Image *im = e->plane[m->plane];
@@ -155,7 +154,7 @@ void movie_update(EG *e) {
                 for (int x = 0; x < w; x++) dst[x] = (u32)row[x * 4] | (u32)row[x * 4 + 1] << 8 | (u32)row[x * 4 + 2] << 16 | 0xff000000u;
             }
         }
-        if (!m->loop && vnvideo_ended(m->video, movie_time(e, m))) {
+        if (!m->loop && vnvideo_ended(m->video, movie_time(m))) {
             const char *err = vnvideo_error(m->video);
             eg_log(e, "movie %s ended%s%s", m->name, err ? ": " : "", err ? err : "");
             m->ended = true;

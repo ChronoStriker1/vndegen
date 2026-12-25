@@ -87,8 +87,7 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
     vnvideo_mix_audio(m->video, out, (size_t)frames, rate, vol);
 }
 
-static double movie_time(TH *t, Movie *m) {
-    (void)t;
+static double movie_time(Movie *m) {
     if (m->info.audio_rate > 0) return vnvideo_mixed_time(m->video);
     return m->clock;
 }
@@ -103,7 +102,7 @@ void movie_update(TH *t, u32 elapsedMs) {
     }
     m->clock += elapsedMs / 1000.0;
     bool stalled = !m->started && wall_seconds() - m->opened > 5;
-    if (vnvideo_ended(m->video, movie_time(t, m)) || stalled) {
+    if (vnvideo_ended(m->video, movie_time(m)) || stalled) {
         const char *e = vnvideo_error(m->video);
         th_log(t, "movie %s ended%s%s", m->name, e || stalled ? ": " : "", e ? e : stalled ? "no frame in 5 seconds" : "");
         movie_stop(t);
@@ -114,7 +113,7 @@ bool movie_draw(TH *t) {
     Movie *m = t->movie;
     if (!m) return false;
     int changed = 0;
-    const u8 *px = vnvideo_frame(m->video, movie_time(t, m), &changed);
+    const u8 *px = vnvideo_frame(m->video, movie_time(m), &changed);
     if (!px) {
         if (!m->blanked) {
             m->blanked = true;

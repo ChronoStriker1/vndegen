@@ -78,8 +78,7 @@ void bx_movie_mix(BX *b, float *out, int frames, float vol) {
     if (b->movie) vnvideo_mix_audio(b->movie->video, out, (size_t)frames, b->audioRate, vol);
 }
 
-static double movie_time(BX *b, Movie *m) {
-    (void)b;
+static double movie_time(Movie *m) {
     if (m->info.audio_rate > 0) return vnvideo_mixed_time(m->video);
     return m->clock;
 }
@@ -89,7 +88,7 @@ bool bx_movie_update(BX *b) {
     if (!m) return false;
     m->clock += (double)(b->now - m->lastNow) / 1000.0;
     m->lastNow = b->now;
-    if (b->click || b->rclick || b->skipMode || vnvideo_ended(m->video, movie_time(b, m))) {
+    if (b->click || b->rclick || b->skipMode || vnvideo_ended(m->video, movie_time(m))) {
         b->click = b->rclick = false;
         const char *err = vnvideo_error(m->video);
         if (err) bx_log(b, "movie stopped: %s", err);
@@ -103,7 +102,7 @@ bool bx_movie_draw(BX *b, u32 *dst) {
     Movie *m = b->movie;
     if (!m) return false;
     int changed = 0;
-    const u8 *px = vnvideo_frame(m->video, movie_time(b, m), &changed);
+    const u8 *px = vnvideo_frame(m->video, movie_time(m), &changed);
     if (px && changed) m->newFrames++;
     size_t n = (size_t)b->W * (size_t)b->H;
     if (!px) {

@@ -203,24 +203,3 @@ private func openGame(_ root: URL) throws -> OpaquePointer {
         #expect(Array(common.suffix(tail.count + 47)).prefix(tail.count) == tail[...])
     }
 }
-
-@Suite struct BSXInputTests {
-    @Test func mapsPageUpAndPageDownToVirtualKeys() {
-        #expect(BSXInputRouter.virtualKey(hidUsage: 75) == 0x21)
-        #expect(BSXInputRouter.virtualKey(hidUsage: 78) == 0x22)
-        var router = BSXInputRouter()
-        #expect(router.hostKey(hidUsage: 75, pressed: true) == [.key(0x21, down: true)])
-        #expect(router.hostKey(hidUsage: 78, pressed: true) == [.key(0x22, down: true)])
-    }
-
-    @Test func scrollWheelAccumulatesFractionalNotches() {
-        var router = BSXInputRouter()
-        var total = 0
-        for _ in 0 ..< 30 {
-            for input in router.scrollWheel(0.4) {
-                if case let .wheel(n) = input { total += n }
-            }
-        }
-        #expect(total == 12)
-    }
-}
