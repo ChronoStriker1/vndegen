@@ -622,6 +622,15 @@ void testAnimotherConfigButtonsAlignedAcrossTabs() {
     }
 }
 
+void testFunbagFantasy1QuickSlotsPast100() {
+    neko::Files files;
+    neko::Images images(files);
+    auto screens = neko::parseScreens(neko::menuTable("waffle\\funbagfantasy"), images, [](const std::string &) {});
+    const auto *quick = screens.at("defaults").setting("quickslots");
+    assert(quick != nullptr && quick->size() >= 2);
+    assert(std::atoi((*quick)[0].c_str()) > 100);
+}
+
 }  // namespace
 
 int main() {
@@ -634,6 +643,7 @@ int main() {
     testCorruptWavChunkSizeDoesNotHang();
     testFailedSeenAndReadWritesRetryOnExit();
     testAnimotherConfigButtonsAlignedAcrossTabs();
+    testFunbagFantasy1QuickSlotsPast100();
     std::printf("nekosdk_test passed\n");
     return 0;
 }

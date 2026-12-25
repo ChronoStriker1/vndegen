@@ -553,6 +553,7 @@ tracks 92000
 nostring
 
 screen defaults
+quickslots 101 100
 layoutcgslot 102             # 82's saves hold a CG in slot 102, and a background and a CG each take the other away
 default opacity 100          # the PC's message window is solid until Config changes it
 default textspeed 50
