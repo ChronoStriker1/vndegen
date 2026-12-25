@@ -26,27 +26,22 @@ struct KeychainError: LocalizedError {
 struct KeychainCredentials: CredentialStore {
     private let service = KeychainService.named("com.chronostriker1.vndegen.metadata")
 
+    private func item(_ credential: Credential) -> KeychainItem {
+        KeychainItem(service: service, account: credential.rawValue, accessible: kSecAttrAccessibleAfterFirstUnlock)
+    }
+
     func read(_ credential: Credential) -> String? {
-        var query = baseQuery(credential)
-        query[kSecReturnData] = true
-        query[kSecMatchLimit] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        guard let data = (try? item(credential).read()) ?? nil else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
     func write(_ credential: Credential, _ value: String?) throws {
-        let deleted = SecItemDelete(baseQuery(credential) as CFDictionary)
-        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw KeychainError(status: deleted) }
-        guard let value else { return }
-        var item = baseQuery(credential)
-        item[kSecValueData] = Data(value.utf8)
-        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
-        let added = SecItemAdd(item as CFDictionary, nil)
-        guard added == errSecSuccess else { throw KeychainError(status: added) }
-    }
-
-    private func baseQuery(_ credential: Credential) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: credential.rawValue]
+        let entry = item(credential)
+        do {
+            try entry.delete()
+            if let value { try entry.add(Data(value.utf8)) }
+        } catch {
+            throw KeychainError(status: error.status)
+        }
     }
 }

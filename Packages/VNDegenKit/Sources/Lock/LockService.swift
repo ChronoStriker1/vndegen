@@ -62,7 +62,7 @@ public final class LockService {
 
     public init(keychainService: String = KeychainService.named("com.chronostriker1.vndegen.lock"), defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.keychain = KeychainItem(service: keychainService, account: "passcode")
+        self.keychain = KeychainItem(service: keychainService, account: "passcode", accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         biometricsEnabled = defaults.object(forKey: Self.biometricsKey) as? Bool ?? true
         retryAfter = defaults.object(forKey: Self.retryAfterKey) as? Date
         readPasscode()
@@ -194,7 +194,7 @@ public final class LockService {
     @discardableResult
     public func setPasscode(_ passcode: String?) -> Bool {
         guard let passcode else {
-            guard keychain.delete() else { return false }
+            guard (try? keychain.delete()) != nil else { return false }
             record = nil
             hasPasscode = false
             passcodeUnreadable = false
@@ -251,46 +251,5 @@ nonisolated struct PasscodeRecord: Codable, Equatable {
         }
         precondition(status == kCCSuccess, "PBKDF2 failed")
         return Data(key)
-    }
-}
-
-/// One generic-password Keychain item, readable only while the device is unlocked and never synced or backed up to other devices.
-nonisolated struct KeychainItem {
-    let service: String
-    let account: String
-
-    private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-    }
-
-    struct ReadError: Error {
-        let status: OSStatus
-    }
-
-    func read() throws -> Data? {
-        var query = query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw ReadError(status: status) }
-        return result as? Data
-    }
-
-    /// Updates in place when the item exists, so a failed write never loses the old passcode.
-    func write(_ data: Data) -> Bool {
-        let values: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]
-        let status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
-        guard status == errSecItemNotFound else { return status == errSecSuccess }
-        return SecItemAdd(query.merging(values) { $1 } as CFDictionary, nil) == errSecSuccess
-    }
-
-    func delete() -> Bool {
-        let status = SecItemDelete(query as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
