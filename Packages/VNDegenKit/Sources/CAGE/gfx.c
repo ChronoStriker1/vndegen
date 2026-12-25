@@ -77,7 +77,6 @@ void gfx_init(AG *g) {
     for (int i = 0; i < AG_SURFACES; i++) { x->surf[i].rec[0] = x->surf[i].snap[0] = -1; x->surf[i].res = -1; }
     x->target = 1000;
     x->background = 0xff000000u;
-    x->tileEdge = 128;
     obj_init(&x->range, 0);
 }
 
@@ -133,8 +132,8 @@ Obj *gfx_obj(AG *g, i32 h, bool create) {
     return o;
 }
 
-void gfx_erase(AG *g, i32 h);
-static void obj_erase(Gfx *x, i32 h) {
+void gfx_erase(AG *g, i32 h) {
+    Gfx *x = &g->gfx;
     bool found;
     int i = find(x, h, &found);
     if (!found) return;
@@ -142,8 +141,6 @@ static void obj_erase(Gfx *x, i32 h) {
     memmove(x->obj + i, x->obj + i + 1, sizeof(Obj *) * (size_t)(x->nobj - i - 1));
     x->nobj--;
 }
-
-void gfx_erase(AG *g, i32 h) { obj_erase(&g->gfx, h); }
 
 Image *gfx_surface(AG *g, i32 slot) {
     if (slot < 0 || slot >= AG_SURFACES) return NULL;
@@ -606,9 +603,7 @@ void gfx_complete(AG *g) {
 }
 
 void gfx_tick(AG *g) {
-    Gfx *x = &g->gfx;
-    x->framePrev = x->frameNow;
-    x->frameNow = g->now;
+    g->gfx.frameNow = g->now;
 }
 
 static float arg_f(AG *g, int n) {
@@ -644,14 +639,15 @@ static Image *load_agf(AG *g, i32 res, i32 key) {
     return im;
 }
 
-static int op_load_surface(AG *g) {
+static int load_surface(AG *g, bool raw) {
     i32 res = arg_i(g, 1), slot = arg_i(g, 2), key = arg_i(g, 3);
     Image *im = load_agf(g, res, key);
     if (im) {
-        gfx_set_surface(g, slot, im, res, false);
+        i32 stored = raw ? -1 : res;
+        gfx_set_surface(g, slot, im, stored, false);
         if (slot >= 0 && slot < AG_SURFACES) {
             Surface *s = &g->gfx.surf[slot];
-            s->rec[0] = res;
+            s->rec[0] = stored;
             s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
             s->rec[4] = 0;
         }
@@ -659,20 +655,8 @@ static int op_load_surface(AG *g) {
     return OP_NEXT;
 }
 
-static int op_load_raw_surface(AG *g) {
-    i32 res = arg_i(g, 1), slot = arg_i(g, 2), key = arg_i(g, 3);
-    Image *im = load_agf(g, res, key);
-    if (im) {
-        gfx_set_surface(g, slot, im, -1, false);
-        if (slot >= 0 && slot < AG_SURFACES) {
-            Surface *s = &g->gfx.surf[slot];
-            s->rec[0] = -1;
-            s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
-            s->rec[4] = 0;
-        }
-    }
-    return OP_NEXT;
-}
+static int op_load_surface(AG *g) { return load_surface(g, false); }
+static int op_load_raw_surface(AG *g) { return load_surface(g, true); }
 
 static int op_release_surface(AG *g) {
     i32 slot = arg_i(g, 1);
@@ -747,8 +731,8 @@ static int op_color_anim(AG *g) {
 
 static int op_erase(AG *g) {
     i32 h = arg_i(g, 1), n = arg_i(g, 2);
-    if (n <= 1) obj_erase(&g->gfx, h);
-    else for (i32 i = 0; i < n; i++) obj_erase(&g->gfx, h + i);
+    if (n <= 1) gfx_erase(g, h);
+    else for (i32 i = 0; i < n; i++) gfx_erase(g, h + i);
     return OP_NEXT;
 }
 
@@ -784,13 +768,41 @@ static int op_get_pos(AG *g) {
     return OP_NEXT;
 }
 
-static int op_scale_now(AG *g) {
-    Obj *o = gfx_obj(g, arg_i(g, 1), true);
-    o->scale = v3(arg_f(g, 2) / 100, arg_f(g, 3) / 100, arg_f(g, 4) / 100);
-    o->scaleTo = o->scale;
+static int scale_now(AG *g, Obj *o, int base) {
+    o->scale = o->scaleTo = v3(arg_f(g, base) / 100, arg_f(g, base + 1) / 100, arg_f(g, base + 2) / 100);
     o->cScale.on = false;
     return OP_NEXT;
 }
+
+static int trans_now(AG *g, Obj *o, int base) {
+    o->trans = o->transTo = v3(arg_f(g, base), arg_f(g, base + 1), arg_f(g, base + 2));
+    o->cTrans.on = false;
+    return OP_NEXT;
+}
+
+static int scale_to(AG *g, Obj *o, int base) {
+    o->scaleFrom = o->scale;
+    o->scaleTo = v3(arg_f(g, base + 2) / 100, arg_f(g, base + 3) / 100, arg_f(g, base + 4) / 100);
+    arm(o, &o->cScale, arg_i(g, base), arg_i(g, base + 1));
+    return OP_NEXT;
+}
+
+static int rot_to(AG *g, Obj *o, int base) {
+    o->rotFrom = o->rotAngle;
+    o->rotAxisTo = v3(arg_f(g, base + 2), arg_f(g, base + 3), arg_f(g, base + 4));
+    o->rotTo = arg_f(g, base + 5);
+    arm(o, &o->cRot, arg_i(g, base), arg_i(g, base + 1));
+    return OP_NEXT;
+}
+
+static int trans_to(AG *g, Obj *o, int base) {
+    o->transFrom = o->trans;
+    o->transTo = v3(arg_f(g, base + 2), arg_f(g, base + 3), arg_f(g, base + 4));
+    arm(o, &o->cTrans, arg_i(g, base), arg_i(g, base + 1));
+    return OP_NEXT;
+}
+
+static int op_scale_now(AG *g) { return scale_now(g, gfx_obj(g, arg_i(g, 1), true), 2); }
 
 static int op_rot_now(AG *g) {
     Obj *o = gfx_obj(g, arg_i(g, 1), true);
@@ -802,38 +814,10 @@ static int op_rot_now(AG *g) {
     return OP_NEXT;
 }
 
-static int op_trans_now(AG *g) {
-    Obj *o = gfx_obj(g, arg_i(g, 1), true);
-    o->trans = v3(arg_f(g, 2), arg_f(g, 3), arg_f(g, 4));
-    o->transTo = o->trans;
-    o->cTrans.on = false;
-    return OP_NEXT;
-}
-
-static int op_scale_to(AG *g) {
-    Obj *o = gfx_obj(g, arg_i(g, 1), true);
-    o->scaleFrom = o->scale;
-    o->scaleTo = v3(arg_f(g, 4) / 100, arg_f(g, 5) / 100, arg_f(g, 6) / 100);
-    arm(o, &o->cScale, arg_i(g, 2), arg_i(g, 3));
-    return OP_NEXT;
-}
-
-static int op_rot_to(AG *g) {
-    Obj *o = gfx_obj(g, arg_i(g, 1), true);
-    o->rotFrom = o->rotAngle;
-    o->rotAxisTo = v3(arg_f(g, 4), arg_f(g, 5), arg_f(g, 6));
-    o->rotTo = arg_f(g, 7);
-    arm(o, &o->cRot, arg_i(g, 2), arg_i(g, 3));
-    return OP_NEXT;
-}
-
-static int op_trans_to(AG *g) {
-    Obj *o = gfx_obj(g, arg_i(g, 1), true);
-    o->transFrom = o->trans;
-    o->transTo = v3(arg_f(g, 4), arg_f(g, 5), arg_f(g, 6));
-    arm(o, &o->cTrans, arg_i(g, 2), arg_i(g, 3));
-    return OP_NEXT;
-}
+static int op_trans_now(AG *g) { return trans_now(g, gfx_obj(g, arg_i(g, 1), true), 2); }
+static int op_scale_to(AG *g) { return scale_to(g, gfx_obj(g, arg_i(g, 1), true), 2); }
+static int op_rot_to(AG *g) { return rot_to(g, gfx_obj(g, arg_i(g, 1), true), 2); }
+static int op_trans_to(AG *g) { return trans_to(g, gfx_obj(g, arg_i(g, 1), true), 2); }
 
 static int op_query_trans(AG *g) {
     Obj *o = gfx_obj(g, arg_i(g, 2), false);
@@ -878,7 +862,7 @@ static int op_texture_size(AG *g) {
 static int op_clone(AG *g) {
     Obj *s = gfx_obj(g, arg_i(g, 1), false);
     i32 dh = arg_i(g, 2);
-    if (!s) { obj_erase(&g->gfx, dh); return OP_NEXT; }
+    if (!s) { gfx_erase(g, dh); return OP_NEXT; }
     Obj copy = *s;
     Obj *d = gfx_obj(g, dh, true);
     *d = copy;
@@ -897,7 +881,7 @@ static int op_swap(AG *g) {
         ob->handle = b;
     } else if (oa || ob) {
         Obj t = oa ? *oa : *ob;
-        obj_erase(&g->gfx, oa ? a : b);
+        gfx_erase(g, oa ? a : b);
         Obj *n = gfx_obj(g, oa ? b : a, true);
         *n = t;
         n->handle = oa ? b : a;
@@ -979,44 +963,11 @@ static int op_range(AG *g) {
     return OP_NEXT;
 }
 
-static int op_range_scale_now(AG *g) {
-    Obj *o = &g->gfx.range;
-    o->scale = o->scaleTo = v3(arg_f(g, 1) / 100, arg_f(g, 2) / 100, arg_f(g, 3) / 100);
-    o->cScale.on = false;
-    return OP_NEXT;
-}
-
-static int op_range_trans_now(AG *g) {
-    Obj *o = &g->gfx.range;
-    o->trans = o->transTo = v3(arg_f(g, 1), arg_f(g, 2), arg_f(g, 3));
-    o->cTrans.on = false;
-    return OP_NEXT;
-}
-
-static int op_range_scale_to(AG *g) {
-    Obj *o = &g->gfx.range;
-    o->scaleFrom = o->scale;
-    o->scaleTo = v3(arg_f(g, 3) / 100, arg_f(g, 4) / 100, arg_f(g, 5) / 100);
-    arm(o, &o->cScale, arg_i(g, 1), arg_i(g, 2));
-    return OP_NEXT;
-}
-
-static int op_range_rot_to(AG *g) {
-    Obj *o = &g->gfx.range;
-    o->rotFrom = o->rotAngle;
-    o->rotAxisTo = v3(arg_f(g, 3), arg_f(g, 4), arg_f(g, 5));
-    o->rotTo = arg_f(g, 6);
-    arm(o, &o->cRot, arg_i(g, 1), arg_i(g, 2));
-    return OP_NEXT;
-}
-
-static int op_range_trans_to(AG *g) {
-    Obj *o = &g->gfx.range;
-    o->transFrom = o->trans;
-    o->transTo = v3(arg_f(g, 3), arg_f(g, 4), arg_f(g, 5));
-    arm(o, &o->cTrans, arg_i(g, 1), arg_i(g, 2));
-    return OP_NEXT;
-}
+static int op_range_scale_now(AG *g) { return scale_now(g, &g->gfx.range, 1); }
+static int op_range_trans_now(AG *g) { return trans_now(g, &g->gfx.range, 1); }
+static int op_range_scale_to(AG *g) { return scale_to(g, &g->gfx.range, 1); }
+static int op_range_rot_to(AG *g) { return rot_to(g, &g->gfx.range, 1); }
+static int op_range_trans_to(AG *g) { return trans_to(g, &g->gfx.range, 1); }
 
 static int op_target(AG *g) { g->gfx.target = arg_i(g, 1); return OP_NEXT; }
 
@@ -1111,13 +1062,11 @@ static int op_anim_clock(AG *g) {
 static int op_anim_reset(AG *g) { gfx_complete(g); return OP_NEXT; }
 static int op_service_flags(AG *g) { g->gfx.serviceFlags = (u32)arg_i(g, 1); return OP_NEXT; }
 static int op_sample_time(AG *g) { gfx_tick(g); return OP_NEXT; }
-static int op_tile_edge(AG *g) { g->gfx.tileEdge = arg_i(g, 1); return OP_NEXT; }
 
 static int op_surface_flags(AG *g) {
     i32 s = arg_i(g, 1), f = arg_i(g, 2);
     if (s < 0 || s >= AG_SURFACES) return OP_NEXT;
     Surface *x = &g->gfx.surf[s];
-    x->flags = (u32)f;
     x->rec[2] = x->snap[2] = f & 1;
     x->rec[3] = x->snap[3] = (f >> 1) & 1;
     return OP_NEXT;
@@ -1126,7 +1075,6 @@ static int op_surface_flags(AG *g) {
 static int op_script_entry(AG *g) {
     for (int s = 0; s < AG_SURFACES; s++) {
         Surface *x = &g->gfx.surf[s];
-        x->flags = 0;
         x->rec[2] = x->rec[3] = x->snap[2] = x->snap[3] = 0;
     }
     return OP_NEXT;
@@ -1374,7 +1322,7 @@ void gfx_register(void) {
     vm_register_draw(0x23d, op_release_transient);
     vm_register_draw(0x242, op_detached);
     vm_register_draw(0x243, op_anim_reset);
-    vm_register_draw(0x248, op_tile_edge);
+    vm_register_draw(0x248, op_nop);
     vm_register_draw(0x249, op_load_raw_surface);
     vm_register_draw(0x24e, op_service_flags);
     vm_register_draw(0x258, op_surface_flags);

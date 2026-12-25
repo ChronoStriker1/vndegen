@@ -209,7 +209,6 @@ typedef struct Surface {
     Image *im;
     i32 res;
     bool created;
-    u32 flags;
     void *movie;
     i32 rec[5];
     i32 snap[5];
@@ -268,13 +267,11 @@ typedef struct Gfx {
     u32 background;
     i32 rangeFirst, rangeCount;
     Obj range;
-    bool dirty;
-    u32 frameNow, framePrev;
+    u32 frameNow;
     u32 animStart, animDur;
     bool animStarted;
     u32 serviceFlags;
     bool forceComplete;
-    i32 tileEdge;
     bool hold;
     int trKind;
     Image *trA, *trB;
