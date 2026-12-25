@@ -114,7 +114,7 @@ VNIPAC *vnipac_open(const VNIPACConfig *cfg, char *err, size_t errSize) {
 void vnipac_close(VNIPAC *n) {
     IP *t = (IP *)n;
     if (!t) return;
-    if (t->sysDirty) save_system(t);
+    if (t->sysDirty || t->readDirty) save_system(t);
     mixer_free(t->mixer);
     ui_free(t);
     msg_clear(t);
@@ -131,6 +131,7 @@ void vnipac_close(VNIPAC *n) {
         free(t->config[i].item);
     }
     gfx_close(t);
+    ip_read_free(t);
     free(t->sys);
     text_close();
     for (int i = 0; i < t->scriptCount; i++) script_free(t->scripts[i]);
@@ -145,6 +146,7 @@ void vnipac_close(VNIPAC *n) {
 }
 
 static void advance_text(IP *t) {
+    if (t->sc) ip_read_mark(t, t->sc->name, t->msgLine);
     snd_voice_stop(t);
     t->wait = W_NONE;
 }
@@ -197,10 +199,14 @@ static void window_button(IP *t, int id) {
     t->dirty = true;
 }
 
-static bool skipping(IP *t) { return (t->skipMode || t->keyDown[0x11]) && t->skipUnread; }
+static bool skipping(IP *t) { return (t->skipMode || t->keyDown[0x11]) && (t->skipUnread || t->msgRead); }
 
 static void auto_advance(IP *t) {
     if (t->wait != W_TEXT) return;
+    if (t->skipMode && !t->skipUnread && !t->msgRead) {
+        t->skipMode = false;
+        t->dirty = true;
+    }
     if (skipping(t)) {
         msg_reveal(t);
         advance_text(t);
