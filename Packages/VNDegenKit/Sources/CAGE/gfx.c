@@ -647,10 +647,12 @@ static int op_load_surface(AG *g) {
     Image *im = load_agf(g, res, key);
     if (im) {
         gfx_set_surface(g, slot, im, res, false);
-        Surface *s = &g->gfx.surf[slot];
-        s->rec[0] = res;
-        s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
-        s->rec[4] = 0;
+        if (slot >= 0 && slot < AG_SURFACES) {
+            Surface *s = &g->gfx.surf[slot];
+            s->rec[0] = res;
+            s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
+            s->rec[4] = 0;
+        }
     }
     return OP_NEXT;
 }
@@ -660,10 +662,12 @@ static int op_load_raw_surface(AG *g) {
     Image *im = load_agf(g, res, key);
     if (im) {
         gfx_set_surface(g, slot, im, -1, false);
-        Surface *s = &g->gfx.surf[slot];
-        s->rec[0] = -1;
-        s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
-        s->rec[4] = 0;
+        if (slot >= 0 && slot < AG_SURFACES) {
+            Surface *s = &g->gfx.surf[slot];
+            s->rec[0] = -1;
+            s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
+            s->rec[4] = 0;
+        }
     }
     return OP_NEXT;
 }
