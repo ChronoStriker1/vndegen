@@ -77,6 +77,7 @@ typedef struct Vfs {
     int count, cap;
     int *hash;
     int hashSize;
+    char skipped[256];
 } Vfs;
 
 bool sa_vfs_open(Vfs *v, const char *dir);

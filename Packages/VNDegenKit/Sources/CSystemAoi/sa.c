@@ -1089,6 +1089,7 @@ VNSystemAoi *vnsystemaoi_open(const VNSystemAoiConfig *config, char *err, size_t
         return NULL;
     }
     sa_log(s, "%d archive entries", s->vfs.count);
+    if (s->vfs.skipped[0]) sa_log(s, "vfs: skipped %s", s->vfs.skipped);
     static const char *const fonts[] = {"MS Gothic", "MS PGothic", NULL};
     char used[1024] = "";
     if (sa_font_init(fonts, used, sizeof used)) sa_log(s, "font %s", used);
