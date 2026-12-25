@@ -4,18 +4,6 @@ import Testing
 import TestSupport
 
 @Suite struct NekoSDKGoodTimingTests {
-    private func sheet() -> Data {
-        let w = 40, h = 100, row = w * 3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        for _ in 0..<(w * h) { d.append(contentsOf: [255, 0, 255]) }
-        return d
-    }
-
     private func config(_ scene: String) -> Data {
         var text = "#Extension\ngt\\scr\\\(scene)x.txt\n##\n"
         for group in ["A", "B", "C"] {
@@ -41,7 +29,7 @@ import TestSupport
         var files: [String: Data] = [
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\gttest\nFirstFlow\tflow\\t.txt\n".utf8),
             "cfg/msg_button.ini": Data((button("Extension", 1000) + button("Ejaculation", 900) + button("GOODTiming", 800)).utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", sheet())]),
+            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", NekoSDKFlowFixture.bmp(40, 100, [255, 0, 255]))]),
             "flow/t.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 1, next: 3, s: [1: "scr\\s1.txt"]),

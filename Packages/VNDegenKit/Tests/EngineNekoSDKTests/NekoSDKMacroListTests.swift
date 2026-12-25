@@ -79,8 +79,6 @@ import TestSupport
         }
     }
 
-    // A scene end with parameter 0 set is the staff roll, after which the flow goes on: Test Game 94 sets its endings
-    // after it. A game whose table has no staff roll goes straight on.
     // A condition that holds goes to its other target, as a choice's branch does: Test Game 84's `1:デス＆エス` leads
     // there to デストラ＆エスケルダを選んでた, and on to the next heroine's question otherwise.
     @Test func aConditionThatHoldsTakesItsOtherTarget() throws {
@@ -98,6 +96,8 @@ import TestSupport
         }
     }
 
+    // A scene end with parameter 0 set is the staff roll, after which the flow goes on: Test Game 94 sets its endings
+    // after it. A game whose table has no staff roll goes straight on.
     @Test func theStoryGoesOnAfterAStaffRoll() throws {
         try NekoSDKFlowFixture.run([
             .init(op: 0, next: 2),

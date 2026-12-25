@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 @Suite struct NekoSDKEdensRitterTests {
     private let line = "Though the orcs were twice their number, \nthe fighters came through."
@@ -15,11 +14,7 @@ import TestSupport
         """
         return try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data(ini.utf8),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "flow/x.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 1, next: 3, s: [1: "scr\\e.txt"]),

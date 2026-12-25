@@ -6,34 +6,12 @@ import TestSupport
 // The SDK's film noise: command 51 puts a crop of its frame over the scene, in slot 10000, which a save keeps as the PC's
 // saves do, a record of kind 4 with no picture, and a load brings back.
 @Suite struct NekoSDKNoiseTests {
-    // A 2 by 2 red picture as a 24-bit BMP, standing in for the noise frame: its crop is the top left pixel.
-    private func red() -> Data {
-        var data = Data()
-        func put<T: FixedWidthInteger>(_ v: T) { data.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        let rows = 8 * 2
-        data.append(contentsOf: [0x42, 0x4D])
-        put(UInt32(54 + rows))
-        put(UInt32(0))
-        put(UInt32(54))
-        put(UInt32(40))
-        put(Int32(2))
-        put(Int32(2))
-        put(UInt16(1))
-        put(UInt16(24))
-        for _ in 0..<6 { put(UInt32(0)) }
-        for _ in 0..<2 { data.append(contentsOf: [0, 0, 255, 0, 0, 255, 0, 0]) }
-        return data
-    }
-
     private func game(_ folder: String = "waffle\\alchemy") throws -> URL {
         try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\t\(folder)\nFirstFlow\tflow\\t.txt\n".utf8),
-            "sys/noise2_small.bmp": red(),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            // A 2 by 2 red picture as a 24-bit BMP, standing in for the noise frame: its crop is the top left pixel.
+            "sys/noise2_small.bmp": NekoSDKFlowFixture.bmp(2, 2, [0, 0, 255]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 51, next: 3),
@@ -98,19 +76,11 @@ import TestSupport
     }
 
     @Test func aPictureLoadedIntoTheNoisesSlotReplacesIt() throws {
-        var blue = red()
-        for at in stride(from: 54, to: blue.count, by: 8) {
-            blue.replaceSubrange((blue.startIndex + at)..<(blue.startIndex + at + 6), with: [255, 0, 0, 255, 0, 0])
-        }
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\layout94\nFirstFlow\tflow\\t.txt\n".utf8),
-            "sys/noise2_small.bmp": red(),
-            "obj.pak": NekoSDKFlowFixture.archive([("blue.bmp", blue)]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "sys/noise2_small.bmp": NekoSDKFlowFixture.bmp(2, 2, [0, 0, 255]),
+            "obj.pak": NekoSDKFlowFixture.archive([("blue.bmp", NekoSDKFlowFixture.bmp(2, 2, [255, 0, 0]))]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 51, next: 3),

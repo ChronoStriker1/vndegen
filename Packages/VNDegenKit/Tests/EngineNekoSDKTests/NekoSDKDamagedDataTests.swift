@@ -2,26 +2,13 @@ import CNekoSDK
 import EngineNekoSDK
 import Foundation
 import Testing
-import TestSupport
 import VNCore
 
 @Suite struct NekoSDKDamagedDataTests {
-    private func bmp(_ w: Int, _ h: Int) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        d.append(Data(repeating: 120, count: row * h))
-        return d
-    }
-
     private func scene(_ nodes: [NekoSDKFlowFixture.Node]) throws -> URL {
         try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("FirstFlow\tflow\\t.txt\n".utf8),
-            "bg.pak": NekoSDKFlowFixture.archive([("a.bmp", bmp(64, 48))]),
+            "bg.pak": NekoSDKFlowFixture.archive([("a.bmp", NekoSDKFlowFixture.bmp(64, 48, [120, 120, 120]))]),
             "flow/t.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 1, next: 3, s: [1: "scr\\a.txt"]),

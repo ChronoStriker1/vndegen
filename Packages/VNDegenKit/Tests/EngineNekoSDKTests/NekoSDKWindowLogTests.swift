@@ -1,24 +1,11 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // The log in the message window (`inwindow` under `screen log`), as Test Games 82 and 83 show it: the window's BackText
 // button shows the line on screen in the log's colour first, then each press one line older, NextText one newer, and a
 // click elsewhere brings the line in play back without going on (set 2, against 82's PC under Wine).
 @Suite struct NekoSDKWindowLogTests {
-    private func bmp(_ w: Int, _ h: Int) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        d.append(Data(repeating: 200, count: row * h))
-        return d
-    }
-
     // A message window button: its sheet of five rows, kind, place, cells, the five cells' places, then its help.
     private func button(_ action: String, x: Int) -> String {
         "#inner \(action)\n" + ["obj\\b.bmp", "1", "\(x),600", "1,5", "0,0", "0,1", "0,2", "0,3", "0,4", "none", "0,0", "1,1"].joined(separator: "\n") + "\n##\n"
@@ -47,12 +34,8 @@ import TestSupport
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\windowlogtest\nFirstFlow\tflow\\t.txt\nMsgLogColorR\t255\nMsgLogColorG\t255\nMsgLogColorB\t0\n".utf8),
             "cfg/msg_button.ini": Data((button("BackText", x: 0) + button("NextText", x: 100)).utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", bmp(50, 250))]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "obj.pak": NekoSDKFlowFixture.archive([("b.bmp", NekoSDKFlowFixture.bmp(50, 250, [200, 200, 200]))]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 5, next: 3, s: [2: "one"]),

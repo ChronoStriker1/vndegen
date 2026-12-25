@@ -46,12 +46,61 @@ enum NekoSDKFlowFixture {
         return data
     }
 
+    static let scriptFlow: Data = flow([
+        .init(op: 0, next: 2),
+        .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
+        .init(op: 2, next: 0),
+    ])
+
+    static func bmp(_ w: Int, _ h: Int, _ color: (Int, Int) -> [UInt8]) -> Data {
+        TestBMP.make(width: w, height: h, bgr: color)
+    }
+
+    static func bmp(_ w: Int, _ h: Int, _ bgr: [UInt8]) -> Data {
+        TestBMP.solid(width: w, height: h, bgr: bgr)
+    }
+
+    static func pixel(_ e: OpaquePointer, _ x: Int, _ y: Int) -> [UInt8] {
+        var w: Int32 = 0, h: Int32 = 0, changed = false
+        guard let px = vnneko_frame(e, &w, &h, &changed) else { return [] }
+        let at = (y * Int(w) + x) * 4
+        return [px[at], px[at + 1], px[at + 2]]
+    }
+
+    static func int32(_ data: Data, _ at: Int) -> Int32 {
+        data.subdata(in: (data.startIndex + at)..<(data.startIndex + at + 4)).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+    }
+
+    static func saveFile(_ data: URL, folder: String, slot: Int) throws -> Data {
+        let saves = data.appendingPathComponent("AppData/Roaming/\(folder)/save")
+        let name = String(format: "save%03d.sav", slot)
+        guard let file = try FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil)
+            .first(where: { $0.lastPathComponent.lowercased() == name }) else { throw CocoaError(.fileNoSuchFile) }
+        return try unpacked(Data(contentsOf: file))
+    }
+
+    static func rebuilt(_ save: Data, folder: String) -> Data {
+        var built = [UInt8](repeating: 0, count: save.count + 64)
+        let size = save.withUnsafeBytes {
+            vnneko_debug_rebuild_save(folder, $0.bindMemory(to: UInt8.self).baseAddress, save.count, &built, built.count)
+        }
+        return Data(built.prefix(size))
+    }
+
+    static func sceneGame(_ folder: String, _ nodes: [Node], _ files: [String: Data] = [:]) throws -> URL {
+        var all = files
+        all["cfg/init.ini"] = Data("UserDataDirectory\tvndegen\\\(folder)\nFirstFlow\tflow\\t.txt\n".utf8)
+        all["flow/t.txt"] = scriptFlow
+        all["scr/s.txt"] = flow(nodes)
+        return try game(all)
+    }
+
     // Starts the game with its user data in `data`.
-    static func start(_ root: URL, data: URL) -> OpaquePointer? {
+    static func start(_ root: URL, data: URL, movies: UnsafePointer<VNNekoMovies>? = nil) -> OpaquePointer? {
         let gamePath: String = root.path, dataDirPath: String = data.path
         return gamePath.withCString { rootPath in
             dataDirPath.withCString { dataPath in
-                var launch = VNNekoLaunch(gameRoot: rootPath, dataDir: dataPath, logPath: nil, fontDir: nil, movies: nil)
+                var launch = VNNekoLaunch(gameRoot: rootPath, dataDir: dataPath, logPath: nil, fontDir: nil, movies: movies)
                 let engine = vnneko_start(&launch)
                 if let engine { vnneko_debug_host_taps(engine, true) }
                 return engine
