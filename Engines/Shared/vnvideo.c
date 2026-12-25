@@ -31,9 +31,13 @@ typedef enum { FORMAT_MPEG, FORMAT_OGG } format_t;
 
 enum { MP3_LOW = 8 * 1024, MP3_PACKET_MAX = 64 * 1024, MP3_BUFFER = MP3_LOW + MP3_PACKET_MAX };
 
-typedef struct mp3_state {
+typedef struct read_cursor {
     struct vnvideo *video;
     uint64_t position;
+} read_cursor;
+
+typedef struct mp3_state {
+    read_cursor cursor;
     plm_demux_t *demux;
     drmp3dec decoder;
     uint8_t bytes[MP3_BUFFER];
@@ -62,7 +66,8 @@ typedef struct ogg_state {
 struct vnvideo {
     vnvideo_read_fn read;
     void *user;
-    uint64_t size, position;
+    uint64_t size;
+    read_cursor cursor;
     int loop;
     format_t format;
     vnvideo_info info;
@@ -111,57 +116,32 @@ struct vnvideo {
 
 // MARK: Reading
 
-static int64_t read_at(vnvideo *v, void *buffer, size_t length) {
-    if (v->position >= v->size) return 0;
-    if (length > v->size - v->position) length = (size_t)(v->size - v->position);
-    int64_t got = v->read(v->user, v->position, buffer, length);
-    if (got > 0) v->position += (uint64_t)got;
+static int64_t read_at(read_cursor *c, void *buffer, size_t length) {
+    vnvideo *v = c->video;
+    if (!length || c->position >= v->size) return 0;
+    if (length > v->size - c->position) length = (size_t)(v->size - c->position);
+    int64_t got = v->read(v->user, c->position, buffer, length);
+    if (got > 0) c->position += (uint64_t)got;
     return got;
 }
 
 // pl_mpeg's buffer, filled from the read callback as its own file callbacks fill it from a FILE.
 static void buffer_load(plm_buffer_t *buffer, void *user) {
-    vnvideo *v = user;
+    read_cursor *c = user;
     if (buffer->discard_read_bytes) plm_buffer_discard_read_bytes(buffer);
-    int64_t got = read_at(v, buffer->bytes + buffer->length, buffer->capacity - buffer->length);
+    int64_t got = read_at(c, buffer->bytes + buffer->length, buffer->capacity - buffer->length);
     if (got > 0) buffer->length += (size_t)got;
     else buffer->has_ended = 1;
 }
 
 static void buffer_seek(plm_buffer_t *buffer, size_t offset, void *user) {
     (void)buffer;
-    ((vnvideo *)user)->position = offset;
+    ((read_cursor *)user)->position = offset;
 }
 
 static size_t buffer_tell(plm_buffer_t *buffer, void *user) {
     (void)buffer;
-    return (size_t)((vnvideo *)user)->position;
-}
-
-static void mp3_buffer_load(plm_buffer_t *buffer, void *user) {
-    mp3_state *m = user;
-    vnvideo *v = m->video;
-    if (buffer->discard_read_bytes) plm_buffer_discard_read_bytes(buffer);
-    size_t length = buffer->capacity - buffer->length;
-    if (m->position >= v->size) length = 0;
-    else if (length > v->size - m->position) length = (size_t)(v->size - m->position);
-    int64_t got = length ? v->read(v->user, m->position, buffer->bytes + buffer->length, length) : 0;
-    if (got > 0) {
-        buffer->length += (size_t)got;
-        m->position += (uint64_t)got;
-    } else {
-        buffer->has_ended = 1;
-    }
-}
-
-static void mp3_buffer_seek(plm_buffer_t *buffer, size_t offset, void *user) {
-    (void)buffer;
-    ((mp3_state *)user)->position = offset;
-}
-
-static size_t mp3_buffer_tell(plm_buffer_t *buffer, void *user) {
-    (void)buffer;
-    return (size_t)((mp3_state *)user)->position;
+    return (size_t)((read_cursor *)user)->position;
 }
 
 // MARK: Pixels
@@ -327,8 +307,8 @@ static void mp3_rewind(mp3_state *m) {
 static int mpeg_layer3(vnvideo *v) {
     mp3_state *m = calloc(1, sizeof *m);
     if (!m) return 0;
-    m->video = v;
-    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(mp3_buffer_load, mp3_buffer_seek, mp3_buffer_tell, (size_t)v->size, m);
+    m->cursor.video = v;
+    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(buffer_load, buffer_seek, buffer_tell, (size_t)v->size, &m->cursor);
     m->demux = buffer ? plm_demux_create(buffer, 1) : NULL;
     if (!m->demux) {
         free(m);
@@ -356,7 +336,7 @@ static int mpeg_layer3(vnvideo *v) {
 }
 
 static int mpeg_open_elementary(vnvideo *v) {
-    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(buffer_load, buffer_seek, buffer_tell, (size_t)v->size, v);
+    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(buffer_load, buffer_seek, buffer_tell, (size_t)v->size, &v->cursor);
     v->elementary = buffer ? plm_video_create_with_buffer(buffer, 1) : NULL;
     if (!v->elementary || !plm_video_has_header(v->elementary)) return 0;
     v->info.width = plm_video_get_width(v->elementary);
@@ -367,7 +347,7 @@ static int mpeg_open_elementary(vnvideo *v) {
 
 static int mpeg_open(vnvideo *v, int elementary) {
     if (elementary) return mpeg_open_elementary(v);
-    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(buffer_load, buffer_seek, buffer_tell, (size_t)v->size, v);
+    plm_buffer_t *buffer = plm_buffer_create_with_callbacks(buffer_load, buffer_seek, buffer_tell, (size_t)v->size, &v->cursor);
     v->plm = plm_create_with_buffer(buffer, 1);
     if (v->plm && plm_get_num_audio_streams(v->plm) > 0 && mpeg_layer3(v)) {
         plm_set_audio_enabled(v->plm, 0);
@@ -450,7 +430,7 @@ static int ogg_next_page(vnvideo *v) {
     while (ogg_sync_pageout(&s->sync, &page) != 1) {
         if (s->eof) return 0;
         char *buffer = ogg_sync_buffer(&s->sync, READ_CHUNK);
-        int64_t got = read_at(v, buffer, READ_CHUNK);
+        int64_t got = read_at(&v->cursor, buffer, READ_CHUNK);
         if (got <= 0) {
             s->eof = 1;
             continue;
@@ -496,7 +476,7 @@ static int ogg_open(vnvideo *v, vnvideo_info *info, char *error, size_t error_si
         ogg_page page;
         if (ogg_sync_pageout(&s->sync, &page) != 1) {
             char *buffer = ogg_sync_buffer(&s->sync, READ_CHUNK);
-            int64_t got = read_at(v, buffer, READ_CHUNK);
+            int64_t got = read_at(&v->cursor, buffer, READ_CHUNK);
             if (got <= 0) break;
             ogg_sync_wrote(&s->sync, (long)got);
             continue;
@@ -628,7 +608,7 @@ static int ogg_step(vnvideo *v) {
 
 static int ogg_rewind(vnvideo *v) {
     ogg_close_streams(&v->ogg);
-    v->position = 0;
+    v->cursor.position = 0;
     vnvideo_info info = {0};
     char error[64];
     return ogg_open(v, &info, error, sizeof error);
@@ -710,16 +690,17 @@ vnvideo *vnvideo_open(vnvideo_read_fn read, void *user, uint64_t size, int loop,
     v->read = read;
     v->user = user;
     v->size = size;
+    v->cursor.video = v;
     v->loop = loop;
     pthread_mutex_init(&v->lock, NULL);
     pthread_cond_init(&v->wake, NULL);
     uint8_t magic[4] = {0};
-    if (read_at(v, magic, 4) != 4) {
+    if (read_at(&v->cursor, magic, 4) != 4) {
         snprintf(error, error_size, "the movie is empty");
         destroy(v);
         return NULL;
     }
-    v->position = 0;
+    v->cursor.position = 0;
     int opened;
     if (!memcmp(magic, "OggS", 4)) {
         v->format = FORMAT_OGG;
