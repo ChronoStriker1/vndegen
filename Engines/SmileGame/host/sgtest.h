@@ -207,6 +207,7 @@ static inline bool read_saved(SG *g, int slot, SaveData *d) {
     size_t n = 0;
     u8 *data = sg_read_file(path, &n);
     free(path);
+    memset(d, 0, sizeof *d);
     bool ok = data && save_parse(d, data, n);
     free(data);
     return ok;
