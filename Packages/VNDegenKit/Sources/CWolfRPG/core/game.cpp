@@ -29,7 +29,11 @@ bool sameFileName(const std::string &a, const std::string &b) {
 }  // namespace
 
 
-Game::Game(fs::path root) : root_(root), files_(root) {}
+Game::Game(fs::path root) : root_(root), files_(root) {
+    std::random_device rd;
+    std::seed_seq seq{rd(), rd(), rd(), rd()};
+    rng_.seed(seq);
+}
 
 std::vector<uint8_t> Game::readData(const std::string &path) const {
     auto d = files_.read(path);
