@@ -118,9 +118,12 @@
             return a.slice(i).map(() => '..').concat(b.slice(i)).join('/');
         },
         parse: (p) => {
+            p = String(p);
+            const trimmed = stripTrailing(p);
             const base = path.basename(p);
             const ext = path.extname(p);
-            return { root: path.isAbsolute(p) ? '/' : '', dir: path.dirname(p), base: base, ext: ext, name: base.slice(0, base.length - ext.length) };
+            const dir = trimmed.includes('/') ? path.dirname(p) : '';
+            return { root: path.isAbsolute(p) ? '/' : '', dir: dir, base: base, ext: ext, name: base.slice(0, base.length - ext.length) };
         },
     };
     path.posix = path;

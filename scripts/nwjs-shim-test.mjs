@@ -189,6 +189,11 @@ try {
     failRead = false;
     assert.deepEqual(nodeFs.readFileSync(shimBin), beforeFail);
 
+    const shimPathMod = win.require('path');
+    for (const sample of ['save.rpgsave', 'a/b.txt', '/save.rpgsave', '/', '']) {
+        assert.deepEqual({ ...shimPathMod.parse(sample) }, nodePath.posix.parse(sample), sample);
+    }
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });
