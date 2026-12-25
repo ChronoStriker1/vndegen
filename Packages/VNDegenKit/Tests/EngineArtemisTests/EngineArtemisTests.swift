@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import FrameHost
 import TestSupport
@@ -215,5 +216,59 @@ import VNCore
         audio.handle("audio_se_play", ["id": "se1", "file": "bad.ogg", "loop": false])
         audio.handle("audio_bgm_play", ["file": "missing_bgm.ogg"])
         #expect(finished == ["v1", "se1", nil])
+    }
+
+    private func silentWAV(samples: Int = 4410) -> Data {
+        func le<T: FixedWidthInteger>(_ value: T, into data: inout Data) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        let dataBytes = UInt32(samples * 2)
+        var data = Data("RIFF".utf8)
+        le(UInt32(36) + dataBytes, into: &data)
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        le(UInt32(16), into: &data)
+        le(UInt16(1), into: &data)
+        le(UInt16(1), into: &data)
+        le(UInt32(44100), into: &data)
+        le(UInt32(88200), into: &data)
+        le(UInt16(2), into: &data)
+        le(UInt16(16), into: &data)
+        data.append(contentsOf: "data".utf8)
+        le(dataBytes, into: &data)
+        data.append(Data(count: Int(dataBytes)))
+        return data
+    }
+
+    private func flushMainQueue() async {
+        await withCheckedContinuation { continuation in
+            OperationQueue.main.addOperation { continuation.resume() }
+        }
+    }
+
+    @Test func restartsEngineAfterConfigurationChangeUnlessPausedOrStopped() async {
+        let wav = silentWAV()
+        let audio = ArtemisAudio { path in path == "bgm.wav" ? wav : nil }
+        audio.handle("audio_bgm_play", ["file": "bgm.wav", "loop": true])
+        guard audio.engine.isRunning else { return }
+        defer { audio.stopAll() }
+
+        audio.engine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(audio.engine.isRunning)
+
+        audio.setPaused(true)
+        audio.engine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(!audio.engine.isRunning)
+
+        audio.setPaused(false)
+        #expect(audio.engine.isRunning)
+
+        audio.stopAll()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: audio.engine)
+        await flushMainQueue()
+        #expect(!audio.engine.isRunning)
     }
 }
