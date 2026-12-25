@@ -255,6 +255,7 @@ bool load_slot(IP *t, int slot) {
         }
     t->inGame = true;
     t->menuEnabled = true;
+    if (raw[O_SIZE]) t->pitch = raw[O_SIZE];
     for (int i = 0; i < IP_VARS; i++) t->vf[i] = raw[O_FLAGS + i];
     get_str(raw, O_SCENE, O_TITLE - O_SCENE, t->sceneName, sizeof t->sceneName);
     get_str(raw, O_BG, O_RULE - O_BG, name, sizeof name);

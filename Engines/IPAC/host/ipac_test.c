@@ -241,6 +241,40 @@ static void test_save_info_case_insensitive(void) {
     rm_tree(save);
 }
 
+static void test_slot_pitch_roundtrip(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "#SCENE_NAME PitchTest\r\n#SET F005 = 7\r\n#SPEED 8\r\n#SIZE 20\r\nhello\r\n\r\n");
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    assert(vnipac_frame(v, 20));
+    assert(t->pitch == 20);
+    assert(save_slot(t, 2));
+    vnipac_close(v);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNIPAC *v2 = vnipac_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        IP *t2 = (IP *)v2;
+        assert(t2->pitch == 24);
+        assert(load_slot(t2, pass == 0 ? 2 : 3));
+        assert(t2->pitch == 20);
+        assert(t2->speed == 8);
+        assert(t2->vf[5] == 7);
+        assert(!strcmp(t2->sceneName, "PitchTest"));
+        assert(vnipac_frame(v2, 20));
+        if (pass == 0) assert(save_slot(t2, 3));
+        vnipac_close(v2);
+    }
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -252,6 +286,7 @@ int main(void) {
     test_missing_script_ends_session();
     test_small_iel1_save_rejected();
     test_save_info_case_insensitive();
+    test_slot_pitch_roundtrip();
     printf("ipac_test ok\n");
     return 0;
 }

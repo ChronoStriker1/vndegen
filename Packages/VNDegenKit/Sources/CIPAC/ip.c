@@ -169,6 +169,7 @@ void game_to_title(IP *t) {
     t->clickMap = NULL;
     t->ruleName[0] = 0;
     t->speed = 4;
+    t->pitch = 24;
     gfx_apply_now(t);
     t->inGame = false;
     t->wait = W_NONE;
