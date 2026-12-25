@@ -409,27 +409,20 @@ static void fill_member(Party *p, int unit, Member *out) {
     out->unit = 0;
 }
 
+static void add_member(Party *p, int unit, Member *out, int *n) {
+    if (!unit) return;
+    for (int i = 0; i < *n; i++)
+        if (out[i].unit == unit) return;
+    Member m;
+    fill_member(p, unit, &m);
+    if (m.unit) out[(*n)++] = m;
+}
+
 int sa_party_member_list(Party *p, Member *out) {
     int n = 0;
-    for (int r = 0; r < p->rosterCount; r++) {
-        Member m;
-        fill_member(p, p->roster[r], &m);
-        bool dup = false;
-        for (int i = 0; i < n && !dup; i++) dup = out[i].unit == m.unit;
-        if (m.unit && !dup) out[n++] = m;
-    }
-    for (int k = 0; k < PARTY_SLOTS; k++) {
-        int i = (k + PARTY_FRONT) % PARTY_SLOTS;
-        bool dup = false;
-        for (int j = 0; j < n && !dup; j++) dup = out[j].unit == p->unit[i];
-        if (p->unit[i] && !dup) out[n++] = (Member){p->unit[i], i, -1, &p->hp[i], &p->mp[i], &p->level[i], &p->exp[i], &p->equip[i], &p->sp[i], p->trained[i]};
-    }
-    for (int i = 0; i < p->benchCount; i++) {
-        bool dup = false;
-        for (int j = 0; j < n && !dup; j++) dup = out[j].unit == p->bench[i].unit;
-        Bench *b = &p->bench[i];
-        if (!dup) out[n++] = (Member){b->unit, -1, i, &b->hp, &b->mp, &b->level, &b->exp, &b->equip, &b->sp, b->trained};
-    }
+    for (int r = 0; r < p->rosterCount; r++) add_member(p, p->roster[r], out, &n);
+    for (int k = 0; k < PARTY_SLOTS; k++) add_member(p, p->unit[(k + PARTY_FRONT) % PARTY_SLOTS], out, &n);
+    for (int i = 0; i < p->benchCount; i++) add_member(p, p->bench[i].unit, out, &n);
     return n;
 }
 
