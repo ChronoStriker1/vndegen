@@ -34,6 +34,7 @@ void blit_part(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int w,
     if (dy + (y0 - sy) < 0) y0 = sy - dy;
     if (dx + (x1 - sx) > dw) x1 = sx - dx + dw;
     if (dy + (y1 - sy) > dh) y1 = sy - dy + dh;
+    if (x1 <= x0 || y1 <= y0) return;
     for (int y = y0; y < y1; y++) {
         const u32 *srow = im->px + (size_t)y * im->w;
         u32 *drow = dst + (size_t)(dy + y - sy) * dw + (dx - sx);
