@@ -214,6 +214,7 @@ static VALUE bitmap_init_copy(VALUE self, VALUE other) {
     if (!image_alloc(&b->b.image, o->b.image.w, o->b.image.h)) rb_raise(rb_eNoMemError, "failed to copy bitmap");
     memcpy(b->b.image.px, o->b.image.px, (size_t)o->b.image.w * o->b.image.h * 4);
     b->font = rgss_font_copy(o->font);
+    rb_gc_adjust_memory_usage((ssize_t)b->b.image.w * b->b.image.h * 4);
     return self;
 }
 
