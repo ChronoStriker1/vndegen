@@ -151,7 +151,7 @@ void snd_apply_volumes(BR *e) {
 
 static void fade_out(BR *e, Voice *v, int ms) {
     if (!v) return;
-    if (ms <= 0) {
+    if (ms <= 0 || v->gain <= 0) {
         v->done = true;
         return;
     }

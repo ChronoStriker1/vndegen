@@ -211,11 +211,42 @@ static void test_obj_hidden_and_size_roundtrip(void) {
     rm_tree(save);
 }
 
+static void test_fade_out_from_zero_gain(void) {
+    char game[256], save[256], dir[300], dst[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+    snprintf(dir, sizeof dir, "%s/music", game);
+    mkdir(dir, 0755);
+    size_t on = 0;
+    u8 *ogg = br_read_file(BR_TEST_OGG, &on);
+    assert(ogg != NULL && on > 0);
+    snprintf(dst, sizeof dst, "%s/bruns01.um3", dir);
+    write_bytes(dst, ogg, on);
+    free(ogg);
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    snd_music(e, 0, 1, 1000);
+    assert(snd_playing(e, CH_MUSIC));
+    snd_stop(e, CH_MUSIC, 500);
+    float buf[512];
+    vnbruns_audio(v, buf, 256);
+    assert(!snd_playing(e, CH_MUSIC));
+    vnbruns_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
     test_menu_null_event();
     test_save_failure_keeps_dirty();
     test_obj_hidden_and_size_roundtrip();
+    test_fade_out_from_zero_gain();
     printf("bruns_test ok\n");
     return 0;
 }
