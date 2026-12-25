@@ -82,12 +82,12 @@ final class KiriKiriSession: EngineSession {
         view = host
         host.onReady = { [weak self] in self?.start() }
         host.onKey = { [weak self] scancode, pressed, isRepeat in
-            guard let self, case .running = state else { return }
+            guard let self, case .running = state, !paused else { return }
             router.hostKey(scancode, pressed: pressed, isRepeat: isRepeat).forEach(deliver)
         }
         host.onEvent = { [weak self] event in self?.send(event) }
         host.onText = { [weak self] characters in
-            guard let self, case .running = state, let text = KiriKiriInput.typed(characters) else { return }
+            guard let self, case .running = state, !paused, let text = KiriKiriInput.typed(characters) else { return }
             deliver(text)
         }
     }
@@ -243,12 +243,12 @@ final class KiriKiriSession: EngineSession {
     /// Touches on iOS, and the mouse and keyboard on macOS, reach the game through the view itself. Controller buttons
     /// and the touch mouse arrive here.
     func send(_ event: ControllerEvent) {
-        guard case .running = state else { return }
+        guard case .running = state, !paused else { return }
         router.translate(event).forEach(deliver)
     }
 
     func type(_ typed: TypedText) {
-        guard case .running = state else { return }
+        guard case .running = state, !paused else { return }
         router.type(typed).forEach(deliver)
     }
 
