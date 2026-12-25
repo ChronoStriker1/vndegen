@@ -14,6 +14,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -527,6 +528,7 @@ public:
     std::string pageTag_;               // the current page's [tag]
     int maxLogPages_ = 50;
     std::unique_ptr<FontRasterizer> fonts_;
+    std::map<std::tuple<uint32_t, int, int, bool>, Glyph> glyphCache_;
     struct SpFont {
         bool set = false;
         std::string name;

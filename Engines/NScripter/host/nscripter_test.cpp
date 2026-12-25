@@ -559,6 +559,50 @@ static void testKidokuOnMenuLoadsKidoku() {
     }
 }
 
+static int patternGlyph(void *ctx, uint32_t, int w, int h, int, uint8_t *cov) {
+    uint8_t v = *static_cast<uint8_t *>(ctx);
+    std::memset(cov, v, size_t(w) * size_t(h));
+    return 1;
+}
+
+static void testGlyphCacheClearedOnFontAndPerEngine() {
+    uint8_t fill = 100;
+    vnns_set_glyph_function(patternGlyph, &fill);
+    TempDir dir("vnns-glyph-cache");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "click\n"
+           "font \"OtherFont\"\n"
+           "click\nend\n";
+    {
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        const vnns::Glyph *g1 = nullptr;
+        assert(engine.glyphFor('A', 12, 24, false, g1));
+        assert(g1 && !g1->coverage.empty() && g1->coverage[0] == 100);
+        fill = 200;
+        engine.mouseButton(1, true);
+        engine.mouseButton(1, false);
+        assert(engine.step(16));
+        const vnns::Glyph *g2 = nullptr;
+        assert(engine.glyphFor('A', 12, 24, false, g2));
+        assert(g2 && !g2->coverage.empty() && g2->coverage[0] == 200);
+    }
+    fill = 250;
+    {
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        const vnns::Glyph *g3 = nullptr;
+        assert(engine.glyphFor('A', 12, 24, false, g3));
+        assert(g3 && !g3->coverage.empty() && g3->coverage[0] == 250);
+    }
+    vnns_set_glyph_function(nullptr, nullptr);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -574,5 +618,6 @@ int main() {
     testLuaQuotedDoubleQuotes();
     testTickLayersOnlyStepsMspDraw();
     testKidokuOnMenuLoadsKidoku();
+    testGlyphCacheClearedOnFontAndPerEngine();
     return 0;
 }
