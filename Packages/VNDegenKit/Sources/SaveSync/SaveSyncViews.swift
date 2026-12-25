@@ -402,6 +402,8 @@ public final class GameSavesModel {
     public private(set) var keyboard: OnScreenKeyboard?
     /// Opens the Ludusavi settings. Nil hides the setup button.
     @ObservationIgnored var onSetUp: (() -> Void)?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var shownFolder: String?
 
     public init(service: SaveSyncService, game: GameID) {
         self.service = service
@@ -509,12 +511,35 @@ public final class GameSavesModel {
         focus.target = .ludusaviGame
     }
 
+    func open() async {
+        let task = Task {
+            await load()
+            if backups.isEmpty, isSetUp { loading = true }
+            await service.refresh()
+            if case .failed = service.connection {} else if service.match(for: game)?.folder != shownFolder { await load() }
+            loading = false
+        }
+        opening = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    private func matchIsCurrent() async -> Bool {
+        let folder = shownFolder
+        await opening?.value
+        guard service.match(for: game)?.folder == folder else {
+            status = Status(text: "This game's backups changed when the server's game list finished loading. Check them and try again.", isError: true)
+            return false
+        }
+        return true
+    }
+
     func load() async {
         loading = true
         guard isSetUp else { loading = false; return }
         defer { loading = false }
         do {
             backups = try await service.backups(for: game)
+            shownFolder = service.match(for: game)?.folder
             if selected == nil || !backups.contains(where: { $0.name == selected }) { selected = backups.last?.name }
             let check = try await service.check(game)
             (sync, judged) = (check.status, check.revision)
@@ -547,6 +572,7 @@ public final class GameSavesModel {
     }
 
     private func restore(_ name: String) async throws {
+        guard await matchIsCurrent() else { return }
         let report = try await service.restore(game, backup: name)
         status = Status(text: GameSavesView.describe(report), isError: false)
         await refreshSync()
@@ -566,6 +592,7 @@ public final class GameSavesModel {
     }
 
     private func backUp(on judged: ServerRevision) async throws {
+        guard await matchIsCurrent() else { return }
         let report: BackupReport
         do {
             report = try await service.backUp(game, judged: judged)
@@ -681,10 +708,7 @@ public struct GameSavesView: View {
                 withAnimation { proxy.scrollTo(target, anchor: .center) }
             }
         }
-        .task {
-            await model.service.refresh()
-            await model.load()
-        }
+        .task { await model.open() }
         .confirmationDialog(confirmationTitle, isPresented: .init(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
                             titleVisibility: .visible, presenting: model.confirming) { confirmation in
             switch confirmation {
