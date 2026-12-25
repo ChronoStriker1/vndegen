@@ -5,13 +5,11 @@
 // games. Behaviour comes from the library's function and argument names in the game's code file and from the calls
 // the game makes; docs/system4-cleanroom.md has the details.
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <deque>
-#include <filesystem>
-#include <fstream>
 #include <map>
 #include <set>
 #include <string>
@@ -29,7 +27,6 @@ namespace s4 {
 namespace {
 
 Game &G() { return game(); }
-namespace fs = std::filesystem;
 
 constexpr int kSpriteBase = 1000000;  // parts' sprite numbers, above any the earlier sprite engines use
 constexpr int kMaxSide = 8192;         // the largest picture side construction steps make
@@ -120,7 +117,6 @@ std::map<std::string, Activity> g_activities;
 std::map<std::pair<std::string, std::string>, Intent> g_intents;
 std::map<int, std::map<int, int>> g_links;  // PartsFunc's per-part values (scroll links and the like), by ID
 std::set<std::string> g_loggedOnce;
-std::vector<uint8_t> g_transFrom;  // the screen a ChipmunkSpriteEngine transition starts from
 // The parts in the game's last screen snapshot (SaveWithoutHideParts): the scene a save thumbnail shows, without the
 // save screen drawn over it.
 std::set<int> g_sceneParts;
@@ -137,7 +133,6 @@ S4_HLL_RESET {
     g_motionTime = 0;
     g_motionOn = false;
     g_textDefault = TextStyle{};
-    g_transFrom.clear();
     g_sceneParts.clear();
     g_thumbReduction = 1;
     g_messages.clear();
@@ -175,6 +170,16 @@ State *stateOf(HllCall &c, int numberArg, int stateArg) {
     int s = c.i(stateArg);
     if (s < 1 || s > 3) return nullptr;
     return &get(c.i(numberArg)).states[s - 1];
+}
+
+template <class F>
+void editState(HllCall &c, int stateArg, F f) {
+    State *s = stateOf(c, 0, stateArg);
+    if (s) {
+        f(*s);
+        get(c.i(0)).dirty = true;
+    }
+    c.retBool(s != nullptr);
 }
 
 // A state's text in lines, which break at "\n", and the size it draws at.
@@ -512,81 +517,51 @@ S4_HLL(PartsEngine, Parts_GetPartsCGName) {
     c.refS(1) = s ? s->cgName : std::string();
 }
 S4_HLL(PartsEngine, Parts_SetText) {
-    State *s = stateOf(c, 0, 2);
-    if (!s) { c.retBool(false); return; }
-    s->text = c.s(1);
-    s->hasText = true;
-    get(c.i(0)).dirty = true;
-    c.retBool(true);
+    editState(c, 2, [&](State &s) { s.text = c.s(1); s.hasText = true; });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontSize) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->font.size = c.i(1); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.font.size = c.i(1); });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontColor) {
-    State *s = stateOf(c, 0, 4);
-    if (s) { s->font.r = c.i(1); s->font.g = c.i(2); s->font.b = c.i(3); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 4, [&](State &s) { s.font.r = c.i(1); s.font.g = c.i(2); s.font.b = c.i(3); });
 }
 S4_HLL(PartsEngine, Parts_SetFont) {
-    State *s = stateOf(c, 0, 11);
-    if (s) {
-        s->font.face = c.i(1) == 1 ? 1 : 0;
-        s->font.size = c.i(2);
-        s->font.r = c.i(3); s->font.g = c.i(4); s->font.b = c.i(5);
-        s->font.boldWeight = c.f(6);
-        s->font.er = c.i(7); s->font.eg = c.i(8); s->font.eb = c.i(9);
-        s->font.edgeWeight = c.f(10);
-        get(c.i(0)).dirty = true;
-    }
-    c.retBool(s != nullptr);
+    editState(c, 11, [&](State &s) {
+        s.font.face = c.i(1) == 1 ? 1 : 0;
+        s.font.size = c.i(2);
+        s.font.r = c.i(3); s.font.g = c.i(4); s.font.b = c.i(5);
+        s.font.boldWeight = c.f(6);
+        s.font.er = c.i(7); s.font.eg = c.i(8); s.font.eb = c.i(9);
+        s.font.edgeWeight = c.f(10);
+    });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontType) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->font.face = c.i(1) == 1 ? 1 : 0; get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.font.face = c.i(1) == 1 ? 1 : 0; });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontBoldWeight) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->font.boldWeight = c.f(1); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.font.boldWeight = c.f(1); });
 }
 S4_HLL(PartsEngine, Parts_AddPartsText) {
-    State *s = stateOf(c, 0, 2);
-    if (!s) { c.retBool(false); return; }
-    s->text += c.s(1);
-    s->hasText = true;
-    get(c.i(0)).dirty = true;
-    c.retBool(true);
+    editState(c, 2, [&](State &s) { s.text += c.s(1); s.hasText = true; });
 }
 S4_HLL(PartsEngine, Parts_SetPartsTextSurfaceArea) {
-    State *s = stateOf(c, 0, 5);
-    if (s) { s->areaX = c.i(1); s->areaY = c.i(2); s->areaW = c.i(3); s->areaH = c.i(4); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 5, [&](State &s) { s.areaX = c.i(1); s.areaY = c.i(2); s.areaW = c.i(3); s.areaH = c.i(4); });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontEdgeWeight) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->font.edgeWeight = c.f(1); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.font.edgeWeight = c.f(1); });
 }
 S4_HLL(PartsEngine, Parts_SetPartsFontEdgeColor) {
-    State *s = stateOf(c, 0, 4);
-    if (s) { s->font.er = c.i(1); s->font.eg = c.i(2); s->font.eb = c.i(3); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 4, [&](State &s) { s.font.er = c.i(1); s.font.eg = c.i(2); s.font.eb = c.i(3); });
 }
 S4_HLL(PartsEngine, Parts_SetLoopCG) {
-    State *s = stateOf(c, 0, 5);
-    if (s) {
-        s->loopBase = c.s(1);
-        s->loopStart = c.i(2);
-        s->loopCount = c.i(3);
-        s->loopMs = c.i(4);
-        s->loopShown = -1;
-        s->hasBuilt = false;
-        get(c.i(0)).dirty = true;
-    }
-    c.retBool(s != nullptr);
+    editState(c, 5, [&](State &s) {
+        s.loopBase = c.s(1);
+        s.loopStart = c.i(2);
+        s.loopCount = c.i(3);
+        s.loopMs = c.i(4);
+        s.loopShown = -1;
+        s.hasBuilt = false;
+    });
 }
 S4_HLL(PartsEngine, Parts_IsCursorIn) {
     Sprite *sp = G().sprites.find(kSpriteBase + c.i(0));
@@ -600,14 +575,10 @@ S4_HLL(PartsEngine, Parts_SetPartsPixelDecide) { get(c.i(0)).pixelDecide = c.b(1
 S4_HLL(PartsEngine, SetComponentMulColor) { logOnce("colour multiply and add are not drawn"); }
 S4_HLL(PartsEngine, SetComponentAddColor) { logOnce("colour multiply and add are not drawn"); }
 S4_HLL(PartsEngine, Parts_SetTextCharSpace) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->charSpace = c.i(1); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.charSpace = c.i(1); });
 }
 S4_HLL(PartsEngine, Parts_SetTextLineSpace) {
-    State *s = stateOf(c, 0, 2);
-    if (s) { s->lineSpace = c.i(1); get(c.i(0)).dirty = true; }
-    c.retBool(s != nullptr);
+    editState(c, 2, [&](State &s) { s.lineSpace = c.i(1); });
 }
 
 // ---- construction: a picture built by steps ----
@@ -742,19 +713,18 @@ S4_HLL(PartsEngine, EndInput) {}
 // the PC engine's isn't known, so a PC save's parts don't load here. Motions and Flat animations aren't kept. ----
 namespace {
 
-int32_t fbits(float f) { int32_t b; std::memcpy(&b, &f, 4); return b; }
-float bitsf(int32_t b) { float f; std::memcpy(&f, &b, 4); return f; }
-
 void putPart(std::vector<int32_t> &out, int n, const Part &p) {
-    out.insert(out.end(), {n, p.state, p.layer, p.clickable, p.pixelDecide, p.lockInput, fbits(p.x), fbits(p.y), p.z,
-                           p.show, p.alpha, p.originMode, p.parent, p.messageWindowLink, p.delegate, p.type});
+    out.insert(out.end(), {n, p.state, p.layer, p.clickable, p.pixelDecide, p.lockInput, std::bit_cast<int32_t>(p.x),
+                           std::bit_cast<int32_t>(p.y), p.z, p.show, p.alpha, p.originMode, p.parent, p.messageWindowLink,
+                           p.delegate, p.type});
     for (const State &st : p.states) {
         serial::putString(out, st.cgName);
         out.push_back(st.hasText);
         serial::putString(out, st.text);
         const TextStyle &f = st.font;
-        out.insert(out.end(), {f.r, f.g, f.b, f.size, f.weight, f.face, fbits(f.boldWeight), fbits(f.edgeWeight), f.er, f.eg,
-                               f.eb, st.charSpace, st.lineSpace, st.areaX, st.areaY, st.areaW, st.areaH});
+        out.insert(out.end(), {f.r, f.g, f.b, f.size, f.weight, f.face, std::bit_cast<int32_t>(f.boldWeight),
+                               std::bit_cast<int32_t>(f.edgeWeight), f.er, f.eg, f.eb, st.charSpace, st.lineSpace, st.areaX,
+                               st.areaY, st.areaW, st.areaH});
         serial::putString(out, st.loopBase);
         out.insert(out.end(), {st.loopStart, st.loopCount, st.loopMs, int32_t(st.steps.size())});
         for (const Step &k : st.steps) {
@@ -778,7 +748,7 @@ bool getPart(const std::vector<int32_t> &in, size_t &i, int &n, Part &p) {
                                  &p.originMode, &p.parent, &link, &p.delegate, &p.type}))
         return false;
     p.clickable = clickable; p.pixelDecide = pixelDecide; p.lockInput = lockInput;
-    p.x = bitsf(x); p.y = bitsf(y); p.show = show; p.messageWindowLink = link;
+    p.x = std::bit_cast<float>(x); p.y = std::bit_cast<float>(y); p.show = show; p.messageWindowLink = link;
     for (State &st : p.states) {
         int32_t hasText, bold, edge, nsteps, hasBuilt;
         TextStyle &f = st.font;
@@ -790,8 +760,8 @@ bool getPart(const std::vector<int32_t> &in, size_t &i, int &n, Part &p) {
             return false;
         f.size = std::clamp(f.size, 0, 1024);
         st.hasText = hasText;
-        f.boldWeight = bitsf(bold);
-        f.edgeWeight = bitsf(edge);
+        f.boldWeight = std::bit_cast<float>(bold);
+        f.edgeWeight = std::bit_cast<float>(edge);
         for (int32_t k = 0; k < nsteps; k++) {
             Step sp{Step::Create};
             int32_t kind;
@@ -876,9 +846,7 @@ struct FuncArgs {
     void retBool(bool v) { retInt(v ? 1 : 0); }
     void retFloat(float f) {
         if (!floats || floats->v.empty()) return;
-        int32_t b;
-        std::memcpy(&b, &f, 4);
-        floats->v.back() = b;
+        floats->v.back() = std::bit_cast<int32_t>(f);
     }
     void retString(const std::string &v) { if (strs && !strs->v.empty()) setS(strs->v.size() - 1, v); }
 };
@@ -1078,22 +1046,15 @@ S4_HLL(ChipmunkSpriteEngine, VIEW_SetOffsetPos) {}
 // A transition: the screen as it was when it began crossfades into the parts as they are, by the game's rate.
 S4_HLL(ChipmunkSpriteEngine, TRANS_Begin) {
     syncAll();
-    g_transFrom.assign(size_t(G().screenW) * G().screenH * 4, 0);
-    G().sprites.compose(g_transFrom, G().screenW, G().screenH, 0, 0);
+    G().transBegin();
     c.retBool(true);
 }
 S4_HLL(ChipmunkSpriteEngine, TRANS_Update) {
     syncAll();
-    std::vector<uint8_t> now(size_t(G().screenW) * G().screenH * 4);
-    G().sprites.compose(now, G().screenW, G().screenH, 0, 0);
-    if (g_transFrom.size() == now.size()) {
-        int a = int(std::clamp(c.f(0), 0.0f, 1.0f) * 256);
-        for (size_t i = 0; i < now.size(); i++) now[i] = uint8_t(g_transFrom[i] + ((now[i] - g_transFrom[i]) * a >> 8));
-    }
-    G().showFrame(std::move(now));
+    G().transUpdate(c.f(0));
     c.retBool(true);
 }
-S4_HLL(ChipmunkSpriteEngine, TRANS_End) { g_transFrom.clear(); c.retBool(true); }
+S4_HLL(ChipmunkSpriteEngine, TRANS_End) { G().transEnd(); c.retBool(true); }
 S4_HLL(ChipmunkSpriteEngine, SP_SetTextSpriteType) { g_textDefault.face = c.i(0) == 1 ? 1 : 0; }
 S4_HLL(ChipmunkSpriteEngine, SP_SetTextSpriteSize) { g_textDefault.size = c.i(0); }
 S4_HLL(ChipmunkSpriteEngine, SP_SetTextSpriteColor) { g_textDefault.r = c.i(0); g_textDefault.g = c.i(1); g_textDefault.b = c.i(2); }

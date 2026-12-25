@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "game.h"
+#include "hll_audio.h"
 #include "sjis.h"
 
 namespace s4 {
@@ -71,21 +72,22 @@ S4_HLL(StoatSpriteEngine, SP_SetCG) {
     s.own = {};
     c.retInt(1);
 }
-S4_HLL(StoatSpriteEngine, SP_Create) {
-    Sprite &s = G().sprites.get(c.i(0));
+Surface &ownPicture(int n, int w, int h, bool alpha) {
+    Sprite &s = G().sprites.get(n);
     s.used = true;
     s.cg.reset();
     s.hasOwn = true;
-    s.own.create(c.i(1), c.i(2), true);
-    s.own.fill(0, 0, s.own.w, s.own.h, c.i(3), c.i(4), c.i(5), c.i(6));
+    s.own.create(w, h, alpha);
+    return s.own;
+}
+
+S4_HLL(StoatSpriteEngine, SP_Create) {
+    Surface &own = ownPicture(c.i(0), c.i(1), c.i(2), true);
+    own.fill(0, 0, own.w, own.h, c.i(3), c.i(4), c.i(5), c.i(6));
     c.retInt(1);
 }
 S4_HLL(StoatSpriteEngine, SP_CreatePixelOnly) {
-    Sprite &s = G().sprites.get(c.i(0));
-    s.used = true;
-    s.cg.reset();
-    s.hasOwn = true;
-    s.own.create(c.i(1), c.i(2), false);
+    ownPicture(c.i(0), c.i(1), c.i(2), false);
     c.retInt(1);
 }
 S4_HLL(StoatSpriteEngine, SP_CreateCopy) {
@@ -107,10 +109,10 @@ S4_HLL(StoatSpriteEngine, SP_IsUsing) { c.retBool(G().sprites.find(c.i(0)) != nu
         body;                                        \
         c.retInt(1);                                 \
     }
-#define SPRITE_GET(fn, expr, dflt)                   \
+#define SPRITE_GET(fn, expr)                         \
     S4_HLL(StoatSpriteEngine, fn) {                  \
         Sprite *s = G().sprites.find(c.i(0));        \
-        c.retInt(s ? int32_t(expr) : (dflt));        \
+        c.retInt(s ? int32_t(expr) : 0);             \
     }
 
 SPRITE_SET(SP_SetPos, s->x = c.i(1); s->y = c.i(2))
@@ -121,16 +123,16 @@ SPRITE_SET(SP_SetBlendRate, s->blendRate = std::clamp(c.i(1), 0, 255))
 SPRITE_SET(SP_SetShow, s->show = c.i(1) != 0)
 SPRITE_SET(SP_SetDrawMethod, s->drawMethod = c.i(1))
 SPRITE_SET(SP_SetBrightness, s->brightness = std::clamp(c.i(1), 0, 255))
-SPRITE_GET(SP_ExistAlpha, s->hasAlpha(), 0)
-SPRITE_GET(SP_GetPosX, s->x, 0)
-SPRITE_GET(SP_GetPosY, s->y, 0)
-SPRITE_GET(SP_GetWidth, s->width(), 0)
-SPRITE_GET(SP_GetHeight, s->height(), 0)
-SPRITE_GET(SP_GetZ, s->z, 0)
-SPRITE_GET(SP_GetBlendRate, s->blendRate, 0)
-SPRITE_GET(SP_GetShow, s->show, 0)
-SPRITE_GET(SP_GetDrawMethod, s->drawMethod, 0)
-SPRITE_GET(SP_GetBrightness, s->brightness, 0)
+SPRITE_GET(SP_ExistAlpha, s->hasAlpha())
+SPRITE_GET(SP_GetPosX, s->x)
+SPRITE_GET(SP_GetPosY, s->y)
+SPRITE_GET(SP_GetWidth, s->width())
+SPRITE_GET(SP_GetHeight, s->height())
+SPRITE_GET(SP_GetZ, s->z)
+SPRITE_GET(SP_GetBlendRate, s->blendRate)
+SPRITE_GET(SP_GetShow, s->show)
+SPRITE_GET(SP_GetDrawMethod, s->drawMethod)
+SPRITE_GET(SP_GetBrightness, s->brightness)
 
 // Hit tests use the sprite's position; SP_IsPtIn also asks the alpha map.
 S4_HLL(StoatSpriteEngine, SP_IsPtInRect) {
@@ -168,12 +170,12 @@ SPRITE_SET(SP_SetTextHome, s->textHomeX = c.i(1); s->textHomeY = c.i(2))
 SPRITE_SET(SP_SetTextLineSpace, s->lineSpace = c.i(1))
 SPRITE_SET(SP_SetTextCharSpace, s->charSpace = c.i(1))
 SPRITE_SET(SP_SetTextPos, s->textX = c.i(1); s->textY = c.i(2))
-SPRITE_GET(SP_GetTextHomeX, s->textHomeX, 0)
-SPRITE_GET(SP_GetTextHomeY, s->textHomeY, 0)
-SPRITE_GET(SP_GetTextCharSpace, s->charSpace, 0)
-SPRITE_GET(SP_GetTextPosX, s->textX, 0)
-SPRITE_GET(SP_GetTextPosY, s->textY, 0)
-SPRITE_GET(SP_GetTextLineSpace, s->lineSpace, 0)
+SPRITE_GET(SP_GetTextHomeX, s->textHomeX)
+SPRITE_GET(SP_GetTextHomeY, s->textHomeY)
+SPRITE_GET(SP_GetTextCharSpace, s->charSpace)
+SPRITE_GET(SP_GetTextPosX, s->textX)
+SPRITE_GET(SP_GetTextPosY, s->textY)
+SPRITE_GET(SP_GetTextLineSpace, s->lineSpace)
 S4_HLL(StoatSpriteEngine, SP_TextDraw) {
     textDraw(c.i(0), c.s(1), styleFrom(c.page(2)));
     c.retInt(1);
@@ -211,24 +213,15 @@ S4_HLL(StoatSpriteEngine, SP_SetTextSprite) {
     const TextStyle &st = g_textSpriteStyle;
     int edge = int(st.edgeWeight + 0.5f);
     int w = std::max(1, textWidth(c.s(1), st, 0) + edge * 2), h = st.size + edge * 2;
-    Sprite &s = G().sprites.get(c.i(0));
-    s.used = true;
-    s.cg.reset();
-    s.hasOwn = true;
-    s.own.create(w, h, true);
-    drawText(s.own, edge, edge, c.s(1), st, 0);
+    drawText(ownPicture(c.i(0), w, h, true), edge, edge, c.s(1), st, 0);
     c.retBool(true);
 }
 S4_HLL(StoatSpriteEngine, SP_SetDashTextSprite) {
     // A horizontal rule the size given, in the text sprite colour, standing in for a long dash.
     const TextStyle &st = g_textSpriteStyle;
-    Sprite &s = G().sprites.get(c.i(0));
-    s.used = true;
-    s.cg.reset();
-    s.hasOwn = true;
-    s.own.create(c.i(1), c.i(2), true);
+    Surface &own = ownPicture(c.i(0), c.i(1), c.i(2), true);
     int t = std::max(1, c.i(2) / 12);
-    s.own.fill(0, (c.i(2) - t) / 2, c.i(1), t, st.r, st.g, st.b, 255);
+    own.fill(0, (c.i(2) - t) / 2, c.i(1), t, st.r, st.g, st.b, 255);
     c.retBool(true);
 }
 
@@ -274,8 +267,7 @@ S4_HLL(StoatSpriteEngine, Timer_Get) { c.retInt(int32_t(G().now())); }
 // ---- music and sound ----
 // Channels map to Audio players. Music data comes from the BGM archive, sounds from the wave archive.
 
-struct Channel { int handle = 0; int number = 0; };
-std::map<int, Channel> g_music, g_sound;
+std::map<int, AudioChannel> g_music, g_sound;
 
 std::shared_ptr<const std::vector<uint8_t>> archiveData(AldArchive *a, int number) {
     const ArchiveEntry *e = a ? a->find(number) : nullptr;
@@ -285,50 +277,25 @@ std::shared_ptr<const std::vector<uint8_t>> archiveData(AldArchive *a, int numbe
     return d;
 }
 
-int prepare(std::map<int, Channel> &chans, int ch, AldArchive *a, int number, int group) {
+int prepare(std::map<int, AudioChannel> &chans, int ch, AldArchive *a, int number, int group) {
     auto &c = chans[ch];
     if (c.handle) G().audio.close(c.handle);
     c = {};
     auto d = archiveData(a, number);
     if (!d) return 0;
     c.handle = G().audio.open(d);
-    c.number = number;
     if (c.handle) G().audio.setGroup(c.handle, group);
     return c.handle ? 1 : 0;
-}
-int handleOf(std::map<int, Channel> &chans, int ch) {
-    auto it = chans.find(ch);
-    return it == chans.end() ? 0 : it->second.handle;
 }
 
 S4_HLL(StoatSpriteEngine, Music_IsExist) { c.retInt(G().bgmArchive && G().bgmArchive->find(c.i(0)) ? 1 : 0); }
 S4_HLL(StoatSpriteEngine, Music_Prepare) {
     int ok = prepare(g_music, c.i(0), G().bgmArchive.get(), c.i(1), 1);
-    if (ok) G().audio.setLoops(handleOf(g_music, c.i(0)), 0);
+    if (ok) G().audio.setLoops(audioHandleOf(g_music, c.i(0)), 0);
     c.retInt(ok);
 }
-S4_HLL(StoatSpriteEngine, Music_Unprepare) {
-    int h = handleOf(g_music, c.i(0));
-    if (h) G().audio.close(h);
-    g_music.erase(c.i(0));
-    c.retInt(1);
-}
-S4_HLL(StoatSpriteEngine, Music_Play) { G().audio.play(handleOf(g_music, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_Stop) { G().audio.stop(handleOf(g_music, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_IsPlay) { c.retInt(G().audio.playing(handleOf(g_music, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Music_SetLoopCount) { G().audio.setLoops(handleOf(g_music, c.i(0)), c.i(1)); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_GetLoopCount) { c.retInt(G().audio.loops(handleOf(g_music, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Music_Fade) { G().audio.fade(handleOf(g_music, c.i(0)), c.i(1), c.i(2), c.i(3)); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_StopFade) { G().audio.stopFade(handleOf(g_music, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_IsFade) { c.retInt(G().audio.fading(handleOf(g_music, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Music_Pause) { G().audio.pause(handleOf(g_music, c.i(0)), true); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_Restart) { G().audio.pause(handleOf(g_music, c.i(0)), false); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Music_IsPause) { c.retInt(G().audio.paused(handleOf(g_music, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Music_GetPos) { c.retInt(int32_t(G().audio.positionMs(handleOf(g_music, c.i(0))))); }
-S4_HLL(StoatSpriteEngine, Music_GetLength) { c.retInt(int32_t(G().audio.lengthMs(handleOf(g_music, c.i(0))))); }
-S4_HLL(StoatSpriteEngine, Music_GetSamplePos) { c.retInt(int32_t(G().audio.positionSamples(handleOf(g_music, c.i(0))))); }
-S4_HLL(StoatSpriteEngine, Music_GetSampleLength) { c.retInt(int32_t(G().audio.lengthSamples(handleOf(g_music, c.i(0))))); }
-S4_HLL(StoatSpriteEngine, Music_Seek) { G().audio.seekMs(handleOf(g_music, c.i(0)), c.i(1)); c.retInt(1); }
+S4_HLL(StoatSpriteEngine, Music_GetSamplePos) { c.retInt(int32_t(G().audio.positionSamples(audioHandleOf(g_music, c.i(0))))); }
+S4_HLL(StoatSpriteEngine, Music_GetSampleLength) { c.retInt(int32_t(G().audio.lengthSamples(audioHandleOf(g_music, c.i(0))))); }
 
 S4_HLL(StoatSpriteEngine, Sound_IsExist) { c.retInt(G().waveArchive && G().waveArchive->find(c.i(0)) ? 1 : 0); }
 S4_HLL(StoatSpriteEngine, Sound_GetUnuseChannel) {
@@ -337,48 +304,21 @@ S4_HLL(StoatSpriteEngine, Sound_GetUnuseChannel) {
     c.retInt(ch);
 }
 S4_HLL(StoatSpriteEngine, Sound_Prepare) { c.retInt(prepare(g_sound, c.i(0), G().waveArchive.get(), c.i(1), 2)); }
-S4_HLL(StoatSpriteEngine, Sound_Unprepare) {
-    int h = handleOf(g_sound, c.i(0));
-    if (h) G().audio.close(h);
-    g_sound.erase(c.i(0));
-    c.retInt(1);
-}
-S4_HLL(StoatSpriteEngine, Sound_Play) { G().audio.play(handleOf(g_sound, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Sound_Stop) { G().audio.stop(handleOf(g_sound, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Sound_IsPlay) { c.retInt(G().audio.playing(handleOf(g_sound, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Sound_Fade) { G().audio.fade(handleOf(g_sound, c.i(0)), c.i(1), c.i(2), c.i(3)); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Sound_StopFade) { G().audio.stopFade(handleOf(g_sound, c.i(0))); c.retInt(1); }
-S4_HLL(StoatSpriteEngine, Sound_IsFade) { c.retInt(G().audio.fading(handleOf(g_sound, c.i(0)))); }
-S4_HLL(StoatSpriteEngine, Sound_GetTimeLength) { c.retInt(int32_t(G().audio.lengthMs(handleOf(g_sound, c.i(0))))); }
+S4_AUDIO_HLL(StoatSpriteEngine, g_music, g_sound)
 S4_HLL(StoatSpriteEngine, Sound_GetGroupNum) { c.retInt(0); }
-S4_HLL(SACT2, Sound_SetLoopCount) { G().audio.setLoops(handleOf(g_sound, c.i(0)), c.i(1)); c.retInt(1); }
-S4_HLL(SACT2, Sound_GetLoopCount) { c.retInt(G().audio.loops(handleOf(g_sound, c.i(0)))); }
-S4_HLL(SACT2, Sound_GetPos) { c.retInt(int32_t(G().audio.positionMs(handleOf(g_sound, c.i(0))))); }
-S4_HLL(SACT2, Sound_GetLength) { c.retInt(int32_t(G().audio.lengthMs(handleOf(g_sound, c.i(0))))); }
+S4_HLL(SACT2, Sound_SetLoopCount) { G().audio.setLoops(audioHandleOf(g_sound, c.i(0)), c.i(1)); c.retInt(1); }
+S4_HLL(SACT2, Sound_GetLoopCount) { c.retInt(G().audio.loops(audioHandleOf(g_sound, c.i(0)))); }
+S4_HLL(SACT2, Sound_GetPos) { c.retInt(int32_t(G().audio.positionMs(audioHandleOf(g_sound, c.i(0))))); }
+S4_HLL(SACT2, Sound_GetLength) { c.retInt(int32_t(G().audio.lengthMs(audioHandleOf(g_sound, c.i(0))))); }
 S4_HLL(SACT2, Sound_ReverseLR) { c.retInt(1); }
 S4_HLL(SACT2, Sound_GetVolume) { c.retInt(100); }
 S4_HLL(StoatSpriteEngine, Sound_GetGroupNumFromDataNum) { c.retInt(0); }
 
 // ---- transitions: the screen as it was blends into the screen as it is ----
 
-std::vector<uint8_t> g_transFrom;
-S4_HLL(StoatSpriteEngine, TRANS_Begin) {
-    g_transFrom.assign(size_t(G().screenW) * G().screenH * 4, 0);
-    G().sprites.compose(g_transFrom, G().screenW, G().screenH, 0, 0);
-    c.retBool(true);
-}
-S4_HLL(StoatSpriteEngine, TRANS_Update) {
-    float t = std::clamp(c.f(0), 0.0f, 1.0f);
-    std::vector<uint8_t> now(size_t(G().screenW) * G().screenH * 4);
-    G().sprites.compose(now, G().screenW, G().screenH, 0, 0);
-    if (g_transFrom.size() == now.size()) {
-        int a = int(t * 256);
-        for (size_t i = 0; i < now.size(); i++) now[i] = uint8_t(g_transFrom[i] + ((now[i] - g_transFrom[i]) * a >> 8));
-    }
-    G().showFrame(std::move(now));
-    c.retBool(true);
-}
-S4_HLL(StoatSpriteEngine, TRANS_End) { g_transFrom.clear(); c.retBool(true); }
+S4_HLL(StoatSpriteEngine, TRANS_Begin) { G().transBegin(); c.retBool(true); }
+S4_HLL(StoatSpriteEngine, TRANS_Update) { G().transUpdate(c.f(0)); c.retBool(true); }
+S4_HLL(StoatSpriteEngine, TRANS_End) { G().transEnd(); c.retBool(true); }
 
 // ---- SACT2's screen effects, wallpaper and quake (the SACT2 reference) ----
 
@@ -534,7 +474,6 @@ S4_HLL_RESET {
     g_wheelForward = g_wheelBack = 0;
     g_music.clear();
     g_sound.clear();
-    g_transFrom.clear();
     g_viewMode = 0;
     g_keepPrevious = false;
     std::fill(std::begin(g_sysFlags), std::end(g_sysFlags), false);

@@ -8,9 +8,9 @@
 #include "vns4.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 
 namespace s4 {
 
@@ -49,11 +49,6 @@ std::string json(const std::string &text) {
     return out + "\"";
 }
 
-std::string lower(std::string s) {
-    for (auto &c : s) c = char(std::tolower((unsigned char)c));
-    return s;
-}
-
 }  // namespace
 
 // The VM thread's turn is checked first: until it hands back control, its state, globalPage included, is its own.
@@ -61,7 +56,7 @@ bool Game::cheatReady() const { return !vmTurn_ && !ended && vm && vm->globalPag
 
 int Game::goldGlobal() const {
     for (const auto &g : kGold) {
-        if (lower(codeStem_) != g.codeFile) continue;
+        if (strcasecmp(codeStem_.c_str(), g.codeFile) != 0) continue;
         for (size_t i = 0; i < vm->ain.globals.size(); i++)
             if (wholeNumber(vm->ain.globals[i].t.type) && sjis::toUtf8(vm->ain.globals[i].name) == g.global) return int(i);
     }

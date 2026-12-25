@@ -4,7 +4,6 @@
 // docs/system4-cleanroom.md lists what each call was taken to mean.
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -16,8 +15,6 @@
 
 namespace s4 {
 namespace {
-
-Game &G() { return game(); }
 
 // Engine sprite numbers for MultiSprite and CharSprite start here, above any number a game uses.
 int g_nextInternal = 1000000;
@@ -89,16 +86,16 @@ void anchor(int mode, int w, int h, int &dx, int &dy) {
 void applyMulti(Multi &m) {
     bool has = m.cg > 0 || !m.text.empty();
     if (!has) {
-        if (m.sprite) G().sprites.remove(m.sprite);
+        if (m.sprite) game().sprites.remove(m.sprite);
         m.sprite = 0;
         m.shownCg = -1;
         m.shownText.clear();
         return;
     }
     if (!m.sprite) m.sprite = g_nextInternal++;
-    Sprite &s = G().sprites.get(m.sprite);
+    Sprite &s = game().sprites.get(m.sprite);
     if (m.cg > 0 && m.shownCg != m.cg) {
-        auto img = G().cgCached(m.cg);
+        auto img = game().cgCached(m.cg);
         s.used = img != nullptr;
         s.cg = img;
         s.hasOwn = false;
@@ -269,7 +266,7 @@ struct ByteReader {
 S4_HLL(StoatSpriteEngine, MultiSprite_Encode) {
     if (std::getenv("S4_MSDUMP"))
         for (auto &[k, m] : g_multi)
-            G().log("ms " + std::to_string(k.first) + " " + std::to_string(k.second) + " cg " + std::to_string(m.cg) +
+            game().log("ms " + std::to_string(k.first) + " " + std::to_string(k.second) + " cg " + std::to_string(m.cg) +
                     " pos " + std::to_string(m.x) + " " + std::to_string(m.y) + " z " + std::to_string(m.z) + " origin " +
                     std::to_string(m.origin) + " linked " + std::to_string(m.linked) + " text " + std::to_string(m.text.size()));
     Bytes o;
@@ -362,7 +359,7 @@ S4_HLL(StoatSpriteEngine, MultiSprite_Decode) {
     }
     if (in.bad) { c.retBool(false); return; }
     for (auto &[k, m] : g_multi)
-        if (m.sprite) G().sprites.remove(m.sprite);
+        if (m.sprite) game().sprites.remove(m.sprite);
     g_multi = std::move(multis);
     g_multiOrder = std::move(order);
     c.retBool(true);
@@ -383,10 +380,10 @@ CharProps propsFrom(Page *p) {
     if (!p || p->v.size() < 6) return cp;
     cp.type = p->v[0];
     cp.size = p->v[1];
-    if (Page *col = G().vm->page(p->v[2]); col && col->v.size() >= 4) { cp.r = col->v[0]; cp.g = col->v[1]; cp.b = col->v[2]; cp.a = col->v[3]; }
+    if (Page *col = game().vm->page(p->v[2]); col && col->v.size() >= 4) { cp.r = col->v[0]; cp.g = col->v[1]; cp.b = col->v[2]; cp.a = col->v[3]; }
     std::memcpy(&cp.bold, &p->v[3], 4);
     std::memcpy(&cp.edge, &p->v[4], 4);
-    if (Page *col = G().vm->page(p->v[5]); col && col->v.size() >= 4) { cp.er = col->v[0]; cp.eg = col->v[1]; cp.eb = col->v[2]; cp.ea = col->v[3]; }
+    if (Page *col = game().vm->page(p->v[5]); col && col->v.size() >= 4) { cp.er = col->v[0]; cp.eg = col->v[1]; cp.eb = col->v[2]; cp.ea = col->v[3]; }
     return cp;
 }
 
@@ -401,11 +398,11 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_CreateHandle) {
 }
 S4_HLL(StoatSpriteEngine, CharSpriteManager_ReleaseHandle) {
     auto it = g_chars.find(c.i(0));
-    if (it != g_chars.end()) { G().sprites.remove(it->second.sprite); g_chars.erase(it); }
+    if (it != g_chars.end()) { game().sprites.remove(it->second.sprite); g_chars.erase(it); }
     c.retBool(true);
 }
 S4_HLL(StoatSpriteEngine, CharSpriteManager_Clear) {
-    for (auto &[h, cs] : g_chars) G().sprites.remove(cs.sprite);
+    for (auto &[h, cs] : g_chars) game().sprites.remove(cs.sprite);
     g_chars.clear();
 }
 S4_HLL(StoatSpriteEngine, CharSpriteManager_Rebuild) {}
@@ -413,7 +410,7 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_Rebuild) {}
 void drawChar(CharSpr &cs) {
     TextStyle st = styleOf(cs.props);
     int edge = int(st.edgeWeight + 0.5f);
-    Sprite &s = G().sprites.get(cs.sprite);
+    Sprite &s = game().sprites.get(cs.sprite);
     int x = s.x, y = s.y, z = s.z;
     s.used = true;
     s.cg.reset();
@@ -435,7 +432,7 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_Save) {
         if (it == g_chars.end()) { out.push_back(0); continue; }
         const CharSpr &cs = it->second;
         const CharProps &p = cs.props;
-        Sprite *s = G().sprites.find(cs.sprite);
+        Sprite *s = game().sprites.find(cs.sprite);
         int32_t fb, fe;
         std::memcpy(&fb, &p.bold, 4);
         std::memcpy(&fe, &p.edge, 4);
@@ -469,7 +466,7 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_Load) {
         recs.push_back({h, std::move(ch), &in[i]});
         i += 18;
     }
-    for (auto &[h, cs] : g_chars) G().sprites.remove(cs.sprite);
+    for (auto &[h, cs] : g_chars) game().sprites.remove(cs.sprite);
     g_chars.clear();
     for (const Rec &r : recs) {
         const int32_t *v = r.v;
@@ -484,7 +481,7 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_Load) {
         p.er = v[8]; p.eg = v[9]; p.eb = v[10]; p.ea = v[11];
         cs.alpha = v[15];
         // v[17] is the PC's sprite number; this engine numbers its own.
-        Sprite &s = G().sprites.get(cs.sprite);
+        Sprite &s = game().sprites.get(cs.sprite);
         s.x = v[12]; s.y = v[13]; s.z = v[14];
         drawChar(cs);
         s.show = v[16] != 0;
@@ -493,7 +490,7 @@ S4_HLL(StoatSpriteEngine, CharSpriteManager_Load) {
 }
 S4_HLL(StoatSpriteEngine, CharSprite_Release) {
     auto it = g_chars.find(c.i(0));
-    if (it != g_chars.end()) { G().sprites.remove(it->second.sprite); g_chars.erase(it); }
+    if (it != g_chars.end()) { game().sprites.remove(it->second.sprite); g_chars.erase(it); }
 }
 S4_HLL(StoatSpriteEngine, CharSprite_SetChar) {
     auto it = g_chars.find(c.i(0));
@@ -503,7 +500,7 @@ S4_HLL(StoatSpriteEngine, CharSprite_SetChar) {
     cs.props = propsFrom(c.page(2));
     drawChar(cs);
 }
-#define CS(h) auto it = g_chars.find(h); if (it == g_chars.end()) return; Sprite &s = G().sprites.get(it->second.sprite)
+#define CS(h) auto it = g_chars.find(h); if (it == g_chars.end()) return; Sprite &s = game().sprites.get(it->second.sprite)
 S4_HLL(StoatSpriteEngine, CharSprite_SetPos) { CS(c.i(0)); s.x = c.i(1); s.y = c.i(2); }
 S4_HLL(StoatSpriteEngine, CharSprite_SetZ) { CS(c.i(0)); s.z = c.i(1); }
 S4_HLL(StoatSpriteEngine, CharSprite_SetAlphaRate) { CS(c.i(0)); it->second.alpha = s.blendRate = std::clamp(c.i(1), 0, 255); }
@@ -686,8 +683,8 @@ struct SceneKeeper {
         size_t i = 0;
         for (int k = 0; k < pendingCount; k++) {
             size_t start = i;
-            if (!serial::skipStruct(*G().vm, pending, i, structType)) {
-                G().log("ADVSceneKeeper: the saved scenes don't fit their struct");
+            if (!serial::skipStruct(*game().vm, pending, i, structType)) {
+                game().log("ADVSceneKeeper: the saved scenes don't fit their struct");
                 pending.clear();
                 pendingCount = 0;
                 return false;
@@ -705,7 +702,7 @@ S4_HLL(StoatSpriteEngine, ADVSceneKeeper_AddADVScene) {
     Page *p = c.page(0);
     if (!p || !g_scenes.split(p->index)) { c.retBool(false); return; }
     std::vector<int32_t> out;
-    serial::putStruct(*G().vm, out, c.i(0));
+    serial::putStruct(*game().vm, out, c.i(0));
     g_scenes.scenes.push_back(std::move(out));
     c.retBool(true);
 }
@@ -715,7 +712,7 @@ S4_HLL(StoatSpriteEngine, ADVSceneKeeper_GetADVScene) {
     Page *p = c.page(1);
     if (!p || !g_scenes.split(p->index) || n < 0 || size_t(n) >= g_scenes.scenes.size()) { c.retBool(false); return; }
     size_t i = 0;
-    c.retBool(serial::getStruct(*G().vm, g_scenes.scenes[size_t(n)], i, c.i(1)));
+    c.retBool(serial::getStruct(*game().vm, g_scenes.scenes[size_t(n)], i, c.i(1)));
 }
 S4_HLL(StoatSpriteEngine, ADVSceneKeeper_Clear) { g_scenes = {}; }
 S4_HLL(StoatSpriteEngine, ADVSceneKeeper_Save) {

@@ -11,8 +11,6 @@
 namespace s4 {
 namespace {
 
-Game &G() { return game(); }
-
 struct Value {
     enum Type : uint8_t { Int = 1, Float = 2, String = 3, Bool = 4 } type;
     int32_t i = 0;
@@ -48,7 +46,7 @@ void write() {
         default: put32(d, uint32_t(v.i)); break;
         }
     }
-    if (!save::writeGD(save::hostPath(*G().vm, g_file, true), d, false)) G().log("CommonSystemData: can't write the file");
+    if (!save::writeGD(save::hostPath(*game().vm, g_file, true), d, false)) game().log("CommonSystemData: can't write the file");
 }
 
 bool read(const std::vector<uint8_t> &d, std::map<std::string, Value> &out) {
@@ -111,7 +109,7 @@ S4_HLL(CommonSystemData, SetFullPathSaveFileName) { g_file = c.s(0); }
 S4_HLL(CommonSystemData, LoadAtStartup) {
     std::vector<uint8_t> d;
     std::map<std::string, Value> loaded;
-    std::string path = save::hostPath(*G().vm, g_file, true);
+    std::string path = save::hostPath(*game().vm, g_file, true);
     bool ok = !path.empty() && save::readGD(path, d) && read(d, loaded);
     if (ok) g_data = std::move(loaded);
     c.retBool(ok);

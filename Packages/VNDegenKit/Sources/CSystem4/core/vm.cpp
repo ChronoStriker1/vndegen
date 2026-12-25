@@ -1,7 +1,6 @@
 #include "vm.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "opcodes.h"
@@ -254,16 +253,11 @@ void VM::initVar(Page &p, size_t i, const VarType &t) {
     } else if (isString(t.type)) {
         p.v[i] = newString();
     } else if (isArray(t.type)) {
-        int32_t s = newPage(PageKind::Array, -1, 0);
-        Page *a = heap[s].page.get();
-        a->elemType = arrayElem(t.type);
-        a->elemStruct = t.structType;
-        a->rank = std::max(1, t.rank);
-        p.v[i] = s;
+        p.v[i] = newArray(arrayElem(t.type), t.structType, std::max(1, t.rank), nullptr, 0);
     } else if (isStructValue(t.type)) {
         // Struct locals are made by SH_LOCALCREATE; globals and members are made here.
         p.v[i] = p.kind == PageKind::Local ? -1 : newStruct(t.structType);
-    } else if (isRefSlot(t.type) || t.type == T_REF_STRUCT) {
+    } else if (isRefSlot(t.type)) {
         p.v[i] = -1;
     } else if (isRefPair(t.type)) {
         p.v[i] = -1;
@@ -465,26 +459,20 @@ void VM::start() {
         }
 }
 
-int32_t VM::arg(int k) const {
-    int32_t v;
-    std::memcpy(&v, ain.code.data() + ip + 2 + 4 * k, 4);
-    return v;
-}
-
 void VM::callHll(int32_t lib, int32_t fn) {
     if (lib < 0 || size_t(lib) >= ain.libraries.size() || fn < 0 || size_t(fn) >= ain.libraries[lib].functions.size())
         fatal("bad HLL call");
     const HllFunction &decl = ain.libraries[lib].functions[fn];
     HllCall c{*this, decl, {}, {}};
     int words = 0;
-    for (auto &a : decl.args) words += isRefPair(a.t.type) ? 2 : (a.t.type == T_VOID ? 0 : 1);
+    for (auto &a : decl.args) words += retWords(a.t.type);
     if (stack.size() < size_t(words)) fatal("stack underflow calling " + ain.libraries[lib].name + "." + decl.name);
     c.words.assign(stack.end() - words, stack.end());
     stack.resize(stack.size() - words);
     int w = 0;
     for (auto &a : decl.args) {
         c.argWord.push_back(w);
-        w += isRefPair(a.t.type) ? 2 : (a.t.type == T_VOID ? 0 : 1);
+        w += retWords(a.t.type);
     }
     if (hllTrace) {
         std::string t = ain.libraries[lib].name + "." + decl.name;
@@ -549,13 +537,9 @@ void VM::run(size_t untilFrames) {
             if (!a) {
                 // An array variable freed or never made: make an empty one of the declared type.
                 VarType t = varType(*page(pg), i);
-                int32_t s = newPage(PageKind::Array, -1, 0);
-                Page *np = heap[s].page.get();
-                np->elemType = arrayElem(t.type);
-                np->elemStruct = t.structType;
-                np->rank = std::max(1, t.rank);
+                int32_t s = newArray(arrayElem(t.type), t.structType, std::max(1, t.rank), nullptr, 0);
                 var(pg, i) = s;
-                a = np;
+                a = heap[s].page.get();
             }
             return a;
         };
@@ -581,14 +565,8 @@ void VM::run(size_t untilFrames) {
         auto sdiv = [&](int32_t a, int32_t b) { return b == 0 ? 0 : (b == -1 ? -a : a / b); };
         auto smod = [&](int32_t a, int32_t b) { return b == 0 || b == -1 ? 0 : a % b; };
         auto callMethodOn = [&](int32_t thisPg, int32_t fn) {
-            const Function &f = ain.functions.at(fn);
-            // CALLMETHOD's `this` sits below the arguments.
-            if (stack.size() < size_t(f.argc)) fatal("stack underflow");
-            stack.insert(stack.end() - f.argc, thisPg);
-            int32_t t = stack[stack.size() - f.argc - 1];
-            stack.erase(stack.end() - f.argc - 1);
             ip = next;
-            enter(fn, t, false);
+            enter(fn, thisPg, false);
             next = ip;
         };
 
@@ -993,8 +971,7 @@ void VM::run(size_t untilFrames) {
         case OP_SJUMP: {
             int32_t fn = pop();
             // A scenario jump abandons every caller, as `jump` does in the language.
-            size_t keep = 0;
-            while (frames.size() > keep && !frames.back().native) {
+            while (!frames.empty() && !frames.back().native) {
                 Frame f = frames.back();
                 frames.pop_back();
                 stack.resize(std::min(stack.size(), f.stackBase));
@@ -1171,8 +1148,7 @@ void VM::run(size_t untilFrames) {
         }
         case OP_DG_CALL: {
             const FuncType &ft = ain.delegates.at(A(0));
-            int nargs = 0;
-            for (int k = 0; k < ft.argc; k++) nargs++;
+            int nargs = ft.argc;
             size_t top = stack.size();
             if (top < size_t(nargs) + 2) fatal("delegate call without its delegate");
             int32_t idx = stack[top - 1];

@@ -18,7 +18,7 @@ Game &G() { return game(); }
 
 struct SpriteText {
     int type = 0;
-    float size = 16, bold = 0, edge = 0, scaleX = 1, spaceScaleX = 1, spacing = 0;
+    float size = 16, bold = 0, edge = 0, spacing = 0;
     int r = 255, g = 255, b = 255, er = 0, eg = 0, eb = 0;
     float homeX = 0, x = 0;
     int homeY = 0, y = 0, lineSpace = 0;
@@ -118,8 +118,6 @@ S4_HLL(SengokuRanceFont, SP_SetTextStyle) {
     t.r = p->v[3]; t.g = p->v[4]; t.b = p->v[5];
     t.edge = f(6);
     t.er = p->v[7]; t.eg = p->v[8]; t.eb = p->v[9];
-    t.scaleX = f(10);
-    t.spaceScaleX = f(11);
     t.spacing = f(12);
 }
 S4_HLL(SengokuRanceFont, SP_TextDrawClassic) { draw(c.i(0), c.s(1)); }

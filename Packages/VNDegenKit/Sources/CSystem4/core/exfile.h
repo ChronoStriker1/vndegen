@@ -60,7 +60,4 @@ private:
     std::map<std::string, const ExValue *> byName_;
 };
 
-// Decodes the DATA chunk's bytes in place (the bit-count rotation). Exposed for tests.
-void exUnscramble(uint8_t *data, size_t n);
-
 }  // namespace s4
