@@ -551,6 +551,54 @@ static void test_load_and_title_clear_replay_mode(void) {
     rm_tree(dir);
 }
 
+static void test_title_start_resets_dress_without_uaf(void) {
+    char tmpl[] = "/tmp/bsx_uaf_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot", "prologue"};
+    const u32 labelOffs[] = {0, 0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Start"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 2, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(80, 20, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"btn.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n[title phase]\nstart = btn, 1, 10, 10\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+
+    b->dressRec[0][0] = 5;
+    b->dressAll = 3;
+    bx_phase_start(b, PH_TITLE);
+    b->mx = 20;
+    b->my = 15;
+    b->click = true;
+    bx_phase_update(b);
+    assert(b->phase == PH_NONE);
+    assert(b->dressRec[0][0] == 0);
+    assert(b->dressAll == 0);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -558,6 +606,7 @@ int main(void) {
     test_data_save_only_plays_done_on_success();
     test_museum_does_not_corrupt_map_autosave_mode();
     test_load_and_title_clear_replay_mode();
+    test_title_start_resets_dress_without_uaf();
     printf("all bsx tests passed\n");
     return 0;
 }

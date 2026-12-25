@@ -153,8 +153,9 @@ static void title_pick(BX *b, const char *key) {
         bx_log(b, "no label %s", label);
         return;
     }
+    bool start = !strcmp(key, "start");
     bx_phase_end(b);
-    if (!strcmp(key, "start")) {
+    if (start) {
         memset(b->dressRec, 0, sizeof b->dressRec);
         b->dressAll = 0;
     }
