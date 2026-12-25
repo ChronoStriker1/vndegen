@@ -631,6 +631,17 @@ void testFunbagFantasy1QuickSlotsPast100() {
     assert(std::atoi((*quick)[0].c_str()) > 100);
 }
 
+void testMankitsuQuickSlotsPast90() {
+    neko::Files files;
+    neko::Images images(files);
+    for (const char *game : {"waffle\\漫喫ハプニング", "waffle\\漫喫ハプニング特典ストーリー"}) {
+        auto screens = neko::parseScreens(neko::menuTable(game), images, [](const std::string &) {});
+        const auto *quick = screens.at("defaults").setting("quickslots");
+        assert(quick != nullptr && quick->size() >= 2);
+        assert(std::atoi((*quick)[0].c_str()) > 90);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -644,6 +655,7 @@ int main() {
     testFailedSeenAndReadWritesRetryOnExit();
     testAnimotherConfigButtonsAlignedAcrossTabs();
     testFunbagFantasy1QuickSlotsPast100();
+    testMankitsuQuickSlotsPast90();
     std::printf("nekosdk_test passed\n");
     return 0;
 }
