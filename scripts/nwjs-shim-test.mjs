@@ -207,6 +207,18 @@ try {
         assert.equal(sb.toString(...args), nb.toString(...args), JSON.stringify(args));
     }
 
+    const logShim = nodePath.join(root, 'log-shim.txt');
+    const logNode = nodePath.join(root, 'log-node.txt');
+    shimFs.writeFileSync(logShim, 'line1\n');
+    nodeFs.writeFileSync(logNode, 'line1\n');
+    shimFs.writeFileSync(logShim, 'line2\n', { flag: 'a' });
+    nodeFs.writeFileSync(logNode, 'line2\n', { flag: 'a' });
+    assert.equal(nodeFs.readFileSync(logShim, 'utf8'), nodeFs.readFileSync(logNode, 'utf8'));
+    failRead = true;
+    assert.throws(() => shimFs.writeFileSync(logShim, 'line3\n', { flag: 'a' }), (e) => e && e.code === 'EACCES');
+    failRead = false;
+    assert.equal(nodeFs.readFileSync(logShim, 'utf8'), 'line1\nline2\n');
+
     console.log('nwjs-shim: ok');
 } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });

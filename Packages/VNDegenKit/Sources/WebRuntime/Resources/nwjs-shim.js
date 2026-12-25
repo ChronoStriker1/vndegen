@@ -225,6 +225,9 @@
             return enc ? buffer.toString(enc) : buffer;
         },
         writeFileSync(p, data, options) {
+            if (options && typeof options === 'object' && typeof options.flag === 'string' && options.flag.startsWith('a')) {
+                return fs.appendFileSync(p, data, options);
+            }
             const enc = encodingOf(options);
             if (typeof data === 'string' && (!enc || enc === 'utf8')) {
                 call('writeFile', { path: absolute(p), data: data, text: true });
