@@ -216,6 +216,31 @@ static void test_small_iel1_save_rejected(void) {
     rm_tree(save);
 }
 
+static void test_save_info_case_insensitive(void) {
+    char game[256], save[256], upper[300], lower[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "#SCENE_NAME SceneOne\r\nhello\r\n\r\n");
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    assert(vnipac_frame(v, 20));
+    assert(save_slot(t, 1));
+    snprintf(upper, sizeof upper, "%s/_DAT0001.DAT", save);
+    snprintf(lower, sizeof lower, "%s/_dat0001.dat", save);
+    assert(rename(upper, lower) == 0);
+    assert(save_exists(t, 1));
+    SlotInfo info;
+    assert(save_info(t, 1, &info));
+    assert(!strcmp(info.scene, "SceneOne"));
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -226,6 +251,7 @@ int main(void) {
     test_backlog_reaches_newest_multiline();
     test_missing_script_ends_session();
     test_small_iel1_save_rejected();
+    test_save_info_case_insensitive();
     printf("ipac_test ok\n");
     return 0;
 }

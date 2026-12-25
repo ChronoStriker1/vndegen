@@ -58,8 +58,9 @@ static u8 *read_packed(const char *path, size_t want) {
 
 bool save_info(IP *t, int slot, SlotInfo *info) {
     char *p = slot_path(t, slot);
+    char real[2048];
     struct stat st;
-    u8 *raw = stat(p, &st) == 0 ? read_packed(p, 0x200) : NULL;
+    u8 *raw = ip_casepath_resolve(p, real, sizeof real) >= 0 && stat(real, &st) == 0 ? read_packed(real, 0x200) : NULL;
     free(p);
     if (!raw) return false;
     memset(info, 0, sizeof *info);
