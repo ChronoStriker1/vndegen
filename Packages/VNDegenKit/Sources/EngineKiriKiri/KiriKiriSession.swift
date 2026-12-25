@@ -55,9 +55,7 @@ final class KiriKiriSession: EngineSession {
     #endif
     private var quitTimer: Timer?
     private var stopWaiters: [CheckedContinuation<Void, Never>] = []
-    /// When each key the game holds went down, and the releases held back for `shortestPress`.
-    private var pressedAt: [Int32: ContinuousClock.Instant] = [:]
-    private var heldReleases: [Int32: Task<Void, Never>] = [:]
+    private let keyHold = KeyHoldDelay<Int32>(shortestPress: shortestPress)
 
     /// Longest the game gets to close after the hub ends it. The engine itself ends a game after 3 seconds when the
     /// game is still waiting on a quit dialog of its own.
@@ -215,22 +213,8 @@ final class KiriKiriSession: EngineSession {
 
     private func deliver(_ input: KiriKiriInput) {
         guard case let .key(scancode, down) = input else { return engine.send(input) }
-        if down {
-            // Pressed again before its held-back release went out, so the game still has the key down.
-            if let release = heldReleases.removeValue(forKey: scancode) { return release.cancel() }
-            pressedAt[scancode] = .now
-            return engine.send(input)
-        }
-        let wait = pressedAt[scancode].map { $0 + Self.shortestPress - .now } ?? .zero
-        guard wait > .zero else {
-            pressedAt[scancode] = nil
-            return engine.send(input)
-        }
-        heldReleases[scancode] = Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            guard !Task.isCancelled, let self else { return }
-            heldReleases[scancode] = nil
-            pressedAt[scancode] = nil
+        keyHold.deliver(scancode, down: down) { [weak self] in
+            guard let self else { return }
             switch state {
             case .running, .quitting: engine.send(input)
             case .waiting, .starting, .stoppingAfterFrame, .stopped: break
