@@ -320,6 +320,34 @@ static void test_y230_menu_clear(const char *root) {
     vns3_close(g);
 }
 
+static void test_k2_held_numpad(const char *root) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/k2_numpad", root);
+    mkdir(dir, 0755);
+    u8 code[64];
+    size_t n = 0;
+    code[n++] = 'K'; code[n++] = 2;
+    code[n++] = '!'; code[n++] = 0x81; emit_var(code, &n, 0);
+    code[n++] = 'K'; code[n++] = 2;
+    code[n++] = '!'; code[n++] = 0x82; emit_var(code, &n, 0);
+    code[n++] = 'Y'; emit_expr(code, &n, 255); emit_expr(code, &n, 0);
+    write_adisk(dir, code, n);
+
+    static const int vks[4] = { 0x68, 0x62, 0x64, 0x66 };
+    static const u16 bits[4] = { 1, 2, 4, 8 };
+    for (int i = 0; i < 4; i++) {
+        VNS3Config cfg = { .gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1767225600 };
+        char err[256] = "";
+        VNS3 *g = vns3_open(&cfg, err, sizeof err);
+        check(g != NULL, "k2_numpad opens");
+        if (!g) return;
+        vns3_key(g, vks[i], true);
+        vns3_frame(g, 16);
+        check(vns3_variable(g, 1) == bits[i] && vns3_variable(g, 2) == bits[i], "K mode 2 sees held numpad direction on repeated polls");
+        vns3_close(g);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
@@ -330,6 +358,7 @@ int main(int argc, char **argv) {
     test_empty_wav_no_leak(argv[1]);
     test_short_gaiji_dat(argv[1]);
     test_y230_menu_clear(argv[1]);
+    test_k2_held_numpad(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

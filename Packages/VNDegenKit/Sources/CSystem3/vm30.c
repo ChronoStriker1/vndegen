@@ -363,10 +363,10 @@ static void cmd_y30(S3 *s, int a, int b) {
 
 static u32 keys_now(S3 *s) {
     u32 m = 0;
-    if (s->keyDown[0x26]) m |= 1;
-    if (s->keyDown[0x28]) m |= 2;
-    if (s->keyDown[0x25]) m |= 4;
-    if (s->keyDown[0x27]) m |= 8;
+    if (s->keyDown[0x26] || s->keyDown[0x68]) m |= 1;
+    if (s->keyDown[0x28] || s->keyDown[0x62]) m |= 2;
+    if (s->keyDown[0x25] || s->keyDown[0x64]) m |= 4;
+    if (s->keyDown[0x27] || s->keyDown[0x66]) m |= 8;
     if (s->keyDown[0x0d] || s->mouseL) m |= 16;
     if (s->keyDown[0x20] || s->mouseR) m |= 32;
     if (s->keyDown[0x1b]) m |= 64;
