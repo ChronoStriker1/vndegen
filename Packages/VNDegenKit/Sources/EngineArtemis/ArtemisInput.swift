@@ -11,69 +11,10 @@ nonisolated enum ArtemisInput: Equatable, Sendable {
     case click(Int32, down: Bool)
 }
 
-nonisolated enum VirtualKey {
-    static let leftButton: Int32 = 1
-    static let rightButton: Int32 = 2
-    static let backspace: Int32 = 8
-    static let tab: Int32 = 9
-    static let `return`: Int32 = 13
-    static let shift: Int32 = 16
-    static let control: Int32 = 17
-    static let alt: Int32 = 18
-    static let escape: Int32 = 27
-    static let space: Int32 = 32
-    static let pageUp: Int32 = 33
-    static let pageDown: Int32 = 34
-    static let end: Int32 = 35
-    static let home: Int32 = 36
-    static let left: Int32 = 37
-    static let up: Int32 = 38
-    static let right: Int32 = 39
-    static let down: Int32 = 40
-    static let insert: Int32 = 45
-    static let delete: Int32 = 46
+nonisolated extension VirtualKey {
     /// The engine's codes for the wheel turned away from and toward the player, which games bind as keys.
     static let wheelUp: Int32 = 136
     static let wheelDown: Int32 = 137
-
-    static func mouse(_ button: PointerEvent.Button) -> Int32 { button == .primary ? leftButton : rightButton }
-
-    /// The virtual-key code for a USB HID usage, the key code UIKit reports and VNDegen's macOS key table gives. Nil
-    /// for a key Artemis games don't bind.
-    static func forUsage(_ usage: Int) -> Int32? {
-        switch usage {
-        case 4...29: Int32(65 + usage - 4) // A to Z
-        case 30...38: Int32(49 + usage - 30) // 1 to 9
-        case 39: 48 // 0
-        case 40, 88: `return` // Return, keypad Enter
-        case 41: escape
-        case 42: backspace
-        case 43: tab
-        case 44: space
-        case 58...69: Int32(112 + usage - 58) // F1 to F12
-        case 73: insert
-        case 74: home
-        case 75: pageUp
-        case 76: delete
-        case 77: end
-        case 78: pageDown
-        case 79: right
-        case 80: left
-        case 81: down
-        case 82: up
-        case 89...97: Int32(97 + usage - 89) // keypad 1 to 9
-        case 98: 96 // keypad 0
-        case 84: 111 // keypad /
-        case 85: 106 // keypad *
-        case 86: 109 // keypad -
-        case 87: 107 // keypad +
-        case 99: 110 // keypad .
-        case 224, 228: control
-        case 225, 229: shift
-        case 226, 230: alt
-        default: nil
-        }
-    }
 }
 
 nonisolated extension VirtualButton {
@@ -95,10 +36,6 @@ nonisolated extension VirtualButton {
         case .hub: nil
         }
     }
-}
-
-nonisolated extension KeyboardKey {
-    var virtualKey: Int32? { (1...255).contains(keyCode) ? Int32(keyCode) : nil }
 }
 
 /// Turns VNDegen's controller events and the keyboard and mouse the session view reads itself into engine input.

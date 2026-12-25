@@ -16,35 +16,26 @@ nonisolated let nScripterLog = Logger(subsystem: "com.chronostriker1.vndegen", c
 /// main thread and draws into a CPU frame that `FrameView` shows; its sound plays through `PCMAudioOutput`. The game
 /// ending itself ends the session through `onExit`. When the hub ends it instead, the runtime writes the game's system
 /// data first.
-final class NScripterSession: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
-    private let launch: GameLaunch
-    private let root: URL
+final class NScripterSession: FrameSession {
     private var router = NScripterInputRouter()
     private var lifeCycleObservers: [NSObjectProtocol] = []
 
     init(_ launch: GameLaunch, root: URL) {
-        self.launch = launch
-        self.root = root
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "NSFRAMES", setPaused: { engine, paused in
-            vnns_set_paused(engine, paused)
-            // A paused app may be killed without warning too.
-            if paused { vnns_save_system_data(engine) }
-        }, close: { engine in
-            if let problem = vnns_problem(engine) {
-                nScripterLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vnns_stop(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
+        super.init(
+            launch,
+            root: root,
+            log: nScripterLog,
+            logName: "nscripter",
+            pacingTag: "NSFRAMES",
+            setPaused: { engine, paused in
+                vnns_set_paused(engine, paused)
+                // A paused app may be killed without warning too.
+                if paused { vnns_save_system_data(engine) }
+            },
+            problem: { vnns_problem($0) },
+            close: { vnns_stop($0) }
+        )
         driver.willFinish = { [weak self] in self?.stopObservingLifeCycle() }
-        frameView.onReady = { [weak self] in self?.start() }
         frameView.onPointer = { [weak self] event in
             guard let self else { return }
             deliver(router.pointer(event, at: event.location))
@@ -62,29 +53,22 @@ final class NScripterSession: EngineSession {
         }
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/nscripter.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data().write(to: logURL)
-        let started: OpaquePointer? = root.path.withCString { rootPath in
-            logURL.path.withCString { logPath in
-                var settings = VNNSLaunch(gameRoot: rootPath, logPath: logPath, englishWordWrap: NScripterSession.wantsWordWrap(root))
-                return vnns_start(&settings)
-            }
-        }
-        guard let started else {
-            let reason = vnns_start_error().map { String(cString: $0) }
-            nScripterLog.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason ?? "unknown", privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        nScripterLog.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, audio: { vnns_audio_render($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        if driver.paused { setPaused(true) }
-        observeLifeCycle()
+    override func start() {
+        startRuntime(
+            open: { logURL in
+                Self.openWithError({
+                    root.path.withCString { rootPath in
+                        logURL.path.withCString { logPath in
+                            var settings = VNNSLaunch(gameRoot: rootPath, logPath: logPath, englishWordWrap: NScripterSession.wantsWordWrap(root))
+                            return vnns_start(&settings)
+                        }
+                    }
+                }, error: { vnns_start_error() })
+            },
+            audio: { vnns_audio_render($0, $1, $2) },
+            step: { [weak self] engine, ms, link in self?.step(engine, ms, link) },
+            afterPauseSync: { observeLifeCycle() }
+        )
     }
 
     /// iOS may end an app in the background without warning, and a player may force-quit it. The PC engine writes
@@ -146,12 +130,12 @@ final class NScripterSession: EngineSession {
 
     // MARK: EngineSession
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         let frame = frameView
         deliver(router.translate(event) { frame.framePoint(fromViewNormalized: $0) })
     }
 
-    func type(_ typed: TypedText) {
+    override func type(_ typed: TypedText) {
         switch typed {
         case let .text(text): deliver([.text(text)])
         case .newline: deliver([.key(Int32(VNNS_KEY_RETURN), down: true), .key(Int32(VNNS_KEY_RETURN), down: false)])
@@ -160,13 +144,13 @@ final class NScripterSession: EngineSession {
         }
     }
 
-    func setPaused(_ paused: Bool) {
+    override func setPaused(_ paused: Bool) {
         driver.setPaused(paused) { _ in
             if paused { deliver(router.releaseAll()) }
         }
     }
 
-    func terminate() {
+    override func terminate() {
         if !driver.stopped, let engine {
             vnns_request_quit(engine)
             vnns_step(engine, 0)
@@ -174,19 +158,15 @@ final class NScripterSession: EngineSession {
         driver.terminate()
     }
 
-    func gameMenu() async -> [GameMenuItem] {
+    override func gameMenu() async -> [GameMenuItem] {
         guard let engine, !driver.stopped, let json = vnns_menu(engine) else { return [] }
         return NScripterMenu.items(json: String(cString: json))
     }
 
-    func chooseGameMenuItem(_ id: GameMenuItem.ID) {
+    override func chooseGameMenuItem(_ id: GameMenuItem.ID) {
         guard let engine, !driver.stopped else { return }
         if !vnns_menu_click(engine, id) {
             nScripterLog.error("\(self.launch.game.id.rawValue, privacy: .public) has no menu item \(id, privacy: .public)")
         }
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
     }
 }

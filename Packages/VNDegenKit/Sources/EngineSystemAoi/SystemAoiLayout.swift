@@ -1,33 +1,15 @@
 import Foundation
 import VNCore
 
-nonisolated struct SystemAoiLayout: Equatable, Sendable {
-    var root: String
-    var evidence: String
+nonisolated struct SystemAoiLayout: FolderLayout {
+    let match: FolderMatch
 
     init?(_ probe: FolderProbe) {
-        var best: SystemAoiLayout?
-        for entry in probe.entries.sorted() {
-            let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count <= 2, parts.last?.lowercased() == "box.vfs" else { continue }
-            let folder = parts.dropLast().joined(separator: "/")
-            if let current = best, parts.count - 1 >= current.depth { continue }
-            guard let head = probe.read(entry, limit: 1 << 16), Self.isScriptArchive(head) else { continue }
-            best = SystemAoiLayout(root: folder, evidence: entry)
-        }
-        guard let best else { return nil }
-        self = best
-    }
-
-    private init(root: String, evidence: String) {
-        self.root = root
-        self.evidence = evidence
-    }
-
-    private var depth: Int { root.isEmpty ? 0 : root.split(separator: "/").count }
-
-    func url(in folder: URL) -> URL {
-        root.isEmpty ? folder : folder.appendingPathComponent(root, isDirectory: true)
+        guard let match = probe.findRoot(marker: "box.vfs", where: { _, entry in
+            guard let head = probe.read(entry, limit: 1 << 16) else { return false }
+            return Self.isScriptArchive(head)
+        }) else { return nil }
+        self.match = match
     }
 
     static func isScriptArchive(_ head: Data) -> Bool {

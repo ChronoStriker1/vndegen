@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ControllerUI
 import RuntimePackages
+import VNCore
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -10,9 +11,6 @@ import UIKit
 /// model it passed to the view and forwards button presses to `handle(_:)`.
 @Observable
 public final class ArchiveImportModel {
-    /// The controller buttons the import flow uses. This module does not depend on VNCore's input types.
-    public enum Button { case up, down, left, right, confirm, cancel }
-
     enum Control: Hashable {
         /// An archive already in VNDegen's folder, by its first volume.
         case localArchive(URL)
@@ -37,9 +35,8 @@ public final class ArchiveImportModel {
     public private(set) var keyboard: OnScreenKeyboard?
     /// Archives in VNDegen's folder, which the choosing step lists, so a controller can pick one without the file picker.
     private(set) var localArchives: [LocalArchive] = []
-    private var focus: Control?
-    /// The ring shows only once a controller moved it, so touch users never see it.
-    private(set) var showsFocus = false
+    private var focus = FocusRing<Control>()
+    var showsFocus: Bool { focus.showsFocus }
     @ObservationIgnored private var onFinish: ((String?) -> Void)?
 
     public init(gamesRoot: URL, destinations: [ImportDestination] = []) {
@@ -69,7 +66,7 @@ public final class ArchiveImportModel {
         // The flow can end before this task runs.
         Task {
             guard let importer, onFinish != nil, importer.step != .extracting else { return ArchiveImporter.discard(urls) }
-            focus = nil
+            focus.target = nil
             await importer.choose(urls)
         }
     }
@@ -115,43 +112,30 @@ public final class ArchiveImportModel {
         }
     }
 
-    /// The focused control, or the step's main action, which is always last. An archive in VNDegen's folder needs no
-    /// file picker, so the choosing step starts on the first one.
-    private var current: Control? {
-        let rows = rows
-        if let focus, rows.contains(where: { $0.contains(focus) }) { return focus }
+    private var defaultControl: Control? {
         if importer?.step == .choosing, let archive = localArchives.first { return .localArchive(archive.url) }
         return rows.last?.last
     }
 
-    func isFocused(_ control: Control) -> Bool { showsFocus && current == control }
+    func isFocused(_ control: Control) -> Bool { focus.isFocused(control, in: rows, default: defaultControl) }
 
     /// The control showing the focus ring, for scrolling it into view.
-    var focusedControl: Control? { showsFocus ? current : nil }
+    var focusedControl: Control? { focus.showsFocus ? focus.current(in: rows, default: defaultControl) : nil }
 
-    public func handle(_ button: Button) {
+    public func handle(_ button: VirtualButton) {
         if button == .cancel { return close() }
         let rows = rows
-        guard let current, let r = rows.firstIndex(where: { $0.contains(current) }), let c = rows[r].firstIndex(of: current) else { return }
-        // The first press only reveals the ring where focus already is.
-        guard showsFocus else {
-            showsFocus = true
-            if button == .confirm { activate(current, byController: true) }
-            return
-        }
-        switch button {
-        case .up where r > 0: focus = rows[r - 1][min(c, rows[r - 1].count - 1)]
-        case .down where r < rows.count - 1: focus = rows[r + 1][min(c, rows[r + 1].count - 1)]
-        case .left: focus = rows[r][max(0, c - 1)]
-        case .right: focus = rows[r][min(rows[r].count - 1, c + 1)]
-        case .confirm: activate(current, byController: true)
-        default: break
-        }
+        let fallback = defaultControl
+        guard let current = focus.current(in: rows, default: fallback) else { return }
+        if focus.move(button, in: rows, default: fallback) { return }
+        guard button == .confirm else { return }
+        focus.showsFocus = true
+        activate(current, byController: true)
     }
 
     /// Touch and pointer: hide the ring, then activate the control.
     func select(_ control: Control) {
-        showsFocus = false
+        focus.showsFocus = false
         activate(control)
     }
 
@@ -244,7 +228,7 @@ public struct ArchiveImportView: View {
 
     private var closeButton: some View {
         Button(closeTitle, action: model.close)
-            .buttonStyle(ImportButtonStyle(kind: .secondary))
+            .buttonStyle(HubButtonStyle.sheet(kind: .secondary))
             .keyboardShortcut(.cancelAction)
     }
 
@@ -381,7 +365,7 @@ private struct StepView: View {
             if !phone { ArchiveDropTarget(onDrop: model.choose) }
             errorLabel
             Button { model.select(.chooseArchive) } label: { Label("Choose Archive", systemImage: "folder") }
-                .buttonStyle(ImportButtonStyle(kind: .primary, focused: model.isFocused(.chooseArchive)))
+                .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.chooseArchive)))
                 .keyboardShortcut(.defaultAction)
                 .id(ArchiveImportModel.Control.chooseArchive)
             if phone { ArchiveDropTarget(compact: true, onDrop: model.choose) }
@@ -401,7 +385,7 @@ private struct StepView: View {
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(control)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(control)))
                     .id(control)
                 }
             }
@@ -549,11 +533,11 @@ private struct StepView: View {
         errorLabel
         HStack(spacing: 12) {
             Button("Choose Another") { model.select(.chooseAnother) }
-                .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(.chooseAnother)))
+                .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(.chooseAnother)))
                 .id(ArchiveImportModel.Control.chooseAnother)
             Spacer()
             Button { model.select(.startImport) } label: { Label("Import", systemImage: "square.and.arrow.down") }
-                .buttonStyle(ImportButtonStyle(kind: .primary, focused: model.isFocused(.startImport)))
+                .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.startImport)))
                 .keyboardShortcut(.defaultAction)
                 .disabled(importer.folderNameProblem != nil)
                 .id(ArchiveImportModel.Control.startImport)
@@ -584,11 +568,11 @@ private struct StepView: View {
             }
             HStack(spacing: 12) {
                 Button("Cancel") { model.select(.cancelPassword) }
-                    .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(.cancelPassword)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(.cancelPassword)))
                     .id(ArchiveImportModel.Control.cancelPassword)
                 Spacer()
                 Button { model.select(.unlock) } label: { Label("Unlock", systemImage: "lock.open.fill") }
-                    .buttonStyle(ImportButtonStyle(kind: .primary, focused: model.isFocused(.unlock)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.unlock)))
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.password.isEmpty)
                     .id(ArchiveImportModel.Control.unlock)
@@ -616,7 +600,7 @@ private struct StepView: View {
             .font(.system(size: 13))
             .foregroundStyle(ImportTheme.tertiaryText)
         Button("Cancel Import", role: .cancel) { model.select(.cancelImport) }
-            .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(.cancelImport)))
+            .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(.cancelImport)))
             .id(ArchiveImportModel.Control.cancelImport)
     }
 
@@ -641,11 +625,11 @@ private struct StepView: View {
             }
             HStack(spacing: 12) {
                 Button("Keep As Is") { model.select(.keepNested) }
-                    .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(.keepNested)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(.keepNested)))
                     .id(ArchiveImportModel.Control.keepNested)
                 Spacer()
                 Button { model.select(.extractNested) } label: { Label(installer ? "Unpack" : "Extract", systemImage: "arrow.down.doc.fill") }
-                    .buttonStyle(ImportButtonStyle(kind: .primary, focused: model.isFocused(.extractNested)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.extractNested)))
                     .keyboardShortcut(.defaultAction)
                     .id(ArchiveImportModel.Control.extractNested)
             }
@@ -667,14 +651,20 @@ private struct StepView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(ImportTheme.accent)
                 }
+                if !result.failedDeletes.isEmpty {
+                    Label("Could not delete \(result.failedDeletes.formatted(.list(type: .and))).",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(ImportTheme.accent)
+                }
             }
             HStack(spacing: 12) {
                 Button("Import Another") { model.select(.importAnother) }
-                    .buttonStyle(ImportButtonStyle(kind: .secondary, focused: model.isFocused(.importAnother)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .secondary, focused: model.isFocused(.importAnother)))
                     .id(ArchiveImportModel.Control.importAnother)
                 Spacer()
                 Button("Done") { model.select(.done) }
-                    .buttonStyle(ImportButtonStyle(kind: .primary, focused: model.isFocused(.done)))
+                    .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.done)))
                     .keyboardShortcut(.defaultAction)
                     .id(ArchiveImportModel.Control.done)
             }
@@ -728,42 +718,10 @@ private struct SectionTitle: View {
     }
 }
 
-/// The hub's palette and button shapes, copied from HubUI's Theme and HubButtonStyle so this module stays independent.
-enum ImportTheme {
-    static let background = Color(red: 0.035, green: 0.035, blue: 0.06)
-    static let surface = Color.white.opacity(0.07)
-    static let stroke = Color.white.opacity(0.12)
-    static let accent = Color(red: 1.0, green: 0.25, blue: 0.5)
-    static let secondaryText = Color.white.opacity(0.64)
-    static let tertiaryText = Color.white.opacity(0.42)
-}
+private typealias ImportTheme = HubPalette
 
-struct ImportButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary }
-    let kind: Kind
-    var focused = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = Capsule(style: .circular)
-        configuration.label
-            .font(.system(size: kind == .primary ? 17 : 15, weight: .bold))
-            .foregroundStyle(kind == .secondary && focused ? .black : .white)
-            .padding(.horizontal, kind == .primary ? 28 : 18)
-            .frame(minHeight: kind == .primary ? 52 : 44)
-            .background {
-                switch kind {
-                case .primary: shape.fill(ImportTheme.accent.gradient)
-                case .secondary:
-                    if focused { shape.fill(.white) } else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.white.opacity(0.06))) }
-                }
-            }
-            .overlay { shape.stroke(focused ? .white : ImportTheme.stroke, lineWidth: focused ? (kind == .primary ? 3 : 0) : 1) }
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
-            .shadow(color: focused ? ImportTheme.accent.opacity(kind == .primary ? 0.7 : 0.35) : .clear, radius: 16)
-            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: focused)
-            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: configuration.isPressed)
+private extension HubButtonStyle {
+    static func sheet(kind: Kind, focused: Bool = false) -> Self {
+        Self(kind: kind, focused: focused, dimsWhenDisabled: true)
     }
 }

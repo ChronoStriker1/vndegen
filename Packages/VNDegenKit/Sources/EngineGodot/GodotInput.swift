@@ -38,28 +38,7 @@ nonisolated enum HIDKey {
     static let pageUp = 75, pageDown = 78, leftShift = 225
 
     /// The usage for a key's web `code`, such as `KeyZ` or `ArrowUp`. Nil for a key VNDegen doesn't map.
-    static func usage(code: String) -> Int? {
-        if code.hasPrefix("Key"), code.count == 4, let letter = code.last?.asciiValue, (65...90).contains(letter) {
-            return 4 + Int(letter - 65)
-        }
-        if code.hasPrefix("Digit"), code.count == 6, let digit = code.last?.wholeNumberValue {
-            return digit == 0 ? 39 : 29 + digit
-        }
-        if code.hasPrefix("Numpad"), code.count == 7, let digit = code.last?.wholeNumberValue {
-            return digit == 0 ? 98 : 88 + digit
-        }
-        if code.hasPrefix("F"), let number = Int(code.dropFirst()), (1...12).contains(number) { return 57 + number }
-        return named[code]
-    }
-
-    private static let named: [String: Int] = [
-        "Enter": 40, "Escape": 41, "Backspace": 42, "Tab": 43, "Space": 44, "Minus": 45, "Equal": 46,
-        "BracketLeft": 47, "BracketRight": 48, "Backslash": 49, "Semicolon": 51, "Quote": 52, "Backquote": 53,
-        "Comma": 54, "Period": 55, "Slash": 56, "CapsLock": 57, "Insert": 73, "Home": 74, "PageUp": 75, "Delete": 76,
-        "End": 77, "PageDown": 78, "ArrowRight": 79, "ArrowLeft": 80, "ArrowDown": 81, "ArrowUp": 82,
-        "NumpadEnter": 88, "ControlLeft": 224, "ShiftLeft": 225, "AltLeft": 226, "MetaLeft": 227,
-        "ControlRight": 228, "ShiftRight": 229, "AltRight": 230, "MetaRight": 231,
-    ]
+    static func usage(code: String) -> Int? { KeyboardKey.hidUsage(code: code) }
 }
 
 nonisolated extension VirtualButton {

@@ -33,6 +33,7 @@ public final class ArchiveImporter {
         public var duration: Duration
         /// Volumes "Delete archive after import" left in place because another file replaced them after they were chosen.
         public var keptArchives: [String] = []
+        public var failedDeletes: [String] = []
     }
 
     /// VNDegen's own games folder, where the archives under Ready to import sit.
@@ -393,15 +394,27 @@ public final class ArchiveImporter {
         }
         discardStagings()
         var kept: [String] = []
+        var failedDeletes: [String] = []
         if deleteArchiveAfterImport, canDeleteArchive, let picked {
             let imported = picked.contents.installer.map { installer in
                 Set(([installer.mainVolumes] + (includeAddOns ? installer.addOnVolumes : [])).flatMap(\.indexes))
             }
             for (index, (volume, identity)) in zip(picked.source.volumes, picked.identities).enumerated()
             where imported?.contains(index) ?? true {
-                if let identity, NSFileCoordinator.delete(volume, ifStill: identity) { continue }
-                importLog.notice("Kept \(volume.lastPathComponent, privacy: .public), which changed after it was chosen")
-                kept.append(volume.lastPathComponent)
+                guard let identity else {
+                    importLog.notice("Kept \(volume.lastPathComponent, privacy: .public), which changed after it was chosen")
+                    kept.append(volume.lastPathComponent)
+                    continue
+                }
+                switch NSFileCoordinator.delete(volume, ifStill: identity) {
+                case .deleted:
+                    break
+                case .replaced:
+                    importLog.notice("Kept \(volume.lastPathComponent, privacy: .public), which changed after it was chosen")
+                    kept.append(volume.lastPathComponent)
+                case .failed:
+                    failedDeletes.append(volume.lastPathComponent)
+                }
             }
         }
         let duration = started.map { ContinuousClock.now - $0 } ?? .zero
@@ -410,7 +423,8 @@ public final class ArchiveImporter {
             files: progress?.files ?? 0,
             bytes: progress?.bytes ?? 0,
             duration: duration,
-            keptArchives: kept))
+            keptArchives: kept,
+            failedDeletes: failedDeletes))
     }
 
     /// After a failure or cancel inside a nested import, the review screen shows the archive the user picked again.

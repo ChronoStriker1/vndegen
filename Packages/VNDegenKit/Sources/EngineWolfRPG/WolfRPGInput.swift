@@ -84,7 +84,7 @@ nonisolated struct WolfRPGInputRouter {
 
     /// A key the session view read from a hardware keyboard, by USB HID usage. A held key's repeats are ignored.
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [WolfRPGInput] {
-        guard let code = Self.wolfKey(hidUsage: hidUsage) else { return [] }
+        guard let code = VirtualKey.forUsage(hidUsage).flatMap({ Self.wolfKey(windowsKeyCode: Int($0)) }) else { return [] }
         if pressed {
             guard hostKeysDown.insert(hidUsage).inserted else { return [] }
         } else {
@@ -143,34 +143,6 @@ nonisolated struct WolfRPGInputRouter {
         case 102: 54
         case 104: 56
         case 112...123: Int32(VNWOLF_KEY_F1) + Int32(vk - 112)
-        default: nil
-        }
-    }
-
-    /// vnwolf.h key codes from USB HID usages.
-    static func wolfKey(hidUsage u: Int) -> Int32? {
-        switch u {
-        case 4...29: Int32(65 + u - 4)  // A to Z
-        case 30...38: Int32(49 + u - 30)  // 1 to 9
-        case 39: 48  // 0
-        case 40, 88: Int32(VNWOLF_KEY_RETURN)
-        case 41: Int32(VNWOLF_KEY_ESCAPE)
-        case 42: Int32(VNWOLF_KEY_BACKSPACE)
-        case 43: Int32(VNWOLF_KEY_TAB)
-        case 44: Int32(VNWOLF_KEY_SPACE)
-        case 58...69: Int32(VNWOLF_KEY_F1) + Int32(u - 58)
-        case 75: Int32(VNWOLF_KEY_PAGEUP)
-        case 78: Int32(VNWOLF_KEY_PAGEDOWN)
-        case 79: Int32(VNWOLF_KEY_RIGHT)
-        case 80: Int32(VNWOLF_KEY_LEFT)
-        case 81: Int32(VNWOLF_KEY_DOWN)
-        case 82: Int32(VNWOLF_KEY_UP)
-        case 90: 50  // number pad 2, 4, 6 and 8
-        case 92: 52
-        case 94: 54
-        case 96: 56
-        case 224, 228: Int32(VNWOLF_KEY_CTRL)
-        case 225, 229: Int32(VNWOLF_KEY_SHIFT)
         default: nil
         }
     }

@@ -1,127 +1,67 @@
 import CEAGLS
+import CoreGraphics
 import FrameHost
 import Foundation
 import OSLog
-import QuartzCore
 import VNCore
-#if canImport(UIKit)
-import UIKit
-#else
-import AppKit
-#endif
 
 nonisolated let eaglsLog = Logger(subsystem: "com.chronostriker1.vndegen", category: "eagls")
 
-final class EAGLSSession: EngineSession {
-    var failedToStart: Bool { driver.failedToStart }
-    var startFailureReason: String? { driver.startFailureReason }
-    let view: PlatformView
-    private let driver: FrameDriver
-    private var frameView: FrameView { driver.view }
-    private var engine: OpaquePointer? { driver.engine }
-    private let launch: GameLaunch
-    private let root: URL
+final class EAGLSSession: WindowsFrameSession {
     private let saveDirectory: URL
-    private var router = WindowsInputRouter()
-    private var frameSize = CGSize(width: 800, height: 600)
-    private var shownSerial: UInt32 = .max
     private var wantedText = false
 
     init(_ launch: GameLaunch, root: URL, saveDirectory: URL) {
-        self.launch = launch
-        self.root = root
         self.saveDirectory = saveDirectory
-        let id = launch.game.id.rawValue
-        driver = FrameDriver(pacingTag: "EGFRAMES", setPaused: { vneagls_set_paused($0, $1) }, close: { engine in
-            if let problem = vneagls_problem(engine) {
-                eaglsLog.error("\(id, privacy: .public) stopped: \(String(cString: problem), privacy: .public)")
-            }
-            vneagls_close(engine)
-        }, onExit: launch.onExit)
-        view = driver.view
-        frameView.onReady = { [weak self] in self?.start() }
-        frameView.onPointer = { [weak self] event in
-            guard let self else { return }
-            deliver(router.pointer(event, at: event.location))
-        }
-        frameView.onScroll = { [weak self] notches in
-            guard let self else { return }
-            let whole = Int(notches.rounded())
-            if whole != 0 { deliver([.wheel(whole)]) }
-        }
-        frameView.onKey = { [weak self] usage, pressed, _ in
-            guard let self else { return }
-            deliver(router.hostKey(hidUsage: usage, pressed: pressed))
-        }
+        super.init(
+            launch,
+            root: root,
+            log: eaglsLog,
+            logName: "eagls",
+            pacingTag: "EGFRAMES",
+            frameSize: CGSize(width: 800, height: 600),
+            roundsScroll: true,
+            runtime: WindowsFrameRuntime(
+                setPaused: { vneagls_set_paused($0, $1) },
+                problem: { vneagls_problem($0) },
+                close: { vneagls_close($0) },
+                audio: { vneagls_audio($0, $1, $2) },
+                frame: { vneagls_frame($0, $1) },
+                frameSerial: { vneagls_frame_serial($0) },
+                pixels: { vneagls_pixels($0, $1, $2) },
+                key: { vneagls_key($0, $1, $2) },
+                mouseButton: { vneagls_mouse_button($0, $1, $2) },
+                mouseMove: { vneagls_mouse_move($0, $1, $2) },
+                wheel: { vneagls_wheel($0, $1) }
+            )
+        )
     }
 
-    private func start() {
-        guard driver.canStart else { return }
-        let logURL = launch.dataDirectory.appendingPathComponent("logs/eagls.txt")
-        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data().write(to: logURL)
-        try? FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
-        let saveURL = saveDirectory
-        let rate = 44100.0
-        var problem = [CChar](repeating: 0, count: 512)
-        let started: OpaquePointer? = root.path.withCString { rootPath in
-            saveURL.path.withCString { savePath in
-                logURL.path.withCString { logPath in
-                    var config = VNEAGLSConfig()
-                    config.gameDir = rootPath
-                    config.saveDir = savePath
-                    config.logPath = logPath
-                    config.audioRate = Int32(rate)
-                    return vneagls_open(&config, &problem, problem.count)
+    override func start() {
+        startWindowsRuntime { logURL, rate in
+            try? FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
+            return Self.openWithProblem { problem, count in
+                root.path.withCString { rootPath in
+                    saveDirectory.path.withCString { savePath in
+                        logURL.path.withCString { logPath in
+                            var config = VNEAGLSConfig()
+                            config.gameDir = rootPath
+                            config.saveDir = savePath
+                            config.logPath = logPath
+                            config.audioRate = Int32(rate)
+                            return vneagls_open(&config, problem, count)
+                        }
+                    }
                 }
             }
         }
-        guard let started else {
-            let reason = String(decoding: problem.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            eaglsLog.error("\(self.launch.game.id.rawValue, privacy: .public) did not start: \(reason, privacy: .public)")
-            driver.failToStart(reason)
-            return
-        }
-        eaglsLog.info("started \(self.launch.game.id.rawValue, privacy: .public)")
-        driver.run(started, sampleRate: rate, audio: { vneagls_audio($0, $1, $2) }) { [weak self] engine, ms, link in
-            self?.step(engine, ms, link)
-        }
-        if driver.paused { setPaused(true) }
     }
 
-    private func step(_ engine: OpaquePointer, _ ms: Int, _ link: CADisplayLink) {
-        if !vneagls_frame(engine, UInt32(min(max(ms, 0), 100))) {
-            driver.finish(byGame: true)
-            return
-        }
+    override func afterFrame(_ engine: OpaquePointer) {
         let wantsText = vneagls_wants_text(engine)
         if wantsText != wantedText {
             wantedText = wantsText
             askForKeyboard(wantsText)
-        }
-        let serial = vneagls_frame_serial(engine)
-        #if DEBUG
-        driver.pacing?.note(link, presented: serial != shownSerial)
-        #endif
-        guard serial != shownSerial else { return }
-        shownSerial = serial
-        var w: Int32 = 0, h: Int32 = 0
-        if let pixels = vneagls_pixels(engine, &w, &h), w > 0, h > 0 {
-            frameSize = CGSize(width: Int(w), height: Int(h))
-            frameView.present(pixels, width: Int(w), height: Int(h))
-        }
-    }
-
-    private func deliver(_ inputs: [WindowsInput]) {
-        guard let engine else { return }
-        for input in inputs {
-            switch input {
-            case let .key(code, down): vneagls_key(engine, code, down)
-            case let .mouseButton(button, down): vneagls_mouse_button(engine, button, down)
-            case let .mouseMove(p):
-                vneagls_mouse_move(engine, Int32(p.x * frameSize.width), Int32(p.y * frameSize.height))
-            case let .wheel(n): vneagls_wheel(engine, Int32(n))
-            }
         }
     }
 
@@ -129,7 +69,7 @@ final class EAGLSSession: EngineSession {
         NotificationCenter.default.post(name: .gameWantsKeyboard, object: self, userInfo: ["wants": wants])
     }
 
-    func type(_ typed: TypedText) {
+    override func type(_ typed: TypedText) {
         guard let engine else { return }
         switch typed {
         case let .text(text): vneagls_text(engine, text)
@@ -138,23 +78,8 @@ final class EAGLSSession: EngineSession {
         }
     }
 
-    func send(_ event: ControllerEvent) {
+    override func send(_ event: ControllerEvent) {
         if case let .pointer(pointer) = event, pointer.phase == .began, wantedText { askForKeyboard(true) }
-        let frame = frameView
-        deliver(router.translate(event) { frame.framePoint(fromViewNormalized: $0) })
-    }
-
-    func setPaused(_ paused: Bool) {
-        driver.setPaused(paused) { _ in
-            if paused { deliver(router.releaseAll()) }
-        }
-    }
-
-    func terminate() {
-        driver.terminate()
-    }
-
-    func waitUntilStopped() async {
-        await driver.waitUntilStopped()
+        super.send(event)
     }
 }

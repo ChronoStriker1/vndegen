@@ -32,9 +32,7 @@ final class RGSSSession: EngineSession {
     #if DEBUG
     private let pacing = FramePacing(tag: "RGSSFRAMES", rate: .drawnFrames)
     #endif
-    /// When each key the game holds went down, and the releases held back for `shortestPress`.
-    private var pressedAt: [UInt32: ContinuousClock.Instant] = [:]
-    private var heldReleases: [UInt32: Task<Void, Never>] = [:]
+    private let keyHold = KeyHoldDelay<UInt32>(shortestPress: shortestPress)
     private let rgssCheats = RGSSCheats()
     var cheats: (any CheatSession)? { rgssCheats }
     /// The game's message box while it is up. The game waits on it, and the player's input goes to it.
@@ -204,8 +202,7 @@ final class RGSSSession: EngineSession {
         stopped = true
         displayLink.stop()
         closeMessageView()
-        heldReleases.values.forEach { $0.cancel() }
-        heldReleases = [:]
+        keyHold.cancelAll()
         vnrgss_stop()
         audio?.stop()
         audio = nil
@@ -218,24 +215,7 @@ final class RGSSSession: EngineSession {
     private func deliver(_ input: RGSSInput) {
         guard running else { return }
         guard case let .key(key, down) = input else { return send(input) }
-        if down {
-            // Pressed again before its held-back release went out, so the game still has the key down.
-            if let release = heldReleases.removeValue(forKey: key) { return release.cancel() }
-            pressedAt[key] = .now
-            return send(input)
-        }
-        let wait = pressedAt[key].map { $0 + Self.shortestPress - .now } ?? .zero
-        guard wait > .zero else {
-            pressedAt[key] = nil
-            return send(input)
-        }
-        heldReleases[key] = Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            guard !Task.isCancelled, let self else { return }
-            heldReleases[key] = nil
-            pressedAt[key] = nil
-            send(input)
-        }
+        keyHold.deliver(key, down: down) { [weak self] in self?.send(input) }
     }
 
     private func send(_ input: RGSSInput) {
