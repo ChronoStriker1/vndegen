@@ -62,8 +62,8 @@ bool game_load(SG *g, char *err, size_t errSize) {
         snprintf(err, errSize, "can't read GameSettings.sgr");
         return false;
     }
-    load_sgr(&d->pack, "ResourceItem.sgr", &d->resFile);
-    load_sgr(&d->pack, "Hero.sgr", &d->heroFile);
+    if (!load_sgr(&d->pack, "ResourceItem.sgr", &d->resFile)) sg_log(g, "can't read ResourceItem.sgr");
+    if (!load_sgr(&d->pack, "Hero.sgr", &d->heroFile)) sg_log(g, "can't read Hero.sgr");
     int capPacks = 8, capMaps = 64;
     d->packRes = sg_alloc(sizeof(Sgr) * (size_t)capPacks);
     d->packDirs = sg_alloc(sizeof(char *) * (size_t)capPacks);
