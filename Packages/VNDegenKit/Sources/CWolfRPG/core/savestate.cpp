@@ -987,6 +987,12 @@ void Game::writeSavedVariable(SaveFile &s, int32_t address, int32_t source, Thre
                         saveString(isStringVar(source) ? readStr(source, t) : std::to_string(x), enc);
             }
         }
+    } else if (address == 9000028) {
+        s.system.frameCount = x;
+    } else if (address == 9000029) {
+        s.system.b[0] = x;
+    } else if (address >= 9000000 && address < 9000008) {
+        s.system.b[6 + address - 9000000] = x;
     } else if (address >= 9000100 && address <= 9000102) {
         s.system.volumes[size_t(address - 9000100)] = x;  // Two Beasts keeps its volume settings in its system save
     } else {
