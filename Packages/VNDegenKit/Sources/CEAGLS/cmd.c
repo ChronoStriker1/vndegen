@@ -83,7 +83,6 @@ static void layer_draw(EG *e, const Ins *in, bool full) {
     bool now = full ? I(e, in, 15) != 0 : I(e, in, 13) != 0;
     if (layer < 0 || layer >= EG_PLANES) return;
     gfx_set_layer(e, layer, plane, r, alpha);
-    e->layer[layer].movie = full && in->argc > 16 ? I(e, in, 16) + 1 : 0;
     if (now) gfx_present(e);
 }
 

@@ -49,13 +49,15 @@ static void print_state(EG *t) {
     free(name);
 }
 
-static int choice_y(EG *t, int pick) {
+static int answer(VNEAGLS *n) {
+    EG *t = (EG *)n;
+    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
     int idx = pick - 1;
     if (idx < 0) idx = 0;
     if (t->choiceCount > 0 && idx >= t->choiceCount) idx = t->choiceCount - 1;
     if (idx >= 8) idx = 7;
     ChoiceBox *c = &t->choice[idx];
-    return c->y + c->h / 2;
+    return press(n, 400, c->y + c->h / 2, VNEAGLS_MOUSE_LEFT);
 }
 
 int main(int argc, char **argv) {
@@ -105,8 +107,7 @@ int main(int argc, char **argv) {
             EG *t = (EG *)n;
             for (int j = 0; j < k && alive; j++) {
                 if (t->th[0].wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 400, choice_y(t, pick), VNEAGLS_MOUSE_LEFT);
+                    alive = answer(n);
                     continue;
                 }
                 alive = press(n, 400, 300, VNEAGLS_MOUSE_LEFT) && run(n, x);
@@ -135,10 +136,8 @@ int main(int argc, char **argv) {
         else if (sscanf(c, "untiltext:%d", &k) == 1) {
             EG *t = (EG *)n;
             for (int j = 0; j < 5000 && alive && !(t->th[0].wait == W_TEXT && t->textId == k); j++) {
-                if (t->th[0].wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 400, choice_y(t, pick), VNEAGLS_MOUSE_LEFT);
-                } else if (t->th[0].wait == W_TEXT) alive = press(n, 400, 300, VNEAGLS_MOUSE_LEFT);
+                if (t->th[0].wait == W_CHOICE) alive = answer(n);
+                else if (t->th[0].wait == W_TEXT) alive = press(n, 400, 300, VNEAGLS_MOUSE_LEFT);
                 else alive = run(n, 16);
             }
         }
@@ -158,10 +157,8 @@ int main(int argc, char **argv) {
                     printf("frame %d in %s\n", j, last);
                     fflush(stdout);
                 }
-                if (t->th[0].wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 400, choice_y(t, pick), VNEAGLS_MOUSE_LEFT);
-                } else if (t->editing) {
+                if (t->th[0].wait == W_CHOICE) alive = answer(n);
+                else if (t->editing) {
                     vneagls_key(n, 0x0d, 1);
                     vneagls_key(n, 0x0d, 0);
                     alive = run(n, 16);
@@ -201,8 +198,7 @@ int main(int argc, char **argv) {
             EG *t = (EG *)n;
             for (int j = 0; j < k && alive; j++) {
                 if (t->th[0].wait == W_CHOICE) {
-                    int pick = preferUsed < preferCount ? prefer[preferUsed++] : 1;
-                    alive = press(n, 400, choice_y(t, pick), VNEAGLS_MOUSE_LEFT);
+                    alive = answer(n);
                     continue;
                 }
                 alive = run(n, 16);

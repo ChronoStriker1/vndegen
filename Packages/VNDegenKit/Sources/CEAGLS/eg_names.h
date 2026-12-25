@@ -28,8 +28,6 @@
 #define gfx_transition eg_gfx_transition
 #define gfx_transition_done eg_gfx_transition_done
 #define global_load eg_global_load
-#define global_save eg_global_save
-#define image_copy eg_image_copy
 #define image_free eg_image_free
 #define image_new eg_image_new
 #define ini_free eg_ini_free

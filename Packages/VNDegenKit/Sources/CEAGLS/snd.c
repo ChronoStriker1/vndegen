@@ -249,14 +249,14 @@ static Voice *voice_find(EG *e, const char *name) {
 static float channel_volume(EG *e, int ch) {
     if (e->mute) return 0;
     int v = ch <= 1 ? e->volBgm : ch == 6 ? e->volVoice : e->volSe;
-    return (float)v / 100.0f * (float)e->volMaster / 100.0f;
+    return (float)v / 100.0f;
 }
 
 void snd_volumes(EG *e) {
     if (!e->mixer) return;
     pthread_mutex_lock(&e->mixer->lock);
     for (int c = 0; c < EG_CHANNELS; c++) e->mixer->chanVol[c] = channel_volume(e, c);
-    e->mixer->movieVol = e->mute ? 0 : (float)e->volMovie / 100.0f * (float)e->volMaster / 100.0f;
+    e->mixer->movieVol = e->mute ? 0 : (float)e->volMovie / 100.0f;
     pthread_mutex_unlock(&e->mixer->lock);
 }
 

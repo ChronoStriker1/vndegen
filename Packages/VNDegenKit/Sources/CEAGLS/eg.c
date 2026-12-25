@@ -99,7 +99,6 @@ VNEAGLS *vneagls_open(const VNEAGLSConfig *cfg, char *err, size_t errSize) {
     ini_ints(&e->ini, "ScreenYsize", &size[1], 1);
     e->W = size[0] > 0 ? size[0] : 800;
     e->H = size[1] > 0 ? size[1] : 600;
-    e->volMaster = 100;
     config_defaults(e);
     e->mesAlpha = 255;
     gfx_init(e);
@@ -148,7 +147,6 @@ void vneagls_close(VNEAGLS *n) {
     for (int i = 0; i < PK_COUNT; i++) pak_close(&e->pak[i]);
     ini_free(&e->ini);
     eg_read_free(e);
-    free(e->global);
     if (e->log) fclose(e->log);
     free(e->gameDir);
     free(e->dataDir);
@@ -363,8 +361,6 @@ void vneagls_audio(VNEAGLS *n, float *out, int frames) {
 }
 
 void vneagls_set_paused(VNEAGLS *n, bool paused) { ((EG *)n)->paused = paused; }
-
-void vneagls_request_quit(VNEAGLS *n) { ((EG *)n)->quit = true; }
 
 const char *vneagls_title(VNEAGLS *n) {
     EG *e = (EG *)n;

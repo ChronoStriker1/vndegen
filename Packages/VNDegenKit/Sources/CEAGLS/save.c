@@ -355,7 +355,7 @@ static u8 *build_trailer(EG *e, size_t *len) {
     }
     for (int l = 0; l < EG_PLANES; l++) {
         Layer *ly = &e->layer[l];
-        i32 v[12] = {ly->vis, ly->plane, ly->dx, ly->dy, ly->dw, ly->dh, ly->sx, ly->sy, ly->sw, ly->sh, ly->alpha, ly->movie};
+        i32 v[12] = {ly->vis, ly->plane, ly->dx, ly->dy, ly->dw, ly->dh, ly->sx, ly->sy, ly->sw, ly->sh, ly->alpha, 0};
         for (int k = 0; k < 12; k++) trailer_i32(&p, &n, &cap, v[k]);
         trailer_str(&p, &n, &cap, e->planeName[l]);
     }
@@ -565,7 +565,6 @@ static void restore_scene(EG *e, const u8 *b, const u8 *t, size_t tn) {
             ly->sw = v[8];
             ly->sh = v[9];
             ly->alpha = v[10];
-            ly->movie = 0;
             char name[64];
             rds(t, tn, &at, name, sizeof name);
             if (name[0] && !strstr(name, ".mpg")) gfx_load(e, name, l);
@@ -851,7 +850,6 @@ void config_save(EG *e) {
     eg_write_file(path, out, n);
     free(path);
     free(out);
-    e->globalDirty = false;
     export_pc_globals(e);
 }
 
@@ -968,5 +966,3 @@ void global_load(EG *e) {
     config_load(e);
     import_pc_globals(e);
 }
-
-void global_save(EG *e) { config_save(e); }

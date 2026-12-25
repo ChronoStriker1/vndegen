@@ -16,7 +16,6 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef int8_t i8;
-typedef int16_t i16;
 typedef int32_t i32;
 typedef int64_t i64;
 
@@ -84,7 +83,6 @@ typedef struct Image {
 } Image;
 
 Image *image_new(int w, int h);
-Image *image_copy(const Image *im);
 void image_free(Image *im);
 Image *bmp_decode(const u8 *data, size_t size);
 Image *eg_image_load(EG *e, const char *name);
@@ -165,7 +163,6 @@ enum {
     W_TEXT,
     W_CHOICE,
     W_UI,
-    W_INPUT,
 };
 
 #define EG_STACK 64
@@ -197,7 +194,6 @@ typedef struct Layer {
     int dx, dy, dw, dh;
     int sx, sy, sw, sh;
     int alpha;
-    int movie;
 } Layer;
 
 typedef struct Movie Movie;
@@ -299,7 +295,6 @@ struct EG {
     Image *plane[EG_PLANES];
     char planeName[EG_PLANES][64];
     Layer layer[EG_PLANES];
-    bool presentPending;
 
     bool transActive;
     int transEffect;
@@ -323,17 +318,12 @@ struct EG {
     bool textRead;
     int textShown;
     u32 textStart;
-    bool textDone;
     int textSpeed;
-    bool autoMode, skipMode;
     u32 autoAt;
     LogEntry *logs;
     int logCount;
-    Image *cursor;
-    int cursorRect[9];
 
     ChoiceBox choice[8];
-    char *choiceText[8];
     int choiceHover;
     int choiceCount;
     int choiceX, choiceY;
@@ -351,10 +341,9 @@ struct EG {
     Mixer *mixer;
     int audioRate;
     Movie *movies[4];
-    int volMaster, volBgm, volSe, volVoice, volMovie;
+    int volBgm, volSe, volVoice, volMovie;
     int textSpeedSlider, autoSpeed, textWhite, mute, skipUnread, autoWaitVoice, effects, clickSkip;
     Image *thumb;
-    u8 *prevBlock;
     char bgmName[2][64];
     int bgmLoop[2];
     bool scriptUi, scriptUiDone;
@@ -369,13 +358,8 @@ struct EG {
     bool nameFresh;
     Gallery *gallery;
     Oppai *oppai;
-    int menuHover;
     int winHover;
-    char *pendingTitle;
 
-    u8 *global;
-    size_t globalSize;
-    bool globalDirty;
     bool fromScreen;
     ReadScript *readScripts;
     int readScriptCount;
@@ -414,7 +398,6 @@ void msg_update(EG *e);
 void msg_draw(EG *e, u32 *dst);
 bool msg_complete(EG *e);
 void msg_reveal(EG *e);
-int msg_chars(const char *sjis);
 void msg_window_parts(EG *e, int index, const char *name);
 
 void choice_begin(EG *e);
@@ -460,7 +443,6 @@ bool save_info(EG *e, int slot, SlotInfo *info, Image **thumb);
 void save_delete(EG *e, int slot);
 void save_capture_thumb(EG *e);
 void global_load(EG *e);
-void global_save(EG *e);
 void config_load(EG *e);
 void config_save(EG *e);
 void config_defaults(EG *e);

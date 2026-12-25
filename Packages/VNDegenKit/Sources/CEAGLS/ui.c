@@ -4,17 +4,14 @@
 
 typedef struct Sheet {
     Image *base, *hover, *mask, *parts;
-    char name[32];
 } Sheet;
 
 enum { MB_NONE, MB_TITLE, MB_EXIT };
 
 struct UI {
-    Sheet win;
     Sheet save, load, loadT, check, hist;
     Sheet option, bra, bgm;
     int track;
-    int saveMode;
     bool fromTitle;
     int page;
     int hover;
@@ -52,7 +49,6 @@ static void sheet_load(EG *e, Sheet *s, const char *base) {
     s->mask = eg_image_load(e, n);
     snprintf(n, sizeof n, "%sP", base);
     s->parts = eg_image_load(e, n);
-    snprintf(s->name, sizeof s->name, "%s", base);
 }
 
 static void sheet_free(Sheet *s) {
@@ -115,7 +111,7 @@ void ui_init(EG *e) {
 void ui_free(EG *e) {
     UI *u = e->ui;
     if (!u) return;
-    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
+    Sheet *sheets[] = {&u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
     for (size_t i = 0; i < sizeof sheets / sizeof *sheets; i++) sheet_free(sheets[i]);
     for (int i = 0; i < EG_SLOTS; i++) image_free(u->thumbs[i]);
     free(u);
@@ -303,7 +299,6 @@ static void draw_saveload(EG *e, u32 *dst) {
 
 static void do_save(EG *e, int slot) {
     if (save_slot(e, slot)) {
-        e->ui->newest = slot;
         e->ui->infoLoaded = false;
         load_infos(e);
         e->ui->newest = slot;
@@ -725,11 +720,6 @@ static void mb_update(EG *e) {
     }
 }
 
-static void option_draw(EG *e, u32 *dst, Sheet *s, int hover) {
-    blit(dst, e->W, e->H, s->base, 0, 0, 255);
-    if (hover) draw_masked(dst, e->W, e->H, s->hover, s->mask, hover, 0, 0);
-}
-
 static const Rect soundTracks[10] = {{24, 72, 373, 63},  {24, 172, 373, 64},  {24, 271, 373, 63},  {24, 370, 373, 63},  {24, 470, 373, 64},
                                      {405, 52, 373, 63}, {405, 152, 373, 63}, {405, 254, 373, 63}, {405, 353, 373, 63}, {405, 452, 373, 63}};
 static const Rect soundButtons[7] = {{487, 555, 39, 43}, {545, 555, 39, 43}, {604, 555, 39, 43}, {663, 555, 39, 43}, {732, 554, 60, 43}, {11, 566, 23, 23}, {418, 566, 23, 22}};
@@ -850,7 +840,7 @@ void ui_update(EG *e) {
 
 static void anim_draw(EG *e, u32 *dst) {
     UI *u = e->ui;
-    option_draw(e, dst, &u->option, 0);
+    blit(dst, e->W, e->H, u->option.base, 0, 0, 255);
     int on1 = sysvar(e, ":OptionNum1") ? 10 : 20, on2 = sysvar(e, ":OptionNum2") ? 30 : 40;
     draw_masked(dst, e->W, e->H, u->option.hover, u->option.mask, on1, 0, 0);
     draw_masked(dst, e->W, e->H, u->option.hover, u->option.mask, on2, 0, 0);

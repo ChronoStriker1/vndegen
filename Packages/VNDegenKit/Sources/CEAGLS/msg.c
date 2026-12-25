@@ -120,7 +120,6 @@ void msg_show(EG *e, int id, const char *text) {
     e->textId = id;
     e->textShown = 0;
     e->textStart = e->now;
-    e->textDone = false;
     e->autoAt = 0;
     layout(e);
     add_log(e);
