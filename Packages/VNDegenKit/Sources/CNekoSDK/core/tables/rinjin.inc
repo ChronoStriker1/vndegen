@@ -560,9 +560,6 @@ routes obj\e011_000.bmp 818 30 51 52 53 54
 
 screen start
 flow MainFlow1
-pic obj\d005_000.bmp 390 150
-button start_prologue obj\d007_000.bmp 449 268 2 5 0
-button start_main obj\d007_000.bmp 449 350 2 5 1
 
 screen defaults
 # Version info, the PC's message box, as it shows for the copy measured under Wine; which installed parts each bonus
@@ -578,35 +575,6 @@ default bar_always 1
 default opacity 100
 # SENARIO_STATUS in the macro list holds the route, as the PC's saves show.
 routevar 4000
-
-screen cfgsav
-run 4 2 1
-run 16 2 50
-run 24 1 100
-run 36 1 100
-run 40 1 1
-run 48 1 2
-run 52 1 1
-run 76 1 1
-run 108 1 1
-run 116 1 60
-run 120 1 1
-run 168 1 1
-run 244 1 32
-run 280 1 9
-run 324 2 1
-run 340 1 1
-run 348 1 1
-run 360 6 1
-run 400 100 1
-run 848 1 1
-run 852 1 480
-run 860 1 1
-run 1996 1 1
-run 2000 1 100
-run 2004 8 80
-run 2120 9 1
-run 2160 1 1
 
 screen defaults
 # How the PC sets the message window's text, measured under Wine against the same lines here, with VNDegen's stand-in
