@@ -247,6 +247,7 @@ void an_reset_scene(AN *a) {
     memset(&a->scene, 0, sizeof a->scene);
     a->transTime = 0;
     a->name = a->text = a->voiceName = NULL;
+    a->replay = 0;
 }
 
 void an_go_title(AN *a) {

@@ -218,8 +218,68 @@ static void test_system_save_on_close_pause_and_qsave(void) {
     rm_tree(dir);
 }
 
+static void test_replay_cleared_on_title_load_and_flow_jump(void) {
+    char tmpl[] = "/tmp/anim_replay_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[64];
+    size_t cp = 0;
+    code[cp++] = 0xe1;
+    wr32(code + cp, 0);
+    cp += 4;
+    wr32(code + cp, 1);
+    cp += 4;
+    code[cp++] = 0x02;
+    code[cp++] = 2;
+    code[cp++] = 0xe1;
+    wr32(code + cp, 0);
+    cp += 4;
+    wr32(code + cp, 2);
+    cp += 4;
+    const char *strs[] = {"Line"};
+    make_minimal_game(dir, code, cp, strs, 1);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    assert(vnanim_frame(v, 16));
+    assert(an_save_slot(a, 0));
+    assert(an_quick_save(a));
+
+    a->replay = 1;
+    an_go_title(a);
+    assert(a->replay == 0);
+
+    a->replay = 1;
+    assert(an_load_slot(a, 0));
+    assert(a->replay == 0);
+
+    a->replay = 1;
+    assert(an_quick_load(a));
+    assert(a->replay == 0);
+
+    a->replay = 1;
+    an_flow_jump(a, 101);
+    assert(a->replay == 0);
+
+    assert(an_load_slot(a, 0));
+    assert(vnanim_frame(v, 16));
+    a->textComplete = true;
+    a->clicked = true;
+    assert(vnanim_frame(v, 16));
+    assert(a->phase == PH_GAME && a->screen == SCR_NONE);
+    assert(an_memory_unlocked(a, 2));
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
+    test_replay_cleared_on_title_load_and_flow_jump();
     printf("all anim tests passed\n");
     return 0;
 }
