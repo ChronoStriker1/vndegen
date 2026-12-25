@@ -14,6 +14,7 @@ targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-app
 dest=${1:?destination folder, such as build/artemis}
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/lib/artifact-cache.sh"
+. "$root/scripts/lib/rust-build.sh"
 src="$root/Engines/Artemis/art3m1s-core"
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
@@ -22,7 +23,7 @@ header="$root/Packages/VNDegenKit/Sources/CArtemis/include/art3m1s_api.h"
 ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-key=$( (cat "$0" "$header"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
+key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$header"; echo "$ios_target $mac_target"; cd "$root/Engines/Artemis" &&
   find art3m1s-core licenses \( -path art3m1s-core/target -o -path art3m1s-core/tests \) -prune -o -type f -print0 |
   LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
 outputs=("$dest/ios" "$dest/licenses")
@@ -37,30 +38,7 @@ if [ -z "$artifact_stage" ]; then
   exit 0
 fi
 
-# rustup comes from Homebrew on these Macs; its cargo, not Homebrew's own, honours the pinned toolchain.
-PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
-command -v rustup >/dev/null || { echo "error: install rustup (brew install rustup)" >&2; exit 1; }
-rust_installed() {
-  local installed target
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || return 1
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || return 1
-  done
-}
-if ! rust_installed; then
-  mkdir -p "$HOME/Library/Caches/VNDegen"
-  exec 8>"$HOME/Library/Caches/VNDegen/rustup.lock"
-  lockf 8
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || rustup toolchain install "$toolchain" --profile minimal
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
-  done
-  exec 8>&-
-fi
+rust_ensure_toolchain
 
 start=$(date +%s)
 work="$dest/.build"

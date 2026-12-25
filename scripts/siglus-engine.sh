@@ -14,6 +14,7 @@ targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-app
 dest=${1:?destination folder, such as build/siglus}
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/lib/artifact-cache.sh"
+. "$root/scripts/lib/rust-build.sh"
 engines="$root/Engines/Siglus"
 src="$engines/siglus_rs"
 header="$root/Packages/VNDegenKit/Sources/CSiglus/include/vnsiglus.h"
@@ -23,7 +24,7 @@ if artifact_ready "$dest/.vndegen-engine" "$dest/VNSiglus.xcframework" "$dest/li
 ios_target=$(sed -n '/^ *iOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 mac_target=$(sed -n '/^ *macOS: *"\([0-9.]*\)".*/{s//\1/p;q;}' "$root/project.yml")
 
-key=$( (cat "$0" "$header"; echo "$ios_target $mac_target"; cd "$engines" &&
+key=$( (cat "$0" "$root/scripts/lib/rust-build.sh" "$header"; echo "$ios_target $mac_target"; cd "$engines" &&
   find siglus_rs vnsiglus wmv_stub licenses -name target -prune -o -type f -print0 |
   LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
 outputs=("$dest/VNSiglus.xcframework" "$dest/licenses")
@@ -38,99 +39,11 @@ if [ -z "$artifact_stage" ]; then
   exit 0
 fi
 
-# rustup comes from Homebrew on these Macs; its cargo, not Homebrew's own, honours the pinned toolchain.
-PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
-command -v rustup >/dev/null || { echo "error: install rustup (brew install rustup)" >&2; exit 1; }
-rust_installed() {
-  local installed target
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || return 1
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || return 1
-  done
-}
-if ! rust_installed; then
-  mkdir -p "$HOME/Library/Caches/VNDegen"
-  exec 8>"$HOME/Library/Caches/VNDegen/rustup.lock"
-  lockf 8
-  installed=$(rustup toolchain list)
-  grep -q "^$toolchain" <<<"$installed" || rustup toolchain install "$toolchain" --profile minimal
-  installed=$(rustup +"$toolchain" target list --installed)
-  for target in "${targets[@]}"; do
-    grep -qx "$target" <<<"$installed" || rustup +"$toolchain" target add "$target"
-  done
-  exec 8>&-
-fi
+rust_ensure_toolchain
 
 start=$(date +%s)
 work="$dest/.build"
-mkdir -p "$work"
-for target in "${targets[@]}"; do
-  case $target in
-    *-ios | *-ios-sim)
-      env=(IPHONEOS_DEPLOYMENT_TARGET="$ios_target")
-      install_name=@rpath/VNSiglus.framework/VNSiglus ;;
-    *)
-      env=(MACOSX_DEPLOYMENT_TARGET="$mac_target")
-      install_name=@rpath/VNSiglus.framework/Versions/A/VNSiglus ;;
-  esac
-  # A changed deployment target needs a clean build of that target, since build scripts don't notice it.
-  if [ "$(cat "$work/$target.deployment" 2>/dev/null)" != "${env[0]}" ]; then
-    rm -rf "$work/target/$target"
-    echo "${env[0]}" > "$work/$target.deployment"
-  fi
-  (cd "$src" && env "${env[@]}" CARGO_TARGET_DIR="$work/target" rustup run "$toolchain" cargo rustc --release --locked \
-    -p vnsiglus --features reallive --lib --crate-type cdylib --target "$target" -- -C link-arg=-Wl,-install_name,"$install_name")
-done
-
-# Info.plist for a framework on `platform` (iPhoneOS, iPhoneSimulator, or MacOSX).
-plist() {
-  local platform=$1 minimum=""
-  [ "$platform" = MacOSX ] || minimum="<key>MinimumOSVersion</key><string>$ios_target</string>"
-  cat <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleExecutable</key><string>VNSiglus</string>
-<key>CFBundleIdentifier</key><string>com.chronostriker1.vndegen.VNSiglus</string>
-<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleName</key><string>VNSiglus</string>
-<key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleSupportedPlatforms</key><array><string>$platform</string></array>
-$minimum
-</dict></plist>
-EOF
-}
-
-lib=libvnsiglus.dylib
-frameworks="$work/frameworks"
-rm -rf "$frameworks"
-# iOS frameworks are flat.
-for slice in aarch64-apple-ios:iPhoneOS aarch64-apple-ios-sim:iPhoneSimulator; do
-  target=${slice%%:*} platform=${slice#*:}
-  framework="$frameworks/$target/VNSiglus.framework"
-  mkdir -p "$framework/Headers"
-  cp -p "$work/target/$target/release/$lib" "$framework/VNSiglus"
-  cp -p "$header" "$framework/Headers/"
-  plist "$platform" > "$framework/Info.plist"
-done
-# A macOS framework keeps its files in Versions/A, with links to them at the top.
-framework="$frameworks/macos/VNSiglus.framework"
-mkdir -p "$framework/Versions/A/Headers" "$framework/Versions/A/Resources"
-lipo -create "$work/target/aarch64-apple-darwin/release/$lib" "$work/target/x86_64-apple-darwin/release/$lib" \
-  -output "$framework/Versions/A/VNSiglus"
-cp -p "$header" "$framework/Versions/A/Headers/"
-plist MacOSX > "$framework/Versions/A/Resources/Info.plist"
-ln -s A "$framework/Versions/Current"
-for link in VNSiglus Headers Resources; do ln -s "Versions/Current/$link" "$framework/$link"; done
-
-xcodebuild -create-xcframework -framework "$frameworks/aarch64-apple-ios/VNSiglus.framework" \
-  -framework "$frameworks/aarch64-apple-ios-sim/VNSiglus.framework" -framework "$framework" \
-  -output "$artifact_stage/outputs/VNSiglus.xcframework" >/dev/null
+rust_build_cdylib_xcframework VNSiglus libvnsiglus.dylib --release --locked -p vnsiglus --features reallive
 
 # Notices: siglus_rs's license, then each crate in the iOS build with its own license files, or, when a crate ships
 # none, its license's text from Engines/Siglus/licenses under a header naming it. siglus_rs's own crates are under its
