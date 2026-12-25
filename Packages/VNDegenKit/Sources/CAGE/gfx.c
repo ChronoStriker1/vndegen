@@ -1261,8 +1261,8 @@ static void tr_draw(AG *g, i32 el) {
             }
         return;
     }
-    i32 acc = x->trInterval > 0 ? (el / x->trInterval) * x->trStep : 256;
-    if (acc > 256) acc = 256;
+    i64 raw = x->trInterval > 0 ? (i64)(el / x->trInterval) * x->trStep : 256;
+    i32 acc = raw > 256 ? 256 : raw < 0 ? 0 : (i32)raw;
     for (size_t i = 0; i < (size_t)W * (size_t)H; i++) {
         u32 a = x->trA->px[i], b = x->trB ? x->trB->px[i] : (x->trKind == TR_TO_WHITE ? 0xffffffffu : 0xff000000u);
         u32 r = 0;

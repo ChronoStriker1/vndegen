@@ -565,6 +565,41 @@ static void test_entry14(void) {
     rm_rf(dir);
 }
 
+static void test_entry15(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    u32 code[] = {
+        0x1f9, 0, 1, 0, 0, 0, (u32)-1,
+        0x1f9, 0, 2, 0, 1, 0, (u32)-1,
+        0x25, 0, 0, 0, 1, 0, 4,
+        0xc8, 0, 1000,
+        0x2,
+    };
+    size_t sn = 0, b1n = 0, b2n = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    u8 *bmp1 = make_bmp_2x2(0x0000ff, &b1n);
+    u8 *bmp2 = make_bmp_2x2(0x00ff00, &b2n);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}, {"A.AGF", bmp1, b1n}, {"B.AGF", bmp2, b2n}};
+    write_game(dir, "Test AGE", items, 3, NULL, 0);
+    free(sc);
+    free(bmp1);
+    free(bmp2);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry15 open");
+    if (n) {
+        vnage_frame(n, 0);
+        vnage_frame(n, 200);
+        int w = 0, h = 0;
+        const u32 *px = vnage_pixels(n, &w, &h);
+        check(px[0] == 0xff00ff00u, "entry15 short crossfade finishes on destination picture");
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -576,6 +611,7 @@ int main(void) {
     test_entry12_16();
     test_entry13();
     test_entry14();
+    test_entry15();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
