@@ -16,7 +16,7 @@ nonisolated public struct NScripterPlugin: EnginePlugin {
 
     public func detect(_ probe: FolderProbe) -> EngineMatch? {
         guard let layout = NScripterLayout(probe) else { return nil }
-        return EngineMatch(engine: descriptor.id, confidence: layout.confidence,
+        return EngineMatch(engine: descriptor.id, confidence: .certain,
                            version: layout.ponscripter ? "Ponscripter" : nil, evidence: layout.evidence)
     }
 
