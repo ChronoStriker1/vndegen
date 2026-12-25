@@ -158,27 +158,30 @@ nonisolated extension NSFileCoordinator {
         return try read(from: 0, granted: [])
     }
 
-    /// Deletes `url` inside a coordinated write when the file there still has `identity`. Returns false when a different
-    /// file is there now, which it leaves alone.
-    static func delete(_ url: URL, ifStill identity: FileIdentity) -> Bool {
-        var replaced = false
+    enum DeleteResult { case deleted, replaced, failed }
+
+    /// Deletes `url` inside a coordinated write when the file there still has `identity`.
+    static func delete(_ url: URL, ifStill identity: FileIdentity) -> DeleteResult {
+        var result: DeleteResult = .deleted
         var coordinationError: NSError?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { url in
             let current = FileIdentity(of: url)
             guard current == identity else {
-                replaced = current != nil
+                result = current == nil ? .deleted : .replaced
                 return
             }
             do {
                 try FileManager.default.removeItem(at: url)
             } catch {
                 importLog.error("Could not delete \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                result = .failed
             }
         }
         if let coordinationError {
             importLog.error("Could not delete \(url.lastPathComponent, privacy: .public): \(coordinationError.localizedDescription, privacy: .public)")
+            result = .failed
         }
-        return !replaced
+        return result
     }
 }
 

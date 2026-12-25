@@ -667,6 +667,12 @@ private struct StepView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(ImportTheme.accent)
                 }
+                if !result.failedDeletes.isEmpty {
+                    Label("Could not delete \(result.failedDeletes.formatted(.list(type: .and))).",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(ImportTheme.accent)
+                }
             }
             HStack(spacing: 12) {
                 Button("Import Another") { model.select(.importAnother) }
