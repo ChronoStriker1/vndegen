@@ -335,6 +335,7 @@ void pj_game_mouse(PJ *p, Game *g, int button, bool down) {
     if (g->paused) {
         if (down) return;
         int b = pause_button(x, y);
+        if (b < 0) return;
         sfx(p, "SE_207");
         if (b == 0) g->paused = false;
         else if (b == 1) start_stage(p, g);

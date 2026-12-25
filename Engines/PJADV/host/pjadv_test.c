@@ -234,9 +234,103 @@ static void test_restart_minigame_no_uaf(void) {
     remove_tree(dir);
 }
 
+static u8 *make_wav(int frames, int rate, int16_t sample, size_t *outSize) {
+    u32 dataSize = (u32)frames * 4;
+    size_t total = 44 + dataSize;
+    u8 *b = calloc(1, total);
+    assert(b);
+    memcpy(b, "RIFF", 4);
+    wr32(b + 4, 36 + dataSize);
+    memcpy(b + 8, "WAVEfmt ", 8);
+    wr32(b + 16, 16);
+    b[20] = 1;
+    b[22] = 2;
+    wr32(b + 24, (u32)rate);
+    wr32(b + 28, (u32)rate * 4);
+    b[32] = 4;
+    b[34] = 16;
+    memcpy(b + 36, "data", 4);
+    wr32(b + 40, dataSize);
+    for (int i = 0; i < frames * 2; i++) {
+        b[44 + i * 2] = (u8)((u16)sample & 0xff);
+        b[44 + i * 2 + 1] = (u8)(((u16)sample >> 8) & 0xff);
+    }
+    *outSize = total;
+    return b;
+}
+
+static void test_pause_release_outside_button_silent(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-pause-sfx");
+    u8 scenario[0x20 + 36];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    u8 *p = scenario + 0x20;
+    p[0] = 7;
+    p[1] = 0x02;
+    p[2] = 0x00;
+    p[3] = 0xf1;
+    wr32(p + 4, 2);
+    wr32(p + 8, 1);
+    wr32(p + 12, 1);
+    wr32(p + 24, 0x3e7);
+    p += 28;
+    p[0] = 2;
+    p[1] = 0x05;
+    p[2] = 0x00;
+    p[3] = 0x01;
+    wr32(p + 4, 100000);
+
+    u8 text[16];
+    make_minimal_text(text);
+    size_t wavSize = 0;
+    u8 *wav = make_wav(4410, 44100, 8000, &wavSize);
+    Entry entries[] = {
+        {"scenario.dat", scenario, sizeof scenario},
+        {"textdata.bin", text, sizeof text},
+        {"SE_207.ogg", wav, wavSize},
+    };
+    char arc[128], saveDir[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    write_pac(arc, entries, 3);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.audioRate = 44100;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 1;
+    char err[256] = {0};
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *pj = (PJ *)v;
+    for (int i = 0; i < 15; i++) assert(vnpjadv_frame(v, 200));
+    assert(pj->game && pj_game_phase(pj->game) == 2);
+    vnpjadv_mouse_move(v, 50, 50);
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, true);
+    assert(pj_playing(pj, CH_SE, 8));
+    pj_stop(pj, CH_SE, 8, 0);
+    assert(!pj_playing(pj, CH_SE, 8));
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, false);
+    assert(!pj_playing(pj, CH_SE, 8));
+    vnpjadv_mouse_move(v, 100, 100);
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, true);
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, false);
+    assert(!pj_playing(pj, CH_SE, 8));
+    vnpjadv_mouse_move(v, 600, 320);
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, true);
+    vnpjadv_mouse_button(v, VNPJADV_MOUSE_LEFT, false);
+    assert(pj_playing(pj, CH_SE, 8));
+    vnpjadv_close(v);
+    free(wav);
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
     test_image_cache_evicts_full_slots();
     test_restart_minigame_no_uaf();
+    test_pause_release_outside_button_silent();
     return 0;
 }
