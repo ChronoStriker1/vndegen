@@ -343,6 +343,69 @@ static void test_replay_depth_cleared(void) {
     rm_tree(tmp);
 }
 
+static void test_system_skip_and_read_color(void) {
+    char tmp[] = "/tmp/thtest-sys.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {
+        "[GAMESYSTEM]", "GAME_TITLE=SysTest", "DEF_WINDOW_WIDTH=128", "DEF_WINDOW_HEIGHT=128",
+        "[SYSTEM]", "SYS_DEF_SKIP=0", "SYS_DEF_READ_TEXT_COLOR=1",
+        "SYSTEM_PARTS_101=0,S_SKIP,SW_GROUP,10,10,0,0,20,20,2,2,1,20,0,20,0",
+        "SYSTEM_PARTS_102=0,S_READ_TEXT_COLOR,SW_GROUP,10,40,0,0,20,20,2,2,1,20,0,20,0",
+    };
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 9, &sysSz);
+    RecBuf rb = {0};
+    rb_add(&rb, 0x00, 0x00, "First", 6);
+    rb_add(&rb, 0x00, 0x00, "Second", 7);
+    rb_add(&rb, 0x00, 0x00, "Third", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        vnth_frame(v, 16);
+        CHECK(t->wait == W_TEXT && strcmp(t->msgText, "First") == 0);
+        CHECK(t->readColor == true);
+        t->skipMode = true;
+        vnth_frame(v, 16);
+        CHECK(t->skipMode == false && strcmp(t->msgText, "First") == 0);
+        ui_open(t, UI_SYSTEM);
+        vnth_mouse_move(v, 40, 20);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, true);
+        vnth_frame(v, 16);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, false);
+        vnth_frame(v, 16);
+        vnth_mouse_move(v, 20, 50);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, true);
+        vnth_frame(v, 16);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, false);
+        vnth_frame(v, 16);
+        ui_close(t);
+        CHECK(t->readColor == false);
+        t->skipMode = true;
+        vnth_frame(v, 16);
+        CHECK(t->skipMode == true);
+        CHECK(strcmp(t->msgText, "Second") == 0);
+        vnth_frame(v, 16);
+        CHECK(strcmp(t->msgText, "Third") == 0);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -351,6 +414,7 @@ int main(void) {
     test_movie_ends();
     test_save_roundtrip();
     test_replay_depth_cleared();
+    test_system_skip_and_read_color();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

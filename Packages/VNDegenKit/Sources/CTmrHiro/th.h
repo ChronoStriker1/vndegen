@@ -359,6 +359,7 @@ struct TH {
     u32 winStat;
     bool winBaseDraw;
     bool readColor;
+    bool skipUnread;
 
     int mx, my;
     bool mouseMoved;

@@ -108,9 +108,9 @@ static UI *ui_get(TH *t) {
         else if (!strcmp(p->id, "S_GRAPHIC")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_GRAPHIC", 1);
         else if (!strcmp(p->id, "S_RCLICK")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_R_CLICK", 1);
         else if (!strcmp(p->id, "S_BWHEEL")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_BWHEEL", 1);
-        else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_READ_TEXT_COLOR", 1);
+        else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) u->values[i] = t->readColor;
         else if (!strcmp(p->id, "S_VULGAR_WORD")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_VULGAR_WORD", 0);
-        else if (!strcmp(p->id, "S_SKIP")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_SKIP", 0);
+        else if (!strcmp(p->id, "S_SKIP")) u->values[i] = t->skipUnread;
         else if (!strcmp(p->id, "S_AUTO_VOICE_CUT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_AUTO_VOICE_CUT", 1);
         else if (!strcmp(p->id, "S_VOICE_CUT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_VOICE_CUT", 1);
         else if (!strcmp(p->id, "S_FINISH_EFFECT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_FINISH_EFFECT", 1);
@@ -817,6 +817,8 @@ static void apply_part(TH *t, int pi) {
     if (!strcmp(p->id, "S_TEXTSPEED")) t->textSpeed = v;
     else if (!strcmp(p->id, "S_AUTOSPEED")) t->autoSpeed = v;
     else if (!strcmp(p->id, "S_WINDOW_BASE_DRAW")) t->winBaseDraw = v != 0;
+    else if (!strcmp(p->id, "S_SKIP")) t->skipUnread = v != 0;
+    else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) t->readColor = v != 0;
     else if (!strcmp(p->id, "S_WINDOW_STAT")) t->winStat = (u32)(v & 0xff) << 24 | (u32)(v >> 8 & 0xff) << 16 | (u32)(v >> 16 & 0xff) << 8 | (u32)(v >> 24 & 0xff);
     else if (!strcmp(p->id, "S_SOUND_VOLUME")) {
         for (int i = 0; i < 4; i++) t->sysVol[i] = ((v >> (i * 8)) & 0xff) * 100 / 255;

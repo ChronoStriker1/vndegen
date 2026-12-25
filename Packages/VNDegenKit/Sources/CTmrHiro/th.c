@@ -82,6 +82,7 @@ VNTH *vnth_open(const VNTHConfig *cfg, char *err, size_t errSize) {
     t->winStat = ws ? (u32)strtoul(ws, NULL, 16) : 0x80000000u;
     t->winBaseDraw = ini_int(&t->sys, "SYSTEM", "SYS_DEF_WINDOW_BASE_DRAW", 1) != 0;
     t->readColor = ini_int(&t->sys, "SYSTEM", "SYS_DEF_READ_TEXT_COLOR", 1) != 0;
+    t->skipUnread = ini_int(&t->sys, "SYSTEM", "SYS_DEF_SKIP", 0) != 0;
     t->mixer = mixer_new(t->audioRate);
     th_mkdirs(t->saveDir);
     gfx_init(t);
@@ -166,7 +167,7 @@ static void update_text(TH *t) {
         }
         return;
     }
-    if (t->skipMode && !t->msgRead && !ini_int(&t->sys, "SYSTEM", "SYS_DEF_SKIP", 0)) {
+    if (t->skipMode && !t->msgRead && !t->skipUnread) {
         t->skipMode = false;
         t->dirty = true;
     }
