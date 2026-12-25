@@ -15,7 +15,7 @@ nonisolated extension ArchiveExtractor {
         guard ["nw.dll", "nw.pak"].contains(where: { fm.fileExists(atPath: FileCase.resolve($0, in: root).path) }),
               GameFolder.isFile(package) else { return }
         let source = ArchiveSource(packageNW: package)
-        guard let contents = try? list(source) else { return }
+        let contents = try list(source)
         try checkSpace(for: contents, on: root)
         try replace(package) { staging in
             _ = try extract(source, password: nil, into: staging, total: contents, reserve: reserve) { _ in }
