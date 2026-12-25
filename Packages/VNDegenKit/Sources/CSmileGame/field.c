@@ -49,10 +49,7 @@ bool field_load(SG *g, Guid mapId, int x, int z, int dir) {
         a->y = (float)cell_height(&f->map, f->map.events[i].x, f->map.events[i].z);
         a->dir = 2;
         a->eventId = f->map.events[i].id;
-        const SgrRec *er = NULL;
-        for (int k = 0; k < file->count && !er; k++)
-            if (file->recs[k].type == SGR_EVENT && file->recs[k].sub == 0 && memcmp(file->recs[k].body, a->eventId.b, 16) == 0)
-                er = &file->recs[k];
+        const SgrRec *er = game_record(&g->data, SGR_EVENT, 0, a->eventId, NULL);
         if (!er || !event_parse(&f->events[i], er)) continue;
         int s = event_sheet(g, &f->events[i]);
         if (s >= 0) {
