@@ -29,11 +29,7 @@ import TestSupport
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("FirstFlow\tflow\\t.txt\n".utf8),
             "se.pak": NekoSDKFlowFixture.archive([("t.wav", steadyWave(seconds: 2))]),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 35, next: 3, p: [1: 100, 2: 50, 4: 1], s: [1: sound]),

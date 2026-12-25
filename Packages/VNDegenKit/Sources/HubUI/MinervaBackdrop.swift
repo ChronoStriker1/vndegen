@@ -66,8 +66,6 @@ enum MinervaSplash: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    var ultrawideFocusY: CGFloat { 0.25 }
-
     var resourceURL: URL? {
         Bundle.module.url(forResource: resourceName, withExtension: "jpg")
     }
@@ -132,7 +130,7 @@ struct MinervaBackdrop: View {
     let splash: MinervaSplash
     var emphasis: Emphasis = .empty
 
-    static func imageOffset(imageSize: CGSize, containerSize: CGSize, portraitFocusX: CGFloat, ultrawideFocusY: CGFloat = 0.25) -> CGSize {
+    static func imageOffset(imageSize: CGSize, containerSize: CGSize, portraitFocusX: CGFloat) -> CGSize {
         guard imageSize.width > 0, imageSize.height > 0, containerSize.width > 0, containerSize.height > 0 else { return .zero }
         let scale = max(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
         let drawnWidth = imageSize.width * scale
@@ -142,7 +140,7 @@ struct MinervaBackdrop: View {
         let focusX: CGFloat = containerSize.height > containerSize.width ? portraitFocusX : 0.5
         let rawOffsetX = (0.5 - focusX) * drawnWidth
         let offsetX = min(overflowX / 2, max(-overflowX / 2, rawOffsetX))
-        let rawOffsetY = (0.5 - ultrawideFocusY) * drawnHeight
+        let rawOffsetY = 0.25 * drawnHeight
         let offsetY = overflowY > 0 ? min(overflowY / 2, max(-overflowY / 2, rawOffsetY)) : 0
         return CGSize(width: offsetX, height: offsetY)
     }
@@ -158,8 +156,7 @@ struct MinervaBackdrop: View {
                     let offset = Self.imageOffset(
                         imageSize: imageSize,
                         containerSize: geo.size,
-                        portraitFocusX: splash.portraitFocusX,
-                        ultrawideFocusY: splash.ultrawideFocusY
+                        portraitFocusX: splash.portraitFocusX
                     )
                     Image(decorative: image, scale: 1)
                         .resizable()

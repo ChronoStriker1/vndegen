@@ -22,7 +22,7 @@ final class BrunsSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = BrunsInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 1280, height: 720)
     private var shownSerial: UInt32 = .max
     private var dialogOpen = false
@@ -126,11 +126,11 @@ final class BrunsSession: EngineSession {
         if kind == VNBRUNS_DIALOG_LICENCE {
             askToAcceptLicence(title: heading, file: URL(fileURLWithPath: body), over: view) { answer($0, nil) }
         } else {
-            askForText(title: heading, message: "", current: body, over: view) { answer($0 != nil, $0) }
+            askForText(title: heading, message: "", current: body, cancelTitle: "キャンセル", over: view) { answer($0 != nil, $0) }
         }
     }
 
-    private func deliver(_ inputs: [BrunsInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {

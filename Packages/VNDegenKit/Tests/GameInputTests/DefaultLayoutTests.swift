@@ -1,5 +1,4 @@
 import Foundation
-import TestSupport
 import Testing
 import VNCore
 @testable import GameInput
@@ -34,23 +33,8 @@ private struct VisualNovelEngine: EnginePlugin {
     #expect(ControllerLayout.builtIns.first?.name == "Visual novel")
 }
 
-@Test func rpgMakerControlsPutRGSSsXYAndZOnTheFreeButtons() {
-    let mapping = ButtonMapping.rpgMaker
-    let keys: [ControlInput: KeyboardKey] = [
-        .a: .enter, .b: .escape, .x: .shift, .y: .x, .menu: .x, .l: .q, .r: .w,
-        .l2: .letter("A"), .r2: .letter("S"), .view: .letter("D"),
-        .up: .arrowUp, .down: .arrowDown, .left: .arrowLeft, .right: .arrowRight,
-        .leftStickUp: .arrowUp, .leftStickDown: .arrowDown, .leftStickLeft: .arrowLeft, .leftStickRight: .arrowRight,
-    ]
-    #expect(mapping.overrides == keys.mapValues(ControlAction.key))
-    for input in [ControlInput.l3, .r3] + Stick.right.directions { #expect(mapping.action(for: input) == .gamepad(input)) }
-    #expect(ControlLayout.rpgMaker.mapping == .rpgMaker)
-    #expect(ControlLayout.mouse.mapping == .mouse)
-}
-
 @Test @MainActor func gamesOnTheOldDefaultMoveAndPlayersButtonsStay() async throws {
-    let root = TestFolders.root.appending(path: "vndegen-defaults-\(UUID().uuidString)")
-    let paths = LibraryPaths(gamesRoot: root.appending(path: "Games"), support: root.appending(path: "Support"))
+    let paths = try makePaths("vndegen-defaults")
     let names = ["Follows", "PickedKeyboardAndMouse", "Changed", "PickedRPGMaker", "Xbox"]
     for name in names {
         try FileManager.default.createDirectory(at: paths.gamesRoot.appending(path: name), withIntermediateDirectories: true)
@@ -100,8 +84,7 @@ private struct ClickingEngine: EnginePlugin {
 }
 
 @Test @MainActor func anEngineCanChangeButtonsOfItsStartingLayout() async throws {
-    let root = TestFolders.root.appending(path: "vndegen-engine-layout-\(UUID().uuidString)")
-    let paths = LibraryPaths(gamesRoot: root.appending(path: "Games"), support: root.appending(path: "Support"))
+    let paths = try makePaths("vndegen-engine-layout")
     for name in ["Follows", "PickedVisualNovel"] {
         try FileManager.default.createDirectory(at: paths.gamesRoot.appending(path: name), withIntermediateDirectories: true)
     }

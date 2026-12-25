@@ -10,10 +10,10 @@ private let tone = URL(filePath: #filePath).deletingLastPathComponent()
     .appending(path: "../WebRuntimeTests/Fixtures/tone.ogg").standardized
 
 /// An MV game folder with www/js/rpg_core.js and the given files under www/.
-private func mvGame(_ files: [String], core: String = "rpg_core.js") throws -> URL {
+private func mvGame(_ files: [String]) throws -> URL {
     let fm = FileManager.default
     let root = TestFolders.root.appending(path: "vndegen-mv-ogg-\(UUID().uuidString)", directoryHint: .isDirectory)
-    for file in ["js/\(core)"] + files {
+    for file in ["js/rpg_core.js"] + files {
         let url = root.appending(path: "www/\(file)")
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if file.hasSuffix(".ogg") { try fm.copyItem(at: tone, to: url) } else { try Data().write(to: url) }
@@ -89,9 +89,8 @@ private let mvAudio = """
     return webView
 }
 
-/// An MV game that ships only Ogg asked for .m4a and played nothing. Now it asks for .ogg, and the page's decoder
-/// decodes it at the file's own 44.1 kHz, where WebKit's would resample it to the context's 22.05 kHz. A game that
-/// ships .m4a still asks for it.
+/// An MV game that ships only Ogg asks for .ogg, decoded at the file's own 44.1 kHz rather than WebKit's 22.05 kHz
+/// context rate. A game that ships .m4a asks for .m4a.
 @Test @MainActor func mvPlaysOggWhenItShipsNoM4A() async throws {
     let oggOnly = try mvGame(["audio/se/tone.ogg"])
     defer { try? FileManager.default.removeItem(at: oggOnly) }

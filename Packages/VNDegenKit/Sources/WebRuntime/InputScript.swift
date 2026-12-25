@@ -56,8 +56,8 @@ nonisolated enum InputScript {
     }
 
     /// Reads the launch argument. The value is a path when a file exists there, otherwise the steps inline.
-    static func fromLaunchArguments(_ argument: String, defaults: UserDefaults = .standard) throws -> [InputStep]? {
-        guard let raw = defaults.string(forKey: argument) else { return nil }
+    static func fromLaunchArguments(_ argument: String) throws -> [InputStep]? {
+        guard let raw = UserDefaults.standard.string(forKey: argument) else { return nil }
         if let file = try? String(contentsOfFile: raw, encoding: .utf8) { return try parse(file) }
         return try parse(raw, inline: true)
     }

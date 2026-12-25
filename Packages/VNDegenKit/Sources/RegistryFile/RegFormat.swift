@@ -141,9 +141,7 @@ extension RegistryData {
 
     /// UTF-16 little-endian without trailing nulls, then one null, as regashii's `str_to_utf16_bytes`.
     static func utf16z(_ text: String) -> [UInt8] {
-        var trimmed = Substring(text)
-        while trimmed.last == "\0" { trimmed = trimmed.dropLast() }
-        return trimmed.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } + [0, 0]
+        trimNulls(text).utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } + [0, 0]
     }
 
     /// `hex:` for binary, `hex(<kind>):` otherwise, wrapped after 76 columns as regedit does.
@@ -386,34 +384,12 @@ private struct RegScanner {
     private static func utf16String(_ bytes: [UInt8]) -> String? {
         guard bytes.count % 2 == 0 else { return nil }
         let units = stride(from: 0, to: bytes.count, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }
-        var text = ""
-        for scalar in Unicode.UTF16.decode(units) {
-            guard let scalar else { return nil }
-            text.unicodeScalars.append(scalar)
-        }
-        return trimNulls(text)
-    }
-
-    private static func trimNulls(_ text: String) -> String {
-        var trimmed = Substring(text)
-        while trimmed.last == "\0" { trimmed = trimmed.dropLast() }
-        return String(trimmed)
+        return String(validating: units, as: UTF16.self).map(trimNulls)
     }
 }
 
-private extension Unicode.UTF16 {
-    /// Each scalar, or nil for an unpaired surrogate.
-    static func decode(_ units: [UInt16]) -> [Unicode.Scalar?] {
-        var result: [Unicode.Scalar?] = []
-        var iterator = units.makeIterator()
-        var decoder = Unicode.UTF16()
-        loop: while true {
-            switch decoder.decode(&iterator) {
-            case let .scalarValue(scalar): result.append(scalar)
-            case .emptyInput: break loop
-            case .error: result.append(nil)
-            }
-        }
-        return result
-    }
+private func trimNulls(_ text: String) -> String {
+    var trimmed = Substring(text)
+    while trimmed.last == "\0" { trimmed = trimmed.dropLast() }
+    return String(trimmed)
 }

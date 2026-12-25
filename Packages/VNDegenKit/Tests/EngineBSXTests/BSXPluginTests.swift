@@ -6,23 +6,21 @@ import VNCore
 @testable import EngineBSX
 
 @Suite struct BSXLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheScriptBesideTheArchives() {
-        let layout = BSXLayout(probe(["mkiedl.exe", "boot.exe", "bsxx.dat", "bsxx.cfg", "Graphics.bsa", "bgm.bsa"]))
+        let layout = BSXLayout(FolderProbe(["mkiedl.exe", "boot.exe", "bsxx.dat", "bsxx.cfg", "Graphics.bsa", "bgm.bsa"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "bsxx.dat")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = BSXLayout(probe(["MK2IEDL/BSXX.DAT", "MK2IEDL/bsxx.CFG", "MK2IEDL/GraphicsBU.BSA"]))
+        let layout = BSXLayout(FolderProbe(["MK2IEDL/BSXX.DAT", "MK2IEDL/bsxx.CFG", "MK2IEDL/GraphicsBU.BSA"]))
         #expect(layout?.root == "MK2IEDL")
     }
 
     @Test func wantsTheConfigAndPictures() {
-        #expect(BSXLayout(probe(["bsxx.dat", "Graphics.bsa"])) == nil)
-        #expect(BSXLayout(probe(["bsxx.dat", "bsxx.cfg"])) == nil)
-        #expect(BSXLayout(probe(["a/b/bsxx.dat", "a/b/bsxx.cfg", "a/b/Graphics.bsa"])) == nil)
+        #expect(BSXLayout(FolderProbe(["bsxx.dat", "Graphics.bsa"])) == nil)
+        #expect(BSXLayout(FolderProbe(["bsxx.dat", "bsxx.cfg"])) == nil)
+        #expect(BSXLayout(FolderProbe(["a/b/bsxx.dat", "a/b/bsxx.cfg", "a/b/Graphics.bsa"])) == nil)
     }
 }
 
@@ -149,15 +147,7 @@ private struct BSXScriptBuilder {
         try file.write(to: root.appending(path: "bsxx.dat"))
         try Data("[main window]\nwidth = 800\nheight = 600\n[select window]\nvertical datum line = 300\n".utf8)
             .write(to: root.appending(path: "bsxx.cfg"))
-        var archive = Data("BSArc".utf8) + Data(count: 3)
-        archive.append(contentsOf: [2, 0, 1, 0] + BSXScriptBuilder.word(17) + [0x78] + BSXScriptBuilder.word(0) + BSXScriptBuilder.word(16)
-                       + BSXScriptBuilder.word(1) + Array("a.bsg".utf8) + [0])
-        try archive.write(to: root.appending(path: "Graphics.bsa"))
-        var error = [CChar](repeating: 0, count: 256)
-        let bx = try #require(root.path.withCString { dir in
-            var config = VNBSXConfig(gameDir: dir, saveDir: dir, logPath: nil, audioRate: 44100, startTime: 1)
-            return vnbsx_open(&config, &error, error.count)
-        })
+        let bx = try openGame(root)
         defer { vnbsx_close(bx) }
         for _ in 0 ..< 30 { #expect(vnbsx_frame(bx, 16)) }
         vnbsx_mouse_move(bx, 400, pickedValue == 1 ? 284 : 316)
@@ -177,6 +167,18 @@ private struct BSXScriptBuilder {
     }
 }
 
+private func openGame(_ root: URL) throws -> OpaquePointer {
+    var archive = Data("BSArc".utf8) + Data(count: 3)
+    archive.append(contentsOf: [2, 0, 1, 0] + BSXScriptBuilder.word(17) + [0x78] + BSXScriptBuilder.word(0) + BSXScriptBuilder.word(16)
+                   + BSXScriptBuilder.word(1) + Array("a.bsg".utf8) + [0])
+    try archive.write(to: root.appending(path: "Graphics.bsa"))
+    var error = [CChar](repeating: 0, count: 256)
+    return try #require(root.path.withCString { dir in
+        var config = VNBSXConfig(gameDir: dir, saveDir: dir, logPath: nil, audioRate: 44100, startTime: 1)
+        return vnbsx_open(&config, &error, error.count)
+    })
+}
+
 @Suite struct BSXCommonTests {
     @Test func aGameWithoutCommonDatGetsThePCsFirstOne() throws {
         let root = TestFolders.root.appending(path: "bsx-common-\(UUID().uuidString)")
@@ -189,15 +191,7 @@ private struct BSXScriptBuilder {
         let cfg = "[main window]\nwidth = 800\nheight = 600\n[message window]\nbg color = 0xa5000000\n[default volume]\nbgm = 0.35\n"
             + "[config screen]\nvoice01 = 01\nvoice01 mask = 0x01\nvoice ex mask = 0x20\n"
         try Data(cfg.utf8).write(to: root.appending(path: "bsxx.cfg"))
-        var archive = Data("BSArc".utf8) + Data(count: 3)
-        archive.append(contentsOf: [2, 0, 1, 0] + BSXScriptBuilder.word(17) + [0x78] + BSXScriptBuilder.word(0) + BSXScriptBuilder.word(16)
-                       + BSXScriptBuilder.word(1) + Array("a.bsg".utf8) + [0])
-        try archive.write(to: root.appending(path: "Graphics.bsa"))
-        var error = [CChar](repeating: 0, count: 256)
-        let bx = try #require(root.path.withCString { dir in
-            var config = VNBSXConfig(gameDir: dir, saveDir: dir, logPath: nil, audioRate: 44100, startTime: 1)
-            return vnbsx_open(&config, &error, error.count)
-        })
+        let bx = try openGame(root)
         vnbsx_close(bx)
         let common = try [UInt8](Data(contentsOf: root.appending(path: "save/common.dat")))
         let settings: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0x7f, 0, 0, 0, 0x3f, 0, 0, 0, 0x3f, 0,

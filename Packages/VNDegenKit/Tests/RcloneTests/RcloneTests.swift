@@ -9,19 +9,13 @@ private struct Listing: Decodable { var list: [Item] }
 private struct Item: Decodable { var Name: String; var Size: Int64; var IsDir: Bool }
 private struct Replaced: Decodable { var replaced: Bool }
 
-private func folder() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("RcloneTests-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
 @Test func answersAnRcCall() async throws {
     let version = try await Rclone.call("core/version", [String: String](), as: Version.self)
     #expect(version.goVersion.hasPrefix("go"))
 }
 
 @Test func listsAFolder() async throws {
-    let root = try folder()
+    let root = try TestFolders.make("RcloneTests")
     try Data("abc".utf8).write(to: root.appendingPathComponent("a.txt"))
     let listing = try await Rclone.call("operations/list", ["fs": root.path, "remote": ""], as: Listing.self)
     #expect(listing.list.map(\.Name) == ["a.txt"])
@@ -29,7 +23,7 @@ private func folder() throws -> URL {
 }
 
 @Test func replacesAFileOnlyWhileItHoldsTheExpectedBytes() async throws {
-    let root = try folder()
+    let root = try TestFolders.make("RcloneTests")
     try Data("old".utf8).write(to: root.appendingPathComponent("mapping.yaml"))
     try Data("new".utf8).write(to: root.appendingPathComponent("next.tmp"))
     let stale = try await Rclone.call("vndegen/replacefile", ["fs": root.path, "srcRemote": "next.tmp", "dstRemote": "mapping.yaml",
@@ -46,7 +40,7 @@ private func folder() throws -> URL {
 private struct Stat: Decodable { var item: Item? }
 
 @Test func aMissingFileStatsAsNoneAndDeletesAsA404() async throws {
-    let root = try folder()
+    let root = try TestFolders.make("RcloneTests")
     #expect(try await Rclone.call("operations/stat", ["fs": root.path, "remote": "nothing/here.txt"], as: Stat.self).item == nil)
     do {
         try await Rclone.call("operations/deletefile", ["fs": root.path, "remote": "nothing.txt"])
@@ -57,7 +51,7 @@ private struct Stat: Decodable { var item: Item? }
 }
 
 @Test func aCancelledCallNeverRenamesAndLaterCallsStillRun() async throws {
-    let root = try folder()
+    let root = try TestFolders.make("RcloneTests")
     try Data("old".utf8).write(to: root.appendingPathComponent("mapping.yaml"))
     try Data("new".utf8).write(to: root.appendingPathComponent("next.tmp"))
     let input = ["fs": root.path, "srcRemote": "next.tmp", "dstRemote": "mapping.yaml", "expected": Data("old".utf8).base64EncodedString()]
@@ -84,7 +78,7 @@ private func callDirectly(_ id: Int64, _ method: String, _ input: [String: Strin
 
 @Test func aCallCancelledWhileItRunsNeverRenames() async throws {
     _ = try await Rclone.call("core/version", [String: String](), as: Version.self)
-    let root = try folder()
+    let root = try TestFolders.make("RcloneTests")
     try Data("old".utf8).write(to: root.appendingPathComponent("mapping.yaml"))
     try Data("new".utf8).write(to: root.appendingPathComponent("next.tmp"))
     let input = ["fs": root.path, "srcRemote": "next.tmp", "dstRemote": "mapping.yaml", "expected": Data("old".utf8).base64EncodedString()]

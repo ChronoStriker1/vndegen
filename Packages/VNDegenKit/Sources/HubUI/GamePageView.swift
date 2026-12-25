@@ -354,6 +354,26 @@ private struct InfoRow: View {
     }
 }
 
+private struct SettingRow: View {
+    let title: String
+    let detail: String
+    let target: Navigator.Target
+    var button = "Change"
+    var titleColor = Color.white
+    var titleFont = Font.system(size: 17, weight: .bold)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(titleFont).foregroundStyle(titleColor)
+                Text(detail).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+            }
+            Spacer()
+            HubButton(target: target, kind: .secondary) { Text(button) }
+        }
+    }
+}
+
 /// The game's in-game orientation and the button that opens its override.
 private struct OrientationSection: View {
     let game: Game
@@ -361,17 +381,9 @@ private struct OrientationSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "In-game orientation", systemImage: "rotate.right")
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text((game.orientation ?? PlayOrientation.setting).title)
-                        .font(.system(size: 17, weight: .bold))
-                    Text(game.orientation == nil ? "Default from Settings" : "Set for this game")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer()
-                HubButton(target: .pageOrientation, kind: .secondary) { Text("Change") }
-            }
+            SettingRow(title: (game.orientation ?? PlayOrientation.setting).title,
+                       detail: game.orientation == nil ? "Default from Settings" : "Set for this game",
+                       target: .pageOrientation)
         }
     }
 }
@@ -406,30 +418,14 @@ private struct ControlsSection: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Controls", systemImage: "gamecontroller")
             if nav.offersControlMethod(game.id) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text((game.controlMethod ?? ControlMethod.setting).title)
-                            .font(.system(size: 17, weight: .bold))
-                        Text(game.controlMethod == nil ? "Default from Settings" : "Set for this game")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    Spacer()
-                    HubButton(target: .pageControls, kind: .secondary) { Text("Change") }
-                }
+                SettingRow(title: (game.controlMethod ?? ControlMethod.setting).title,
+                           detail: game.controlMethod == nil ? "Default from Settings" : "Set for this game",
+                           target: .pageControls)
             }
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Controller layout")
-                        .font(.system(size: 17, weight: .bold))
-                    Text(hub.layouts.shown(for: mapping, game: game, in: hub.library)?.name
-                         ?? (remapped == 1 ? "1 button remapped" : "\(remapped) buttons remapped"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer()
-                HubButton(target: .pageMapping, kind: .secondary) { Text("Edit") }
-            }
+            SettingRow(title: "Controller layout",
+                       detail: hub.layouts.shown(for: mapping, game: game, in: hub.library)?.name
+                           ?? (remapped == 1 ? "1 button remapped" : "\(remapped) buttons remapped"),
+                       target: .pageMapping, button: "Edit")
         }
     }
 }
@@ -446,18 +442,9 @@ private struct EngineSection: View {
         let plugin = hub.library.plugin(for: game.engine)
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Engine", systemImage: "cpu")
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(plugin?.descriptor.displayName ?? "No engine")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(plugin == nil ? Theme.accent : .white)
-                    Text(game.engineOverride == nil ? "Automatic" : "Chosen manually")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer()
-                HubButton(target: .pageEngine, kind: .secondary) { Text("Change") }
-            }
+            SettingRow(title: plugin?.descriptor.displayName ?? "No engine",
+                       detail: game.engineOverride == nil ? "Automatic" : "Chosen manually",
+                       target: .pageEngine, titleColor: plugin == nil ? Theme.accent : .white)
             if let detected = game.detected {
                 let name = hub.library.plugin(for: detected.engine)?.descriptor.displayName ?? detected.engine.rawValue
                 VStack(alignment: .leading, spacing: 4) {
@@ -483,17 +470,10 @@ private struct EngineSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let variants = nav.variants(game.id) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(variants.title).font(.system(size: 15, weight: .semibold))
-                        Text(variants.options.first { $0.id == variants.selected }?.title ?? "Automatic, \(variants.automatic)")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    Spacer()
-                    HubButton(target: .pageVariant, kind: .secondary) { Text("Change") }
-                }
-                .padding(.top, 4)
+                SettingRow(title: variants.title,
+                           detail: variants.options.first { $0.id == variants.selected }?.title ?? "Automatic, \(variants.automatic)",
+                           target: .pageVariant, titleFont: .system(size: 15, weight: .semibold))
+                    .padding(.top, 4)
             }
         }
         // The note can read the game's folder, so it is worked out off the main thread. It follows the engine choice,

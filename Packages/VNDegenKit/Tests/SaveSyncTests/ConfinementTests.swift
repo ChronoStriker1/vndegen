@@ -35,7 +35,7 @@ private struct Store {
     let snapshot: URL
 
     init(saves: [String: String] = ["file1.rmmzsave": "mine"]) throws {
-        base = try temporaryDirectory()
+        base = try TestFolders.make("savesync")
         store = LudusaviStore(root: base.appendingPathComponent("store/backups"))
         gameDir = store.root.appendingPathComponent("G")
         try fm.createDirectory(at: gameDir, withIntermediateDirectories: true)
@@ -266,7 +266,7 @@ func aDriveFolderThatIsNoFolderNameMakesTheMappingUnreadable(drive: String) {
 }
 
 @Test func aDanglingLinkOutOfTheFolderIsOutside() throws {
-    let base = try temporaryDirectory()
+    let base = try TestFolders.make("savesync")
     let directory = base.appendingPathComponent("save")
     try fm.createDirectory(at: directory.appendingPathComponent("sub"), withIntermediateDirectories: true)
     let gone = base.appendingPathComponent("gone/target").path

@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // Test Game 96's confession tree (the `yabaitree` part): a press on a question of the current stage asks it, a press on a
 // replay plays an asked one, and either leaves the chapter and how in the hub's variables, S 15110 and S 15111, as the

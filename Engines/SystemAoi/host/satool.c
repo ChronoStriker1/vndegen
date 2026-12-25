@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sa.h"
 
 static void h_text(void *c, const char *t, bool nl) { printf("  %s\n", t); }

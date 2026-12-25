@@ -31,20 +31,8 @@ private let page = """
     """
 
 @Test @MainActor func tiltShiftBlursAtTheGameResolutionNotTheViewSize() async throws {
-    let source = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../Sources/EngineRPGMaker/Resources/rpgmaker.js").standardized
-    let configuration = WKWebViewConfiguration()
-    for script in ["window.__vndegen = {};", try String(contentsOf: source, encoding: .utf8)] {
-        configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
     // A portrait iPad, the size the filter saw when the game started there.
-    let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1032, height: 1376), configuration: configuration)
-    webView.loadHTMLString(page, baseURL: nil)
-    let deadline = ContinuousClock.now + .seconds(20)
-    while try await webView.evaluateJavaScript("document.readyState === 'complete' && !!window.Graphics") as? Bool != true {
-        guard ContinuousClock.now < deadline else { throw CancellationError() }
-        try await Task.sleep(for: .milliseconds(50))
-    }
+    let webView = try await rpgMakerPage(html: page, size: CGSize(width: 1032, height: 1376), ready: "!!window.Graphics")
     // One filter keeps the default band, across the middle of the window. The others have bands the game placed, one
     // across the middle of the game, which must stay put when the game's resolution later changes.
     let applied = try await webView.callAsyncJavaScript("""

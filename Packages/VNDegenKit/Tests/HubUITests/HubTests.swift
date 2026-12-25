@@ -63,6 +63,13 @@ private struct SlowPlugin: EnginePlugin {
 }
 
 @MainActor
+func makeHub(_ library: LibraryStore, prefix: String = "hub") -> Hub {
+    Hub(library: library, metadata: MetadataService(), input: InputHub(),
+        lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults(prefix)),
+        saveSync: SaveSyncService(library: library))
+}
+
+@MainActor
 @Test func aGameCannotRelaunchOrTouchItsSavesUntilItsLastSessionStopped() async throws {
     let base = TestFolders.root.appendingPathComponent("hub-\(UUID().uuidString)", isDirectory: true)
     let paths = LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support"))
@@ -72,9 +79,7 @@ private struct SlowPlugin: EnginePlugin {
     let library = LibraryStore(paths: paths, engines: [SlowPlugin(sessions: sessions)])
     await library.refresh()
     let id = GameID("Test Game")
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library)
 
     hub.launch(id)
     hub.endSession()
@@ -130,9 +135,7 @@ private struct SlowPlugin: EnginePlugin {
     let library = LibraryStore(paths: paths, engines: [RenPyPlugin()])
     await library.refresh()
     let id = GameID("Test Game")
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library)
     let nav = Navigator(hub: hub)
     nav.push(.game(id))
     nav.sheet = .controlMethod(id)
@@ -215,9 +218,7 @@ private struct StartingPlugin: EnginePlugin {
     let sessions = StartingSessions()
     let library = LibraryStore(paths: paths, engines: [StartingPlugin(sessions: sessions)])
     await library.refresh()
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library)
     let failed = GameID(names[0]), quit = GameID(names[1]), midway = GameID(names[2])
     let earlier = Date(timeIntervalSinceNow: -86_400)
     library.update(failed) { $0.lastPlayedAt = earlier }
@@ -260,9 +261,7 @@ private struct StartingPlugin: EnginePlugin {
     }
     let library = LibraryStore(paths: paths, engines: [NScripterPlugin(), RPGMakerPlugin(.mv)])
     await library.refresh()
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library)
     let earlier = Date(timeIntervalSinceNow: -86_400)
     for id in [GameID("NScripter Game"), GameID("MV Game")] {
         library.update(id) { $0.lastPlayedAt = earlier }
@@ -291,9 +290,7 @@ private struct StartingPlugin: EnginePlugin {
     await library.refresh()
     let id = GameID("Test Game")
     library.update(id) { $0.metadata = GameMetadata() }
-    let hub = Hub(library: library, metadata: MetadataService(), input: InputHub(),
-                  lock: LockService(keychainService: "vndegen-tests-\(UUID().uuidString)", defaults: TestFolders.defaults("hub")),
-                  saveSync: SaveSyncService(library: library))
+    let hub = makeHub(library)
     await hub.refreshLibrary()
 
     try Data().write(to: game.appendingPathComponent("slow.txt"))

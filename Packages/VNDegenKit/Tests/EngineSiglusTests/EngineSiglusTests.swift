@@ -6,19 +6,8 @@ import Testing
 import VNCore
 @testable import EngineSiglus
 
-/// `VNDEGEN_TEST_DIR` puts the games on another volume, such as the case-sensitive disk image `scripts/build.sh test`
-/// mounts.
-private let scratch = ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-    ?? FileManager.default.temporaryDirectory
-
 private func folder(_ files: [String: Data]) throws -> URL {
-    let root = scratch.appending(path: "siglus-\(UUID().uuidString)")
-    for (path, data) in files {
-        let url = root.appending(path: path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
-    }
-    return root
+    try TestFolders.folder(files, prefix: "siglus", in: TestFolders.caseSensitiveRoot)
 }
 
 /// The first bytes of a RealLive `SEEN.TXT`, a table of scenario offsets and sizes.

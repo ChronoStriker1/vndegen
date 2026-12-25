@@ -5,7 +5,8 @@
 
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
-#include "stb_vorbis_names.h"
+#define STB_VORBIS_PREFIX yr_
+#include "../../../../Engines/Shared/third_party/stb_vorbis_names.h"
 #include "third_party/stb_vorbis.c"
 
 typedef struct Voice {

@@ -133,7 +133,7 @@ static int utf8_put(char *o, u32 cp) {
     return 4;
 }
 
-extern const uint16_t an_sjis_table[11340];
+#include "vnsjis.h"
 
 static bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
 
@@ -148,7 +148,7 @@ char *an_sjis_to_utf8(const char *s) {
         else if (c >= 0xa1 && c <= 0xdf) cp = 0xff61 + (c - 0xa1);
         else if (sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
             int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-            u16 v = an_sjis_table[lead * 189 + (p[1] - 0x40)];
+            u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
             cp = v ? v : 0xfffd;
             len = 2;
         }
@@ -169,7 +169,7 @@ static int sjis_put(char *o, u32 cp) {
         return 1;
     }
     for (int i = 0; i < 11340; i++)
-        if (an_sjis_table[i] == cp) {
+        if (vn_sjis_table[i] == cp) {
             int lead = i / 189;
             o[0] = (char)(lead < 31 ? 0x81 + lead : 0xe0 + lead - 31);
             o[1] = (char)(0x40 + i % 189);

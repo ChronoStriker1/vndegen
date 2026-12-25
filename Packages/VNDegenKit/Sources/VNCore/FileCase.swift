@@ -51,7 +51,7 @@ nonisolated public enum FileCase {
         return lstat(directory + "/" + name, &info) == 0 ? name : nil
     }
 
-    private static func fold(_ name: String) -> String {
+    public static func fold(_ name: String) -> String {
         name.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
     }
 

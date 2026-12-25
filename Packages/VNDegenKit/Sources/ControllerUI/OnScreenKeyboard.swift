@@ -66,9 +66,7 @@ public final class OnScreenKeyboard {
 
     public var focusedKey: Key { rows[focus.row][focus.column] }
 
-    /// Returns false for buttons the keyboard does not use, which it ignores while it is open anyway.
-    @discardableResult
-    public func handle(_ button: VirtualButton) -> Bool {
+    public func handle(_ button: VirtualButton) {
         showsFocus = true
         switch button {
         case .up: moveVertically(by: -1)
@@ -81,9 +79,8 @@ public final class OnScreenKeyboard {
         case .menu: press(.done)
         case .pageUp: press(.shift)
         case .pageDown: press(.symbols)
-        case .hub: return false
+        case .hub: break
         }
-        return true
     }
 
     /// A key pressed by touch, a pointer, or the controller.

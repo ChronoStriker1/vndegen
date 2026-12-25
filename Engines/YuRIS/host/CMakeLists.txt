@@ -26,7 +26,7 @@ target_compile_options(vnvideo PRIVATE -O2 -w)
 target_link_libraries(vnvideo PUBLIC m pthread)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(yuris STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c)
+add_library(yuris STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c)
 target_include_directories(yuris PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(yuris PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 target_link_libraries(yuris PUBLIC vnvideo ZLIB::ZLIB Threads::Threads m)

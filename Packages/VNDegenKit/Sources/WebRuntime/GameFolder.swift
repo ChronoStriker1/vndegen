@@ -86,40 +86,30 @@ nonisolated public struct GameFolder: Sendable {
         return resolve(virtualPath: relative.isEmpty ? virtualWebRoot : "\(virtualWebRoot)/\(relative)")
     }
 
-    static func confine(servedPath: String) -> String? {
-        guard !servedPath.isEmpty, servedPath != "/" else { return "index.html" }
+    static func normalize(_ components: [Substring]) -> [Substring]? {
         var parts: [Substring] = []
-        for part in servedPath.split(whereSeparator: { $0 == "/" || $0 == "\\" }) {
-            switch part {
-            case ".":
-                continue
-            case "..":
+        for part in components where part != "." {
+            if part == ".." {
                 guard !parts.isEmpty else { return nil }
                 parts.removeLast()
-            default:
+            } else {
                 parts.append(part)
             }
         }
-        return parts.joined(separator: "/")
+        return parts
+    }
+
+    static func confine(servedPath: String) -> String? {
+        guard !servedPath.isEmpty, servedPath != "/" else { return "index.html" }
+        return normalize(servedPath.split(whereSeparator: { $0 == "/" || $0 == "\\" }))?.joined(separator: "/")
     }
 
     /// Normalizes `.` and `..` lexically and returns the path relative to the virtual root. Nil when the path is not
     /// absolute or ends up outside the root. `resolve` then checks where symlinks lead.
     static func confine(_ virtualPath: String) -> String? {
         guard virtualPath.hasPrefix("/") else { return nil }
-        var parts: [Substring] = []
-        for part in virtualPath.split(separator: "/") {
-            switch part {
-            case ".":
-                continue
-            case "..":
-                guard !parts.isEmpty else { return nil }
-                parts.removeLast()
-            default:
-                parts.append(part)
-            }
-        }
-        guard parts.first == Substring(virtualRoot.dropFirst()) else { return nil }
+        guard let parts = normalize(virtualPath.split(separator: "/")),
+              parts.first == Substring(virtualRoot.dropFirst()) else { return nil }
         return parts.dropFirst().joined(separator: "/")
     }
 

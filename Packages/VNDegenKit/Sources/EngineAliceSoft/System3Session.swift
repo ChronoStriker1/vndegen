@@ -25,7 +25,7 @@ final class System3Session: EngineSession {
     private var engine: OpaquePointer? { driver.engine }
     private let launch: GameLaunch
     private let root: URL
-    private var router = System3InputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 640, height: 480)
     private var shownSerial: UInt32 = .max
     private var numberBox: System3NumberBox?
@@ -126,14 +126,14 @@ final class System3Session: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [System3Input]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         if let numberBox {
             // The box takes the input while it's up. A right click is the game's cancel, and the box's too.
             for input in inputs {
                 switch input {
                 case let .key(code, down: true): numberBox.press(virtualKey: code)
-                case .mouseButton(mouseRight, down: true): numberBox.press(.cancel)
+                case .mouseButton(WindowsInputRouter.mouseRight, down: true): numberBox.press(.cancel)
                 default: break
                 }
             }
@@ -265,3 +265,5 @@ final class System3Session: EngineSession {
         await driver.waitUntilStopped()
     }
 }
+
+typealias System3InputRouter = WindowsInputRouter

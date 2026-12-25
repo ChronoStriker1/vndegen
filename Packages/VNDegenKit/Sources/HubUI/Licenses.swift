@@ -33,12 +33,10 @@ struct LicensesView: View {
 
 struct ThirdPartyLicense: Identifiable {
     let name: String
-    let text: String
     var id: String { name }
 
     init(name: String, text: String) {
         self.name = name
-        self.text = text
         reflowed = Self.reflow(text)
     }
 

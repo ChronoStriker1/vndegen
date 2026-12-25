@@ -7,7 +7,7 @@
 #include <unistd.h>
 #include <limits.h>
 
-extern const uint16_t s3_sjis_table[];
+#include "vnsjis.h"
 
 void *s3_alloc(size_t n) {
     void *p = calloc(1, n ? n : 1);
@@ -94,7 +94,7 @@ int s3_sjis_decode(const u8 *p, u32 *cp) {
     if (c >= 0xa1 && c <= 0xdf) { *cp = 0xff61 + (c - 0xa1); return 1; } // half-width katakana
     if (s3_sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
         int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-        u16 v = s3_sjis_table[lead * 189 + (p[1] - 0x40)];
+        u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
         *cp = v ? v : 0xfffd;
         return 2;
     }

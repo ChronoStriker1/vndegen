@@ -9,7 +9,8 @@
 #define DRWAV_PRIVATE static
 #include "third_party/dr_wav.h"
 
-#include "ag_vorbis_names.h"
+#define STB_VORBIS_PREFIX ag_
+#include "../../../../Engines/Shared/third_party/stb_vorbis_names.h"
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "third_party/stb_vorbis.c"

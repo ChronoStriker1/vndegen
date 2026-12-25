@@ -30,7 +30,7 @@ struct InnoSetupInstaller {
     private let setup: RandomAccessFile
     private let sliceFiles: [URL]
 
-    /// Reads the headers of the setup program at `url`. Slice files, if any, must sit beside it.
+    /// Reads the headers of the setup program at `url`. Slice files are taken from `slices`, then from the setup's folder.
     init(setup url: URL, slices: [URL] = []) throws {
         setup = try RandomAccessFile(url: url)
         headers = try InnoHeaders(file: setup)

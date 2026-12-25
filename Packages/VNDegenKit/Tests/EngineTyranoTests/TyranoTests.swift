@@ -6,13 +6,7 @@ import WebRuntime
 @testable import EngineTyrano
 
 private func game(_ files: [String: String]) throws -> URL {
-    let root = TestFolders.root.appendingPathComponent("vndegen-tyrano-\(UUID().uuidString)", isDirectory: true)
-    for (path, text) in files {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url)
-    }
-    return root
+    try TestFolders.folder(text: files, prefix: "vndegen-tyrano")
 }
 
 /// A minimal app.asar: the size pickle, the header pickle with the JSON index, then the files.

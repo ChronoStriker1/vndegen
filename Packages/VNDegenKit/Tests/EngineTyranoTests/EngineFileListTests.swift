@@ -4,35 +4,15 @@ import TestSupport
 import Testing
 @testable import VNCore
 
-private struct Scratch {
-    let base = TestFolders.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    var paths: LibraryPaths { LibraryPaths(gamesRoot: base.appendingPathComponent("Games"), support: base.appendingPathComponent("Support")) }
-    var game: URL { paths.gamesRoot.appendingPathComponent("Game", isDirectory: true) }
-    let id = GameID("Game")
-
-    /// Written sparse, so a file the size of a runtime costs nothing.
-    func write(_ path: String, size: UInt64 = 1) throws {
-        let url = game.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.truncate(atOffset: size)
-        try handle.close()
-    }
-
-    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: game.appendingPathComponent(path).path) }
-
+private extension LibraryScratch {
     @MainActor func library() async -> LibraryStore {
-        let library = LibraryStore(paths: paths, engines: [TyranoPlugin()])
-        library.deletesToTrash = false
-        await library.refresh()
-        return library
+        await library(TyranoPlugin())
     }
 }
 
 /// Laid out as Libido Estates and Welcome to Paradise Island are, with saves beside the executable.
 @Test @MainActor func anElectronGameLosesElectronAndKeepsTheGame() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let electron = ["icudtl.dat", "resources.pak", "chrome_100_percent.pak", "chrome_200_percent.pak", "LICENSES.chromium.html", "libEGL.dll",
                     "libGLESv2.dll", "ffmpeg.dll", "d3dcompiler_47.dll", "snapshot_blob.bin", "v8_context_snapshot.bin",
@@ -56,7 +36,7 @@ private struct Scratch {
 
 /// Laid out as Butterfly Affection is: the page at the top of the folder, in old NW.js, under the game's name.
 @Test @MainActor func anNWjsGameKeepsWhatItsPagesAndSavesNeed() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     let runtime = ["nw.pak", "icudtl.dat", "d3dcompiler_47.dll", "libGLESv2.dll", "libEGL.dll", "ffmpegsumo.dll"]
     let kept = ["tyrano/plugins/kag/kag.js", "index.html", "package.json", "data/system/Config.tjs", "node_modules/fs-extra/lib/index.js",
@@ -74,7 +54,7 @@ private struct Scratch {
 
 /// A page with no desktop runtime has nothing to remove.
 @Test @MainActor func aBrowserBuildOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     for path in ["tyrano/plugins/kag/kag.js", "index.html", "data/system/Config.tjs", "tool.exe"] { try scratch.write(path) }
     let library = await scratch.library()
@@ -83,7 +63,7 @@ private struct Scratch {
 
 /// A `kag.js` left behind doesn't show the game is on disk. Its data does.
 @Test @MainActor func aLeftoverEngineFileBesideAPackedExeOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("Game.exe", size: 900_000_000)
     for path in ["tyrano/plugins/kag/kag.js", "nw.pak", "package.json"] { try scratch.write(path) }
@@ -94,7 +74,7 @@ private struct Scratch {
 
 /// The library's `TyranoScript (packed in exe)` games show no `kag.js` on disk, so detection finds nothing.
 @Test @MainActor func aGameAppendedToItsExeOffersNothing() async throws {
-    let scratch = Scratch()
+    let scratch = LibraryScratch()
     defer { try? FileManager.default.removeItem(at: scratch.base) }
     try scratch.write("Game.exe", size: 900_000_000)
     for path in ["nw.pak", "icudtl.dat", "package.json"] { try scratch.write(path) }

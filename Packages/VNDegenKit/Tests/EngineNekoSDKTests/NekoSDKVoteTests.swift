@@ -1,25 +1,12 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // Test Game 96's vote (the `yabaivote` part): the pick screen takes a heroine, the vote runs its length from
 // vote_base.ini, and the screen finishes with 1 when the vote elects the heroine picked, 0 when not; スキップ ends the vote
 // at once, and the pick screen's 自白内容確認 finishes with 9 for the table to open the tree. The game saves in Test Game 96's
 // layout: a save at the pick or during the vote comes back to the pick, a PC save there too, by the PC's mode in S 105.
 @Suite struct NekoSDKVoteTests {
-    // A 24-bit BMP of one pixel.
-    private var pixel: Data {
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(58); put(0); put(54)
-        put(40); put(1); put(1)
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(4); put(0); put(0); put(0); put(0)
-        d.append(contentsOf: [10, 20, 30, 0])
-        return d
-    }
-
     // A second of silence as a WAV, 8,000 16-bit samples.
     private var sound: Data {
         var d = Data("RIFF".utf8)
@@ -31,22 +18,6 @@ import TestSupport
         d.append(Data("data".utf8))
         put32(16_000)
         d.append(Data(count: 16_000))
-        return d
-    }
-
-    // A 24-bit BMP of one colour, as blue, green, red.
-    private func bmp(_ w: Int, _ h: Int, _ bgr: [UInt8]) -> Data {
-        let row = (w * 3 + 3) & ~3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        var line = Data()
-        for _ in 0..<w { line.append(contentsOf: bgr) }
-        line.append(Data(repeating: 0, count: row - w * 3))
-        for _ in 0..<h { d.append(line) }
         return d
     }
 
@@ -73,8 +44,8 @@ import TestSupport
             "cfg/c.ini": Data("#p 0 30 90\nABC\n##\n".utf8),
             // The panels as one-pixel pictures, as a replacement could be: far smaller than the place a press lands.
             // And Misuzu's faces as a sheet of green, ten cells of 258 by 235.
-            "obj.pak": NekoSDKFlowFixture.archive((panels ? ["n004_000.bmp", "n004_001.bmp", "n004_002.bmp"].map { ($0, pixel) } : [])
-                + (faces ? [("o014_000.bmp", bmp(2580, 235, [0, 255, 0]))] : [])),
+            "obj.pak": NekoSDKFlowFixture.archive((panels ? ["n004_000.bmp", "n004_001.bmp", "n004_002.bmp"].map { ($0, NekoSDKFlowFixture.bmp(1, 1, [10, 20, 30])) } : [])
+                + (faces ? [("o014_000.bmp", NekoSDKFlowFixture.bmp(2580, 235, [0, 255, 0]))] : [])),
             "voice.pak": NekoSDKFlowFixture.archive([("aya5_0000.ogg", sound)]),
         ])
     }

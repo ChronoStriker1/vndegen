@@ -13,7 +13,7 @@ nonisolated extension ArchiveExtractor {
         let fm = FileManager.default
         let package = FileCase.resolve("package.nw", in: root)
         guard ["nw.dll", "nw.pak"].contains(where: { fm.fileExists(atPath: FileCase.resolve($0, in: root).path) }),
-              isFile(package) else { return }
+              GameFolder.isFile(package) else { return }
         let source = ArchiveSource(packageNW: package)
         guard let contents = try? list(source) else { return }
         try checkSpace(for: contents, on: root)
@@ -28,7 +28,7 @@ nonisolated extension ArchiveExtractor {
         let resources = FileCase.resolve("resources", in: root)
         let asar = FileCase.resolve("app.asar", in: resources)
         let app = FileCase.resolve("app", in: resources)
-        guard isFile(asar), !fm.fileExists(atPath: app.path), let handle = try? FileHandle(forReadingFrom: asar) else { return }
+        guard GameFolder.isFile(asar), !fm.fileExists(atPath: app.path), let handle = try? FileHandle(forReadingFrom: asar) else { return }
         defer { try? handle.close() }
         guard let archive = try? AsarArchive(reading: handle) else { return }
         let files = archive.files
@@ -94,10 +94,5 @@ nonisolated extension ArchiveExtractor {
             try? fm.removeItem(at: staging)
             throw error
         }
-    }
-
-    private static func isFile(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
     }
 }

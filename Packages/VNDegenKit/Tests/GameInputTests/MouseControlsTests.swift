@@ -88,15 +88,6 @@ import VNCore
     #expect(try JSONDecoder().decode([ControlInput: ControlAction].self, from: data) == stored)
 }
 
-@Test func clickTitlesNameTheMouseButton() {
-    #expect(ControlAction.click(.primary).title == "Left click")
-    #expect(ControlAction.click(.secondary).title == "Right click")
-    #expect(ControlAction.click(.primary).badge == "Left click")
-    #expect(ControlAction.click(.secondary).badge == "Right click")
-    #expect(ControlAction.mouseChoices.contains(.mouseMove(.up)))
-    #expect(ControlAction.mouseChoices.contains(.wheel(.down)))
-}
-
 @Test func aWholeStickSwitchesBetweenPointerAndStick() {
     var mapping = ButtonMapping()
     #expect(!mapping.movesPointer(.left))

@@ -3,28 +3,6 @@ import TestSupport
 import Testing
 @testable import ArchiveImport
 
-private var fm: FileManager { .default }
-
-private func scratch() throws -> URL {
-    let url = TestFolders.root.appendingPathComponent("enigmaimport-\(UUID().uuidString)", isDirectory: true)
-    try fm.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
-private func tree(_ folder: URL) -> [String] {
-    (fm.enumerator(atPath: folder.path)?.allObjects as? [String] ?? []).sorted()
-}
-
-@MainActor
-private func waitForImport(_ importer: ArchiveImporter) async throws {
-    let deadline = ContinuousClock.now + .seconds(30)
-    while importer.step == .extracting || importer.step == .opening {
-        try #require(ContinuousClock.now < deadline, "import finished in time")
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    await importer.cleanedUp()
-}
-
 private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
 
 private func game(web root: String = "www") -> [SyntheticEnigmaPack.Node] {
@@ -51,16 +29,6 @@ private func put(_ data: Data, as name: String, in folder: URL) throws -> URL {
     let url = folder.appendingPathComponent(name)
     try data.write(to: url)
     return url
-}
-
-private func run(_ tool: String, _ arguments: [String]) throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: tool)
-    process.arguments = arguments
-    process.standardOutput = FileHandle.nullDevice
-    try process.run()
-    process.waitUntilExit()
-    try #require(process.terminationStatus == 0, "\(tool) \(arguments)")
 }
 
 @Test(arguments: [false, true])

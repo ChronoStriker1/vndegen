@@ -5,6 +5,6 @@
 
 // Decodes a whole Ogg Vorbis file in `data`. On success returns the number of samples per channel and sets `*output`
 // to interleaved 16-bit samples, which the caller frees with free(). Returns -1 for data that isn't Ogg Vorbis.
-int artemis_vorbis_decode_memory(const unsigned char *data, int len, int *channels, int *sample_rate, short **output);
+int artemis_stb_vorbis_decode_memory(const unsigned char *data, int len, int *channels, int *sample_rate, short **output);
 
 #endif

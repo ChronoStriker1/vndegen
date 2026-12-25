@@ -195,9 +195,8 @@ final class ButtonMappingEditor: Identifiable {
     private(set) var keyboard: OnScreenKeyboard?
     /// The button whose action is being picked. Nil while the list of buttons shows.
     private(set) var picking: ControlInput?
-    private var target: Target?
-    /// The focus ring shows once a controller or the keyboard moved focus, so touch users never see it.
-    private(set) var showsFocus = false
+    private var ring = FocusRing<Target>()
+    var showsFocus: Bool { ring.showsFocus }
     /// Set by the sheet from its width, so the focus rows match the grids it draws.
     var width: CGFloat = 360
 
@@ -243,11 +242,7 @@ final class ButtonMappingEditor: Identifiable {
     }
 
     func columns(_ section: Section) -> Int {
-        columns(minWidth: section.minWidth)
-    }
-
-    private func columns(minWidth: CGFloat) -> Int {
-        max(1, Int((width + Self.spacing) / (minWidth + Self.spacing)))
+        max(1, Int((width + Self.spacing) / (section.minWidth + Self.spacing)))
     }
 
     func rows() -> [[Target]] {
@@ -271,10 +266,8 @@ final class ButtonMappingEditor: Identifiable {
         stride(from: 0, to: targets.count, by: columns).map { Array(targets[$0..<min($0 + columns, targets.count)]) }
     }
 
-    /// The focused target, or the default when the stored one is not on screen.
-    var focus: Target? {
-        let rows = rows()
-        let fallback: Target = if confirmingDelete {
+    private var defaultTarget: Target {
+        if confirmingDelete {
             .cancelDelete
         } else if let picking {
             .action(mapping.action(for: picking))
@@ -283,25 +276,20 @@ final class ButtonMappingEditor: Identifiable {
         } else {
             .input(ControlInput.allCases[0])
         }
-        for candidate in [target, fallback] {
-            if let candidate, rows.contains(where: { $0.contains(candidate) }) { return candidate }
-        }
-        return rows.first?.first
     }
 
-    func isFocused(_ candidate: Target) -> Bool { showsFocus && focus == candidate }
+    /// The focused target, or the default when the stored one is not on screen.
+    var focus: Target? { ring.current(in: rows(), default: defaultTarget) }
+
+    func isFocused(_ candidate: Target) -> Bool { ring.isFocused(candidate, in: rows(), default: defaultTarget) }
 
     /// Directions move focus, confirm activates it, and cancel steps back to the layout list. Returns false for buttons it
     /// does not use, so the caller can close the editor on cancel from the layout list.
     func handle(_ button: VirtualButton) -> Bool {
+        if ring.move(button, in: rows(), default: defaultTarget) { return true }
         switch button {
-        case .up, .down, .left, .right:
-            // The first press only reveals the ring where focus already is.
-            if showsFocus { move(button) }
-            showsFocus = true
-            return true
         case .confirm:
-            showsFocus = true
+            ring.showsFocus = true
             if let focus { activate(focus) }
             return true
         case .cancel:
@@ -318,7 +306,7 @@ final class ButtonMappingEditor: Identifiable {
             }
             return true
         case .pageUp, .pageDown:
-            showsFocus = true
+            ring.showsFocus = true
             jumpGroup(by: button == .pageUp ? -1 : 1)
             return true
         default:
@@ -331,23 +319,22 @@ final class ButtonMappingEditor: Identifiable {
         let groups = groups()
         guard let focus, let index = groups.firstIndex(where: { $0.contains { $0.contains(focus) } }) else { return }
         let next = min(max(0, index + step), groups.count - 1)
-        target = groups[next].first?.first
+        ring.target = groups[next].first?.first
     }
 
     /// Touch and pointer: activate without showing the ring.
     func select(_ candidate: Target) {
-        target = candidate
-        showsFocus = false
+        ring.select(candidate)
         activate(candidate)
     }
 
     func closePicker() {
-        target = picking.map(Target.input)
+        ring.target = picking.map(Target.input)
         picking = nil
     }
 
     func stopEditing() {
-        target = editing.map(Target.edit)
+        ring.target = editing.map(Target.edit)
         editing = nil
     }
 
@@ -360,18 +347,6 @@ final class ButtonMappingEditor: Identifiable {
             onDone(typed)
         } onClose: { [weak self] in
             self?.keyboard = nil
-        }
-    }
-
-    private func move(_ button: VirtualButton) {
-        let rows = rows()
-        guard let focus, let r = rows.firstIndex(where: { $0.contains(focus) }), let c = rows[r].firstIndex(of: focus) else { return }
-        switch button {
-        case .up where r > 0: target = rows[r - 1][min(c, rows[r - 1].count - 1)]
-        case .down where r < rows.count - 1: target = rows[r + 1][min(c, rows[r + 1].count - 1)]
-        case .left: target = rows[r][max(0, c - 1)]
-        case .right: target = rows[r][min(rows[r].count - 1, c + 1)]
-        default: target = focus
         }
     }
 
@@ -388,28 +363,28 @@ final class ButtonMappingEditor: Identifiable {
         switch candidate {
         case let .input(input):
             picking = input
-            target = nil
+            ring.target = nil
         case .layouts:
             listsLayouts.toggle()
             // Opening moves to the layout the game shows, or the first one when its buttons match none.
             let shown = currentLayout ?? allLayouts.first
-            target = listsLayouts ? shown.map { Target.apply($0.id) } : .layouts
+            ring.target = listsLayouts ? shown.map { Target.apply($0.id) } : .layouts
         case let .apply(id):
             if let layout = layouts.layout(id, for: game, in: library) { save(layout.mapping) }
             listsLayouts = false
-            target = .layouts
+            ring.target = .layouts
         case .saveNew:
             let mapping = gameMapping
             guard currentLayout == nil else { return }
             openKeyboard(title: "Layout name", text: "") { [weak self] name in
                 guard let self, layouts.add(name: name, mapping: mapping) != nil else { return }
-                target = .layouts
+                ring.target = .layouts
             }
         case .reset:
             save(defaultLayout)
         case let .edit(id):
             editing = id
-            target = nil
+            ring.target = nil
         case .rename:
             guard let editedLayout else { return }
             openKeyboard(title: "Layout name", text: editedLayout.name) { [weak self] name in
@@ -417,15 +392,15 @@ final class ButtonMappingEditor: Identifiable {
             }
         case .delete:
             confirmingDelete = true
-            target = nil
+            ring.target = nil
         case .confirmDelete:
             if let editing { layouts.delete(editing) }
             confirmingDelete = false
             editing = nil
-            target = nil
+            ring.target = nil
         case .cancelDelete:
             confirmingDelete = false
-            target = .delete
+            ring.target = .delete
         case let .stick(stick):
             var mapping = mapping
             mapping.setStick(stick, movesPointer: !mapping.movesPointer(stick))
@@ -570,8 +545,7 @@ struct ButtonMappingSheet: View {
 
     /// The layout the game shows, or Custom, which opens and closes the list of layouts.
     private func layoutChooser(_ current: ControllerLayout?) -> some View {
-        let target = ButtonMappingEditor.Target.layouts
-        return Button { editor.select(target) } label: {
+        rowButton(.layouts) {
             HStack(spacing: 14) {
                 Image(systemName: current?.id.systemImage ?? "slider.horizontal.3").frame(width: 26)
                 Text(current?.name ?? "Custom").font(.system(size: 16, weight: .semibold)).lineLimit(1)
@@ -579,37 +553,22 @@ struct ButtonMappingSheet: View {
                 Text(editor.listsLayouts ? "Close" : "Change").foregroundStyle(Theme.secondaryText)
                 Image(systemName: editor.listsLayouts ? "chevron.up" : "chevron.down").foregroundStyle(Theme.secondaryText)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowFill(target), in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay { rowStroke(target) }
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
         .accessibilityValue(current?.name ?? "Custom")
-        .id(target)
     }
 
     /// A layout to pick, with an Edit button when it is one the player saved.
     private func layoutRow(_ layout: ControllerLayout, current: Bool) -> some View {
-        let target = ButtonMappingEditor.Target.apply(layout.id)
-        return HStack(spacing: ButtonMappingEditor.spacing) {
-            Button { editor.select(target) } label: {
+        HStack(spacing: ButtonMappingEditor.spacing) {
+            rowButton(.apply(layout.id)) {
                 HStack(spacing: 14) {
                     Image(systemName: layout.id.systemImage).frame(width: 26)
                     Text(layout.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     Spacer()
                     if current { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(rowFill(target), in: .rect(cornerRadius: 14, style: .continuous))
-                .overlay { rowStroke(target) }
-                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
             .accessibilityAddTraits(current ? .isSelected : [])
-            .id(target)
             if case .saved = layout.id {
                 let edit = ButtonMappingEditor.Target.edit(layout.id)
                 Button("Edit") { editor.select(edit) }
@@ -665,7 +624,7 @@ struct ButtonMappingSheet: View {
         return start + " Picking a layout copies its buttons into this game, and changing a button changes only this game until you save it as a new layout. Home on a controller, the house button on the touch gamepad, and the backtick key always open the VNDegen menu. The library and the VNDegen menu keep their own navigation, so a change here never stops a controller from working them. LB and RB jump between groups."
     }
 
-    static func startingLayoutNote(_ defaultLayout: ButtonMapping, in layouts: [ControllerLayout] = ControllerLayout.builtIns) -> String {
+    static func startingLayoutNote(_ defaultLayout: ButtonMapping, in layouts: [ControllerLayout]) -> String {
         switch layouts.first(where: { $0.mapping == defaultLayout })?.id {
         case .engine:
             "This game's engine reads no gamepad and reads on with a click, so its games start with Visual novel with A as a left click, which reads on and presses the button under the pointer. B right clicks, X holds Control, Y and Menu press Escape, LB turns the wheel up and RB down, the D-pad and left stick are the arrows, the right stick moves the pointer, RT and R3 click, and LT right clicks. Visual novel itself has A press Return."
@@ -686,7 +645,7 @@ struct ButtonMappingSheet: View {
     /// stick, and says which it would become.
     private func row(_ target: ButtonMappingEditor.Target, name: String, action: String, controllersOnly: Bool,
                      suggested: String? = nil, changed: Bool = false, detail: String? = nil) -> some View {
-        Button { editor.select(target) } label: {
+        rowButton(target) {
             HStack(spacing: 14) {
                 // One width for every button, so the actions line up.
                 Text(name)
@@ -715,14 +674,7 @@ struct ButtonMappingSheet: View {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.tertiaryText)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowFill(target), in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay { rowStroke(target) }
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .id(target)
     }
 
     private func picker(for input: ControlInput) -> some View {
@@ -776,13 +728,20 @@ struct ButtonMappingSheet: View {
         .id(target)
     }
 
-    private func rowFill(_ target: ButtonMappingEditor.Target) -> Color {
-        editor.isFocused(target) ? .white.opacity(0.16) : Theme.surface
-    }
-
-    private func rowStroke(_ target: ButtonMappingEditor.Target) -> some View {
+    private func rowButton(_ target: ButtonMappingEditor.Target, @ViewBuilder label: () -> some View) -> some View {
         let focused = editor.isFocused(target)
-        return RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(focused ? .white : Theme.stroke, lineWidth: focused ? 2 : 1)
+        return Button { editor.select(target) } label: {
+            label()
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(focused ? Color.white.opacity(0.16) : Theme.surface, in: .rect(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(focused ? .white : Theme.stroke, lineWidth: focused ? 2 : 1)
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .id(target)
     }
 }

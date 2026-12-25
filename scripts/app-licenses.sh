@@ -5,14 +5,13 @@
 #   scripts/app-licenses.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/lib/licenses.sh
 kit=Packages/VNDegenKit
 if grep -n -E '\.package\(|^ +url:' "$kit/Package.swift" project.yml; then
   echo "add the license of the Swift package above to scripts/app-licenses.sh" >&2
   exit 1
 fi
-out=build/app/licenses
-part="$out.part.$$"
-rm -rf "$part" && mkdir -p "$part"
+license_stage build/app/licenses
 # The rest of the bundled code is VNDegen's: the JavaScript shims and the Ren'Py launcher.
 cp "$kit/Sources/WebRuntime/vorbis.wasm.LICENSE" "$part/Ogg Vorbis decoder (libvorbis, libogg).txt"
 cp "$kit/Sources/ArchiveImport/CArchive/LICENSE-zlib.txt" "$part/zlib (Deflate64 decoder).txt"
@@ -50,8 +49,4 @@ cp "$kit/Sources/CAGE/third_party/LICENSE-dr_libs.txt" "$part/dr_wav (Eushully A
 cp "$kit/Sources/CSmileGame/third_party/LICENSE-stb.txt" "$part/stb_image, stb_truetype and stb_vorbis (Smile Game Builder images, text and Ogg).txt"
 cp "$kit/Sources/CSmileGame/third_party/LICENSE-ufbx.txt" "$part/ufbx (Smile Game Builder models).txt"
 cp "$kit/Sources/CSystemAoi/third_party/LICENSE-stb.txt" "$part/stb_truetype and stb_vorbis (SystemAoi text and Ogg).txt"
-if diff -rq "$part" "$out" >/dev/null 2>&1; then
-  rm -rf "$part"
-else
-  rm -rf "$out" && mv "$part" "$out"
-fi
+license_publish

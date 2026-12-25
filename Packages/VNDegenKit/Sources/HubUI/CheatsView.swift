@@ -546,7 +546,7 @@ struct CheatsView: View {
             searchField
             ForEach(page.shownItems) { item in
                 HStack(spacing: 6) {
-                    row(target: .item(item.id, count: 1), action: { page.select(.item(item.id, count: 1)) }) {
+                    row(target: .item(item.id, count: 1)) {
                         Text(item.name).lineLimit(1)
                         Spacer(minLength: 8)
                         Text("\(item.owned)").monospacedDigit().opacity(0.7)
@@ -578,7 +578,7 @@ struct CheatsView: View {
                 caption("Variables that held \(found.value.formatted())")
             }
             ForEach(page.shownVariables) { variable in
-                row(target: .variable(variable.id), action: { page.select(.variable(variable.id)) }) {
+                row(target: .variable(variable.id)) {
                     number(variable.id)
                     Text(variable.name).lineLimit(1)
                     Spacer(minLength: 8)
@@ -596,7 +596,7 @@ struct CheatsView: View {
             note(Self.undoNote)
             searchField
             ForEach(page.shownSwitches) { toggle in
-                row(target: .toggle(toggle.id), action: { page.select(.toggle(toggle.id)) }) {
+                row(target: .toggle(toggle.id)) {
                     number(toggle.id)
                     Text(toggle.name).lineLimit(1)
                     Spacer(minLength: 8)
@@ -667,7 +667,7 @@ struct CheatsView: View {
     }
 
     private func button(_ title: String, systemImage: String? = nil, target: CheatsPage.Target) -> some View {
-        row(target: target, action: { page.select(target) }) {
+        row(target: target) {
             Spacer(minLength: 0)
             if let systemImage { Image(systemName: systemImage) }
             Text(title).lineLimit(1)
@@ -676,7 +676,7 @@ struct CheatsView: View {
     }
 
     private func toggle(_ title: String, on: Bool, target: CheatsPage.Target) -> some View {
-        row(target: target, action: { page.select(target) }) {
+        row(target: target) {
             Text(title)
             Spacer(minLength: 8)
             Image(systemName: on ? "checkmark.circle.fill" : "circle")
@@ -718,10 +718,9 @@ struct CheatsView: View {
         .onHover { if $0 { page.hover(target) } }
     }
 
-    private func row(target: CheatsPage.Target, action: @escaping () -> Void,
-                     @ViewBuilder label: () -> some View) -> some View {
+    private func row(target: CheatsPage.Target, @ViewBuilder label: () -> some View) -> some View {
         let focused = showsFocus && page.isFocused(target)
-        return Button(action: action) {
+        return Button { page.select(target) } label: {
             HStack(spacing: 10) { label() }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(focused ? .black : .white)

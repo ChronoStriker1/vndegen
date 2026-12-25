@@ -65,7 +65,7 @@ private func temporaryGame() throws -> URL {
     #expect(GameFolder.byteRange(header: "bytes=0-1", size: 0) == .full)
 }
 
-private func text(of response: FileResponse) async throws -> String {
+func text(_ response: FileResponse) async throws -> String {
     var body = Data()
     try await response.body?.stream { body.append($0); return true }
     return String(decoding: body, as: UTF8.self)
@@ -81,12 +81,12 @@ private func text(of response: FileResponse) async throws -> String {
     #expect(whole.headers["Content-Type"] == "text/javascript")
     #expect(whole.headers["Content-Length"] == "10")
     #expect(whole.headers["Accept-Ranges"] == "bytes")
-    #expect(try await text(of: whole) == "0123456789")
+    #expect(try await text(whole) == "0123456789")
 
     let part = folder.serve(path: "/js/main.js", range: "bytes=2-4")
     #expect(part.status == 206)
     #expect(part.headers["Content-Range"] == "bytes 2-4/10")
-    #expect(try await text(of: part) == "234")
+    #expect(try await text(part) == "234")
 
     let head = folder.serve(path: "/js/main.js", method: "HEAD")
     #expect(head.status == 200 && head.body == nil && head.headers["Content-Length"] == "10")
@@ -152,7 +152,7 @@ private func text(of response: FileResponse) async throws -> String {
     #expect(try String(contentsOf: outside.appendingPathComponent("secret.txt"), encoding: .utf8) == "secret")
 
     // A symlink that stays inside the game folder still works.
-    #expect(try await text(of: folder.serve(path: "/scripts/main.js")) == "0123456789")
+    #expect(try await text(folder.serve(path: "/scripts/main.js")) == "0123456789")
 }
 
 /// Exercises the lookup only on a case-sensitive volume, such as `VNDEGEN_TEST_DIR` on a case-sensitive APFS disk image.
@@ -167,7 +167,7 @@ private func text(of response: FileResponse) async throws -> String {
     let folder = GameFolder(root: root, webRoot: "")
     let bridge = NodeBridge(folder: folder)
 
-    #expect(try await text(of: folder.serve(path: "/IMG/pictures/actor1.PNG")) == "png")
+    #expect(try await text(folder.serve(path: "/IMG/pictures/actor1.PNG")) == "png")
     #expect(bridge.handle(.exists(path: "/game/img/pictures/ACTOR1.png")) == .value(.bool(true)))
     #expect(bridge.handle(.readFile(path: "/game/Img/Pictures/actor1.png", text: true)) == .value(.string("png")))
     #expect(bridge.handle(.writeFile(path: "/game/save/file1.rmmzsave", data: "s", text: true)) == .value(.null))
@@ -199,14 +199,14 @@ private func text(of response: FileResponse) async throws -> String {
 
     let clip = folder.serve(path: "/movies/Bath\\Clip.mp4")
     #expect(clip.headers["Content-Type"] == "video/mp4")
-    #expect(try await text(of: clip) == "clip")
-    #expect(try await text(of: folder.serve(path: "/MOVIES\\bath\\clip.MP4")) == "clip")
+    #expect(try await text(clip) == "clip")
+    #expect(try await text(folder.serve(path: "/MOVIES\\bath\\clip.MP4")) == "clip")
     #expect(folder.read(servedPath: "/movies\\Bath\\Clip.mp4", limit: 4) == Data("clip".utf8))
 
     // A backslash climbs no further than a slash does.
     #expect(folder.serve(path: "/movies\\..\\..\\..\\etc\\hosts").status == 404)
     #expect(folder.serve(path: "/__app\\..\\js\\main.js").status == 404)
-    #expect(try await text(of: folder.serve(path: "/movies\\..\\js\\main.js")) == "0123456789")
+    #expect(try await text(folder.serve(path: "/movies\\..\\js\\main.js")) == "0123456789")
 }
 
 @Test func requestsNeverClimbAboveTheWebRoot() async throws {
@@ -225,8 +225,8 @@ private func text(of response: FileResponse) async throws -> String {
     #expect(GameFolder.confine(servedPath: "/..\\secret.txt") == nil)
     #expect(GameFolder.confine(servedPath: "/js/../../www/index.html") == nil)
 
-    #expect(try await text(of: folder.serve(path: "/js/../index.html")) == "page")
-    #expect(try await text(of: folder.serve(path: "/js\\..\\js\\core.js")) == "core")
+    #expect(try await text(folder.serve(path: "/js/../index.html")) == "page")
+    #expect(try await text(folder.serve(path: "/js\\..\\js\\core.js")) == "core")
     for path in ["/../secret.txt", "/..\\secret.txt", "/js/../../secret.txt", "/js\\..\\..\\secret.txt", "/../www/index.html",
                  "/..\\www\\index.html", "/../js/main.js", "/./../index.html"] {
         #expect(folder.resolve(servedPath: path) == nil, "\(path)")
@@ -249,20 +249,20 @@ private func text(of response: FileResponse) async throws -> String {
     folder.embedded = ["/Game.exe": FileSlice(offset: 6, length: 9)]
 
     // The longest mount wins, and a mount never reads from the game.
-    #expect(try await text(of: folder.serve(path: "/__app/index.html")) == "<html></html>")
-    #expect(try await text(of: folder.serve(path: "/__app/js/player.js")) == "player")
+    #expect(try await text(folder.serve(path: "/__app/index.html")) == "<html></html>")
+    #expect(try await text(folder.serve(path: "/__app/js/player.js")) == "player")
     #expect(folder.serve(path: "/__app/../js/main.js").status == 404)
     #expect(folder.serve(path: "/__app/js/main.js").status == 200)
-    #expect(try await text(of: folder.serve(path: "/__app/js/main.js")) == "0123456789")
-    #expect(try await text(of: folder.serve(path: "/js/main.js")) == "0123456789")
+    #expect(try await text(folder.serve(path: "/__app/js/main.js")) == "0123456789")
+    #expect(try await text(folder.serve(path: "/js/main.js")) == "0123456789")
 
     let movie = folder.serve(path: "/Game.exe")
     #expect(movie.headers["Content-Length"] == "9")
-    #expect(try await text(of: movie) == "FWS-movie")
-    #expect(try await text(of: folder.serve(path: "/Game.exe", range: "bytes=4-")) == "movie")
+    #expect(try await text(movie) == "FWS-movie")
+    #expect(try await text(folder.serve(path: "/Game.exe", range: "bytes=4-")) == "movie")
     #expect(folder.read(servedPath: "/Game.exe", limit: 3) == Data("FWS".utf8))
     // A request in another case gets the movie too, never the whole executable.
-    #expect(try await text(of: folder.serve(path: "/game.EXE")) == "FWS-movie")
+    #expect(try await text(folder.serve(path: "/game.EXE")) == "FWS-movie")
 
     // A slice past the end of the file serves nothing.
     folder.embedded = ["/Game.exe": FileSlice(offset: 6, length: 100)]

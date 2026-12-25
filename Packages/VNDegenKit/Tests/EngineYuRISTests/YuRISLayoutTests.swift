@@ -1,35 +1,34 @@
 import Foundation
+import TestSupport
 import Testing
 import VNCore
 @testable import EngineYuRIS
 
 @Suite struct YuRISLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsArchivesInPac() {
-        let layout = YuRISLayout(probe(["yscfg.dat", "pac", "pac/bn.ypf", "pac/cg.ypf", "game.exe"]))
+        let layout = YuRISLayout(FolderProbe(["yscfg.dat", "pac", "pac/bn.ypf", "pac/cg.ypf", "game.exe"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "pac/bn.ypf")
     }
 
     @Test func findsArchivesBesideTheConfigOneFolderDown() {
-        let layout = YuRISLayout(probe(["Game", "Game/YSCFG.DAT", "Game/ysbin.ypf", "Game/bgm.ypf"]))
+        let layout = YuRISLayout(FolderProbe(["Game", "Game/YSCFG.DAT", "Game/ysbin.ypf", "Game/bgm.ypf"]))
         #expect(layout?.root == "Game")
         #expect(layout?.evidence == "Game/bgm.ypf")
     }
 
     @Test func findsTheScriptArchiveWithoutAConfig() {
-        let layout = YuRISLayout(probe(["09 Game", "09 Game/ysbin.ypf", "09 Game/cg.ypf", "09 Game/game.exe"]))
+        let layout = YuRISLayout(FolderProbe(["09 Game", "09 Game/ysbin.ypf", "09 Game/cg.ypf", "09 Game/game.exe"]))
         #expect(layout?.root == "09 Game")
         #expect(layout?.evidence == "09 Game/ysbin.ypf")
-        #expect(YuRISLayout(probe(["pac/YSBIN.YPF", "pac/cg.ypf"]))?.root == "")
-        #expect(YuRISLayout(probe(["a/b/c/ysbin.ypf"])) == nil)
+        #expect(YuRISLayout(FolderProbe(["pac/YSBIN.YPF", "pac/cg.ypf"]))?.root == "")
+        #expect(YuRISLayout(FolderProbe(["a/b/c/ysbin.ypf"])) == nil)
     }
 
     @Test func wantsTheConfigAndAnArchive() {
-        #expect(YuRISLayout(probe(["yscfg.dat", "data.pak"])) == nil)
-        #expect(YuRISLayout(probe(["pac/bn.ypf"])) == nil)
-        #expect(YuRISLayout(probe(["yscfg.dat", "pac/deep/bn.ypf"])) == nil)
+        #expect(YuRISLayout(FolderProbe(["yscfg.dat", "data.pak"])) == nil)
+        #expect(YuRISLayout(FolderProbe(["pac/bn.ypf"])) == nil)
+        #expect(YuRISLayout(FolderProbe(["yscfg.dat", "pac/deep/bn.ypf"])) == nil)
     }
 
     @Test func findsArchivesInPacBelowTheListing() throws {

@@ -1,6 +1,5 @@
 import Foundation
 import Synchronization
-import TestSupport
 import Testing
 import VNCore
 @testable import GameInput
@@ -48,13 +47,6 @@ private func prepared(_ layouts: LayoutLibrary, _ library: LibraryStore, _ names
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(names.allSatisfy { layouts.suggestions[GameID($0)]?.version == version })
-}
-
-private func makePaths() throws -> LibraryPaths {
-    let root = TestFolders.root.appending(path: "vndegen-suggested-\(UUID().uuidString)")
-    let paths = LibraryPaths(gamesRoot: root.appending(path: "Games"), support: root.appending(path: "Support"))
-    try FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
-    return paths
 }
 
 @Test @MainActor func aSuggestionBecomesTheStartingLayoutAndNeverTouchesAPlayersButtons() async throws {

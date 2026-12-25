@@ -76,32 +76,24 @@ private let page = """
     </script></body></html>
     """
 
+private let restoreJS = """
+    const restore = async () => {
+        const lose = gl.getExtension('WEBGL_lose_context');
+        const restored = new Promise((resolve) => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
+        lose.loseContext();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        lose.restoreContext();
+        await restored;
+    };
+    """
+
 @Test @MainActor func aRestoredContextReuploadsTilesetsAndRemakesEffekseer() async throws {
-    let source = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../Sources/EngineRPGMaker/Resources/rpgmaker.js").standardized
-    let configuration = WKWebViewConfiguration()
-    for script in ["window.__vndegen = {};", try String(contentsOf: source, encoding: .utf8)] {
-        configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
-    let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-    webView.loadHTMLString(page, baseURL: nil)
-    let deadline = ContinuousClock.now + .seconds(20)
-    while try await webView.evaluateJavaScript("document.readyState === 'complete' && !!window.Graphics") as? Bool != true {
-        guard ContinuousClock.now < deadline else { throw CancellationError() }
-        try await Task.sleep(for: .milliseconds(50))
-    }
+    let webView = try await rpgMakerPage(html: page, ready: "!!window.Graphics")
     let result = try await webView.callAsyncJavaScript("""
         // The engine's scripts finish loading, which is when rpgmaker.js wraps what they define.
         document.dispatchEvent(new Event('load'));
         Graphics._createEffekseerContext();
-        const restore = async () => {
-            const lose = gl.getExtension('WEBGL_lose_context');
-            const restored = new Promise((resolve) => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
-            lose.loseContext();
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            lose.restoreContext();
-            await restored;
-        };
+        \(restoreJS)
         const layer = new Tilemap.Layer();
         layer._needsTexturesUpdate = true;
         layer.render();
@@ -205,28 +197,9 @@ private let mvPage = """
     """
 
 @Test @MainActor func aRestoredPixi4ContextRenewsWhatItKeptFromTheLostOne() async throws {
-    let source = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../Sources/EngineRPGMaker/Resources/rpgmaker.js").standardized
-    let configuration = WKWebViewConfiguration()
-    for script in ["window.__vndegen = {};", try String(contentsOf: source, encoding: .utf8)] {
-        configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
-    let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-    webView.loadHTMLString(mvPage, baseURL: nil)
-    let deadline = ContinuousClock.now + .seconds(20)
-    while try await webView.evaluateJavaScript("document.readyState === 'complete' && !!window.Graphics") as? Bool != true {
-        guard ContinuousClock.now < deadline else { throw CancellationError() }
-        try await Task.sleep(for: .milliseconds(50))
-    }
+    let webView = try await rpgMakerPage(html: mvPage, ready: "!!window.Graphics")
     let result = try await webView.callAsyncJavaScript("""
-        const restore = async () => {
-            const lose = gl.getExtension('WEBGL_lose_context');
-            const restored = new Promise((resolve) => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
-            lose.loseContext();
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            lose.restoreContext();
-            await restored;
-        };
+        \(restoreJS)
         const quad = renderer.filterManager.quad;
         await restore();
         const first = {

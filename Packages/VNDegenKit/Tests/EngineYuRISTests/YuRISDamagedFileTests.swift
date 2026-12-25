@@ -45,16 +45,6 @@ import TestSupport
         return Data(bytes([head, entry(offset: UInt64(dirSize)), payload]))
     }
 
-    static func game(_ files: [String: Data]) throws -> URL {
-        let root = TestFolders.root.appending(path: "yuris-damaged-\(UUID().uuidString)")
-        for (path, data) in files {
-            let url = root.appending(path: path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        return root
-    }
-
     static func open(_ root: URL) -> (opened: Bool, error: String) {
         let save = root.appending(path: "save")
         var err = [CChar](repeating: 0, count: 512)
@@ -72,7 +62,7 @@ import TestSupport
     @Test func refusesAnArchiveEntryLargerThanTheArchive() throws {
         let payload = [UInt8](repeating: 0x41, count: 4096)
         for csize: UInt32 in [0xFFFF_FFFF, 0xFFFF_F000, 4097] {
-            let root = try Self.game(["ysbin.ypf": Self.archive(name: "ysbin/ysc.ybn", size: csize, csize: csize, payload: payload)])
+            let root = try TestFolders.folder(["ysbin.ypf": Self.archive(name: "ysbin/ysc.ybn", size: csize, csize: csize, payload: payload)])
             let result = Self.open(root)
             #expect(!result.opened)
             #expect(result.error.contains("ysc.ybn"))
@@ -80,7 +70,7 @@ import TestSupport
     }
 
     @Test func refusesAPackedEntryThatClaimsMoreThanZlibCanExpand() throws {
-        let root = try Self.game(["ysbin.ypf": Self.archive(name: "ysbin/ysc.ybn", size: 0xFFFF_FFF0, csize: 16, packed: true, payload: [UInt8](repeating: 0x78, count: 16))])
+        let root = try TestFolders.folder(["ysbin.ypf": Self.archive(name: "ysbin/ysc.ybn", size: 0xFFFF_FFF0, csize: 16, packed: true, payload: [UInt8](repeating: 0x78, count: 16))])
         let result = Self.open(root)
         #expect(!result.opened)
         #expect(result.error.contains("ysc.ybn"))
@@ -104,7 +94,7 @@ import TestSupport
             (Self.project(scriptCount: 0x4000_0001), "system_start.yst"),
         ]
         for (files, file) in cases {
-            let result = Self.open(try Self.game(files))
+            let result = Self.open(try TestFolders.folder(files))
             #expect(!result.opened)
             #expect(result.error.contains(file))
         }

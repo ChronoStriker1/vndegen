@@ -16,8 +16,8 @@ private struct KeyboardEngine: EnginePlugin {
     var defaultControls: ControlLayout { .keyboardAndMouse }
 }
 
-private func makePaths() throws -> LibraryPaths {
-    let root = TestFolders.root.appending(path: "vndegen-layouts-\(UUID().uuidString)")
+func makePaths(_ prefix: String = "vndegen-layouts") throws -> LibraryPaths {
+    let root = TestFolders.root.appending(path: "\(prefix)-\(UUID().uuidString)")
     let paths = LibraryPaths(gamesRoot: root.appending(path: "Games"), support: root.appending(path: "Support"))
     try FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
     return paths

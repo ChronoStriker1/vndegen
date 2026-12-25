@@ -29,7 +29,7 @@ Everything ran on the Mac mini (Apple M4, macOS 27.0.1, Xcode 27.1). The Mac min
 | Same iOS host app with Test Game 30 (7.4.2) in `Documents/Games` | Main menu, Start by tap, story advancing by tap, layout correct | `ios-sim-game30-*.png` |
 | `EngineRenPy` package tests | 7 tests pass | `scripts/build.sh test` |
 
-The macOS screenshots come from inside Ren'Py (`renpy.screenshot`), driven by a probe script copied into scratch copies of the games, because `screencapture` over SSH lacks the Screen Recording permission. The probe is `docs/renpy-spike/zz_vndegen_probe.rpy`. It is never put into a user's library.
+The macOS screenshots come from inside Ren'Py (`renpy.screenshot`), driven by a probe script copied into scratch copies of the games, because `screencapture` over SSH lacks the Screen Recording permission. It is never put into a user's library.
 
 ## How a distributed Ren'Py game is laid out
 
@@ -65,7 +65,7 @@ The user's library has 28 Ren'Py 8 games and 16 Ren'Py 7 or older games.
 
 So VNDegen needs a small, growing set of compatibility patches in its bundled runtimes. Because VNDegen owns the runtime, these patches never touch the user's game folder.
 
-**The library's Ren'Py 7 games on both runtimes.** 14 of the 16 Ren'Py 7 and older games were copied from the NAS for this test, plus the two test games already there. Four of the 14 are RAR archives that neither `bsdtar` nor Homebrew's 7-Zip could unpack ("Unsupported Method"), though their SHA-1 matched the NAS. So 12 games were tested: Test Game 50, Test Game 20, and two more were skipped. `docs/renpy-spike/spread-test.sh` booted each one on the patched 7.8.7 engine and on 8.5.3 with the probe script. A run counts as booting when Ren'Py raised no exception for 30 seconds and the 29-second screenshot shows the game's first interactive screen. That screen is a language picker, a disclaimer, a title screen, or, for Test Game 57, the story. This test shows that a game boots, not that it plays through to the end.
+**The library's Ren'Py 7 games on both runtimes.** 14 of the 16 Ren'Py 7 and older games were copied from the NAS for this test, plus the two test games already there. Four of the 14 are RAR archives that neither `bsdtar` nor Homebrew's 7-Zip could unpack ("Unsupported Method"), though their SHA-1 matched the NAS. So 12 games were tested: Test Game 50, Test Game 20, and two more were skipped. A spike script (now replaced by `scripts/renpy-compat.sh`) booted each one on the patched 7.8.7 engine and on 8.5.3 with the probe script. A run counts as booting when Ren'Py raised no exception for 30 seconds and the 29-second screenshot shows the game's first interactive screen. That screen is a language picker, a disclaimer, a title screen, or, for Test Game 57, the story. This test shows that a game boots, not that it plays through to the end.
 
 | Game | Own version | Patched 7.8.7 | 8.5.3 |
 |---|---|---|---|
@@ -208,7 +208,7 @@ Each unit ends in a check on the real app. The estimates are rough guesses.
 1. **Bundle the macOS runtimes.** Copy them into the app with an XcodeGen build phase, sign `librenpython.dylib`, and keep `scripts/renpy-runtime.sh` as the fetch step. About 1 day.
 2. **`zz_vndegen.rpy` hook.** Backtick and Home open a VNDegen menu (resume, quit to library), quit reports back, and saves go to the per-game folder. Shared by both platforms. About 2 days.
 3. **macOS window integration.** Full screen or hub-sized window, activation, and hiding the hub while the game runs. About 1 day.
-4. **Compatibility patches and a regression run.** Turn `docs/renpy-spike/spread-test.sh` into a committed script that boots every Ren'Py game in a folder and reports failures, then patch the common ones, such as the `six` import hook for Python 3.12. 2 to 4 days, then ongoing.
+4. **Compatibility patches and a regression run.** Replace the spike script with `scripts/renpy-compat.sh` to boot every Ren'Py game in a folder and report failures, then patch the common ones, such as the `six` import hook for Python 3.12. 2 to 4 days, then ongoing.
 5. **iOS runtime link.** Add renios's static libraries and MetalANGLE to the VNDegen target (as an xcframework or a binary target), plus `base/` (engine `.pyc` and stdlib, 26 MB) as a resource. About 2 days.
 6. **iOS in-process session.** C entry point with `SDL_SetMainReady`, one Python initialization, launching a game, returning to the hub on quit, and the reload path for the next game. 3 to 5 days, and the riskiest unit.
 7. **SDL2 scene and orientation fix on iOS.** Attach SDL's window to VNDegen's scene, and fix the portrait resize after the keyboard opens. Orientation follows the hub's per-game setting. 2 to 3 days.

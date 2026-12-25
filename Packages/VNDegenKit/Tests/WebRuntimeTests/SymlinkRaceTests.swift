@@ -39,9 +39,7 @@ private struct SwapFixture {
     #expect(response.status == 200)
     try fixture.swap()
 
-    var body = Data()
-    try await response.body?.stream { body.append($0); return true }
-    #expect(String(decoding: body, as: UTF8.self) == "inside")
+    #expect(try await text(response) == "inside")
 }
 
 @Test func anOpenAfterTheSwapIsRefused() throws {

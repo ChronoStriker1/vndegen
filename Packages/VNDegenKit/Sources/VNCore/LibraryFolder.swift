@@ -43,18 +43,12 @@ public struct LibraryFolder: Identifiable, Codable, Hashable, Sendable {
 nonisolated enum FolderAccess {
     /// A bookmark for `url`. On iPhone and iPad, call it while `url`'s security scope is open.
     static func bookmark(for url: URL) throws -> Data {
-        #if canImport(Darwin)
         try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
-        #else
-        // Linux, where the package tests run, has no bookmarks. The path stands in for one.
-        Data(url.path.utf8)
-        #endif
     }
 
     /// Where `bookmark` points now, and whether it is stale and should be made again. Never asks the player to mount a
     /// volume, so a share that's offline fails rather than prompting.
     static func resolve(_ bookmark: Data) throws -> (url: URL, stale: Bool) {
-        #if canImport(Darwin)
         var stale = false
         #if os(macOS)
         let options: URL.BookmarkResolutionOptions = [.withoutUI, .withoutMounting]
@@ -63,19 +57,12 @@ nonisolated enum FolderAccess {
         #endif
         let url = try URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
         return (url, stale)
-        #else
-        return (URL(fileURLWithPath: String(decoding: bookmark, as: UTF8.self), isDirectory: true), false)
-        #endif
     }
 
     /// Opens `url`'s security scope. True when this call opened one, which `stop` must close. A folder the Mac app
     /// reaches by path, as the app isn't sandboxed, has no scope to open.
     static func start(_ url: URL) -> Bool {
-        #if canImport(Darwin)
         url.startAccessingSecurityScopedResource()
-        #else
-        false
-        #endif
     }
 
     static func stop(_ url: URL) {

@@ -94,8 +94,7 @@ nonisolated public final class PCMAudioOutput: @unchecked Sendable {
         queue.sync {
             guard state != .stopped else { return }
             state = .playing
-            guard !engine.isRunning else { return }
-            try? engine.start()
+            restartIfPlaying()
         }
     }
 

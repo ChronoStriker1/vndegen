@@ -1,30 +1,46 @@
 import CoreGraphics
 import VNCore
 
-/// Input for the System 3 runtime, in vns3.h's terms: Windows virtual-key codes and mouse buttons. Points are
-/// normalized over the frame.
-nonisolated enum System3Input: Equatable, Sendable {
+/// Input for Windows-style native runtimes: Windows virtual-key codes and mouse buttons. Points are normalized over
+/// the frame.
+nonisolated public enum WindowsInput: Equatable, Sendable {
     case key(Int32, down: Bool)
     case mouseButton(Int32, down: Bool)
     case mouseMove(CGPoint)
     case wheel(Int)
 }
 
+nonisolated public enum WindowsNavigationKeys: Sendable {
+    case none
+    case pageOnly
+    case full
+}
+
 /// Turns VNDegen's controller events and the session view's own keyboard into runtime input. Several buttons can hold
 /// the same key, so a key goes down with the first press and up with the last release.
-nonisolated struct System3InputRouter {
-    static let pointsPerNotch = 40.0
+nonisolated public struct WindowsInputRouter {
+    public static let pointsPerNotch = 40.0
+    public static let mouseLeft: Int32 = 1
+    public static let mouseRight: Int32 = 2
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrollCarry = 0.0
+    private let navigationKeys: WindowsNavigationKeys
+    private let resetsScrollOnRelease: Bool
 
     enum Hold: Hashable {
         case key(Int32)
         case mouse(Int32)
     }
 
+    public init(navigationKeys: WindowsNavigationKeys = .none, resetsScrollOnRelease: Bool = false) {
+        self.navigationKeys = navigationKeys
+        self.resetsScrollOnRelease = resetsScrollOnRelease
+    }
+
     /// `frame` maps a point normalized over the session view into the frame.
-    mutating func translate(_ event: ControllerEvent, frame: (CGPoint) -> CGPoint) -> [System3Input] {
+    public mutating func translate(_ event: ControllerEvent, frame: (CGPoint) -> CGPoint) -> [WindowsInput] {
         switch event {
         case let .button(button, pressed):
             return control(button, pressed)
@@ -35,7 +51,7 @@ nonisolated struct System3InputRouter {
             guard (1...255).contains(key.keyCode) else { return [] }
             return press(.key(Int32(key.keyCode)), pressed)
         case let .click(button, pressed):
-            return press(.mouse(button == .primary ? mouseLeft : mouseRight), pressed)
+            return press(.mouse(button == .primary ? Self.mouseLeft : Self.mouseRight), pressed)
         case let .pointer(pointer):
             return self.pointer(pointer, at: frame(pointer.location))
         case let .scroll(dy):
@@ -48,8 +64,8 @@ nonisolated struct System3InputRouter {
     }
 
     /// A pointer event whose location is already in the frame, from the session view itself.
-    mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [System3Input] {
-        let button = pointer.button == .primary ? mouseLeft : mouseRight
+    public mutating func pointer(_ pointer: PointerEvent, at location: CGPoint) -> [WindowsInput] {
+        let button = pointer.button == .primary ? Self.mouseLeft : Self.mouseRight
         switch pointer.phase {
         case .began: return [.mouseMove(location)] + press(.mouse(button), true)
         case .moved: return [.mouseMove(location)]
@@ -57,12 +73,10 @@ nonisolated struct System3InputRouter {
         }
     }
 
-    /// System 3 games read Return or a left click to go on, Space or a right click to cancel or open a menu, and the
-    /// arrows to move. Dash holds Control, which some games read to skip messages.
-    private mutating func control(_ button: VirtualButton, _ pressed: Bool) -> [System3Input] {
+    private mutating func control(_ button: VirtualButton, _ pressed: Bool) -> [WindowsInput] {
         switch button {
         case .confirm: press(.key(0x0d), pressed)
-        case .cancel, .menu: press(.mouse(mouseRight), pressed)
+        case .cancel, .menu: press(.mouse(Self.mouseRight), pressed)
         case .up: press(.key(0x26), pressed)
         case .down: press(.key(0x28), pressed)
         case .left: press(.key(0x25), pressed)
@@ -74,10 +88,18 @@ nonisolated struct System3InputRouter {
         }
     }
 
+    public mutating func wheel(_ notches: Double) -> [WindowsInput] {
+        scrollCarry += notches
+        let whole = Int(scrollCarry.rounded(.towardZero))
+        guard whole != 0 else { return [] }
+        scrollCarry -= Double(whole)
+        return [.wheel(whole)]
+    }
+
     /// A key the session view read from a hardware keyboard, by USB HID usage. A held key repeats its down event, so
     /// a down for a key already down is ignored.
-    mutating func hostKey(hidUsage: Int, pressed: Bool) -> [System3Input] {
-        guard let code = Self.virtualKey(hidUsage: hidUsage) else { return [] }
+    public mutating func hostKey(hidUsage: Int, pressed: Bool) -> [WindowsInput] {
+        guard let code = Self.virtualKey(hidUsage: hidUsage, navigationKeys: navigationKeys) else { return [] }
         if pressed {
             guard hostKeysDown.insert(hidUsage).inserted else { return [] }
         } else {
@@ -86,15 +108,19 @@ nonisolated struct System3InputRouter {
         return press(.key(code), pressed)
     }
 
-    mutating func releaseAll() -> [System3Input] {
+    public mutating func releaseAll() -> [WindowsInput] {
         hostKeysDown = []
+        if resetsScrollOnRelease {
+            scrolled = 0
+            scrollCarry = 0
+        }
         return releaseToNumberBox()
     }
 
     /// Lets go of everything the game sees held, as `releaseAll` does, but remembers which hardware keys are down, so a
     /// key still held when the number box opens repeats as nothing rather than as a new press.
-    mutating func releaseToNumberBox() -> [System3Input] {
-        let out = held.keys.map { hold -> System3Input in
+    public mutating func releaseToNumberBox() -> [WindowsInput] {
+        let out = held.keys.map { hold -> WindowsInput in
             switch hold {
             case let .key(k): .key(k, down: false)
             case let .mouse(b): .mouseButton(b, down: false)
@@ -104,7 +130,7 @@ nonisolated struct System3InputRouter {
         return out
     }
 
-    private mutating func press(_ hold: Hold, _ pressed: Bool) -> [System3Input] {
+    private mutating func press(_ hold: Hold, _ pressed: Bool) -> [WindowsInput] {
         let count = held[hold, default: 0]
         if pressed {
             held[hold] = count + 1
@@ -121,7 +147,7 @@ nonisolated struct System3InputRouter {
     }
 
     /// Windows virtual-key codes from USB HID usages.
-    static func virtualKey(hidUsage u: Int) -> Int32? {
+    public static func virtualKey(hidUsage u: Int, navigationKeys: WindowsNavigationKeys = .none) -> Int32? {
         switch u {
         case 4...29: Int32(65 + u - 4)  // A to Z
         case 30...38: Int32(49 + u - 30)  // 1 to 9
@@ -132,6 +158,12 @@ nonisolated struct System3InputRouter {
         case 43: 0x09  // Tab
         case 44: 0x20  // Space
         case 58...69: Int32(0x70 + u - 58)  // F1 to F12
+        case 73 where navigationKeys == .full: 0x2d
+        case 74 where navigationKeys == .full: 0x24
+        case 75 where navigationKeys != .none: 0x21
+        case 76 where navigationKeys == .full: 0x2e
+        case 77 where navigationKeys == .full: 0x23
+        case 78 where navigationKeys != .none: 0x22
         case 79: 0x27  // Right
         case 80: 0x25  // Left
         case 81: 0x28  // Down
@@ -144,7 +176,3 @@ nonisolated struct System3InputRouter {
         }
     }
 }
-
-/// vns3.h's mouse buttons.
-nonisolated private let mouseLeft: Int32 = 1
-nonisolated let mouseRight: Int32 = 2

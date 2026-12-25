@@ -28,59 +28,8 @@ import TestSupport
         return data
     }
 
-    // An archive entry holding `plain`: a stored zlib stream with its first 4 bytes XORed with the size's rolling key, and
-    // the plain size at the end.
-    private func packed(_ plain: Data) -> Data {
-        var z = Data([0x78, 0x01, 0x01])
-        z.append(contentsOf: withUnsafeBytes(of: UInt16(plain.count).littleEndian, Array.init))
-        z.append(contentsOf: withUnsafeBytes(of: (~UInt16(plain.count)).littleEndian, Array.init))
-        z.append(plain)
-        var a: UInt32 = 1, b: UInt32 = 0
-        for byte in plain { a = (a + UInt32(byte)) % 65521; b = (b + a) % 65521 }
-        z.append(contentsOf: withUnsafeBytes(of: (b << 16 | a).bigEndian, Array.init))
-        z.append(contentsOf: withUnsafeBytes(of: UInt32(plain.count).littleEndian, Array.init))
-        var key = UInt32(z.count / 8 + 0x22)
-        for i in 0..<4 { z[i] ^= UInt8(key & 0xff); key <<= 3 }
-        return z
-    }
-
-    // A NEKOPACK4A archive of real entries.
-    private func archive(_ entries: [(String, Data)]) -> Data {
-        var index = Data(), body = Data()
-        let header = 14 + entries.reduce(0) { $0 + 4 + $1.0.utf8.count + 1 + 8 }
-        for (name, plain) in entries {
-            let entry = packed(plain), bytes = Array(name.utf8) + [0]
-            let key = bytes.reduce(UInt32(0)) { $0 &+ UInt32(bitPattern: Int32(Int8(bitPattern: $1))) }
-            index.append(contentsOf: withUnsafeBytes(of: UInt32(bytes.count).littleEndian, Array.init))
-            index.append(contentsOf: bytes)
-            index.append(contentsOf: withUnsafeBytes(of: (UInt32(header + body.count) ^ key).littleEndian, Array.init))
-            index.append(contentsOf: withUnsafeBytes(of: (UInt32(entry.count) ^ key).littleEndian, Array.init))
-            body.append(entry)
-        }
-        var data = Data("NEKOPACK4A".utf8)
-        data.append(contentsOf: withUnsafeBytes(of: UInt32(index.count).littleEndian, Array.init))
-        return data + index + body
-    }
-
-    // A 1 by 1 24-bit BMP of one colour.
-    private func bmp(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Data {
-        var d = Data("BM".utf8)
-        for v: UInt32 in [58, 0, 54] { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        for v: UInt32 in [40, 1, 1] { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        d.append(contentsOf: [1, 0, 24, 0])
-        d.append(Data(count: 24))
-        d.append(contentsOf: [b, g, r, 0])
-        return d
-    }
-
     private func game(_ files: [String: Data]) throws -> URL {
-        let root = TestFolders.root.appendingPathComponent("nekosdk-patch-\(UUID().uuidString)")
-        for (path, data) in files {
-            let url = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        return root
+        try TestFolders.folder(files, prefix: "nekosdk-patch")
     }
 
     private func size(_ root: URL, _ path: String) -> Int64 { vnneko_debug_file_size(root.path, path) }
@@ -143,8 +92,8 @@ import TestSupport
 
     @Test func theArtSetSwitchesBothWays() throws {
         let root = try game([
-            "cg.pak": archive([("a.bmp", bmp(255, 0, 0))]),
-            "sys_5.pak": archive([("cg\\a.bmp", bmp(0, 0, 255))]),
+            "cg.pak": NekoSDKFlowFixture.archive([("a.bmp", NekoSDKFlowFixture.bmp(1, 1, [0, 0, 255]))]),
+            "sys_5.pak": NekoSDKFlowFixture.archive([("cg\\a.bmp", NekoSDKFlowFixture.bmp(1, 1, [255, 0, 0]))]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         var pixels: [UInt32] = [0, 0, 0]

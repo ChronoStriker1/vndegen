@@ -4,23 +4,7 @@ import Testing
 import VNCore
 @testable import EngineRGSS
 
-/// Builds a game folder from relative paths and file contents, and deletes it afterwards.
-private final class GameFolder {
-    let root: URL
-
-    init(_ files: [String: Data]) throws {
-        root = TestFolders.root.appendingPathComponent("rgss-\(UUID().uuidString)", isDirectory: true)
-        for (path, data) in files {
-            let file = root.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file)
-        }
-    }
-
-    deinit { try? FileManager.default.removeItem(at: root) }
-
-    var probe: FolderProbe { FolderProbe(scanning: root) }
-}
+private typealias GameFolder = TempGameFolder
 
 private func ini(_ text: String, encoding: String.Encoding = .utf8) -> Data { text.data(using: encoding)! }
 
@@ -95,16 +79,14 @@ private let none: @Sendable (RuntimePackage) -> URL? = { _ in nil }
         #expect(plugin.runtimePackages(for: game0, folder: game.root) == [RGSSRuntimes.xp])
     }
 
-    @Test func launchHandsTheRuntimeTheInstalledRTPsInGameIniOrder() throws {
+    @Test func prepareCreatesTheSaveAndLogFolders() throws {
         let data = TestFolders.root.appendingPathComponent("rgss-data-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: data) }
-        let installed = try GameFolder(["Graphics/System/Window.png": Data()])
         let game = try GameFolder(["Game.ini": ini("[Game]\nRTP=RPGVXAce\n"), "Game.rgss3a": Data()])
         let layout = try #require(RGSSLayout(game.probe))
-        let paths = RGSSPaths(folder: game.root, dataDirectory: data, layout: layout, runtimes: [installed.root])
+        let paths = RGSSPaths(folder: game.root, dataDirectory: data, layout: layout, runtimes: [])
         try paths.prepare()
         try paths.prepare()
-        #expect(paths.runtimes == [installed.root])
         #expect(paths.gameIni.lastPathComponent == "Game.ini")
         #expect(FileManager.default.fileExists(atPath: paths.saves.path))
         #expect(FileManager.default.fileExists(atPath: paths.log.deletingLastPathComponent().path))

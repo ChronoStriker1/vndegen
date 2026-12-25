@@ -22,7 +22,7 @@ final class N2SystemSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = N2SystemInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 800, height: 600)
     private var shownSerial: UInt32 = .max
 
@@ -104,7 +104,7 @@ final class N2SystemSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [N2SystemInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {
@@ -136,3 +136,5 @@ final class N2SystemSession: EngineSession {
         await driver.waitUntilStopped()
     }
 }
+
+typealias N2SystemInputRouter = WindowsInputRouter

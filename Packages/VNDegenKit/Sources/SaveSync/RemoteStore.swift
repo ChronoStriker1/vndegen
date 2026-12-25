@@ -197,7 +197,6 @@ struct RemoteStore: Sendable {
     struct Item: Decodable {
         var Path: String
         var Size: Int64
-        var IsDir: Bool
     }
 
     private struct Listing: Decodable { var list: [Item] }
@@ -276,8 +275,6 @@ struct StoreIndex: Sendable {
     /// The folder before `<install dir>` that most of the store's backups record under Steam, such as
     /// `/home/deck/.local/share/Steam/steamapps/common/`.
     var steamLibrary: String?
-
-    init() {}
 
     init(mirror: LudusaviStore, folders: [String]) {
         var libraries: [String: Int] = [:]

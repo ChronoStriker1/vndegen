@@ -116,9 +116,7 @@ public struct LudusaviStore: Sendable {
         func spelled(_ relative: String, in location: Int) -> String {
             var parts = relative.split(separator: "/").map(String.init)
             for index in parts.indices {
-                // Folded as FileCase compares names: ignoring case, with canonically equivalent forms equal.
-                let key = parts[...index].joined(separator: "/").precomposedStringWithCanonicalMapping
-                    .folding(options: .caseInsensitive, locale: nil)
+                let key = FileCase.fold(parts[...index].joined(separator: "/"))
                 if let earlier = spellings[location]?[key] {
                     parts[index] = earlier
                 } else {
@@ -491,7 +489,7 @@ public struct LudusaviStore: Sendable {
 
     /// Whether Ludusavi could read the registry file `name` in `folder`: it reads the file as UTF-8, and a `.reg` file
     /// must start with a header regedit writes. A file that fails this isn't the one a restore uses, so a damaged
-    /// differential's file never replaces the full backup's good one. YAML files are only checked to be UTF-8 text.
+    /// differential's file never replaces the full backup's good one.
     static func readable(_ name: String, in folder: URL) -> Bool {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)), !data.isEmpty,
               let text = String(data: data, encoding: .utf8) else { return false }
@@ -633,16 +631,12 @@ public struct LudusaviStore: Sendable {
                     (relative, candidates.min(by: first)! + relative)
                 })
                 commonFolder[index] = count.keys.min(by: first)
-                folded[index] = Dictionary(chosen[index, default: [:]].map { (Self.fold($0.key), $0.value) }) { a, b in min(a, b) }
+                folded[index] = Dictionary(chosen[index, default: [:]].map { (FileCase.fold($0.key), $0.value) }) { a, b in min(a, b) }
             }
         }
 
         func path(of relative: String, in location: Int) -> String? {
-            chosen[location]?[relative] ?? folded[location]?[Self.fold(relative)]
-        }
-
-        private static func fold(_ relative: String) -> String {
-            relative.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
+            chosen[location]?[relative] ?? folded[location]?[FileCase.fold(relative)]
         }
     }
 

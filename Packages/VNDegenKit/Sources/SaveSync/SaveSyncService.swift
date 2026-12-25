@@ -67,8 +67,8 @@ public struct SaveLocationInfo: Equatable, Sendable {
     public var recorded: String?
 }
 
-/// Backs up and restores game saves through the user's Ludusavi store on an SMB share, with rclone's own SMB code as
-/// Ludusavi uses it, so saves move between VNDegen and the PC copies that Ludusavi manages.
+/// Backs up and restores game saves through the user's Ludusavi store on an SMB, FTP, or WebDAV server reached through
+/// rclone, as Ludusavi uses it, so saves move between VNDegen and the PC copies that Ludusavi manages.
 @MainActor
 @Observable
 public final class SaveSyncService {
@@ -82,7 +82,7 @@ public final class SaveSyncService {
     /// Reaches the store through rclone. Tests replace it with a local folder and hooks between rc calls.
     public typealias Connector = @Sendable (SaveServer) async throws -> RemoteAccess
 
-    /// The share, when one is set up.
+    /// The server, when one is set up.
     public var server: SaveServer? { settings.server }
     public private(set) var connection: Connection = .notSetUp
     /// How many game folders the last connection test found.
@@ -99,9 +99,8 @@ public final class SaveSyncService {
         get { settings.checkBeforeLaunch }
         set { settings.checkBeforeLaunch = newValue; saveSettings() }
     }
-    /// Ludusavi's retention limits from its config on this Mac. Nil elsewhere. Tests clear it, so a Mac with Ludusavi
-    /// installed runs them with the limits they set.
-    public internal(set) var configRetention: Retention?
+    /// Ludusavi's retention limits from its config on this Mac. Nil elsewhere.
+    public let configRetention: Retention?
     /// The user's Ludusavi retention limits, entered by hand. Nil infers them from the store and never deletes a backup.
     public var manualRetention: Retention? {
         get { settings.retention }
@@ -139,10 +138,9 @@ public final class SaveSyncService {
     /// Ludusavi's primary manifest, at the address Ludusavi itself reads it from.
     public static let ludusaviManifest = URL(string: "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml")!
 
-    /// `manifest` nil leaves Ludusavi's manifest out, as tests do. On a Mac, the retention limits come from Ludusavi's own
-    /// config when it has one.
-    public convenience init(library: LibraryStore, connector: Connector? = nil, manifest: URL? = ludusaviManifest) {
-        self.init(library: library, connector: connector, manifest: manifest, configRetention: LudusaviConfig.load()?.retention)
+    /// On a Mac, the retention limits come from Ludusavi's own config when it has one.
+    public convenience init(library: LibraryStore) {
+        self.init(library: library, connector: nil, manifest: Self.ludusaviManifest, configRetention: LudusaviConfig.load()?.retention)
     }
 
     /// `configRetention` stands in for Ludusavi's config, so tests never depend on the config of the Mac they run on.
@@ -185,7 +183,7 @@ public final class SaveSyncService {
         try? JSONSerialization.jsonObject(with: data) as? NSObject
     }
 
-    /// The share in `SaveServer`, with the password kept apart: in the Keychain on iPhone and iPad, in a file only this
+    /// The server in `SaveServer`, with the password kept apart: in the Keychain on iPhone and iPad, in a file only this
     /// user can read on the Mac.
     public static func serverConnector(directory: URL) -> Connector {
         { server in

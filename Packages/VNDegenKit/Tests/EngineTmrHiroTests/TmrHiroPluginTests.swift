@@ -6,24 +6,22 @@ import VNCore
 @testable import EngineTmrHiro
 
 @Suite struct TmrHiroLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheArchivesBesideTheExe() {
-        let layout = TmrHiroLayout(probe(["game.exe", "Agrd.pac", "Bgrd.pac", "srp.pac", "srp_2.pac", "save"]))
+        let layout = TmrHiroLayout(FolderProbe(["game.exe", "Agrd.pac", "Bgrd.pac", "srp.pac", "srp_2.pac", "save"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "srp.pac")
     }
 
     @Test func findsAGameInADataFolderIgnoringCase() {
-        let layout = TmrHiroLayout(probe(["manual/top.html", "DATA/AGRD.PAC", "DATA/Srp.pac", "extra/a/agrd.pac", "extra/a/srp.pac"]))
+        let layout = TmrHiroLayout(FolderProbe(["manual/top.html", "DATA/AGRD.PAC", "DATA/Srp.pac", "extra/a/agrd.pac", "extra/a/srp.pac"]))
         #expect(layout?.root == "DATA")
         #expect(layout?.evidence == "DATA/Srp.pac")
     }
 
     @Test func wantsThePictureArchiveBesideTheScripts() {
-        #expect(TmrHiroLayout(probe(["srp.pac"])) == nil)
-        #expect(TmrHiroLayout(probe(["srp.pac", "data/Agrd.pac"])) == nil)
-        #expect(TmrHiroLayout(probe(["a/b/c/srp.pac", "a/b/c/Agrd.pac"])) == nil)
+        #expect(TmrHiroLayout(FolderProbe(["srp.pac"])) == nil)
+        #expect(TmrHiroLayout(FolderProbe(["srp.pac", "data/Agrd.pac"])) == nil)
+        #expect(TmrHiroLayout(FolderProbe(["a/b/c/srp.pac", "a/b/c/Agrd.pac"])) == nil)
     }
 }
 

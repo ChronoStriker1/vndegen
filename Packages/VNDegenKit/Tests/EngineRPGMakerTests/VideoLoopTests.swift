@@ -83,19 +83,8 @@ private let setUp = """
 
 @MainActor private func runWithVideo(_ body: String) async throws -> [String: Any] {
     let here = URL(filePath: #filePath).deletingLastPathComponent()
-    let source = here.appending(path: "../../Sources/EngineRPGMaker/Resources/rpgmaker.js").standardized
     let clip = try Data(contentsOf: here.appending(path: "Fixtures/gif-loop.webm"))
-    let configuration = WKWebViewConfiguration()
-    for script in ["window.__vndegen = {};", try String(contentsOf: source, encoding: .utf8)] {
-        configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
-    let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
-    webView.loadHTMLString(page, baseURL: nil)
-    let deadline = ContinuousClock.now + .seconds(20)
-    while try await webView.evaluateJavaScript("document.readyState === 'complete' && !!window.PIXI") as? Bool != true {
-        guard ContinuousClock.now < deadline else { throw CancellationError() }
-        try await Task.sleep(for: .milliseconds(50))
-    }
+    let webView = try await rpgMakerPage(html: page, size: CGSize(width: 400, height: 300), ready: "!!window.PIXI")
     let result = try await webView.callAsyncJavaScript(setUp + body, arguments: ["clip": clip.base64EncodedString()],
                                                        contentWorld: .page)
     return try #require(result as? [String: Any])

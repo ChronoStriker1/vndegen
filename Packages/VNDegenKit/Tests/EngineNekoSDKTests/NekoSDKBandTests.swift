@@ -1,28 +1,14 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 // A screen's `band` multiplies the rows between its lines by the colour between them, over all the screen draws, as Test
 // Game 88's Config darkens its bottom (core/tables/bandtest.inc).
 @Suite struct NekoSDKBandTests {
-    // A white 24-bit BMP the size of the screen.
-    private func white() -> Data {
-        let w = 1280, h = 720, row = w * 3
-        var d = Data("BM".utf8)
-        func put(_ v: UInt32) { d.append(contentsOf: withUnsafeBytes(of: v.littleEndian, Array.init)) }
-        put(UInt32(54 + row * h)); put(0); put(54)
-        put(40); put(UInt32(w)); put(UInt32(h))
-        d.append(contentsOf: [1, 0, 24, 0])
-        put(0); put(UInt32(row * h)); put(0); put(0); put(0); put(0)
-        d.append(Data(repeating: 255, count: row * h))
-        return d
-    }
-
     @Test func rowsBetweenTheLinesAreMultiplied() throws {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("UserDataDirectory\tvndegen\\bandtest\n".utf8),
-            "obj.pak": NekoSDKFlowFixture.archive([("w.bmp", white())]),
+            "obj.pak": NekoSDKFlowFixture.archive([("w.bmp", NekoSDKFlowFixture.bmp(1280, 720, [255, 255, 255]))]),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         let e = try #require(NekoSDKFlowFixture.start(root, data: root.appendingPathComponent("data")))

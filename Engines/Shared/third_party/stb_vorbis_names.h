@@ -1,0 +1,28 @@
+#pragma once
+
+#define VN_VORBIS_CAT2(a, b) a##b
+#define VN_VORBIS_CAT(a, b) VN_VORBIS_CAT2(a, b)
+
+#define stb_vorbis_close VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_close)
+#define stb_vorbis_decode_frame_pushdata VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_decode_frame_pushdata)
+#define stb_vorbis_decode_memory VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_decode_memory)
+#define stb_vorbis_flush_pushdata VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_flush_pushdata)
+#define stb_vorbis_get_comment VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_comment)
+#define stb_vorbis_get_error VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_error)
+#define stb_vorbis_get_file_offset VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_file_offset)
+#define stb_vorbis_get_frame_float VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_frame_float)
+#define stb_vorbis_get_frame_short VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_frame_short)
+#define stb_vorbis_get_frame_short_interleaved VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_frame_short_interleaved)
+#define stb_vorbis_get_info VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_info)
+#define stb_vorbis_get_sample_offset VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_sample_offset)
+#define stb_vorbis_get_samples_float VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_samples_float)
+#define stb_vorbis_get_samples_float_interleaved VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_samples_float_interleaved)
+#define stb_vorbis_get_samples_short VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_samples_short)
+#define stb_vorbis_get_samples_short_interleaved VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_get_samples_short_interleaved)
+#define stb_vorbis_open_memory VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_open_memory)
+#define stb_vorbis_open_pushdata VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_open_pushdata)
+#define stb_vorbis_seek VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_seek)
+#define stb_vorbis_seek_frame VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_seek_frame)
+#define stb_vorbis_seek_start VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_seek_start)
+#define stb_vorbis_stream_length_in_samples VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_stream_length_in_samples)
+#define stb_vorbis_stream_length_in_seconds VN_VORBIS_CAT(STB_VORBIS_PREFIX, stb_vorbis_stream_length_in_seconds)

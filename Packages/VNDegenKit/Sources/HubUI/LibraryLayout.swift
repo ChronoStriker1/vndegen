@@ -12,7 +12,7 @@ enum LibraryLayout: String, CaseIterable {
     case capsules
     /// Header art stacked in a list, in as many columns as the width allows.
     case headers
-    /// Every game's capsule in a dense grid, as many to a row as fit. It replaced a separate All games screen.
+    /// Every game's capsule in a dense grid, as many to a row as fit.
     case grid
 
     static let storageKey = "libraryLayout"

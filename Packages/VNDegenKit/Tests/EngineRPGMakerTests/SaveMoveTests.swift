@@ -5,18 +5,15 @@ import WebRuntime
 @testable import EngineRPGMaker
 
 /// An MV game deployed in www/ with `files`, path to contents. Its core is the community one unless `core` says otherwise.
-private func mvGame(_ files: [String: String], core: String = "// rpg_managers.js v1.6.1 (community-1.3b)\nStorageManager.canMakeWwwSaveDirectory = function() {};") throws -> URL {
-    let fm = FileManager.default
-    let root = TestFolders.root.appendingPathComponent("vndegen-savemove-\(UUID().uuidString)", isDirectory: true)
+private func mvGame(
+    _ files: [String: String],
+    core: String = "// rpg_managers.js v1.6.1 (community-1.3b)\nStorageManager.canMakeWwwSaveDirectory = function() {};",
+    in parent: URL = TestFolders.root
+) throws -> URL {
     var all = files
     all["www/js/rpg_core.js"] = ""
     all["www/js/rpg_managers.js"] = core
-    for (path, text) in all {
-        let url = root.appendingPathComponent(path)
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url)
-    }
-    return root
+    return try TestFolders.folder(text: all, prefix: "vndegen-savemove", in: parent)
 }
 
 private func contents(_ folder: URL) -> [String: String] {
@@ -187,19 +184,14 @@ private func titles(_ index: String?) throws -> [Int: String] {
 }
 
 /// Exercises the case only on a case-sensitive volume, such as `VNDEGEN_TEST_DIR` from `scripts/build.sh test`.
-@Test func anIndexInTwoSpellingsIsLeftAlone() throws {
-    let fm = FileManager.default
-    let scratch = ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? TestFolders.root
-    let root = scratch.appendingPathComponent("vndegen-spellings-\(UUID().uuidString)", isDirectory: true)
-    defer { try? fm.removeItem(at: root) }
-    for (path, text) in ["www/js/rpg_core.js": "", "www/js/rpg_managers.js": "StorageManager.canMakeWwwSaveDirectory",
-                         "save/file1.rpgsave": "mine", "save/global.rpgsave": index([1]),
-                         "www/save/global.rpgsave": index([6]), "www/save/GLOBAL.rpgsave": index([7])] {
-        let url = root.appendingPathComponent(path)
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url)
-    }
-    guard try fm.contentsOfDirectory(atPath: root.appendingPathComponent("www/save").path).count == 2 else { return }
+@Test(.enabled(if: ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"] != nil))
+func anIndexInTwoSpellingsIsLeftAlone() throws {
+    let root = try mvGame([
+        "save/file1.rpgsave": "mine", "save/global.rpgsave": index([1]),
+        "www/save/global.rpgsave": index([6]), "www/save/GLOBAL.rpgsave": index([7]),
+    ], in: TestFolders.caseSensitiveRoot)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try #require(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("www/save").path).count == 2)
     #expect(GameFolder(rpgMakerGameAt: root).moveCommunityCoreSaves() == .keptBoth(["file1.rpgsave", "global.rpgsave"]))
 }
 

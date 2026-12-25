@@ -5,7 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "sg.h"
 
 static int failures, checks;
@@ -278,7 +278,7 @@ static int drive(int argc, char **argv) {
         } else if (sscanf(c, "shot:%255s", s) == 1) {
             char path[1400];
             snprintf(path, sizeof path, "%s/%s.png", argv[3], s);
-            png_write(path, g->fb, g->w, g->h);
+            write_png(path, g->fb, g->w, g->h, 1, 1);
         } else if (sscanf(c, "where:%255s", s) == 1) where(g, s);
         else {
             fprintf(stderr, "unknown %s\n", c);

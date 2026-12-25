@@ -14,7 +14,7 @@ set(RUNTIME ${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Sources/CSy
 set(SHARED ${CMAKE_CURRENT_SOURCE_DIR}/../../Shared)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(system3 STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnmidi.c)
+add_library(system3 STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c ${SHARED}/vnmidi.c)
 target_include_directories(system3 PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(system3 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare)
 target_link_libraries(system3 PUBLIC m pthread)

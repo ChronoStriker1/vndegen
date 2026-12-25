@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "png.h"
+#include "hostpng.h"
 #include "vnsmilegame.h"
 
 static int step(VNSmileGame *g, int ms) {
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
             const uint32_t *px = vnsmilegame_pixels(g, &w, &h);
             char path[1400];
             snprintf(path, sizeof path, "%s/%s.png", argv[2], name);
-            png_write(path, px, w, h);
+            write_png(path, px, w, h, 1, 1);
             printf("shot %s scene %s\n", path, vnsmilegame_scene(g));
         } else {
             fprintf(stderr, "unknown command %s\n", c);

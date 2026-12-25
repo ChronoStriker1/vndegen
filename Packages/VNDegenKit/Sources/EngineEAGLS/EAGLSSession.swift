@@ -22,7 +22,7 @@ final class EAGLSSession: EngineSession {
     private let launch: GameLaunch
     private let root: URL
     private let saveDirectory: URL
-    private var router = EAGLSInputRouter()
+    private var router = WindowsInputRouter()
     private var frameSize = CGSize(width: 800, height: 600)
     private var shownSerial: UInt32 = .max
     private var wantedText = false
@@ -112,7 +112,7 @@ final class EAGLSSession: EngineSession {
         }
     }
 
-    private func deliver(_ inputs: [EAGLSInput]) {
+    private func deliver(_ inputs: [WindowsInput]) {
         guard let engine else { return }
         for input in inputs {
             switch input {

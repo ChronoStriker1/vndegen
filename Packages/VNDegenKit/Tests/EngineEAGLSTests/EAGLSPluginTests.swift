@@ -6,23 +6,21 @@ import VNCore
 @testable import EngineEAGLS
 
 @Suite struct EAGLSLayoutTests {
-    private func probe(_ entries: [String]) -> FolderProbe { FolderProbe(root: URL(fileURLWithPath: "/game"), entries: Set(entries)) }
-
     @Test func findsTheArchivesBesideTheExe() {
-        let layout = EAGLSLayout(probe(["MILK48.exe", "EAGLS.dll", "CG/CGPACK.idx", "CG/CGPACK.pak", "Script/SCPACK.idx", "Script/SCPACK.pak"]))
+        let layout = EAGLSLayout(FolderProbe(["MILK48.exe", "EAGLS.dll", "CG/CGPACK.idx", "CG/CGPACK.pak", "Script/SCPACK.idx", "Script/SCPACK.pak"]))
         #expect(layout?.root == "")
         #expect(layout?.evidence == "Script/SCPACK.idx")
     }
 
     @Test func findsAGameOneFolderDownIgnoringCase() {
-        let layout = EAGLSLayout(probe(["[ENG] Game/cg/cgpack.IDX", "[ENG] Game/SCRIPT/scpack.idx", "[ENG] Game/SCRIPT/SCPACK.PAK"]))
+        let layout = EAGLSLayout(FolderProbe(["[ENG] Game/cg/cgpack.IDX", "[ENG] Game/SCRIPT/scpack.idx", "[ENG] Game/SCRIPT/SCPACK.PAK"]))
         #expect(layout?.root == "[ENG] Game")
     }
 
     @Test func wantsThePicturesBesideTheScripts() {
-        #expect(EAGLSLayout(probe(["Script/SCPACK.idx", "Script/SCPACK.pak"])) == nil)
-        #expect(EAGLSLayout(probe(["Script/SCPACK.idx", "CG/CGPACK.idx"])) == nil)
-        #expect(EAGLSLayout(probe(["a/b/Script/SCPACK.idx", "a/b/Script/SCPACK.pak", "a/b/CG/CGPACK.idx"])) == nil)
+        #expect(EAGLSLayout(FolderProbe(["Script/SCPACK.idx", "Script/SCPACK.pak"])) == nil)
+        #expect(EAGLSLayout(FolderProbe(["Script/SCPACK.idx", "CG/CGPACK.idx"])) == nil)
+        #expect(EAGLSLayout(FolderProbe(["a/b/Script/SCPACK.idx", "a/b/Script/SCPACK.pak", "a/b/CG/CGPACK.idx"])) == nil)
     }
 }
 

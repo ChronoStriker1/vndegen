@@ -1,7 +1,6 @@
 import CNekoSDK
 import Foundation
 import Testing
-import TestSupport
 
 @Suite struct NekoSDKFlashTests {
     private func red(_ e: OpaquePointer) -> Int {
@@ -13,11 +12,7 @@ import TestSupport
     private func run(layer: Int32) throws -> [Int] {
         let root = try NekoSDKFlowFixture.game([
             "cfg/init.ini": Data("FirstFlow\tflow\\t.txt\n".utf8),
-            "flow/t.txt": NekoSDKFlowFixture.flow([
-                .init(op: 0, next: 2),
-                .init(op: 1, next: 3, s: [1: "scr\\s.txt"]),
-                .init(op: 2, next: 0),
-            ]),
+            "flow/t.txt": NekoSDKFlowFixture.scriptFlow,
             "scr/s.txt": NekoSDKFlowFixture.flow([
                 .init(op: 0, next: 2),
                 .init(op: 50, next: 3, p: [0: 200, 1: 255, 5: 200, 7: 400, 10: layer]),

@@ -6,6 +6,30 @@ import Synchronization
 public enum TestFolders {
     public static let root: URL = makeRoot()
 
+    public static var caseSensitiveRoot: URL {
+        ProcessInfo.processInfo.environment["VNDEGEN_TEST_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? root
+    }
+
+    public static func make(_ prefix: String = "test", in parent: URL = root) throws -> URL {
+        let folder = parent.appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    public static func folder(_ files: [String: Data], prefix: String = "game", in parent: URL = root) throws -> URL {
+        let root = try make(prefix, in: parent)
+        for (path, data) in files {
+            let file = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: file)
+        }
+        return root
+    }
+
+    public static func folder(text files: [String: String], prefix: String = "game", in parent: URL = root) throws -> URL {
+        try folder(files.mapValues { Data($0.utf8) }, prefix: prefix, in: parent)
+    }
+
     /// Removes `folder` as the process exits if it is empty then, for a folder the code under test makes outside `root`,
     /// such as one an app run shares. Anything the folder still holds then stays, with the folder.
     public static func removeAtExitIfEmpty(_ folder: URL) {

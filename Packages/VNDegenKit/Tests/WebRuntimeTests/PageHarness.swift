@@ -33,8 +33,8 @@ import WebKit
     }
 
     /// Loads `html` and waits for it to finish.
-    func load(_ html: String, baseURL: URL = URL(string: "https://localhost/")!) async throws {
-        try await withCheckedThrowingContinuation { loaded = $0; webView.loadHTMLString(html, baseURL: baseURL) }
+    func load(_ html: String) async throws {
+        try await withCheckedThrowingContinuation { loaded = $0; webView.loadHTMLString(html, baseURL: URL(string: "https://localhost/")!) }
     }
 
     func load(_ request: URLRequest) async throws {

@@ -77,24 +77,6 @@ private let coreEngine = """
     Input._pollGamepads = function () { if (this._gamepadWait) return; poll.call(this); };
     """
 
-@MainActor private func gamePage(_ scripts: [String]) async throws -> WKWebView {
-    let source = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../Sources/EngineRPGMaker/Resources/rpgmaker.js").standardized
-    let configuration = WKWebViewConfiguration()
-    for script in ["window.__vndegen = {};", try String(contentsOf: source, encoding: .utf8)] {
-        configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    }
-    let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
-    let tags = scripts.map { "<script src=\"data:text/javascript;base64,\(Data($0.utf8).base64EncodedString())\"></script>" }
-    webView.loadHTMLString("<html><body>\(tags.joined())</body></html>", baseURL: nil)
-    let deadline = ContinuousClock.now + .seconds(20)
-    while try await webView.evaluateJavaScript("document.readyState === 'complete' && !!window.Input") as? Bool != true {
-        guard ContinuousClock.now < deadline else { throw CancellationError() }
-        try await Task.sleep(for: .milliseconds(50))
-    }
-    return webView
-}
-
 /// Runs one engine update after `setup` and returns what went down in it, and whether OK is held.
 @MainActor private func update(_ webView: WKWebView, _ setup: String = "") async throws -> String? {
     try await webView.evaluateJavaScript("\(setup); Input.update(); Input.triggered.join() + (Input._currentState.ok ? ' ok held' : '')") as? String
