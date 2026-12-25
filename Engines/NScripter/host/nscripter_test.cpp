@@ -349,6 +349,63 @@ static void testSaveMenuScrolling() {
     assert(fs::exists(dir.path / "save1.dat"));
 }
 
+static void testRestingPointerDoesNotOverrideKeys() {
+    {
+        TempDir dir("vnns-menu-pointer");
+        std::ofstream(dir.path / "0.txt")
+            << "*define\nsavenumber 9\ngame\n*start\nclick\nend\n";
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        engine.openSaveLoad(true);
+        assert(engine.step(16));
+        int row2X = engine.ui_->boxX + 40;
+        int row2Y = engine.ui_->rowTop + 2 * engine.ui_->rowH + 4;
+        engine.mouseMove(row2X, row2Y);
+        assert(engine.step(16));
+        assert(engine.ui_->hover == 2);
+        engine.key(VNNS_KEY_DOWN, true);
+        engine.key(VNNS_KEY_DOWN, false);
+        assert(engine.step(16));
+        assert(engine.ui_->hover == 3);
+        assert(engine.step(16));
+        assert(engine.ui_->hover == 3);
+        engine.key(VNNS_KEY_RETURN, true);
+        engine.key(VNNS_KEY_RETURN, false);
+        assert(engine.step(16));
+        assert(fs::exists(dir.path / "save4.dat"));
+        assert(!fs::exists(dir.path / "save3.dat"));
+    }
+    {
+        TempDir dir("vnns-select-pointer");
+        std::ofstream(dir.path / "0.txt")
+            << "*define\ngame\n*start\n"
+               "selnum %0,\"One\",\"Two\",\"Three\"\n"
+               "click\nend\n";
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        assert(engine.wait_ == vnns::WaitKind::Select);
+        int row0X = engine.win_.tx + 10;
+        int row0Y = engine.win_.ty + engine.selectRows_[0] + 4;
+        engine.mouseMove(row0X, row0Y);
+        assert(engine.step(16));
+        assert(engine.selectHover_ == 0);
+        engine.key(VNNS_KEY_DOWN, true);
+        engine.key(VNNS_KEY_DOWN, false);
+        assert(engine.step(16));
+        assert(engine.selectHover_ == 1);
+        assert(engine.step(16));
+        assert(engine.selectHover_ == 1);
+        engine.key(VNNS_KEY_RETURN, true);
+        engine.key(VNNS_KEY_RETURN, false);
+        assert(engine.step(16));
+        assert(engine.num_[0] == 1);
+    }
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -356,5 +413,6 @@ int main() {
     testResetClearsWaveAndLogTags();
     testRngSeeding();
     testSaveMenuScrolling();
+    testRestingPointerDoesNotOverrideKeys();
     return 0;
 }

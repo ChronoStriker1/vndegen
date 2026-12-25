@@ -325,6 +325,7 @@ std::string Engine::debugStatus() const {
 // ---- input ----
 
 void Engine::mouseMove(int x, int y) {
+    if (x != mouseX_ || y != mouseY_) in_.mouseMoved = true;
     mouseX_ = x;
     mouseY_ = y;
 }

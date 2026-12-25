@@ -651,6 +651,7 @@ public:
     void resetGame(bool fromDefine = false);
     struct Input {
         bool click = false, clickUp = false, rclick = false, mclick = false;
+        bool mouseMoved = false;
         int wheel = 0;
         std::vector<int> keys;  // pressed this frame
     } in_;
