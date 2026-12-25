@@ -200,7 +200,97 @@ static void test_new_game(const char *game, int heroSize, int flagsTail) {
     vnsmilegame_close(vg);
 }
 
+static void put_le32(u8 *p, u32 v) {
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+    p[2] = (u8)(v >> 16);
+    p[3] = (u8)(v >> 24);
+}
+
+static u8 *make_save_with_skills(int skillCount, u32 rawCount, size_t *outSize) {
+    SaveData base = {0};
+    base.partyCount = 1;
+    base.party = sg_alloc(sizeof(SaveHero));
+    base.party[0].size = 188;
+    base.party[0].body = sg_alloc(188);
+    for (int i = 0; i < 28; i++) base.party[0].body[160 + i] = (u8)(0xa0 + i);
+    base.party[0].id.b[0] = 7;
+    base.party[0].level = 5;
+    base.party[0].hp = 40;
+    base.party[0].maxHp = 50;
+    base.party[0].mp = 15;
+    base.party[0].maxMp = 20;
+    base.party[0].exp = 350;
+    base.money = 123;
+    base.flagsTailSize = 6;
+    base.flagsTail = sg_alloc(6);
+    base.mapTailSize = 4;
+    base.mapTail = sg_alloc(4);
+    size_t baseSize = 0;
+    u8 *raw = save_serialize(&base, &baseSize);
+    save_free(&base);
+    if (skillCount == 0 && rawCount == 0) {
+        *outSize = baseSize;
+        return raw;
+    }
+    int add = skillCount * 16;
+    size_t partyLen = (size_t)raw[12] | (size_t)raw[13] << 8 | (size_t)raw[14] << 16 | (size_t)raw[15] << 24;
+    u8 *out = sg_alloc(baseSize + (size_t)add);
+    size_t skillsPos = 16 + 4 + 4 + 160;
+    memcpy(out, raw, skillsPos);
+    put_le32(out + 12, (u32)(partyLen + (size_t)add));
+    put_le32(out + 20, (u32)(188 + add));
+    put_le32(out + skillsPos - 4, rawCount);
+    for (int i = 0; i < skillCount; i++) {
+        out[skillsPos + (size_t)i * 16] = (u8)(i + 1);
+        out[skillsPos + (size_t)i * 16 + 15] = (u8)(0x80 + i);
+    }
+    memcpy(out + skillsPos + (size_t)add, raw + skillsPos, baseSize - skillsPos);
+    free(raw);
+    *outSize = baseSize + (size_t)add;
+    return out;
+}
+
+static void test_learned_skills_roundtrip(void) {
+    int counts[2] = {20, 70};
+    for (int c = 0; c < 2; c++) {
+        int n = counts[c];
+        size_t sz = 0;
+        u8 *raw = make_save_with_skills(n, (u32)n, &sz);
+        SaveData s1;
+        CHECK(save_parse(&s1, raw, sz));
+        if (s1.partyCount == 1) {
+            size_t sz2 = 0;
+            u8 *raw2 = save_serialize(&s1, &sz2);
+            CHECK(sz2 == sz && memcmp(raw2, raw, sz) == 0);
+            SaveData s2;
+            CHECK(save_parse(&s2, raw2, sz2));
+            CHECK(s2.partyCount == 1 && s2.party[0].size == 188 + n * 16);
+            CHECK(s2.party[0].level == 5 && s2.party[0].hp == 40 && s2.party[0].exp == 350 && s2.money == 123);
+            if (n <= 64) {
+                CHECK(s2.party[0].learnedCount == n);
+                for (int i = 0; i < n && i < s2.party[0].learnedCount; i++)
+                    CHECK(s2.party[0].learned[i].b[0] == (u8)(i + 1) && s2.party[0].learned[i].b[15] == (u8)(0x80 + i));
+            }
+            save_free(&s2);
+            free(raw2);
+        }
+        save_free(&s1);
+        free(raw);
+    }
+}
+
+static void test_hero_skills_overflow(void) {
+    size_t sz = 0;
+    u8 *raw = make_save_with_skills(0, 0x10000000u, &sz);
+    SaveData s;
+    CHECK(!save_parse(&s, raw, sz));
+    free(raw);
+}
+
 int main(void) {
+    test_learned_skills_roundtrip();
+    test_hero_skills_overflow();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) {
         test_colette(colette);

@@ -154,7 +154,7 @@ static void learn_skill(SG *g, const Cmd *c) {
     if (forget && at >= 0) {
         memmove(&m->learned[at], &m->learned[at + 1], sizeof(Guid) * (size_t)(m->learnedCount - at - 1));
         m->learnedCount--;
-    } else if (!forget && at < 0 && m->learnedCount < 16) {
+    } else if (!forget && at < 0 && m->learnedCount < MEMBER_MAX_SKILLS) {
         m->learned[m->learnedCount++] = skill;
         const HeroDef *h = hero_def(&g->b.tables, m->hero);
         const SkillDef *sk = skill_def(&g->b.tables, skill);

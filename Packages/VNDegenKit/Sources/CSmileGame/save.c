@@ -81,8 +81,8 @@ static bool read_heroes(Rd *r, SaveHero **out, int *count) {
         h->exp = get_i32(h->body + HERO_EXP);
         h->state = get_i32(h->body + HERO_STATE);
         i32 n = get_i32(h->body + HERO_SKILLS);
-        if (n < 0 || HERO_MIN + 16 * n > h->size) return false;
-        h->learnedCount = n < 16 ? n : 16;
+        if (n < 0 || n > (h->size - HERO_MIN) / 16) return false;
+        h->learnedCount = n < MEMBER_MAX_SKILLS ? n : MEMBER_MAX_SKILLS;
         for (int k = 0; k < h->learnedCount; k++) memcpy(h->learned[k].b, h->body + HERO_MIN + 16 * k, 16);
     }
     return !r->bad;
@@ -218,14 +218,17 @@ static void write_heroes(Wr *w, const SaveHero *h, int n) {
     w_i32(w, n);
     for (int i = 0; i < n; i++) {
         i32 old = get_i32(h[i].body + HERO_SKILLS);
-        if (old < 0 || HERO_MIN + 16 * old > h[i].size) old = 0;
+        if (old < 0 || old > (h[i].size - HERO_MIN) / 16) old = 0;
+        int extra = old > MEMBER_MAX_SKILLS ? old - MEMBER_MAX_SKILLS : 0;
+        int totalSkills = h[i].learnedCount + extra;
         int tail = h[i].size - HERO_MIN - 16 * old;
-        int size = HERO_MIN + 16 * h[i].learnedCount + tail;
+        int size = HERO_MIN + 16 * totalSkills + tail;
         u8 *body = sg_alloc((size_t)size);
         memcpy(body, h[i].body, HERO_SKILLS);
-        put_i32(body + HERO_SKILLS, h[i].learnedCount);
+        put_i32(body + HERO_SKILLS, totalSkills);
         for (int k = 0; k < h[i].learnedCount; k++) memcpy(body + HERO_MIN + 16 * k, h[i].learned[k].b, 16);
-        memcpy(body + HERO_MIN + 16 * h[i].learnedCount, h[i].body + HERO_MIN + 16 * old, (size_t)tail);
+        if (extra) memcpy(body + HERO_MIN + 16 * h[i].learnedCount, h[i].body + HERO_MIN + 16 * MEMBER_MAX_SKILLS, (size_t)extra * 16);
+        memcpy(body + HERO_MIN + 16 * totalSkills, h[i].body + HERO_MIN + 16 * old, (size_t)tail);
         memcpy(body + HERO_GUID, h[i].id.b, 16);
         const i32 *f = &h[i].level;
         for (int k = 0; k < 9; k++) put_i32(body + HERO_STATS + 4 * k, f[k]);

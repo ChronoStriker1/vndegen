@@ -10,7 +10,7 @@ typedef struct SaveHero {
     i32 level, maxHp, maxMp, hp, mp, power, vitality, magic, speed;
     Guid equip[6];
     i32 exp, state;
-    Guid learned[16];
+    Guid learned[MEMBER_MAX_SKILLS];
     int learnedCount;
     u8 *body;
     i32 size;

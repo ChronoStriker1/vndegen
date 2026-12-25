@@ -856,7 +856,7 @@ static void learn_levels(const HeroDef *h, Member *m, int from, int to) {
         if (h->skills[i].level <= from || h->skills[i].level > to) continue;
         bool dup = false;
         for (int k = 0; k < m->learnedCount && !dup; k++) dup = guid_eq(m->learned[k], h->skills[i].skill);
-        if (!dup && m->learnedCount < 16) m->learned[m->learnedCount++] = h->skills[i].skill;
+        if (!dup && m->learnedCount < MEMBER_MAX_SKILLS) m->learned[m->learnedCount++] = h->skills[i].skill;
     }
 }
 
