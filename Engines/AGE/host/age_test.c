@@ -600,6 +600,117 @@ static void test_entry15(void) {
     rm_rf(dir);
 }
 
+static void test_entry17(void) {
+    char dir[128], saveDir[256];
+    make_temp_dir(dir, sizeof dir);
+    snprintf(saveDir, sizeof saveDir, "%s/saves", dir);
+    u32 saveCode[] = {
+        0x19e, 3, 1, 0, 1,
+        0x2,
+    };
+    size_t sn = 0;
+    u8 *sc = make_script(saveCode, sizeof saveCode / sizeof saveCode[0], &sn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}};
+    write_game(dir, "Test AGE", items, 1, NULL, 0);
+    free(sc);
+
+    VNAgeConfig cfg = {.gameDir = dir, .saveDir = saveDir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry17 open save");
+    if (n) {
+        AG *g = (AG *)n;
+        g->gi[0] = 1234;
+        g->gi[5] = -55;
+        str_set(&g->gs[0], "Kamidori");
+        g->playBase = 777;
+        vnage_frame(n, 16);
+        check(g->gi[1] == 0, "entry17 initial save succeeded");
+        vnage_close(n);
+    }
+
+    char upperDir[300], mixedDir[300], upperDat[340], mixedDat[340], mixedSth[340];
+    snprintf(upperDir, sizeof upperDir, "%s/SAVE", saveDir);
+    snprintf(mixedDir, sizeof mixedDir, "%s/Save", saveDir);
+    snprintf(upperDat, sizeof upperDat, "%s/SAVE01.DAT", mixedDir);
+    snprintf(mixedDat, sizeof mixedDat, "%s/save01.dat", mixedDir);
+    snprintf(mixedSth, sizeof mixedSth, "%s/save01.sth", mixedDir);
+    check(rename(upperDir, mixedDir) == 0, "entry17 rename SAVE to Save");
+    check(rename(upperDat, mixedDat) == 0, "entry17 rename SAVE01.DAT to save01.dat");
+    ag_write_file(mixedSth, "BM", 2);
+
+    u32 exitCode[] = {0x2};
+    u32 metaCode[] = {0x1a0, 3, 1, 0, 1, 3, 2, 3, 3, 3, 4, 3, 5, 3, 6, 3, 7, 3, 8, 0x2};
+    u32 load1Code[] = {0x1a1, 3, 1, 0, 1, 0x2};
+    u32 save2Code[] = {0x19e, 3, 1, 0, 2, 0x2};
+    u32 load2Code[] = {0x1a1, 3, 1, 0, 2, 0x2};
+    u32 delCode[] = {0x1ab, 3, 1, 0, 1, 0x2};
+    size_t s0n = 0, s1n = 0, s2n = 0, s3n = 0, s4n = 0, s5n = 0;
+    u8 *s0 = make_script(exitCode, 1, &s0n);
+    u8 *s1 = make_script(metaCode, sizeof metaCode / sizeof metaCode[0], &s1n);
+    u8 *s2 = make_script(load1Code, sizeof load1Code / sizeof load1Code[0], &s2n);
+    u8 *s3 = make_script(save2Code, sizeof save2Code / sizeof save2Code[0], &s3n);
+    u8 *s4 = make_script(load2Code, sizeof load2Code / sizeof load2Code[0], &s4n);
+    u8 *s5 = make_script(delCode, sizeof delCode / sizeof delCode[0], &s5n);
+    ResItem items2[] = {
+        {"SYSTEM4.BIN", s0, s0n},
+        {"META.BIN", s1, s1n},
+        {"LOAD1.BIN", s2, s2n},
+        {"SAVE2.BIN", s3, s3n},
+        {"LOAD2.BIN", s4, s4n},
+        {"DEL1.BIN", s5, s5n},
+    };
+    write_game(dir, "Test AGE", items2, 6, NULL, 0);
+    free(s0); free(s1); free(s2); free(s3); free(s4); free(s5);
+
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry17 open meta");
+    if (n) {
+        AG *g = (AG *)n;
+        vm_call_script(g, 1);
+        vnage_frame(n, 16);
+        check(g->gi[1] == 0 && g->gi[2] >= 2020 && g->gi[8] == 777, "entry17 op_meta finds mixed-case Save/save01.dat");
+        vnage_close(n);
+    }
+
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry17 open round-trip load 1");
+    if (n) {
+        AG *g = (AG *)n;
+        vm_call_script(g, 2);
+        vnage_frame(n, 16);
+        check(g->gi[0] == 1234 && g->gi[5] == -55 && g->gs[0].s && !strcmp(g->gs[0].s, "Kamidori") && g->playBase == 777, "entry17 load 1 matches saved fields");
+        g->halted = false;
+        vm_load_root(g, 0);
+        vm_call_script(g, 3);
+        vnage_frame(n, 16);
+        check(g->gi[1] == 0, "entry17 round-trip re-save slot 2");
+        vnage_close(n);
+    }
+
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry17 open round-trip load 2");
+    if (n) {
+        AG *g = (AG *)n;
+        vm_call_script(g, 4);
+        vnage_frame(n, 16);
+        check(g->gi[0] == 1234 && g->gi[5] == -55 && g->gs[0].s && !strcmp(g->gs[0].s, "Kamidori") && g->playBase == 777, "entry17 load 2 matches every field after round-trip");
+        vnage_close(n);
+    }
+
+    n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry17 open delete");
+    if (n) {
+        AG *g = (AG *)n;
+        vm_call_script(g, 5);
+        vnage_frame(n, 16);
+        check(g->gi[1] == 0, "entry17 op_delete returns 0 on mixed-case files");
+        check(access(mixedDat, F_OK) != 0 && access(mixedSth, F_OK) != 0, "entry17 op_delete removed mixed-case files");
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -612,6 +723,7 @@ int main(void) {
     test_entry13();
     test_entry14();
     test_entry15();
+    test_entry17();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

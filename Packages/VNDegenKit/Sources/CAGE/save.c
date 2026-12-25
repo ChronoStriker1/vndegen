@@ -14,7 +14,7 @@ static void bput(Buf *b, const void *p, size_t n) {
         b->cap = (b->n + n) * 2 + 4096;
         b->d = ag_realloc(b->d, b->cap);
     }
-    memcpy(b->d + b->n, p, n);
+    if (n) memcpy(b->d + b->n, p, n);
     b->n += n;
 }
 
@@ -787,7 +787,8 @@ static int op_meta(AG *g) {
     char name[32];
     snprintf(name, sizeof name, "SAVE%02d.DAT", arg_i(g, 2));
     char *p = save_path(g, name);
-    FILE *f = fopen(p, "rb");
+    char real[2048];
+    FILE *f = ag_path_resolve(p, real, sizeof real) > 0 ? fopen(real, "rb") : NULL;
     free(p);
     if (!f) { arg_set_i(g, 1, 1); return OP_NEXT; }
     u8 h[0x124];
@@ -858,15 +859,23 @@ static int op_restore_continue(AG *g) {
     return OP_NEXT;
 }
 
+static int unlink_save(const char *path) {
+    char real[2048];
+    if (ag_path_resolve(path, real, sizeof real) <= 0) return -1;
+    int r = unlink(real);
+    if (r == 0) ag_casepath_changed(real);
+    return r;
+}
+
 static int op_delete(AG *g) {
     char name[32];
     snprintf(name, sizeof name, "SAVE%02d.DAT", arg_i(g, 2));
     char *p = save_path(g, name);
-    int a = unlink(p);
+    int a = unlink_save(p);
     free(p);
     snprintf(name, sizeof name, "SAVE%02d.STH", arg_i(g, 2));
     p = save_path(g, name);
-    int b = unlink(p);
+    int b = unlink_save(p);
     free(p);
     arg_set_i(g, 1, b ? 2 : a ? 1 : 0);
     return OP_NEXT;
