@@ -143,7 +143,6 @@ enum {
     W_CHOICE,
     W_PHASE,
     W_CLICK,
-    W_SOUND,
     W_ANIM,
     W_MOVIE,
 };
