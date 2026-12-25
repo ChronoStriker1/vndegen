@@ -838,6 +838,41 @@ static void test_oob_array_ref_does_not_overwrite_whole_array(void) {
     free_save_yr(y);
 }
 
+static void test_real_bold_font_is_not_synthetically_emboldened(void) {
+    const char *fontDirs[] = { YR_FONTS_DIR };
+    vnfont_init(YR_FONTS_DIR "/fonts.tsv", fontDirs, 1);
+    vnfont_match m;
+    assert(vnfont_resolve("Arial", 1, 0, &m));
+    assert(m.embolden == 0);
+
+    YR *y = make_save_yr(480, "/tmp");
+    y->width = 256;
+    y->height = 64;
+    yr_text_open(y);
+    YFontSlot *slot = yr_font_slot(y, 0);
+    slot->name = yr_strdup("Arial");
+    slot->sx = 24;
+    slot->sy = 24;
+    slot->bold = true;
+    slot->aa = false;
+
+    const char *sample = "IIIIIIIIII";
+    int w = yr_text_width(y, 0, sample);
+    YLayer l = { 0 };
+    yr_layer_pixels(&l, 256, 64);
+    yr_text_draw(y, &l, 0, sample, 0, 8);
+    int maxX = -1;
+    for (int py = 0; py < l.h; py++)
+        for (int px = 0; px < l.w; px++)
+            if ((l.px[(size_t)py * l.w + px] >> 24) && px > maxX) maxX = px;
+    assert(maxX > 0);
+    assert(maxX <= w + 1);
+
+    free(l.px);
+    yr_text_close(y);
+    free_save_yr(y);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -849,6 +884,7 @@ int main(void) {
     test_windowinfo_caption_returns_game_encoding();
     test_math_rnd_seeded_per_instance_from_start_time();
     test_oob_array_ref_does_not_overwrite_whole_array();
+    test_real_bold_font_is_not_synthetically_emboldened();
     puts("yuris_test: ok");
     return 0;
 }
