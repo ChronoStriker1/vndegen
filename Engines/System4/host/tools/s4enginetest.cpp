@@ -127,6 +127,17 @@ void testMasterVolume(const std::string &dir) {
     g.audio.clearStream();
 }
 
+void testDamagedWavChunkOverflow() {
+    auto bad = std::make_shared<std::vector<uint8_t>>(20, 0);
+    std::memcpy(bad->data() + 0, "RIFF", 4);
+    std::memcpy(bad->data() + 8, "WAVE", 4);
+    std::memcpy(bad->data() + 12, "JUNK", 4);
+    uint32_t sz = 0xFFFFFFF8u;
+    std::memcpy(bad->data() + 16, &sz, 4);
+    Audio audio;
+    check(audio.open(bad) == 0, "damaged WAV with 0xFFFFFFF8 chunk size fails cleanly without hanging");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -137,6 +148,7 @@ int main(int argc, char **argv) {
     fs::create_directories(argv[1]);
     testMixerDefault(argv[1]);
     testMasterVolume(argv[1]);
+    testDamagedWavChunkOverflow();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

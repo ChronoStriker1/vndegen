@@ -75,7 +75,9 @@ struct WavDecoder : Decoder {
                 bytes = std::min<size_t>(sz, b.size() - start);
                 break;
             }
-            i += 8 + sz + (sz & 1);
+            uint64_t step = 8 + uint64_t(sz) + (sz & 1);
+            if (step > b.size() - i) break;
+            i += size_t(step);
         }
         if (channels < 1 || channels > kMaxChannels || rate < 1 || (bits != 8 && bits != 16)) { bytes = 0; channels = 1; rate = kRate; }
         length = int64_t(bytes / (channels * bits / 8));
