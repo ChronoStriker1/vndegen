@@ -120,7 +120,7 @@ static UI *ui_get(TH *t) {
         else if (!strcmp(p->id, "S_WINDOW_STAT")) u->values[i] = (int)(t->winStat >> 24 | (t->winStat >> 16 & 0xff) << 8 | (t->winStat >> 8 & 0xff) << 16 | (t->winStat & 0xff) << 24);
         else if (!strcmp(p->id, "S_SOUND_VOLUME")) {
             u32 packed = 0;
-            for (int k = 0; k < 4; k++) packed |= (u32)(t->sysVol[k] * 255 / 100) << (k * 8);
+            for (int k = 0; k < 4; k++) packed |= (u32)((t->sysVol[k] * 255 + 50) / 100) << (k * 8);
             u->values[i] = (int)packed;
         }
         else if (!strcmp(p->id, "S_MES_CONFIRM")) u->values[i] = 0xff;
@@ -822,7 +822,7 @@ static void apply_part(TH *t, int pi) {
     else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) t->readColor = v != 0;
     else if (!strcmp(p->id, "S_WINDOW_STAT")) t->winStat = (u32)(v & 0xff) << 24 | (u32)(v >> 8 & 0xff) << 16 | (u32)(v >> 16 & 0xff) << 8 | (u32)(v >> 24 & 0xff);
     else if (!strcmp(p->id, "S_SOUND_VOLUME")) {
-        for (int i = 0; i < 4; i++) t->sysVol[i] = ((v >> (i * 8)) & 0xff) * 100 / 255;
+        for (int i = 0; i < 4; i++) t->sysVol[i] = (((v >> (i * 8)) & 0xff) * 100 + 127) / 255;
         snd_update(t);
     }
     system_settings_changed(t);
