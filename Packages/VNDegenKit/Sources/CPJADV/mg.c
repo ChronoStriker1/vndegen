@@ -50,7 +50,7 @@ typedef struct Row {
 } Row;
 
 struct Game {
-    int kind, chapter, stage;
+    int chapter, stage;
     u32 var;
     int phase, t;
     int timeMs, totalMs;
@@ -77,8 +77,6 @@ struct Game {
     int rowCount;
 };
 
-static Image *img(PJ *p, const char *name) { return pj_image(p, name); }
-
 static void load_anm(PJ *p, Anm *a, const char *name) {
     size_t n;
     u8 *d = pj_pac_read(&p->pac, name, &n);
@@ -94,7 +92,7 @@ static void load_def(PJ *p, Def *d, const char *name) {
     size_t n;
     u8 *data = pj_pac_read(&p->pac, file, &n);
     memset(d, 0, sizeof *d);
-    if (data) pj_def_parse(d, name, data, n);
+    if (data) pj_def_parse(d, data, n);
     free(data);
 }
 
@@ -163,11 +161,7 @@ static void place(PJ *p, Game *g) {
         l->scale = 100;
         l->parent = -1;
         const Anm *a = &g->dirt[c->type];
-        if (a->kind == ANM_ONE) {
-            l->tr[0].live = false;
-            pj_track_start(l, 0, a->start, a->end);
-            l->animating = true;
-        }
+        if (a->kind == ANM_ONE) pj_anm1_start(l, a);
     }
     g->left = g->count;
 }
@@ -185,32 +179,31 @@ static void start_stage(PJ *p, Game *g) {
 
 Game *pj_game_new(PJ *p, int kind, int chapter, int stage, i32 resultVar) {
     Game *g = pj_alloc(sizeof *g);
-    g->kind = kind;
     g->chapter = chapter;
     g->stage = stage;
     g->var = (u32)resultVar;
     char name[32];
     snprintf(name, sizeof name, "gg_back%d%d.EPA", chapter, stage);
-    g->back = img(p, name);
+    g->back = pj_image(p, name);
     snprintf(name, sizeof name, "gr_thumb%d%d.EPA", chapter, stage);
-    g->thumb = img(p, name);
+    g->thumb = pj_image(p, name);
     const char *l = p->lang == VNPJADV_LANG_JAPANESE ? "j" : p->lang == VNPJADV_LANG_CHINESE ? "c" : "e";
     snprintf(name, sizeof name, "gg_tips1_%s.EPA", l);
-    g->tips1 = img(p, name);
-    g->tips2 = img(p, "gg_tips2.EPA");
-    g->tips3 = img(p, "gg_tips3.EPA");
+    g->tips1 = pj_image(p, name);
+    g->tips2 = pj_image(p, "gg_tips2.EPA");
+    g->tips3 = pj_image(p, "gg_tips3.EPA");
     snprintf(name, sizeof name, "gr_tips_%s.EPA", l);
-    g->grTips = img(p, name);
+    g->grTips = pj_image(p, name);
     snprintf(name, sizeof name, "gp_tips_%s.EPA", l);
-    g->gpTips = img(p, name);
-    g->white = img(p, "gg_white1.EPA");
-    g->effect = img(p, "ga_effect.EPA");
-    g->light[0] = img(p, "gg_light1.EPA");
-    g->light[1] = img(p, "gg_light2.EPA");
+    g->gpTips = pj_image(p, name);
+    g->white = pj_image(p, "gg_white1.EPA");
+    g->effect = pj_image(p, "ga_effect.EPA");
+    g->light[0] = pj_image(p, "gg_light1.EPA");
+    g->light[1] = pj_image(p, "gg_light2.EPA");
     for (int f = 0; f < 5; f++)
         for (int t = 0; t < TOOLS; t++) {
             snprintf(name, sizeof name, "gg_cur%d%d.EPA", f + 1, t + 1);
-            g->cur[f][t] = img(p, name);
+            g->cur[f][t] = pj_image(p, name);
         }
     for (int i = 0; i < DIRTS; i++) {
         snprintf(name, sizeof name, "mg02_dust%02d.anm", dirtAnim[i]);
@@ -269,16 +262,10 @@ static void erase_fx(PJ *p, Game *g, const Icon *c) {
     Image *eff = g->effect;
     int ox = c->x - 98, oy = c->y - 98;
     fx_layer(&f->ring, eff, &g->ringDef, ox, oy);
-    if (g->ring.kind == ANM_ONE) {
-        pj_track_start(&f->ring, 0, g->ring.start, g->ring.end);
-        f->ring.animating = true;
-    }
+    if (g->ring.kind == ANM_ONE) pj_anm1_start(&f->ring, &g->ring);
     for (int i = 0; i < 4; i++) {
         fx_layer(&f->star[i], eff, &g->starDef[i], ox, oy);
-        if (g->star[i].kind == ANM_ONE) {
-            pj_track_start(&f->star[i], 0, g->star[i].start, g->star[i].end);
-            f->star[i].animating = true;
-        }
+        if (g->star[i].kind == ANM_ONE) pj_anm1_start(&f->star[i], &g->star[i]);
     }
 }
 
@@ -483,17 +470,8 @@ static void dim(u32 *dst, int alpha) {
     }
 }
 
-static void draw_sprite(u32 *dst, const Layer *l) {
-    if (!l->used || !l->img) return;
-    pj_blit(dst, PJ_W, PJ_H, l->img, l->sx, l->sy, l->sw, l->sh, l->x + l->ox, l->y + l->oy, l->alpha, l->scale, l->hasDef ? l->def.cx : 0,
-            l->hasDef ? l->def.cy : 0);
-}
-
 static void timer_digits(u32 *dst, const Game *g) {
-    int s = (g->timeMs + 999) / 1000;
-    if (g->phase == PH_CLEAR || g->phase == PH_RESULT) s = g->finalSeconds;
-    if (g->phase == PH_TIMEUP) s = 0;
-    s = clampi(s, 0, 99);
+    int s = clampi((g->timeMs + 999) / 1000, 0, 99);
     int d[2] = {s / 10, s % 10};
     for (int k = 0; k < 2; k++) {
         const int *r = digitRect[d[k]];
@@ -516,11 +494,11 @@ void pj_game_draw(PJ *p, Game *g, u32 *dst) {
     if (g->back) blit(dst, g->back, 0, 0, g->back->w, g->back->h, 0, 0, 255);
     if (g->phase >= PH_PLAY || g->phase == PH_GO)
         for (int i = 0; i < g->count; i++)
-            if (g->icon[i].alive) draw_sprite(dst, &g->icon[i].spr);
+            if (g->icon[i].alive) pj_draw_sprite(dst, &g->icon[i].spr, 0, 0);
     for (int i = 0; i < MAX_FX; i++)
         if (g->fx[i].used) {
-            draw_sprite(dst, &g->fx[i].ring);
-            for (int k = 0; k < 4; k++) draw_sprite(dst, &g->fx[i].star[k]);
+            pj_draw_sprite(dst, &g->fx[i].ring, 0, 0);
+            for (int k = 0; k < 4; k++) pj_draw_sprite(dst, &g->fx[i].star[k], 0, 0);
         }
     if (g->tips3) {
         bool hp = g->phase == PH_PLAY && !g->paused && in_rect(p->mx, p->my, 32, 25, 105, 106);
@@ -540,12 +518,7 @@ void pj_game_draw(PJ *p, Game *g, u32 *dst) {
         else if (g->phase == PH_CLEAR) {
             if (g->t < 400 && g->white) {
                 u32 a = (u32)(200 * (400 - g->t) / 400);
-                for (size_t i = 0; i < (size_t)PJ_W * PJ_H; i++) {
-                    u32 c = dst[i], ia = 255 - a;
-                    u32 rb = ((0xff00ffu * a + (c & 0xff00ff) * ia) >> 8) & 0xff00ff;
-                    u32 gg = ((0x00ff00u * a + (c & 0x00ff00) * ia) >> 8) & 0x00ff00;
-                    dst[i] = 0xff000000u | rb | gg;
-                }
+                for (size_t i = 0; i < (size_t)PJ_W * PJ_H; i++) dst[i] = pj_blend(dst[i], 0xffffffffu, a);
             }
             Image *li = g->light[(g->t / 150) & 1];
             if (li) blit(dst, li, 0, 0, li->w, li->h, 0, 0, 255);
