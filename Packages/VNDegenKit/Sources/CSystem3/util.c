@@ -2,25 +2,16 @@
 #include "s3.h"
 #include "s3_casepath.h"
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <fcntl.h>
-#include <unistd.h>
 #include <limits.h>
 
-#include "vnsjis.h"
-
-void *s3_alloc(size_t n) {
-    void *p = calloc(1, n ? n : 1);
-    if (!p) abort();
-    return p;
-}
-
-char *s3_strdup(const char *s) {
-    size_t n = strlen(s) + 1;
-    char *d = s3_alloc(n);
-    memcpy(d, s, n);
-    return d;
-}
+#define VNUTIL_PREFIX s3_
+#define VNUTIL_WANT_WRITE_FILE
+#define VNUTIL_WANT_SJIS
+#define VNUTIL_WANT_SJIS_LEAD
+#define VNUTIL_WANT_SJIS_DECODE
+#define VNUTIL_WANT_SJIS_TO_UTF8
+#include "../../../../Engines/Shared/vnutil.c"
 
 u8 *s3_read_file(const char *path, size_t *size) {
     FILE *f = fopen(path, "rb");
@@ -84,63 +75,6 @@ char *s3_find_file(const char *dir, const char *name) {
     int found = s3_casepath_resolve(joined, out, sizeof out);
     free(joined);
     return found == 1 ? s3_strdup(out) : NULL;
-}
-
-bool s3_sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
-
-int s3_sjis_decode(const u8 *p, u32 *cp) {
-    u8 c = p[0];
-    if (c < 0x80) { *cp = c; return 1; }
-    if (c >= 0xa1 && c <= 0xdf) { *cp = 0xff61 + (c - 0xa1); return 1; } // half-width katakana
-    if (s3_sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
-        int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-        u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
-        *cp = v ? v : 0xfffd;
-        return 2;
-    }
-    *cp = 0xfffd;
-    return 1;
-}
-
-char *s3_sjis_to_utf8(const char *s) {
-    size_t n = strlen(s);
-    char *out = s3_alloc(n * 3 + 1), *o = out;
-    const u8 *p = (const u8 *)s;
-    while (*p) {
-        u32 cp;
-        p += s3_sjis_decode(p, &cp);
-        if (cp < 0x80) *o++ = (char)cp;
-        else if (cp < 0x800) { *o++ = (char)(0xc0 | cp >> 6); *o++ = (char)(0x80 | (cp & 0x3f)); }
-        else { *o++ = (char)(0xe0 | cp >> 12); *o++ = (char)(0x80 | ((cp >> 6) & 0x3f)); *o++ = (char)(0x80 | (cp & 0x3f)); }
-    }
-    *o = 0;
-    return out;
-}
-
-bool s3_write_file(const char *path, const void *data, size_t size) {
-    // The temporary gets a fresh name, created exclusively, so nothing already at that path (a symlink included) is
-    // written through; the rename then replaces the destination's directory entry. mkstemp makes it private (0600); a
-    // file being replaced keeps its own permissions.
-    struct stat old;
-    bool had = stat(path, &old) == 0;
-    size_t n = strlen(path) + 16;
-    char *tmp = s3_alloc(n);
-    snprintf(tmp, n, "%s.XXXXXX", path);
-    int fd = mkstemp(tmp);
-    bool ok = fd >= 0;
-    if (ok && had && fchmod(fd, old.st_mode & 0777) != 0) { close(fd); remove(tmp); ok = false; fd = -1; }
-    if (ok) {
-        FILE *f = fdopen(fd, "wb");
-        if (!f) { close(fd); ok = false; }
-        else {
-            ok = fwrite(data, 1, size, f) == size;
-            if (fclose(f) != 0) ok = false;
-        }
-        if (ok) ok = rename(tmp, path) == 0;
-        if (!ok) remove(tmp);
-    }
-    free(tmp);
-    return ok;
 }
 
 bool s3_path_inside(const char *path, const char *root) {
