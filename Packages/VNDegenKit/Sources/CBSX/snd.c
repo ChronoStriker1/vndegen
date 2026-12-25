@@ -11,20 +11,12 @@
 #undef C
 #undef R
 
-typedef struct Voice {
-    u8 *data;
-    stb_vorbis *ogg;
-    int rate;
-    double step, pos;
-    int16_t cur[2], next[2];
-    bool primed, loop, done;
-    float gain, target, delta, level;
-    bool stopAtZero;
-    int ch;
+#define VNVOICE_HAS_OGG
+#define VNVOICE_HAS_LEVEL
+#define VNVOICE_EXTRA_FIELDS \
+    int ch;                  \
     char key[32], name[32];
-    int16_t buf[4096];
-    int bufLen, bufPos;
-} Voice;
+#include "../../../../Engines/Shared/vnvoice.h"
 
 #define LOOPS 16
 #define SLOTS (CH_COUNT * 2 + LOOPS)
@@ -44,38 +36,11 @@ Mixer *bx_mixer_new(int rate) {
     return m;
 }
 
-static void voice_free(Voice *v) {
-    if (!v) return;
-    if (v->ogg) stb_vorbis_close(v->ogg);
-    free(v->data);
-    free(v);
-}
-
 void bx_mixer_free(Mixer *m) {
     if (!m) return;
-    for (int i = 0; i < SLOTS; i++) voice_free(m->v[i]);
+    for (int i = 0; i < SLOTS; i++) vnvoice_free_one(m->v[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
-}
-
-static bool refill(Voice *v) {
-    v->bufPos = 0;
-    v->bufLen = 0;
-    for (int attempt = 0; attempt < 2; attempt++) {
-        v->bufLen = stb_vorbis_get_samples_short_interleaved(v->ogg, 2, v->buf, 4096);
-        if (v->bufLen > 0) return true;
-        if (!v->loop) return false;
-        stb_vorbis_seek_start(v->ogg);
-    }
-    return false;
-}
-
-static bool read_frame(Voice *v, int16_t out[2]) {
-    if (v->bufPos >= v->bufLen && !refill(v)) return false;
-    out[0] = v->buf[v->bufPos * 2];
-    out[1] = v->buf[v->bufPos * 2 + 1];
-    v->bufPos++;
-    return true;
 }
 
 void bx_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
@@ -84,42 +49,10 @@ void bx_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     pthread_mutex_lock(&m->lock);
     for (int s = 0; s < SLOTS; s++) {
         Voice *v = m->v[s];
-        if (!v || v->done) continue;
-        if (!v->primed) {
-            if (!read_frame(v, v->cur) || !read_frame(v, v->next)) {
-                v->done = true;
-                continue;
-            }
-            v->primed = true;
-        }
-        float vol = m->chanVol[v->ch];
-        for (int i = 0; i < frames; i++) {
-            if (v->gain != v->target) {
-                v->gain += v->delta;
-                if ((v->delta > 0 && v->gain >= v->target) || (v->delta < 0 && v->gain <= v->target) || v->delta == 0) v->gain = v->target;
-                if (v->gain <= 0 && v->stopAtZero) {
-                    v->done = true;
-                    break;
-                }
-            }
-            float f = (float)v->pos, g = v->gain * v->level * vol / 32768.0f;
-            out[i * 2] += ((float)v->cur[0] + ((float)v->next[0] - (float)v->cur[0]) * f) * g;
-            out[i * 2 + 1] += ((float)v->cur[1] + ((float)v->next[1] - (float)v->cur[1]) * f) * g;
-            v->pos += v->step;
-            while (v->pos >= 1.0) {
-                v->pos -= 1.0;
-                v->cur[0] = v->next[0];
-                v->cur[1] = v->next[1];
-                if (!read_frame(v, v->next)) {
-                    v->done = true;
-                    break;
-                }
-            }
-            if (v->done) break;
-        }
+        if (v) vnvoice_mix(v, m->chanVol[v->ch], out, frames);
     }
     pthread_mutex_unlock(&m->lock);
-    for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
+    vnvoice_clamp(out, frames);
 }
 
 static float channel_volume(BX *b, int ch) {
@@ -135,16 +68,7 @@ void bx_snd_volumes(BX *b) {
     pthread_mutex_unlock(&b->mixer->lock);
 }
 
-static void fade_out(BX *b, Voice *v, int ms) {
-    if (!v) return;
-    if (ms <= 0) {
-        v->done = true;
-        return;
-    }
-    v->target = 0;
-    v->stopAtZero = true;
-    v->delta = -v->gain / ((float)ms * (float)b->audioRate / 1000.0f);
-}
+static void fade_out(BX *b, Voice *v, int ms) { vnvoice_fade_out(v, ms, b->audioRate); }
 
 static Voice *open_voice(BX *b, int ch, int ix, const char *name, bool loop, int fadeMs) {
     size_t n;
@@ -159,7 +83,7 @@ static Voice *open_voice(BX *b, int ch, int ix, const char *name, bool loop, int
     v->ogg = n >= 4 && !memcmp(d, "OggS", 4) ? stb_vorbis_open_memory(d, (int)n, &err, NULL) : NULL;
     if (!v->ogg) {
         bx_log(b, "can't decode sound %s", name);
-        voice_free(v);
+        vnvoice_free_one(v);
         return NULL;
     }
     v->rate = (int)stb_vorbis_get_info(v->ogg).sample_rate;
@@ -185,7 +109,7 @@ void bx_snd_play(BX *b, int ch, int ix, const char *name, bool loop, int fadeMs)
     m->v[ch] = v;
     m->chanVol[ch] = channel_volume(b, ch);
     pthread_mutex_unlock(&m->lock);
-    voice_free(gone);
+    vnvoice_free_one(gone);
 }
 
 void bx_snd_stop(BX *b, int ch, int fadeMs) {
@@ -229,7 +153,7 @@ void bx_snd_loop(BX *b, int ch, const char *key, int ix, const char *name) {
     m->v[slot] = v;
     m->chanVol[ch] = channel_volume(b, ch);
     pthread_mutex_unlock(&m->lock);
-    voice_free(gone);
+    vnvoice_free_one(gone);
 }
 
 void bx_snd_loop_stop(BX *b, int ch, const char *key, int fadeMs) {
