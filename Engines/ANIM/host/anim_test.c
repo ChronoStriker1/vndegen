@@ -667,6 +667,35 @@ static void test_flow_open_clamps_max_scroll_at_small_zoom(void) {
     rm_tree(dir);
 }
 
+static void test_autosave_bumps_save_serial(void) {
+    char tmpl[] = "/tmp/anim_auto_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[32];
+    size_t cp = 0;
+    code[cp++] = 0xe1;
+    wr32(code + cp, 0);
+    cp += 4;
+    wr32(code + cp, 1);
+    cp += 4;
+    const char *strs[] = {"Auto"};
+    make_minimal_game(dir, code, cp, strs, 1);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    assert(vnanim_frame(v, 16));
+    u32 before = a->saveSerial;
+    an_auto_save(a, 8);
+    assert(a->saveSerial > before);
+
+    vnanim_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
@@ -676,6 +705,7 @@ int main(void) {
     test_truncated_define_room_outfits();
     test_extra_music_restores_title_bgm_after_stop();
     test_flow_open_clamps_max_scroll_at_small_zoom();
+    test_autosave_bumps_save_serial();
     printf("all anim tests passed\n");
     return 0;
 }

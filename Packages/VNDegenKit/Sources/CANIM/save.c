@@ -327,6 +327,7 @@ void an_auto_save(AN *a, u32 pc) {
     a->textPc = textPc;
     if (!write_saves(a)) return;
     write_thumbnail(a, slot);
+    a->saveSerial++;
     wr32(a->sys + SYS_LAST_AUTO, (u32)slot);
     an_system_save(a);
     an_log(a, "auto saved slot %d at %x", slot, pc);
