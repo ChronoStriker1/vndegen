@@ -358,6 +358,16 @@ static void test_movie_loop_reopen_safe(void) {
     rm_tree(save);
 }
 
+static void test_closing_nop_offset_distinct(void) {
+    const char *src = "42(Sub,Other.dat)\n";
+    Script *s = script_parse("Test.dat", (const u8 *)src, strlen(src));
+    assert(s != NULL && s->count == 2);
+    assert(s->ins[0].op == I_CALL && s->ins[1].op == I_NOP);
+    assert(s->ins[1].off > s->ins[0].off);
+    assert(script_at_offset(s, s->ins[1].off) == 1);
+    script_free(s);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -370,6 +380,7 @@ int main(void) {
     test_log_ini_rect_no_overflow();
     test_skip_unread_setting();
     test_movie_loop_reopen_safe();
+    test_closing_nop_offset_distinct();
     printf("eagls_test ok\n");
     return 0;
 }
