@@ -21,8 +21,6 @@ nonisolated public struct EnigmaPack: Sendable, Equatable {
     public let directories: [String]
     public let title: String?
 
-    public var byteCount: Int64 { files.reduce(0) { $0 + $1.size } }
-
     static let magic: [UInt8] = Array("EVB\0".utf8)
     static let headerSize: UInt32 = 64
     private static let maxNodes = 1_000_000
@@ -78,23 +76,25 @@ nonisolated public struct EnigmaPack: Sendable, Equatable {
         }
     }
 
-    private static func folders(above path: String) -> [String] {
+    static func folders(above path: String) -> [String] {
         let parts = path.split(separator: "/").dropLast()
         return parts.indices.map { parts[...$0].joined(separator: "/") }
     }
 
-    private final class Reader {
+    final class Reader {
         let handle: FileHandle
         let size: Int64
+        let cutShort: String
 
-        init(_ handle: FileHandle) {
+        init(_ handle: FileHandle, cutShort: String = "a record points past the end of the .exe") {
             self.handle = handle
             size = Int64((try? handle.seekToEnd()) ?? 0)
+            self.cutShort = cutShort
         }
 
         func bytes(at offset: Int64, count: Int) throws(Failure) -> [UInt8] {
             guard offset >= 0, count >= 0, offset <= size, Int64(count) <= size - offset else {
-                throw .damaged("a record points past the end of the .exe")
+                throw .damaged(cutShort)
             }
             do {
                 try handle.seek(toOffset: UInt64(offset))

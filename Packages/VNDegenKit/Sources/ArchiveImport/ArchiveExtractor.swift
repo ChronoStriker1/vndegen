@@ -223,7 +223,6 @@ nonisolated enum ArchiveExtractor {
         /// files, and reading them here keeps a folder's listing from being read again after every file.
         var files: [String: URL] = [:]
         var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
-        func use(_ bytes: Int64) throws { try meter.use(bytes) }
 
         while let entry = try reader.next() {
             try Task.checkCancellation()
@@ -247,10 +246,10 @@ nonisolated enum ArchiveExtractor {
             case .other:
                 continue
             case .directory:
-                try use(entryOverhead)
+                try meter.use(entryOverhead)
                 try fm.createDirectory(at: url, withIntermediateDirectories: true)
             case .file:
-                try use(entryOverhead)
+                try meter.use(entryOverhead)
                 let parent = url.deletingLastPathComponent()
                 if parent != lastParent {
                     try fm.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -263,7 +262,7 @@ nonisolated enum ArchiveExtractor {
 
                 func write(_ block: UnsafeRawBufferPointer, at offset: Int64) throws {
                     try Task.checkCancellation()
-                    try use(Int64(block.count))
+                    try meter.use(Int64(block.count))
                     _ = try file.writeAll(toAbsoluteOffset: offset, block)
                     progress.bytes += Int64(block.count)
                     if ContinuousClock.now - lastReport > .milliseconds(100) {
@@ -293,13 +292,12 @@ nonisolated enum ArchiveExtractor {
         var progress = ImportProgress(total: total)
         var lastReport = ContinuousClock.now
         var meter = SpaceMeter(limit: total.spaceLimit, folder: folder, reserve: reserve)
-        func use(_ bytes: Int64) throws { try meter.use(bytes) }
         for (game, volumes) in installer.selected {
-            try use(Int64(game.directoryCount) * entryOverhead)
+            try meter.use(Int64(game.directoryCount) * entryOverhead)
             let (setup, slices) = source.installerVolumes(volumes)
             do {
                 try game.extract(setup: setup, slices: slices, into: folder) { bytes, finished in
-                    try use(Int64(bytes) + (finished ? entryOverhead : 0))
+                    try meter.use(Int64(bytes) + (finished ? entryOverhead : 0))
                     progress.bytes += Int64(bytes)
                     if finished { progress.files += 1 }
                     if ContinuousClock.now - lastReport > .milliseconds(100) {
