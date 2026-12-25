@@ -368,6 +368,40 @@ static void test_closing_nop_offset_distinct(void) {
     script_free(s);
 }
 
+static void write_bmp_1x1(u8 out[58]) {
+    memset(out, 0, 58);
+    out[0] = 'B';
+    out[1] = 'M';
+    wr32(out + 2, 58);
+    wr32(out + 10, 54);
+    wr32(out + 14, 40);
+    wr32(out + 18, 1);
+    wr32(out + 22, 1);
+    wr16(out + 26, 1);
+    wr16(out + 28, 24);
+    wr32(out + 34, 4);
+}
+
+static void test_sound_mode_sheet_freed(void) {
+    char game[256], save[256], sub[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+    u8 bmp[58];
+    write_bmp_1x1(bmp);
+    snprintf(sub, sizeof sub, "%s/CG", game);
+    write_pak(sub, "CGPACK", "BGMMode.bmp", bmp, sizeof bmp);
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    ui_open_sound((EG *)v);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -381,6 +415,7 @@ int main(void) {
     test_skip_unread_setting();
     test_movie_loop_reopen_safe();
     test_closing_nop_offset_distinct();
+    test_sound_mode_sheet_freed();
     printf("eagls_test ok\n");
     return 0;
 }

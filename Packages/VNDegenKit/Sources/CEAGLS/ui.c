@@ -115,7 +115,7 @@ void ui_init(EG *e) {
 void ui_free(EG *e) {
     UI *u = e->ui;
     if (!u) return;
-    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra};
+    Sheet *sheets[] = {&u->win, &u->save, &u->load, &u->loadT, &u->check, &u->hist, &u->option, &u->bra, &u->bgm};
     for (size_t i = 0; i < sizeof sheets / sizeof *sheets; i++) sheet_free(sheets[i]);
     for (int i = 0; i < EG_SLOTS; i++) image_free(u->thumbs[i]);
     free(u);
