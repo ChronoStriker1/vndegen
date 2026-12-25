@@ -477,12 +477,87 @@ static void test_museum_does_not_corrupt_map_autosave_mode(void) {
     rm_tree(dir);
 }
 
+static void test_load_and_title_clear_replay_mode(void) {
+    char tmpl[] = "/tmp/bsx_replay_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[64];
+    size_t cp = 0;
+    code[cp++] = 0x1d;
+    code[cp++] = 0;
+    wr32(code + cp, 0);
+    cp += 4;
+    code[cp++] = 0x36;
+    wr32(code + cp, 0xffffffffu);
+    cp += 4;
+    code[cp++] = 0x1d;
+    code[cp++] = 0;
+    wr32(code + cp, 1);
+    cp += 4;
+
+    const char *labels[] = {"boot", "title"};
+    const u32 labelOffs[] = {0, 0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"First", "Second"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, cp, labels, labelOffs, 2, NULL, 0, vars, 1, msgs, 2);
+    free(datPath);
+
+    const u8 cgDat[3] = {0, 0, 0};
+    char *cgPath = bx_fmt("%s/cg.dat", dir);
+    assert(bx_write_file(cgPath, cgDat, sizeof cgDat));
+    free(cgPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+
+    assert(vnbsx_frame(v, 20));
+    assert(bx_save_slot(b, 1));
+
+    b->replaying = true;
+    assert(bx_load_slot(b, 1));
+    assert(!b->replaying);
+
+    bx_autosave(b);
+    assert(bx_save_exists(b, 0));
+
+    b->click = true;
+    assert(vnbsx_frame(v, 20));
+    assert(b->phase == PH_NONE);
+    assert(b->text != NULL && strcmp(b->text, "Second") == 0);
+
+    b->replaying = true;
+    bx_system(b, "@title");
+    assert(!b->replaying);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
     test_config_title_from_custom_map_returns_to_title();
     test_data_save_only_plays_done_on_success();
     test_museum_does_not_corrupt_map_autosave_mode();
+    test_load_and_title_clear_replay_mode();
     printf("all bsx tests passed\n");
     return 0;
 }

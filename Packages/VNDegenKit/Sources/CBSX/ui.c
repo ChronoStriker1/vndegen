@@ -76,6 +76,7 @@ void bx_phase_end(BX *b) {
 }
 
 void bx_phase_reset(BX *b) {
+    bx_museum_stop_replay(b);
     bx_config_free(b);
     bx_status_free(b);
     bx_dress_free(b);

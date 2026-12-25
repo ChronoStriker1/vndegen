@@ -578,6 +578,7 @@ void bx_museum_close(BX *b);
 void bx_museum_update(BX *b);
 void bx_museum_draw(BX *b, u32 *dst);
 void bx_museum_replay_end(BX *b);
+void bx_museum_stop_replay(BX *b);
 Image *bx_scaled(BX *b, const u32 *full, int tw, int th);
 int bx_museum_cg_pages(BX *b);
 int bx_museum_cg_thumbs(BX *b, int page);

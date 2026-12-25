@@ -933,6 +933,11 @@ static bool play_next(BX *b) {
     return false;
 }
 
+void bx_museum_stop_replay(BX *b) {
+    b->replaying = false;
+    if (b->museum) b->museum->queueLen = b->museum->queuePos = 0;
+}
+
 void bx_museum_replay_end(BX *b) {
     if (!b->replaying) return;
     b->replaying = false;
