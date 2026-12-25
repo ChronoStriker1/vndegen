@@ -167,8 +167,76 @@ static void test_image_cache_evicts_full_slots(void) {
     remove_tree(dir);
 }
 
+static void test_restart_minigame_no_uaf(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-mg-uaf");
+    u8 scenario[0x20 + 60];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    u8 *p = scenario + 0x20;
+    p[0] = 7;
+    p[1] = 0x02;
+    p[2] = 0x00;
+    p[3] = 0xf1;
+    wr32(p + 4, 2);
+    wr32(p + 8, 1);
+    wr32(p + 12, 1);
+    wr32(p + 24, 0x3e7);
+    p += 28;
+    p[0] = 7;
+    p[1] = 0x02;
+    p[2] = 0x00;
+    p[3] = 0xf1;
+    wr32(p + 4, 2);
+    wr32(p + 8, 1);
+    wr32(p + 12, 2);
+    wr32(p + 24, 0x3e7);
+    p += 28;
+    p[0] = 1;
+    p[1] = 0x00;
+    p[2] = 0x00;
+    p[3] = 0x01;
+
+    u8 text[16];
+    make_minimal_text(text);
+    u8 epa[20];
+    make_epa_1x1(epa, 0, 255, 0);
+
+    enum { N = 128 };
+    char names[N][24];
+    Entry entries[N + 4];
+    entries[0] = (Entry){"scenario.dat", scenario, sizeof scenario};
+    entries[1] = (Entry){"textdata.bin", text, sizeof text};
+    entries[2] = (Entry){"gg_back11.EPA", epa, sizeof epa};
+    entries[3] = (Entry){"gg_back12.EPA", epa, sizeof epa};
+    for (int i = 0; i < N; i++) {
+        snprintf(names[i], sizeof names[i], "pad%03d.EPA", i);
+        entries[i + 4] = (Entry){names[i], epa, sizeof epa};
+    }
+    char arc[128], saveDir[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    write_pac(arc, entries, N + 4);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.audioRate = 0;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 1;
+    char err[256] = {0};
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *pj = (PJ *)v;
+    for (int i = 0; i < N; i++) assert(pj_image(pj, names[i]) != NULL);
+    assert(!vnpjadv_frame(v, 16));
+    vnpjadv_close(v);
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
     test_image_cache_evicts_full_slots();
+    test_restart_minigame_no_uaf();
     return 0;
 }

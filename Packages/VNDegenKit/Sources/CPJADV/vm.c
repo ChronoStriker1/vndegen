@@ -510,7 +510,10 @@ static bool step(PJ *p) {
     case 0x000120: p->result = 0; break;
 
     case 0xf10200:
-        if (p->game) pj_game_free(p->game);
+        if (p->game) {
+            pj_game_free(p->game);
+            p->game = NULL;
+        }
         p->game = pj_game_new(p, val(p, a[0]), val(p, a[1]), val(p, a[2]), (i32)a[5]);
         break;
     case 0xf10400:
