@@ -30,6 +30,7 @@ public struct LibraryPaths: Sendable {
     }
 
     public var libraryFile: URL { support.appendingPathComponent("library.json") }
+    var libraryJournal: URL { support.appendingPathComponent("library.journal") }
     /// The games folders the player added, beside `gamesRoot`.
     public var foldersFile: URL { support.appendingPathComponent("folders.json") }
     /// A game's folder in `gamesRoot`. `LibraryStore.folder(for:)` finds a game in any library folder.
@@ -86,7 +87,7 @@ public final class LibraryStore {
     public init(paths: LibraryPaths = .standard, engines: [any EnginePlugin]) {
         self.paths = paths
         self.engines = engines
-        libraryFile = StoredList(url: paths.libraryFile)
+        libraryFile = StoredList(url: paths.libraryFile, journal: paths.libraryJournal)
         foldersFile = StoredList(url: paths.foldersFile)
         records = Dictionary(libraryFile.load().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let saved = foldersFile.load()
@@ -134,6 +135,7 @@ public final class LibraryStore {
     }
 
     public func flush() async {
+        libraryFile.fold()
         await StoredFiles.flush()
     }
 
@@ -501,23 +503,62 @@ private final class ArtworkWrites: Sendable {
 
 enum StoredFiles {
     static let writer = DispatchQueue(label: "VNDegen library files", qos: .utility)
+    static let quiet = DispatchTimeInterval.seconds(5)
+    static let smallestFold = 256 * 1024
 
     static func flush() async {
         await withCheckedContinuation { continuation in writer.async { continuation.resume() } }
     }
 }
 
-struct StoredList<Element: Codable & Sendable>: Sendable {
+struct StoredList<Element: Codable & Sendable & Identifiable & Equatable>: Sendable where Element.ID: Codable & Sendable {
     let url: URL
+    let journal: URL?
     private var unreadable: [Data] = []
     private var writable = true
     private let pending = Pending()
+    private let state = State()
 
     private final class Pending: Sendable {
         let latest = Mutex<[Element]?>(nil)
     }
 
-    init(url: URL) { self.url = url }
+    private final class State: Sendable {
+        let journal = Mutex(Journal())
+    }
+
+    private struct Journal: Sendable {
+        var saved: [Element.ID: Element] = [:]
+        var base: Base?
+        var length = 0
+        var generation = 0
+    }
+
+    private struct Base: Equatable, Sendable {
+        let stamp: Stamp
+        let digest: String
+    }
+
+    private struct Stamp: Equatable, Sendable {
+        let size: Int
+        let modified: Date?
+        let number: UInt64?
+    }
+
+    private struct Header: Codable {
+        let digest: String
+        let size: Int
+    }
+
+    private struct Change: Codable {
+        let id: Element.ID
+        let value: Element?
+    }
+
+    init(url: URL, journal: URL? = nil) {
+        self.url = url
+        self.journal = journal
+    }
 
     mutating func load() -> [Element] {
         StoredFiles.writer.sync {}
@@ -528,22 +569,56 @@ struct StoredList<Element: Codable & Sendable>: Sendable {
             writable = !FileManager.default.fileExists(atPath: url.path)
             return []
         }
-        if let elements = try? Self.decoder.decode([Element].self, from: data) { return elements }
-        guard let items = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
-            let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
-            writable = (try? FileManager.default.moveItem(at: url, to: aside)) != nil
-            return []
-        }
         var elements: [Element] = []
-        for item in items {
-            guard let raw = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed) else { continue }
-            if let element = try? Self.decoder.decode(Element.self, from: raw) {
-                elements.append(element)
-            } else {
-                unreadable.append(raw)
+        if let all = try? Self.decoder.decode([Element].self, from: data) {
+            elements = all
+        } else {
+            guard let items = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
+                let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
+                writable = (try? FileManager.default.moveItem(at: url, to: aside)) != nil
+                return []
+            }
+            for item in items {
+                guard let raw = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed) else { continue }
+                if let element = try? Self.decoder.decode(Element.self, from: raw) {
+                    elements.append(element)
+                } else {
+                    unreadable.append(raw)
+                }
             }
         }
-        return elements
+        guard let journal else { return elements }
+        return replay(journal, over: elements, base: data)
+    }
+
+    private mutating func replay(_ journal: URL, over elements: [Element], base data: Data) -> [Element] {
+        var saved = Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let digest = Self.digest(data)
+        var length = 0
+        if FileManager.default.fileExists(atPath: journal.path) {
+            guard let text = try? Data(contentsOf: journal) else {
+                writable = false
+                return elements
+            }
+            let lines = text.split(separator: UInt8(ascii: "\n"))
+            if let first = lines.first, let header = try? Self.decoder.decode(Header.self, from: first),
+               header.digest == digest, header.size == data.count {
+                for line in lines.dropFirst() {
+                    guard let change = try? Self.decoder.decode(Change.self, from: line) else { continue }
+                    saved[change.id] = change.value
+                }
+                length = text.count
+            }
+        }
+        let base = Self.stamp(url).map { Base(stamp: $0, digest: digest) }
+        state.journal.withLock { $0 = Journal(saved: saved, base: base, length: length) }
+        guard FileManager.default.fileExists(atPath: journal.path) else { return elements }
+        if length == 0 {
+            StoredFiles.writer.async { try? FileManager.default.removeItem(at: journal) }
+            return elements
+        }
+        fold()
+        return Array(saved.values)
     }
 
     func save(_ elements: [Element]) {
@@ -551,16 +626,77 @@ struct StoredList<Element: Codable & Sendable>: Sendable {
         StoredFiles.writer.async { [self] in
             guard let elements = pending.latest.withLock({ latest in defer { latest = nil }; return latest }) else { return }
             do {
-                try write(elements)
+                if let journal { try record(elements, in: journal) } else { _ = try write(elements) }
             } catch {
-                #if canImport(os)
-                Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("\(url.lastPathComponent, privacy: .public) save failed: \(error.localizedDescription, privacy: .public)")
-                #endif
+                report(error)
             }
         }
     }
 
-    private func write(_ elements: [Element]) throws {
+    func fold() {
+        guard writable, journal != nil else { return }
+        StoredFiles.writer.async { [self] in
+            guard FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path) else { return }
+            state.journal.withLock { journal in
+                guard journal.length > 0 else { return }
+                do { try fold(&journal, journal.saved) } catch { report(error) }
+            }
+        }
+    }
+
+    private func record(_ elements: [Element], in file: URL) throws {
+        try state.journal.withLock { journal in
+            let current = Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            var changes = current.compactMap { id, value in journal.saved[id] == value ? nil : Change(id: id, value: value) }
+            changes += journal.saved.keys.filter { current[$0] == nil }.map { Change(id: $0, value: nil) }
+            guard !changes.isEmpty else { return }
+            guard let base = journal.base, Self.stamp(url) == base.stamp,
+                  journal.length == 0 || Self.stamp(file)?.size == journal.length else {
+                try fold(&journal, current)
+                return
+            }
+            var data = Data()
+            if journal.length == 0 { data = try Self.line.encode(Header(digest: base.digest, size: base.stamp.size)) }
+            for change in changes { data += Data("\n".utf8) + (try Self.line.encode(change)) }
+            if journal.length == 0 {
+                try data.write(to: file, options: .atomic)
+                journal.length = data.count
+            } else {
+                let handle = try FileHandle(forWritingTo: file)
+                defer { try? handle.close() }
+                let end = try handle.seekToEnd()
+                do {
+                    try handle.write(contentsOf: data)
+                } catch {
+                    try? handle.truncate(atOffset: end)
+                    throw error
+                }
+                journal.length = Int(end) + data.count
+            }
+            for change in changes { journal.saved[change.id] = change.value }
+            journal.generation += 1
+            if journal.length >= max(base.stamp.size, StoredFiles.smallestFold) {
+                try fold(&journal, journal.saved)
+            } else {
+                let generation = journal.generation
+                StoredFiles.writer.asyncAfter(deadline: .now() + StoredFiles.quiet) { [self] in
+                    guard state.journal.withLock({ $0.generation == generation }) else { return }
+                    fold()
+                }
+            }
+        }
+    }
+
+    private func fold(_ journal: inout Journal, _ elements: [Element.ID: Element]) throws {
+        let data = try write(Array(elements.values))
+        journal.saved = elements
+        journal.base = Self.stamp(url).map { Base(stamp: $0, digest: Self.digest(data)) }
+        journal.length = 0
+        journal.generation += 1
+        if let file = self.journal { try? FileManager.default.removeItem(at: file) }
+    }
+
+    private func write(_ elements: [Element]) throws -> Data {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var data = try Self.encoder.encode(elements)
         if !unreadable.isEmpty {
@@ -568,11 +704,49 @@ struct StoredList<Element: Codable & Sendable>: Sendable {
             data = Data("[".utf8) + (unreadable + encoded).joined(separator: Data(",".utf8)) + Data("]".utf8)
         }
         try data.write(to: url, options: .atomic)
+        return data
+    }
+
+    private func report(_ error: any Error) {
+        #if canImport(os)
+        Logger(subsystem: "com.chronostriker1.vndegen", category: "library").error("\(url.lastPathComponent, privacy: .public) save failed: \(error.localizedDescription, privacy: .public)")
+        #endif
+    }
+
+    private static func stamp(_ url: URL) -> Stamp? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = (attributes[.size] as? NSNumber)?.intValue else { return nil }
+        return Stamp(size: size, modified: attributes[.modificationDate] as? Date,
+                     number: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value)
+    }
+
+    static func digest(_ data: Data) -> String {
+        data.withUnsafeBytes { bytes in
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325 ^ UInt64(bytes.count)
+            var offset = 0
+            while offset + 8 <= bytes.count {
+                hash = (hash ^ bytes.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) &* 0x0000_0100_0000_01b3
+                hash ^= hash >> 29
+                offset += 8
+            }
+            while offset < bytes.count {
+                hash = (hash ^ UInt64(bytes[offset])) &* 0x0000_0100_0000_01b3
+                offset += 1
+            }
+            return String(hash, radix: 16)
+        }
     }
 
     private static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
+
+    private static var line: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }
