@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 static int failures;
+static char default_save_dir[128];
 
 static void check(bool ok, const char *what) {
     if (!ok) {
@@ -31,7 +32,7 @@ static EX *make_ex(void) {
     e->mixer = mixer_new(e->audioRate);
     e->volMaster = e->volBgm = e->volSe = e->volVoice = e->volEnv = e->volLoop = e->volUi = 100;
     e->gameDir = ex_strdup(".");
-    e->saveDir = ex_strdup(".");
+    e->saveDir = ex_strdup(default_save_dir);
     return e;
 }
 
@@ -763,6 +764,7 @@ static void test_entry11(void) {
 }
 
 int main(void) {
+    make_temp_dir(default_save_dir, sizeof default_save_dir);
     test_entry1_mode(false);
     test_entry1_mode(true);
     test_entry1_mid_skip();
@@ -783,6 +785,9 @@ int main(void) {
     test_entry32();
     test_entry33();
     test_entry11();
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "rm -rf %s", default_save_dir);
+    if (system(cmd) != 0) abort();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
