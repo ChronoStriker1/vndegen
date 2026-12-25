@@ -122,6 +122,8 @@ function loadShim(root, opts = {}) {
         },
         HTMLElement: class HTMLElement {},
         Element: class Element {},
+        Navigator: class Navigator {},
+        Document: class Document {},
         performance: { now: () => 0 },
         URL,
         TextEncoder,

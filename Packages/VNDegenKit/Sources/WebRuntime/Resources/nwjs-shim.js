@@ -681,16 +681,14 @@
             mapping: 'standard', timestamp: padTimestamp, buttons: buttons, axes: axes, vibrationActuator: null,
         };
     }
-    if (typeof Navigator !== 'undefined') {
-        Object.defineProperty(Navigator.prototype, 'getGamepads', {
-            value: () => {
-                if (!padConnected) return [];
-                advancePad();
-                return [padSnapshot()];
-            },
-            configurable: true, writable: true,
-        });
-    }
+    Object.defineProperty(Navigator.prototype, 'getGamepads', {
+        value: () => {
+            if (!padConnected) return [];
+            advancePad();
+            return [padSnapshot()];
+        },
+        configurable: true, writable: true,
+    });
     // WebKit still announces the real controllers to pages that listen for them.
     for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
         window.addEventListener(type, (event) => { if (event.isTrusted) event.stopImmediatePropagation(); }, true);
@@ -797,10 +795,8 @@
     for (const name of ['requestFullscreen', 'webkitRequestFullscreen']) {
         Object.defineProperty(Element.prototype, name, { value: resolved, configurable: true, writable: true });
     }
-    if (typeof Document !== 'undefined') {
-        for (const name of ['exitFullscreen', 'webkitExitFullscreen']) {
-            Object.defineProperty(Document.prototype, name, { value: resolved, configurable: true, writable: true });
-        }
+    for (const name of ['exitFullscreen', 'webkitExitFullscreen']) {
+        Object.defineProperty(Document.prototype, name, { value: resolved, configurable: true, writable: true });
     }
 
     // NW.js shows no context menu, and a right click is the engine's cancel button.
