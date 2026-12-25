@@ -269,6 +269,15 @@ static void anim_apply(N2 *n, Obj *o, int which, const double *v) {
     n->dirty = true;
 }
 
+static void finish_transition(Obj *o, Anim *a) {
+    o->opacity = a->to[0] >= 1000 ? 1000 : (a->to[0] <= 0 ? 0 : o->opacity);
+    o->transition = -1;
+    free(a->mask);
+    a->mask = NULL;
+    img_unref(a->maskImage);
+    a->maskImage = NULL;
+}
+
 void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, int ease) {
     Anim *a = &o->anims[which];
     a->active = false;
@@ -279,7 +288,7 @@ void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, in
     a->ease = ease;
     if (duration == 0) {
         anim_apply(n, o, which, a->to);
-        if (which == ANIM_TRANSITION) o->transition = -1;
+        if (which == ANIM_TRANSITION) finish_transition(o, a);
         return;
     }
     a->active = true;
@@ -315,15 +324,7 @@ void obj_update_anims(N2 *n, Obj *o) {
         anim_apply(n, o, w, v);
         if (t >= 1) {
             a->active = false;
-            if (w == ANIM_TRANSITION) {
-                // A finished DrawTransition leaves the object fully shown or hidden by its end value.
-                o->opacity = a->to[0] >= 1000 ? 1000 : (a->to[0] <= 0 ? 0 : o->opacity);
-                o->transition = -1;
-                free(a->mask);
-                a->mask = NULL;
-                img_unref(a->maskImage);
-                a->maskImage = NULL;
-            }
+            if (w == ANIM_TRANSITION) finish_transition(o, a);
         }
     }
 }

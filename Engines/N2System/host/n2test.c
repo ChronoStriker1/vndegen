@@ -254,6 +254,34 @@ static void test_scrollbar_drag(void) {
     close_game(&g, true);
 }
 
+static void test_transition_skip_hide(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  CreateColor(\"a\", 10, 0, 0, 100, 100, \"RED\");\n"
+                  "  CreateColor(\"b\", 10, 200, 0, 100, 100, \"RED\");\n"
+                  "  Fade(\"b\", 0, 0, null, true);\n"
+                  "  $SYSTEM_skip = true;\n"
+                  "  DrawTransition(\"a\", 500, 1000, 0, 100, null, \"\", true);\n"
+                  "  DrawTransition(\"b\", 500, 0, 1000, 100, null, \"\", true);\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 3, 16);
+    Obj *a = obj_find(n, "a");
+    Obj *b = obj_find(n, "b");
+    assert(a != NULL && b != NULL);
+    assert(a->opacity == 0);
+    assert(a->transition == -1);
+    assert(b->opacity == 1000);
+    assert(b->transition == -1);
+    int w, h;
+    const uint32_t *px = vnn2_pixels(n, &w, &h);
+    assert(px[50 * w + 50] == 0xff000000u);
+    assert((px[50 * w + 250] & 0xff) == 0xff);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -264,6 +292,7 @@ static const TestCase tests[] = {
     {"backlog_bar_deleted_while_open", test_backlog_bar_deleted_while_open},
     {"obj_query_delete_during_walk", test_obj_query_delete_during_walk},
     {"scrollbar_drag", test_scrollbar_drag},
+    {"transition_skip_hide", test_transition_skip_hide},
 };
 
 int main(int argc, char **argv) {
