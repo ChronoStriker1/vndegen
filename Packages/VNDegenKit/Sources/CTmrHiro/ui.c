@@ -319,6 +319,10 @@ bool ui_bar_update(TH *t) {
             if (b->on && b->bar == 0 && b->w && bar_visible(t, i) && inside(t->mx, t->my, wx + b->x, wy + b->y, b->w, b->h)) hover = 100 + i;
         }
     }
+    if (u->toastUntil && t->now >= u->toastUntil) {
+        u->toastUntil = 0;
+        t->dirty = true;
+    }
     if (hover >= 100) {
         if (hover != u->barHover) t->dirty = true;
         u->barShown = 0;
@@ -334,10 +338,6 @@ bool ui_bar_update(TH *t) {
     if (shown != u->barShown || hover != u->barHover) t->dirty = true;
     u->barShown = shown;
     u->barHover = hover;
-    if (u->toastUntil && t->now >= u->toastUntil) {
-        u->toastUntil = 0;
-        t->dirty = true;
-    }
     if (!shown) return false;
     if (t->click && appeared) return true;
     if (t->click && hover >= 0) {

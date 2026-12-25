@@ -572,6 +572,54 @@ static void test_backlog_max(void) {
     rm_tree(tmp);
 }
 
+static void test_qsave_toast_expires_on_choice(void) {
+    char tmp[] = "/tmp/thtest-toast.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {
+        "[GAMESYSTEM]", "GAME_TITLE=ToastTest", "DEF_WINDOW_WIDTH=64", "DEF_WINDOW_HEIGHT=64",
+        "[MESSAGEWINDOW]", "MW_DRAW_POS_X=0", "MW_DRAW_POS_Y=0", "TWB_QSAVE=1,0,10,10,0,0,20,20",
+    };
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 8, &sysSz);
+    RecBuf rb = {0};
+    static const char chBody[] = "\0\0\x02" "1OptA,LA 2OptB,LB";
+    rb_add(&rb, 0x10, 0x14, chBody, sizeof chBody);
+    rb_add(&rb, 0x10, 0x00, "LA", 3);
+    rb_add(&rb, 0x00, 0x00, "After", 6);
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        vnth_frame(v, 16);
+        CHECK(t->wait == W_CHOICE);
+        vnth_mouse_move(v, 20, 20);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, true);
+        vnth_frame(v, 16);
+        vnth_mouse_button(v, VNTH_MOUSE_LEFT, false);
+        vnth_frame(v, 16);
+        CHECK(save_exists(t, 999));
+        u32 serialBefore = vnth_frame_serial(v);
+        for (int i = 0; i < 15; i++) vnth_frame(v, 100);
+        CHECK(vnth_frame_serial(v) > serialBefore);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -585,6 +633,7 @@ int main(void) {
     test_choice_leak();
     test_font_reset();
     test_backlog_max();
+    test_qsave_toast_expires_on_choice();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
