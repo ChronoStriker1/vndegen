@@ -195,7 +195,7 @@ static u32 *decode(const char *sjis, int *len, bool **italic) {
     int k = 0;
     bool on = false;
     for (const u8 *p = (const u8 *)sjis; *p;) {
-        if (p[0] == '{' && p[1] == 'I' && p[2] == ':' && p[4] == '}') {
+        if (p[0] == '{' && p[1] == 'I' && p[2] == ':' && p[3] && p[4] == '}') {
             on = p[3] == '1';
             p += 5;
             continue;

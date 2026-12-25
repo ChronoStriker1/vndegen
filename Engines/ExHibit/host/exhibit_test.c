@@ -569,6 +569,19 @@ static void test_entry28(void) {
     free_ex(e);
 }
 
+static void test_entry29(void) {
+    EX *e = make_ex();
+    char *txt = ex_alloc(4);
+    memcpy(txt, "{I:", 4);
+    i32 v[2] = {1, 11};
+    char *s[2] = {"*", txt};
+    Op op = {.op = 28, .nv = 2, .ns = 2, .v = v, .s = s};
+    msg_start(e, &op);
+    check(e->msg.count == 3, "entry29 truncated italic tag decoded as literals");
+    free(txt);
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -584,6 +597,7 @@ int main(void) {
     test_entry26();
     test_entry27();
     test_entry28();
+    test_entry29();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
