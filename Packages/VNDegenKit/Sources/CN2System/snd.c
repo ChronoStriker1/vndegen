@@ -9,26 +9,8 @@
 #include <string.h>
 
 // stb_vorbis's functions aren't static; rename them so another engine's copy in the same app doesn't clash.
-#define stb_vorbis_close n2_stb_vorbis_close
-#define stb_vorbis_decode_memory n2_stb_vorbis_decode_memory
-#define stb_vorbis_get_error n2_stb_vorbis_get_error
-#define stb_vorbis_get_file_offset n2_stb_vorbis_get_file_offset
-#define stb_vorbis_get_frame_float n2_stb_vorbis_get_frame_float
-#define stb_vorbis_get_frame_short n2_stb_vorbis_get_frame_short
-#define stb_vorbis_get_frame_short_interleaved n2_stb_vorbis_get_frame_short_interleaved
-#define stb_vorbis_get_info n2_stb_vorbis_get_info
-#define stb_vorbis_get_comment n2_stb_vorbis_get_comment
-#define stb_vorbis_get_sample_offset n2_stb_vorbis_get_sample_offset
-#define stb_vorbis_get_samples_float n2_stb_vorbis_get_samples_float
-#define stb_vorbis_get_samples_float_interleaved n2_stb_vorbis_get_samples_float_interleaved
-#define stb_vorbis_get_samples_short n2_stb_vorbis_get_samples_short
-#define stb_vorbis_get_samples_short_interleaved n2_stb_vorbis_get_samples_short_interleaved
-#define stb_vorbis_open_memory n2_stb_vorbis_open_memory
-#define stb_vorbis_seek n2_stb_vorbis_seek
-#define stb_vorbis_seek_frame n2_stb_vorbis_seek_frame
-#define stb_vorbis_seek_start n2_stb_vorbis_seek_start
-#define stb_vorbis_stream_length_in_samples n2_stb_vorbis_stream_length_in_samples
-#define stb_vorbis_stream_length_in_seconds n2_stb_vorbis_stream_length_in_seconds
+#define STB_VORBIS_PREFIX n2_
+#include "../../../../Engines/Shared/third_party/stb_vorbis_names.h"
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "third_party/stb_vorbis.c"
