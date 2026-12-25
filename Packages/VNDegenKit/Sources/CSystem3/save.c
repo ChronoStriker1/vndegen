@@ -207,17 +207,14 @@ bool s3_save_load(S3 *s, int slot) {
 
     u32 count = s3_le32(d + sv.strings + 4);
     size_t p = sv.strings + 16;
-    if (count > 0 && count <= S3_MAX_STRINGS) s->strCount = (int)count - 1;
-    for (u32 i = 0; i < count && p < sv.n; i++) {
+    s->strCount = (int)count - 1;
+    for (u32 i = 0; i < count; i++) {
         const u8 *e = memchr(d + p, 0, sv.n - p);
-        if (!e) break;
-        if (i < S3_MAX_STRINGS) {
-            free(s->str[i]);
-            s->str[i] = NULL;
-            if (e > d + p) {
-                s->str[i] = s3_alloc((size_t)s->strLen + 1);
-                snprintf(s->str[i], (size_t)s->strLen + 1, "%s", (const char *)d + p);
-            }
+        free(s->str[i]);
+        s->str[i] = NULL;
+        if (e > d + p) {
+            s->str[i] = s3_alloc((size_t)s->strLen + 1);
+            snprintf(s->str[i], (size_t)s->strLen + 1, "%s", (const char *)d + p);
         }
         p = (size_t)(e - d) + 1;
     }
