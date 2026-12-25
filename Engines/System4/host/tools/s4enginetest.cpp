@@ -357,6 +357,33 @@ void testMultiSpriteSwitchCgAndText(const std::string &dir) {
     check(!g.sprites.get(1000000).hasOwn, "MultiSprite switches back to same CG after text");
 }
 
+void testMultiSpriteTextStyleRedraw(const std::string &dir) {
+    Game g(GameConfig{dir, dir});
+    HllState::resetAll();
+    g.vm = std::make_unique<VM>(Ain{});
+
+    callHll("StoatSpriteEngine.MultiSprite_SetText", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Str, 0, 0, 0, "AB"}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    int h0 = g.sprites.get(1000000).height();
+    check(h0 == 16, "initial MultiSprite text height is 16, got " + std::to_string(h0));
+
+    callHll("StoatSpriteEngine.MultiSprite_CharSpriteProperty_SetSize", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Int, 32}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    int h1 = g.sprites.get(1000000).height();
+    int w1 = g.sprites.get(1000000).width();
+    check(h1 == 32, "SetSize redraws MultiSprite text on UpdateView, got " + std::to_string(h1));
+
+    callHll("StoatSpriteEngine.MultiSprite_SetCharSpace", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Int, 10}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    int w2 = g.sprites.get(1000000).width();
+    check(w2 > w1, "SetCharSpace redraws MultiSprite text on UpdateView");
+
+    callHll("StoatSpriteEngine.MultiSprite_CharSpriteProperty_SetEdgeWeight", {{HllArg::Int, 5}, {HllArg::Int, 1}, {HllArg::Float, 0, 0, 4.0f}});
+    callHll("StoatSpriteEngine.MultiSprite_UpdateView", {});
+    int h3 = g.sprites.get(1000000).height();
+    check(h3 == 40, "SetEdgeWeight redraws MultiSprite text on UpdateView, got " + std::to_string(h3));
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -374,6 +401,7 @@ int main(int argc, char **argv) {
     testPartsGettersDoNotCreate(argv[1]);
     testPartsSaveLoadExtremeSteps(argv[1]);
     testMultiSpriteSwitchCgAndText(argv[1]);
+    testMultiSpriteTextStyleRedraw(argv[1]);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
