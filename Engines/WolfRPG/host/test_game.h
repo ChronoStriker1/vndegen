@@ -125,9 +125,9 @@ inline void writeMinimalGame(const std::filesystem::path &root, const std::vecto
     writeDb(root / "Data" / "BasicData" / "CDataBase", {});
 
     std::vector<DbTypeSpec> sdb(16);
-    sdb[0].fieldKinds = {2000, 1000, 1000};
+    sdb[0].fieldKinds = {2000, 1000, 1001};
     sdb[0].rows.push_back({{-1, -1}, {"MapData/Map000.mps"}});
-    sdb[7].fieldKinds = {1000, 1000, 1000};
+    sdb[7].fieldKinds = {1000, 1001, 1002};
     sdb[7].rows.push_back({{0, heroX, heroY}, {}});
     writeDb(root / "Data" / "BasicData" / "SysDataBase", sdb);
 

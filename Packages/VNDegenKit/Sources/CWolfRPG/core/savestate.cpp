@@ -712,6 +712,7 @@ void Game::applySave(const SaveFile &s) {
     // The generation keeps counting, so the renderer never takes a frozen frame from before the load.
     transition_ = {.generation = transition_.generation + 1};
     scrollX_ = scrollY_ = 0;
+    scrollLocked_ = false;
     pictures_.clear();
     autoKeys_ = autoMouse_ = 0;
     autoKeyCodes_.reset();
