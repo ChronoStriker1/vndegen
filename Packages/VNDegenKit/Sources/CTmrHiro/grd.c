@@ -43,9 +43,10 @@ static int bit(Bits *b) {
     return v;
 }
 
-static u8 *huffman(const u8 *src, size_t avail, u32 *outSize) {
+static u8 *huffman(const u8 *src, size_t avail, size_t maxOut, u32 *outSize) {
     if (avail < 8 + 1024) return NULL;
     u32 unpacked = rd32(src);
+    if (unpacked == 0 || unpacked > maxOut) return NULL;
     u32 freq[512] = {0};
     int left[512] = {0}, right[512] = {0};
     int list[512], n = 0;
@@ -73,7 +74,7 @@ static u8 *huffman(const u8 *src, size_t avail, u32 *outSize) {
         next++;
     }
     int root = list[0];
-    u8 *out = th_alloc(unpacked + 1);
+    u8 *out = th_alloc((size_t)unpacked + 1);
     Bits b = {src + 8 + 1024, src + avail, 0, 0};
     for (u32 d = 0; d < unpacked; d++) {
         int node = root;
@@ -144,7 +145,8 @@ Image *grd_decode(const u8 *data, size_t size) {
             rle(data + pos, sizes[c], plane, n);
         } else {
             u32 hn = 0;
-            u8 *hd = huffman(data + pos, sizes[c], &hn);
+            size_t maxOut = n > (1u << 24) ? (1u << 26) : n * 4 + 4096;
+            u8 *hd = huffman(data + pos, sizes[c], maxOut, &hn);
             if (hd) {
                 if (pack == 0xa2) lz(hd, hn, plane, n);
                 else rle(hd, hn, plane, n);

@@ -406,6 +406,26 @@ static void test_system_skip_and_read_color(void) {
     rm_tree(tmp);
 }
 
+static void test_grd_huffman_overflow(void) {
+    size_t sz = 32 + 1032;
+    u8 *buf = th_alloc(sz);
+    buf[0] = 1;
+    buf[1] = 0xa1;
+    wr16(buf + 2, 4);
+    wr16(buf + 4, 4);
+    wr16(buf + 6, 24);
+    wr16(buf + 8, 0);
+    wr16(buf + 10, 4);
+    wr16(buf + 12, 0);
+    wr16(buf + 14, 4);
+    wr32(buf + 20, 1032);
+    wr32(buf + 32, 0xffffffffu);
+    Image *im = grd_decode(buf, sz);
+    CHECK(im != NULL);
+    image_free(im);
+    free(buf);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -415,6 +435,7 @@ int main(void) {
     test_save_roundtrip();
     test_replay_depth_cleared();
     test_system_skip_and_read_color();
+    test_grd_huffman_overflow();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
