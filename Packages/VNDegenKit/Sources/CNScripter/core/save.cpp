@@ -1284,15 +1284,7 @@ void Engine::saveSystemData() {
         std::string path = fs_.hostPath(joinPath(saveDir_, file));
         if (!fs_.write(path, out.data(), out.size())) logf("could not write %s", path.c_str());
     };
-    if (fileLogOn_) {
-        std::vector<std::string> names;
-        for (const std::string &k : fileLogOrder_) {
-            // A tag such as ":c;file" logs only its file part.
-            size_t semi = k.find(';');
-            names.push_back(k[0] == ':' && semi != std::string::npos ? k.substr(semi + 1) : k);
-        }
-        writeLog("NScrflog.dat", names);
-    }
+    if (fileLogOn_) writeLog("NScrflog.dat", fileLogOrder_);
     if (labelLogOn_) {
         std::vector<std::string> names;
         for (int idx : labelLogOrder_) names.push_back(script_.labels()[size_t(idx)]);
