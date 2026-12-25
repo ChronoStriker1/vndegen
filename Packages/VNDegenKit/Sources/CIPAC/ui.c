@@ -19,6 +19,11 @@ struct UI {
     int drag;
     int logTop;
     int prevMode;
+    Rect slotBase;
+    bool hasSlotBase;
+    int infoPage;
+    SlotInfo info[SLOTS_PER_PAGE];
+    bool hasInfo[SLOTS_PER_PAGE];
 };
 
 static u32 rgb_at(const Image *m, int x, int y) {
@@ -107,6 +112,7 @@ void ui_open(IP *t, int mode) {
     u->hover = -1;
     u->confirm = 0;
     u->confirmHover = 0;
+    u->infoPage = -1;
     const char *sheet = NULL, *map = NULL;
     switch (mode) {
     case UI_SAVE:
@@ -130,9 +136,24 @@ void ui_open(IP *t, int mode) {
 }
 
 static Rect slot_rect(IP *t, int i) {
-    Rect c = {142, 100, 253, 40};
-    find_rect(t->ui->map, 0x00c800, 0, 600, &c);
+    UI *u = t->ui;
+    if (!u->hasSlotBase) {
+        u->slotBase = (Rect){142, 100, 253, 40};
+        find_rect(u->map, 0x00c800, 0, 600, &u->slotBase);
+        u->hasSlotBase = true;
+    }
+    Rect c = u->slotBase;
     return (Rect){c.x + (i % 2) * 254, c.y + (i / 2) * 40, c.w - 5, c.h - 3};
+}
+
+static void load_page_info(IP *t) {
+    UI *u = t->ui;
+    if (u->infoPage == u->page) return;
+    u->infoPage = u->page;
+    for (int i = 0; i < SLOTS_PER_PAGE; i++) {
+        int slot = u->page * SLOTS_PER_PAGE + (i % 2) * 10 + i / 2;
+        u->hasInfo[i] = save_info(t, slot, &u->info[i]);
+    }
 }
 
 static void draw_glyphs(IP *t, const Image *sheet, const char *s, int x, int y) {
@@ -153,21 +174,22 @@ static void draw_glyphs(IP *t, const Image *sheet, const char *s, int x, int y) 
 
 static void draw_slots(IP *t) {
     UI *u = t->ui;
+    load_page_info(t);
     blit_part(t->screen, t->W, t->H, u->sheet, 0, 0, 800, 600, 0, 0, 255);
     for (int i = 0; i < SLOTS_PER_PAGE; i++) {
         int slot = u->page * SLOTS_PER_PAGE + (i % 2) * 10 + i / 2;
         Rect r = slot_rect(t, i);
         if (i == u->hover && !u->confirm) fill_rect(t->screen, t->W, t->H, r.x, r.y + 1, r.w, r.h, 0xff7e41d7u);
         if (slot == QUICK_SLOT) blit_part(t->screen, t->W, t->H, u->sheet, 0, 600, 251, 38, r.x, r.y + 1, 255);
-        SlotInfo info;
-        if (!save_info(t, slot, &info)) continue;
+        if (!u->hasInfo[i]) continue;
+        SlotInfo *info = &u->info[i];
         fill_rect(t->screen, t->W, t->H, r.x, r.y + 1, 193, 15, 0xa0301818u);
         int n;
-        u32 *cps = text_decode(info.scene, &n);
+        u32 *cps = text_decode(info->scene, &n);
         text_line(t->screen, t->W, t->H, cps, n, r.x + 2, r.y + 2, 12, 13, 0xffffffffu, 0);
         free(cps);
         char date[32];
-        snprintf(date, sizeof date, "%dm%dd %d:%02d", info.month, info.day, info.hour, info.minute);
+        snprintf(date, sizeof date, "%dm%dd %d:%02d", info->month, info->day, info->hour, info->minute);
         draw_glyphs(t, u->sheet, date, r.x + 116, r.y + 21);
     }
     int d = u->page + 1;
@@ -205,6 +227,7 @@ static void slots_update(IP *t) {
             int slot = u->slot, mode = t->uiMode;
             if (mode == UI_SAVE) {
                 save_slot(t, slot);
+                u->infoPage = -1;
                 u->confirm = 0;
                 t->dirty = true;
             } else {
@@ -228,6 +251,7 @@ static void slots_update(IP *t) {
     }
     if (t->wheel) {
         u->page = (u->page + (t->wheel < 0 ? 1 : PAGES - 1)) % PAGES;
+        u->infoPage = -1;
         t->wheel = 0;
         t->dirty = true;
     }
@@ -238,11 +262,13 @@ static void slots_update(IP *t) {
     find_rect(u->map, 0x00fb00, 0, 600, &right);
     if (in_rect(left, t->mx, t->my)) {
         u->page = (u->page + PAGES - 1) % PAGES;
+        u->infoPage = -1;
         t->dirty = true;
         return;
     }
     if (in_rect(right, t->mx, t->my)) {
         u->page = (u->page + 1) % PAGES;
+        u->infoPage = -1;
         t->dirty = true;
         return;
     }

@@ -360,6 +360,64 @@ static void test_wav_too_many_channels_rejected(void) {
     rm_tree(save);
 }
 
+static void test_save_page_caches_slot_info(void) {
+    char game[256], save[256], p[512], slot0[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "#SCENE_NAME First\r\nhello\r\n\r\n");
+    snprintf(p, sizeof p, "%s/DATA/PARTS", game);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/DATA/PARTS/Data.IES", game);
+    write_ies(p, 800, 1000, 0x000000);
+    snprintf(p, sizeof p, "%s/DATA/PARTS/DataA.IES", game);
+    write_ies(p, 800, 600, 0x000000);
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    assert(vnipac_frame(v, 20));
+    assert(save_slot(t, 0));
+
+    ui_open(t, UI_SAVE);
+    assert(t->uiMode == UI_SAVE);
+    ui_draw(t);
+    u32 before = t->screen[(size_t)101 * t->W + 142];
+    assert((before & 0xffffff) != 0);
+
+    snprintf(slot0, sizeof slot0, "%s/_DAT0000.DAT", save);
+    assert(unlink(slot0) == 0);
+
+    vnipac_mouse_move(v, 20, 20);
+    ui_update(t);
+    ui_draw(t);
+    u32 afterMove = t->screen[(size_t)101 * t->W + 142];
+    assert(afterMove == before);
+
+    t->wheel = -1;
+    ui_update(t);
+    t->wheel = 1;
+    ui_update(t);
+    ui_draw(t);
+    u32 afterPage = t->screen[(size_t)101 * t->W + 142];
+    assert((afterPage & 0xffffff) == 0);
+
+    vnipac_mouse_move(v, 160, 110);
+    t->click = true;
+    ui_update(t);
+    vnipac_mouse_move(v, 418 + 60, 378 + 105);
+    t->click = true;
+    ui_update(t);
+    ui_draw(t);
+    u32 afterSave = t->screen[(size_t)101 * t->W + 142];
+    assert((afterSave & 0xffffff) != 0);
+
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -374,6 +432,7 @@ int main(void) {
     test_slot_pitch_roundtrip();
     test_system_zero_opacity_and_damaged_backup();
     test_wav_too_many_channels_rejected();
+    test_save_page_caches_slot_info();
     printf("ipac_test ok\n");
     return 0;
 }
