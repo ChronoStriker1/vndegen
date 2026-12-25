@@ -1,8 +1,11 @@
 #include "yr.h"
 #include "vm.h"
+#include "gfx.h"
 #include "text.h"
 #include "vnfont.h"
+#include "vnvideo.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -443,10 +446,101 @@ static void test_loose_japanese_files_override_and_read(void) {
     free(mvDir);
 }
 
+typedef struct MemSrc {
+    u8 *data;
+    size_t size;
+} MemSrc;
+
+static int64_t mem_read(void *user, uint64_t offset, void *buf, size_t len) {
+    MemSrc *s = user;
+    if (offset >= s->size) return 0;
+    if (len > s->size - offset) len = s->size - offset;
+    memcpy(buf, s->data + offset, len);
+    return (int64_t)len;
+}
+
+static void test_movie_audio_does_not_skip_samples(void) {
+    char *path = yr_path(YR_TESTDATA_DIR, "red-tone.ogv");
+    size_t size = 0;
+    u8 *raw = yr_read_file(path, &size);
+    assert(raw != NULL);
+    free(path);
+
+    MemSrc src = { raw, size };
+    char err[256] = "";
+    vnvideo *refv = vnvideo_open(mem_read, &src, size, 0, err, sizeof err);
+    assert(refv != NULL);
+    vnvideo_info info = { 0 };
+    vnvideo_get_info(refv, &info);
+    assert(info.audio_rate > 0 && info.audio_channels > 0);
+    int ch = info.audio_channels;
+    for (int w = 0; w < 200; w++) {
+        int chg = 0;
+        if (vnvideo_frame(refv, 0.0, &chg)) break;
+        usleep(5000);
+    }
+    size_t wantTotal = 2048;
+    float *ref = yr_alloc(sizeof(float) * wantTotal * (size_t)ch);
+    size_t refGot = 0;
+    for (int tries = 0; tries < 200 && refGot < wantTotal; tries++) {
+        size_t g = vnvideo_read_audio(refv, ref + refGot * (size_t)ch, wantTotal - refGot);
+        refGot += g;
+        if (refGot < wantTotal) usleep(5000);
+    }
+    assert(refGot == wantTotal);
+    vnvideo_close(refv);
+    free(raw);
+
+    YR *y = make_save_yr(480, YR_TESTDATA_DIR);
+    y->width = 64;
+    y->height = 64;
+    y->screen = yr_alloc(sizeof(uint32_t) * 64 * 64);
+    y->audioRate = info.audio_rate;
+    yr_fs_open(y);
+    yr_gfx_open(y);
+    yr_snd_open(y);
+
+    ArgSpec mvPlay[] = { arg_str("FILE", "red-tone.ogv"), arg_int("PLAY", 1) };
+    run_cmd(y, NULL, yr_cmd_movie, C_MOVIE, mvPlay, 2);
+    for (int w = 0; w < 200; w++) {
+        bool chg = false;
+        yr_movie_draw(y, &chg);
+        usleep(5000);
+        if (w >= 20) break;
+    }
+
+    float *mixed = yr_alloc(sizeof(float) * wantTotal * 2);
+    size_t outPos = 0;
+    while (outPos < wantTotal) {
+        float chunk[64 * 2];
+        memset(chunk, 0, sizeof chunk);
+        yr_movie_mix(y, chunk, 64);
+        memcpy(mixed + outPos * 2, chunk, sizeof chunk);
+        outPos += 64;
+    }
+
+    for (size_t i = 0; i < 512; i++) {
+        float rl = ref[i * (size_t)ch];
+        float rr = ch > 1 ? ref[i * (size_t)ch + 1] : rl;
+        assert(fabsf(mixed[i * 2] - rl) < 1e-4f);
+        assert(fabsf(mixed[i * 2 + 1] - rr) < 1e-4f);
+    }
+
+    free(mixed);
+    free(ref);
+    yr_movie_close(y);
+    yr_snd_close(y);
+    yr_gfx_close(y);
+    yr_fs_close(y);
+    free(y->screen);
+    free_save_yr(y);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
     test_loose_japanese_files_override_and_read();
+    test_movie_audio_does_not_skip_samples();
     puts("yuris_test: ok");
     return 0;
 }
