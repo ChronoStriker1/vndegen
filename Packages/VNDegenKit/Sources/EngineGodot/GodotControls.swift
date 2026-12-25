@@ -51,19 +51,14 @@ nonisolated enum GodotControls {
     }
 
     static func inputMap(_ data: Data, major: Int) -> [GodotAction] {
-        guard data.count >= 8, data.prefix(4) == Data("ECFG".utf8) else { return [] }
-        var reader = VariantReader(data: data, cursor: 4, major: major)
         var result: [GodotAction] = []
-        guard let count = reader.uint32() else { return [] }
-        for _ in 0..<min(Int(count), 100_000) {
-            guard let keyLength = reader.uint32(), let key = reader.bytes(Int(keyLength)), let valueLength = reader.uint32() else { break }
-            let end = reader.cursor + Int(valueLength)
-            let name = String(decoding: key, as: UTF8.self)
-            if name.hasPrefix("input/"), let value = try? reader.variant(), case let .dictionary(entries) = value {
+        VariantReader.walkECFG(data, major: major) { name, bytes in
+            guard name.hasPrefix("input/") else { return }
+            var reader = VariantReader(data: bytes, cursor: 0, major: major)
+            if let value = try? reader.variant(), case let .dictionary(entries) = value {
                 let events = entries.first { $0.0 == .string("events") }?.1
                 if case let .array(list) = events { result.append(GodotAction(name: String(name.dropFirst(6)), events: list.compactMap(event))) }
             }
-            reader.cursor = end
         }
         return result
     }
@@ -273,6 +268,17 @@ nonisolated struct VariantReader {
     let data: Data
     var cursor: Int
     let major: Int
+
+    static func walkECFG(_ data: Data, major: Int, _ body: (String, Data) -> Void) {
+        guard data.count >= 8, data.prefix(4) == Data("ECFG".utf8) else { return }
+        var reader = VariantReader(data: data, cursor: 4, major: major)
+        guard let count = reader.uint32() else { return }
+        for _ in 0..<min(Int(count), 100_000) {
+            guard let keyLength = reader.uint32(), let key = reader.bytes(Int(keyLength)),
+                  let valueLength = reader.uint32(), let value = reader.bytes(Int(valueLength)) else { break }
+            body(String(decoding: key, as: UTF8.self), value)
+        }
+    }
 
     mutating func bytes(_ count: Int) -> Data? {
         guard count >= 0, cursor + count <= data.count else { return nil }

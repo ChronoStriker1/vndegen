@@ -219,32 +219,15 @@ nonisolated struct GodotPack: Equatable, Sendable {
     /// The keys in `settingKeys` from a `project.binary`: "ECFG", a count, then each setting as its key's length and
     /// UTF-8, the value's length, and the value as Godot encodes a Variant.
     static func settings(_ data: Data) -> [String: Setting] {
-        guard data.count >= 8, data.prefix(4) == Data("ECFG".utf8) else { return [:] }
         var result: [String: Setting] = [:]
-        var cursor = 8
-        for _ in 0..<min(Int(data.uint32(at: 4)), 100_000) {
-            guard cursor + 4 <= data.count else { break }
-            let keyLength = Int(data.uint32(at: cursor))
-            guard cursor + 4 + keyLength + 4 <= data.count else { break }
-            let key = String(decoding: data[(data.startIndex + cursor + 4)..<(data.startIndex + cursor + 4 + keyLength)], as: UTF8.self)
-            cursor += 4 + keyLength
-            let valueLength = Int(data.uint32(at: cursor))
-            cursor += 4
-            guard cursor + valueLength <= data.count else { break }
-            if settingKeys.contains(key), valueLength >= 8 {
-                // The type is the low byte of the Variant's header: 1 is a boolean, 4 a string, the same in Godot 3 and 4.
-                switch data.uint32(at: cursor) & 0xFF {
-                case 1: result[key] = .bool(data.uint32(at: cursor + 4) != 0)
-                case 4:
-                    let length = Int(data.uint32(at: cursor + 4))
-                    if 8 + length <= valueLength {
-                        let start = data.startIndex + cursor + 8
-                        result[key] = .string(String(decoding: data[start..<(start + length)], as: UTF8.self))
-                    }
-                default: break
-                }
+        VariantReader.walkECFG(data, major: 3) { key, bytes in
+            guard settingKeys.contains(key), bytes.count >= 8 else { return }
+            var reader = VariantReader(data: bytes, cursor: 0, major: 3)
+            switch try? reader.variant() {
+            case let .bool(value): result[key] = .bool(value)
+            case let .string(value): result[key] = .string(value)
+            default: break
             }
-            cursor += valueLength
         }
         return result
     }
