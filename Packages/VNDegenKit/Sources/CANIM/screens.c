@@ -1,7 +1,5 @@
 #include "anim.h"
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
 typedef struct Rect {
     int x, y, w, h;
 } Rect;
@@ -85,41 +83,12 @@ enum { CARD_TEXT_SIZE = 16 };
 
 static void wrap_comment(AN *a, const CardLayout *L, const char *raw, char *out, size_t cap) {
     char cut[128];
-    size_t n = 0;
-    while (raw[n] && n < sizeof cut - 1) {
-        size_t len = ((u8)raw[n] >= 0x81 && (u8)raw[n] <= 0x9f) || ((u8)raw[n] >= 0xe0 && (u8)raw[n] <= 0xfc) ? 2 : 1;
-        if (n + len > (size_t)L->commentBytes) break;
-        n += len;
-    }
+    size_t max = (size_t)L->commentBytes < sizeof cut - 1 ? (size_t)L->commentBytes : sizeof cut - 1;
+    size_t n = an_sjis_cut(raw, max);
     memcpy(cut, raw, n);
     cut[n] = 0;
     char *text = an_sjis_to_utf8(cut);
-    size_t o = 0;
-    int width = 0;
-    for (const char *p = text; *p && o + 6 < cap;) {
-        if (p[0] == '@' && p[1] == 'n') {
-            out[o++] = '@';
-            out[o++] = 'n';
-            p += 2;
-            width = 0;
-            continue;
-        }
-        u32 cp;
-        int len = an_utf8_decode(p, &cp);
-        char one[8];
-        snprintf(one, sizeof one, "%.*s", len, p);
-        int w = an_text_width(a, one, CARD_TEXT_SIZE);
-        if (width && width + w > L->commentWidth) {
-            out[o++] = '@';
-            out[o++] = 'n';
-            width = 0;
-        }
-        memcpy(out + o, p, (size_t)len);
-        o += (size_t)len;
-        width += w;
-        p += len;
-    }
-    out[o] = 0;
+    an_wrap_chars(a, text, CARD_TEXT_SIZE, L->commentWidth, out, cap);
     free(text);
 }
 
@@ -211,8 +180,6 @@ static void vertical(AN *a, Image *b, const char *s, int x, int y) {
 
 enum { AUTO_PAGE = 20, AUTO_X = 1031, AUTO_Y = 24, AUTO_W = 108, AUTO_H = 66 };
 
-static bool has_auto_page(AN *a, bool saving) { return !saving; }
-
 static void draw_slots(AN *a, bool saving) {
     const CardLayout *L = &CARD[a->game];
     Image *veil = an_image_load(a, saving ? "spSave" : "spLoad");
@@ -225,7 +192,7 @@ static void draw_slots(AN *a, bool saving) {
         int fy = i == a->slotPage ? row + 84 : in_rect(a, r.x, r.y, r.w, r.h) ? row + 42 : row;
         an_gfx_blit(a->fb, a->W, a->H, b, 3 + 82 * (i % 10), fy, PAGE_W, PAGE_H, r.x, r.y, 255);
     }
-    if (has_auto_page(a, saving)) {
+    if (!saving) {
         int fy = a->slotPage == AUTO_PAGE ? 148 : in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H) ? 76 : 4;
         an_gfx_blit(a->fb, a->W, a->H, b, 824, fy, AUTO_W, AUTO_H, AUTO_X, AUTO_Y, 255);
     }
@@ -250,7 +217,6 @@ static void draw_slots(AN *a, bool saving) {
             an_gfx_blit(a->fb, a->W, a->H, b, BIG_DIGIT_X[digit], 482, 39, 34, r.x + L->digitX, r.y + 143 + L->digitPitch * k, 255);
         }
         if (hover && (used || saving)) {
-            Rect d = delete_button(r);
             bool del = used && in_rect(a, d.x, d.y, d.w, d.h);
             Rect c = comment_box(r);
             bool edit = !del && used && edits_comments(a) && in_rect(a, c.x, c.y, c.w, c.h);
@@ -292,7 +258,7 @@ void an_slots_open(AN *a, bool saving) {
 static void slots_input(AN *a, bool saving) {
     if (a->rclicked) {
         a->rclicked = false;
-        a->screen = a->phase == PH_TITLE ? SCR_NONE : SCR_NONE;
+        a->screen = SCR_NONE;
         return;
     }
     if (!a->clicked) return;
@@ -304,7 +270,7 @@ static void slots_input(AN *a, bool saving) {
             return;
         }
     }
-    if (has_auto_page(a, saving) && in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H)) {
+    if (!saving && in_rect(a, AUTO_X, AUTO_Y, AUTO_W, AUTO_H)) {
         a->slotPage = AUTO_PAGE;
         return;
     }
@@ -389,10 +355,7 @@ static const VolumeLayout VOLUME[GAME_COUNT] = {
 
 static bool slider_shown(AN *a, int i) { return i < 6 || a->volumeChar < an_voice_tabs(a)->count - 1; }
 
-static const char *const TEST_SOUND[GAME_COUNT][5] = {
-    [GAME_DDD] = {NULL, "01", "wse20000", "b090001g", "b130008j"},
-    [GAME_MGSW] = {NULL, "01", "wse20000", "b090001g", "b130008j"},
-};
+static const char *const TEST_SOUND[5] = {NULL, "01", "wse20000", "b090001g", "b130008j"};
 static const char *const TEST_VOICE[GAME_COUNT][AN_VOICE_TABS] = {
     [GAME_DDD] = {"wrisa_sample", "wsiho_sample", "wothe_sample"},
     [GAME_MGSW] = {"wele_sample", "wmon_sample", "walp_sample", "wsel_sample", "wlan_sample", "wjen_sample", "wisa_sample",
@@ -430,7 +393,7 @@ static void test_stop(AN *a, int i) {
 
 static void test_start(AN *a, int i) {
     int c = a->volumeChar;
-    const char *name = i < 5 ? TEST_SOUND[a->game][i] : i == 5 ? TEST_VOICE[a->game][c] : i == 6 ? TEST_BGV[a->game][c] : TEST_TALK[a->game][c];
+    const char *name = i < 5 ? TEST_SOUND[i] : i == 5 ? TEST_VOICE[a->game][c] : i == 6 ? TEST_BGV[a->game][c] : TEST_TALK[a->game][c];
     if (!name) return;
     if (i == 1) snprintf(a->testBgm, sizeof a->testBgm, "%s", an_snd_playing(a, CH_BGM) ? a->bgm : "");
     a->volumeTests |= 1 << i;

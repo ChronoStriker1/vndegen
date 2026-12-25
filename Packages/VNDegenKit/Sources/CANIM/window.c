@@ -88,7 +88,7 @@ void an_title_input(AN *a) {
     }
 }
 
-enum { WIN_Y = 534, WIN_H = 186, TEXT_SIZE = 24, LINE_H = 46 };
+enum { WIN_Y = 534, WIN_H = 186, LINE_H = 46 };
 enum { CHOICE_W = 719, CHOICE_H = 79 };
 
 
@@ -173,15 +173,7 @@ static void draw_window(AN *a, bool textless) {
         memcpy(part, a->text, shown < n ? shown : n);
         a->fractionalText = u->fractional;
         int row = a->name ? u->textRow : u->textRowNoName;
-        const char *body = part;
-        if (u->hangOpening && an_text_opens(part)) {
-            u32 cp;
-            int len = an_utf8_decode(part, &cp);
-            char open[8];
-            snprintf(open, sizeof open, "%.*s", len, part);
-            an_text_draw(a, u->textX - u->hangOpening, row, open, u->textSize, 0xffffffffu, 0x90000000u, 0, u->linePitch);
-            body = part + len;
-        }
+        const char *body = an_text_draw_hanging(a, u->textX, row, part, u->textSize, 0xffffffffu, 0x90000000u, u->linePitch, u->hangOpening);
         an_text_draw(a, u->textX, row, body, u->textSize, 0xffffffffu, 0x90000000u, u->textW, u->linePitch);
         a->fractionalText = false;
         free(part);

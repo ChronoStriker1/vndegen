@@ -60,8 +60,6 @@ typedef struct Room {
 
 static Room room;
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
 static RoomChar *cur(AN *a) { return a->def.roomCount ? &a->def.room[room.ch] : NULL; }
 
 static int pick_count(AN *a, int k) {

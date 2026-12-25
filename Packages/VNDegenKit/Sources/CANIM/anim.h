@@ -347,6 +347,8 @@ struct AN {
     int fontCount, fontTop;
 };
 
+static inline bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
+
 bool an_vm_step(AN *a);
 void an_vm_start(AN *a, u32 pc);
 void an_fibers_step(AN *a);
@@ -375,10 +377,11 @@ void an_gfx_blit_fit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, 
 bool an_text_init(AN *a);
 void an_text_free(AN *a);
 bool an_text_set_font(AN *a, const char *name);
-int an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional);
-int an_text_draw(AN *a, int x, int y, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight);
+void an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional);
+void an_text_draw(AN *a, int x, int y, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight);
 int an_text_width(AN *a, const char *s, int size);
-bool an_text_opens(const char *s);
+const char *an_text_draw_hanging(AN *a, int x, int baseline, const char *s, int size, u32 color, u32 shadow, int lineHeight, int hang);
+void an_wrap_chars(AN *a, const char *in, int size, int width, char *out, size_t cap);
 
 bool an_snd_init(AN *a);
 void an_snd_free(AN *a);
