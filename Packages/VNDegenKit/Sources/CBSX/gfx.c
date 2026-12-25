@@ -175,7 +175,7 @@ int bx_view_level(BX *b) { return b->viewLevel ? b->viewLevel : b->viewButtons |
 
 static bool close_up(const char *name) { return strlen(name) == 12 && (name[4] == 'u' || name[4] == 'U'); }
 
-static void fixed_positions(BX *b, const char *name, int *pos) {
+void bx_fixed_positions(BX *b, const char *name, int *pos) {
     char key[64];
     snprintf(key, sizeof key, "fixed position%.2s%c", name + 2, name[9]);
     pos[0] = pos[1] = pos[2] = 0;
@@ -197,7 +197,7 @@ static int view_offset(BX *b, const char *name) {
         return im ? -(int)((float)im->y + b->sight * (float)(im->h - b->H) + 0.5f) : 0;
     }
     int pos[3];
-    fixed_positions(b, name, pos);
+    bx_fixed_positions(b, name, pos);
     int v = pos[clampi(level - 1, 0, 2)];
     return v ? -(v - b->H) : 0;
 }
@@ -212,7 +212,7 @@ void bx_view_set(BX *b, int level) {
         Image *im = close_up_body(b, o->name);
         if (!im) continue;
         int pos[3];
-        fixed_positions(b, o->name, pos);
+        bx_fixed_positions(b, o->name, pos);
         float t = (float)(pos[level - 1] - b->H - im->y) / (float)(im->h - b->H);
         b->sight = t < 0 ? 0 : t > 1 ? 1 : t;
         return;
