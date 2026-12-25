@@ -84,6 +84,25 @@ check.call('VX Ace event and move commands retain their arguments') do
   raise 'move command arguments lost' unless [move.code, move.parameters] == [14, [3, 4]]
 end
 
+%w[rpg1_data.rb rpg2_data.rb].each do |file|
+  check.call("#{file} data classes accept constructor arguments") do
+    ns = Module.new
+    ns.const_set(:Table, Struct.new(:xsize, :ysize, :zsize))
+    ns.module_eval(File.rgss_read(File.expand_path("../ruby/#{file}", __dir__)), file)
+    rpg = ns::RPG
+    audio = rpg::AudioFile.new('bgm', 80, 110)
+    raise 'audio arguments lost' unless [audio.name, audio.volume, audio.pitch] == ['bgm', 80, 110]
+    event = rpg::Event.new(5, 7)
+    raise 'event arguments lost' unless [event.x, event.y] == [5, 7]
+    command = rpg::EventCommand.new(101, 2, ['text'])
+    raise 'event command arguments lost' unless [command.code, command.indent, command.parameters] == [101, 2, ['text']]
+    map = rpg::Map.new(20, 15)
+    raise 'map arguments lost' unless [map.width, map.height, map.data.xsize, map.data.ysize] == [20, 15, 20, 15]
+    move = rpg::MoveCommand.new(14, [3, 4])
+    raise 'move command arguments lost' unless [move.code, move.parameters] == [14, [3, 4]]
+  end
+end
+
 check.call('runtime errors name their script section') do
   $test_sections = [[0, 'Runtime section', Zlib::Deflate.deflate("raise 'runtime detail'\n")]]
   begin
