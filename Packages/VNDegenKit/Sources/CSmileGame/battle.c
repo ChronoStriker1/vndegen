@@ -244,48 +244,24 @@ static void sync_member(SG *g, Fighter *f) {
     m->state = f->hp > 0 ? (u8)(f->state & ST_POISON) : 0;
 }
 
-static void load_motions(SG *g, Fighter *f) {
+static void on_battle_motion(SG *g, Guid id, const char *name, const char *full, i32 frames, i32 ms, void *ctx) {
+    (void)id;
     static const char *names[MO_COUNT] = {"wait", "attack", "damage", "guard", "KO", "skill", "keepdown"};
-    const SgrRec *rec = resource_record(g, RES_CHARACTER, f->graphic->id);
-    if (!rec) return;
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    free(rd_str(&r));
-    for (int i = 0; i < 4; i++) rd_i32(&r);
-    int n = rd_i32(&r);
-    const char *base = f->graphic->path;
-    const char *slash = base;
-    for (const char *p = base; *p; p++)
-        if (*p == '\\' || *p == '/') slash = p + 1;
-    for (int m = 0; m < n && !r.bad; m++) {
-        i32 size = rd_i32(&r);
-        if (size <= 0 || !rd_need(&r, (size_t)size)) break;
-        Rd e = rd_make(r.p, (size_t)size);
-        rd_skip(&r, (size_t)size);
-        rd_guid(&e);
-        char *name = rd_str(&e), *path = rd_str(&e);
-        i32 frames = rd_i32(&e), ms = rd_i32(&e);
-        for (int k = 0; k < MO_COUNT && name && path && !e.bad; k++) {
-            if (strcmp(name, names[k]) != 0 || f->motion[k]) continue;
-            const char *file = path;
-            for (const char *p = path; *p; p++)
-                if (*p == '\\' || *p == '/') file = p + 1;
-            char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
-            size_t sz = 0;
-            u8 *data = pack_read(&g->data.pack, full, &sz);
-            if (data) f->motion[k] = img_decode(data, sz);
-            free(data);
-            free(full);
-            if (f->motion[k]) {
-                f->motionFrames[k] = frames > 0 ? frames : 1;
-                f->motionMs[k] = ms > 0 ? ms : 100;
-            }
+    Fighter *f = ctx;
+    for (int k = 0; k < MO_COUNT; k++) {
+        if (strcmp(name, names[k]) != 0 || f->motion[k]) continue;
+        size_t sz = 0;
+        u8 *data = pack_read(&g->data.pack, full, &sz);
+        if (data) f->motion[k] = img_decode(data, sz);
+        free(data);
+        if (f->motion[k]) {
+            f->motionFrames[k] = frames > 0 ? frames : 1;
+            f->motionMs[k] = ms > 0 ? ms : 100;
         }
-        free(name);
-        free(path);
     }
 }
+
+static void load_motions(SG *g, Fighter *f) { sg_char_motions(g, f->graphic, RES_CHARACTER, on_battle_motion, f); }
 
 static void load_graphic(SG *g, Fighter *f, Guid id) {
     f->graphic = res_find(&g->res, id);

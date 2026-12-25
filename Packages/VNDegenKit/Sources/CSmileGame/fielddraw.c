@@ -809,11 +809,8 @@ int sg_sprite_rows(const Res *res, const Image *im) {
     return (res->divisions == 1 || res->flagA) && im->h / 4 >= im->w / frames ? 4 : 1;
 }
 
-void sg_actor_wait_sheet(SG *g, Actor *a) {
-    a->waitSheet = NULL;
-    a->waitFrames = a->waitMs = 0;
-    if (!a->graphic || !a->sheet) return;
-    const SgrRec *rec = resource_record(g, -1, a->graphic->id);
+void sg_char_motions(SG *g, const Res *res, int kind, void (*cb)(SG *, Guid, const char *, const char *, i32, i32, void *), void *ctx) {
+    const SgrRec *rec = resource_record(g, kind, res->id);
     if (!rec) return;
     Rd r = rd_make(rec->body, rec->size);
     rd_guid(&r);
@@ -821,6 +818,9 @@ void sg_actor_wait_sheet(SG *g, Actor *a) {
     free(rd_str(&r));
     for (int i = 0; i < 4; i++) rd_i32(&r);
     int n = rd_i32(&r);
+    const char *base = res->path, *slash = base;
+    for (const char *p = base; *p; p++)
+        if (*p == '\\' || *p == '/') slash = p + 1;
     for (int m = 0; m < n && !r.bad; m++) {
         i32 size = rd_i32(&r);
         if (size <= 0 || !rd_need(&r, (size_t)size)) break;
@@ -829,37 +829,48 @@ void sg_actor_wait_sheet(SG *g, Actor *a) {
         Guid id = rd_guid(&e);
         char *name = rd_str(&e), *path = rd_str(&e);
         i32 frames = rd_i32(&e), ms = rd_i32(&e);
-        if (name && path && !e.bad && strcmp(name, "wait") == 0) {
-            Image *im = NULL;
-            bool cached = false;
-            for (int i = 0; i < g->imageCacheCount && !cached; i++)
-                if (guid_eq(g->imageCache[i].id, id)) im = g->imageCache[i].im, cached = true;
-            if (!cached) {
-                const char *base = a->graphic->path, *slash = base, *file = path;
-                for (const char *p = base; *p; p++)
-                    if (*p == '\\' || *p == '/') slash = p + 1;
-                for (const char *p = path; *p; p++)
-                    if (*p == '\\' || *p == '/') file = p + 1;
-                char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
-                size_t sz = 0;
-                u8 *data = pack_read(&g->data.pack, full, &sz);
-                if (data) im = img_decode(data, sz);
-                free(data);
-                free(full);
-                g->imageCache = sg_realloc(g->imageCache, sizeof *g->imageCache * (size_t)(g->imageCacheCount + 1));
-                g->imageCache[g->imageCacheCount].id = id;
-                g->imageCache[g->imageCacheCount].im = im;
-                g->imageCacheCount++;
-            }
-            if (im && frames > 0) {
-                a->waitSheet = im;
-                a->waitFrames = frames;
-                a->waitMs = ms > 0 ? ms : 100;
-            }
+        if (name && path && !e.bad) {
+            const char *file = path;
+            for (const char *p = path; *p; p++)
+                if (*p == '\\' || *p == '/') file = p + 1;
+            char *full = sg_fmt("%.*s%s", (int)(slash - base), base, file);
+            cb(g, id, name, full, frames, ms, ctx);
+            free(full);
         }
         free(name);
         free(path);
     }
+}
+
+static void on_wait_motion(SG *g, Guid id, const char *name, const char *full, i32 frames, i32 ms, void *ctx) {
+    Actor *a = ctx;
+    if (strcmp(name, "wait") != 0) return;
+    Image *im = NULL;
+    bool cached = false;
+    for (int i = 0; i < g->imageCacheCount && !cached; i++)
+        if (guid_eq(g->imageCache[i].id, id)) im = g->imageCache[i].im, cached = true;
+    if (!cached) {
+        size_t sz = 0;
+        u8 *data = pack_read(&g->data.pack, full, &sz);
+        if (data) im = img_decode(data, sz);
+        free(data);
+        g->imageCache = sg_realloc(g->imageCache, sizeof *g->imageCache * (size_t)(g->imageCacheCount + 1));
+        g->imageCache[g->imageCacheCount].id = id;
+        g->imageCache[g->imageCacheCount].im = im;
+        g->imageCacheCount++;
+    }
+    if (im && frames > 0) {
+        a->waitSheet = im;
+        a->waitFrames = frames;
+        a->waitMs = ms > 0 ? ms : 100;
+    }
+}
+
+void sg_actor_wait_sheet(SG *g, Actor *a) {
+    a->waitSheet = NULL;
+    a->waitFrames = a->waitMs = 0;
+    if (!a->graphic || !a->sheet) return;
+    sg_char_motions(g, a->graphic, -1, on_wait_motion, a);
 }
 
 static void draw_sprite(SG *g, const Actor *a, bool xray) {
