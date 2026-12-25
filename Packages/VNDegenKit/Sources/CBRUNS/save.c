@@ -313,6 +313,9 @@ static Node *obj_node(Obj *o) {
     kvi(n, "event", o->event);
     kvi(n, "hoverEvent", o->hoverEvent);
     kvb(n, "disabled", o->disabled);
+    if (o->hidden) kvb(n, "hidden", true);
+    if (o->w) kvi(n, "w", o->w);
+    if (o->h) kvi(n, "h", o->h);
     if (o->text) kv(n, "text", ns(o->text));
     return n;
 }
@@ -424,6 +427,9 @@ static void obj_from(BR *e, Node *n) {
     o->event = geti(n, "event", -1);
     o->hoverEvent = geti(n, "hoverEvent", -1);
     o->disabled = getb(n, "disabled", false);
+    o->hidden = getb(n, "hidden", false);
+    o->w = geti(n, "w", 0);
+    o->h = geti(n, "h", 0);
     const char *t = sx_str(get(n, "text"));
     if (t) o->text = br_strdup(t);
 }

@@ -164,10 +164,58 @@ static void test_save_failure_keeps_dirty(void) {
     rm_tree(save);
 }
 
+static void test_obj_hidden_and_size_roundtrip(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    Obj *btn = obj_create(e, OBJ_BTN, 5, 100, 1, 10, 20, 3, 200, 1);
+    btn->event = 11;
+    btn->hoverEvent = 12;
+    btn->disabled = true;
+    btn->hidden = true;
+    btn->w = 120;
+    btn->h = 44;
+    btn->text = br_strdup("ok");
+    Obj *img = obj_create(e, OBJ_IMG, 2, 200, 1, 30, 40, 1, 255, 0);
+    img->hidden = true;
+    assert(save_slot(e, 2, "obj"));
+    vnbruns_close(v);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNBruns *v2 = vnbruns_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        BR *e2 = (BR *)v2;
+        Node *st = slot_state(e2, 2);
+        assert(st != NULL);
+        assert(state_apply(e2, st, true));
+        slot_state_release(st);
+        Obj *b2 = obj_get(e2, OBJ_BTN, 5);
+        assert(b2 != NULL);
+        assert(b2->parts == 100 && b2->x == 10 && b2->y == 20 && b2->z == 3 && b2->alpha == 200);
+        assert(b2->event == 11 && b2->hoverEvent == 12 && b2->disabled);
+        assert(b2->hidden && b2->w == 120 && b2->h == 44);
+        assert(b2->text && !strcmp(b2->text, "ok"));
+        Obj *i2 = obj_get(e2, OBJ_IMG, 2);
+        assert(i2 != NULL && i2->hidden);
+        if (pass == 0) assert(save_slot(e2, 2, "obj"));
+        vnbruns_close(v2);
+    }
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
     test_menu_null_event();
     test_save_failure_keeps_dirty();
+    test_obj_hidden_and_size_roundtrip();
     printf("bruns_test ok\n");
     return 0;
 }
