@@ -257,6 +257,22 @@ static void test_zoom_effect_key_color(void) {
     free(s.dib.p32);
 }
 
+static void test_empty_wav_no_leak(const char *root) {
+    static const u8 wav[44] = {
+        'R','I','F','F', 36,0,0,0, 'W','A','V','E',
+        'f','m','t',' ', 16,0,0,0, 1,0, 1,0, 0x44,0xac,0,0, 0x88,0x58,1,0, 2,0, 16,0,
+        'd','a','t','a', 0,0,0,0
+    };
+    S3 s;
+    memset(&s, 0, sizeof s);
+    s.gameDir = (char *)root;
+    s.cfg.audioRate = 44100;
+    s3_audio_init(&s);
+    s3_wav_play(&s, 0, wav, sizeof wav, 1);
+    check(!s3_wav_playing(&s, 0), "empty WAV does not play");
+    s3_audio_free(&s);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
@@ -264,6 +280,7 @@ int main(int argc, char **argv) {
     test_save30_palbank_roundtrip(argv[1]);
     test_num_text_wide_width(argv[1]);
     test_zoom_effect_key_color();
+    test_empty_wav_no_leak(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
