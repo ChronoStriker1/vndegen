@@ -1,6 +1,5 @@
 #include "menubar_scan.h"
 
-#include <algorithm>
 #include <vector>
 
 // Bytes from 0x80 up are parts of UTF-8 characters, which TJS allows in names.
