@@ -460,26 +460,6 @@ void sg_save_new_game(SG *g) {
     e->haveSave = true;
 }
 
-static char *sheet_motion(SG *g, Guid event, int sheet) {
-    const SgrRec *rec = game_record(&g->data, SGR_EVENT, 0, event, NULL);
-    if (!rec || sheet < 0) return sg_strdup("");
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    i32 n = rd_i32(&r);
-    for (int i = 0; i < n && !r.bad; i++) {
-        i32 conds = rd_i32(&r);
-        if (conds < 0 || conds > 64) break;
-        rd_skip(&r, 32 * (size_t)conds);
-        free(rd_str(&r));
-        rd_skip(&r, 16 + 22 + 16);
-        char *motion = rd_str(&r);
-        if (i == sheet && !r.bad) return motion;
-        free(motion);
-    }
-    return sg_strdup("");
-}
-
 static const SaveHero *find_hero(const SaveData *s, Guid id) {
     for (int i = 0; i < s->partyCount; i++)
         if (guid_eq(s->party[i].id, id)) return &s->party[i];
@@ -643,7 +623,10 @@ static void capture(SG *g, SaveData *s) {
         else ev[i].graphic = a->graphic ? a->graphic->id : old ? old->graphic : (Guid){{0}};
         if (ready && st->ev[i].motion) ev[i].motion = sg_strdup(st->ev[i].motion);
         else if (old && guid_eq(old->graphic, ev[i].graphic)) ev[i].motion = sg_strdup(old->motion);
-        else ev[i].motion = sheet_motion(g, a->eventId, event_sheet(g, &f->events[i]));
+        else {
+            int sh = event_sheet(g, &f->events[i]);
+            ev[i].motion = sg_strdup(sh >= 0 && f->events[i].sheets[sh].motion ? f->events[i].sheets[sh].motion : "");
+        }
         ev[i].dir = kToSave[a->dir & 3];
         ev[i].x = a->moving ? a->tx : a->x;
         ev[i].z = a->moving ? a->tz : a->z;

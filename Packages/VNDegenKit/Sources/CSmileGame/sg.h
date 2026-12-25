@@ -254,6 +254,7 @@ typedef struct EventSheet {
     i32 direction;
     Guid script;
     i32 trigger;
+    char *motion;
 } EventSheet;
 
 typedef struct EventDef {

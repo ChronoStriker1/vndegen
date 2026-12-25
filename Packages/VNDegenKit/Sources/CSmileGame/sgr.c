@@ -291,15 +291,19 @@ bool event_parse(EventDef *e, const SgrRec *rec) {
         s->direction = rd_i32(&r);
         rd_skip(&r, 18);
         s->script = rd_guid(&r);
-        free(rd_str(&r));
+        s->motion = rd_str(&r);
     }
-    if (r.bad) e->sheetCount = 0;
-    else e->sheetCount = n;
+    if (r.bad) {
+        for (int i = 0; i < n; i++) free(e->sheets[i].motion);
+        e->sheetCount = 0;
+    } else
+        e->sheetCount = n;
     return e->sheetCount > 0;
 }
 
 void event_free(EventDef *e) {
     free(e->name);
+    for (int i = 0; i < e->sheetCount; i++) free(e->sheets[i].motion);
     free(e->sheets);
     memset(e, 0, sizeof *e);
 }
