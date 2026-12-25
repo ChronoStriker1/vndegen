@@ -247,20 +247,6 @@ static int camp_skills(SA *s, Member *ms, int *count, CampSkill *out) {
     return n;
 }
 
-static void wrap_lines(u32 *fb, const char *t, int x, int y) {
-    for (int line = 0; *t && line < 3; line++) {
-        const char *e = strchr(t, '|');
-        int n = 0;
-        for (const char *q = t; *q && q != e; n++) {
-            u32 cp;
-            q += sa_utf8_decode(q, &cp);
-        }
-        sa_text_draw(fb, SA_W, SA_H, t, n, x, y + line * SK_LINE, 13, 0x000000, NO_EDGE);
-        if (!e) break;
-        t = e + 1;
-    }
-}
-
 static void skill_row_draw(SA *s, u32 *fb, const Member *ms, const CampSkill *k, int x, int y, int frame) {
     Camp *c = &s->camp;
     const Table *t = &s->battle.skills;
@@ -273,8 +259,8 @@ static void skill_row_draw(SA *s, u32 *fb, const Member *ms, const CampSkill *k,
     char mp[12];
     snprintf(mp, sizeof mp, "%d", sa_table_int(t, k->row, 13));
     sa_text_draw(fb, SA_W, SA_H, mp, -1, x + SK_MP_RIGHT - sa_text_width(mp, -1, 14), y + SK_NAME_DY + 1, 14, 0x000000, NO_EDGE);
-    wrap_lines(fb, sa_table_text(t, k->row, 121), x + SK_DESC_DX, y + SK_DESC_DY);
-    wrap_lines(fb, sa_table_text(t, k->row, 122), x + SK_DESC2_DX, y + SK_DESC_DY);
+    sa_card_wrap(fb, sa_table_text(t, k->row, 121), x + SK_DESC_DX, y + SK_DESC_DY, SA_W, 13, SK_LINE, 3);
+    sa_card_wrap(fb, sa_table_text(t, k->row, 122), x + SK_DESC2_DX, y + SK_DESC_DY, SA_W, 13, SK_LINE, 3);
 }
 
 static void draw_skills(SA *s, u32 *fb) {
