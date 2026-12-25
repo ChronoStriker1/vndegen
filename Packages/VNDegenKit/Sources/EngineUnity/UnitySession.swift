@@ -473,7 +473,7 @@ final class UnityMacAppSession: UnityExternalSession {
         }
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             waiter.continuation = done
-            if app.isTerminated || waiter.finished { waiter.finish() }
+            if app.isTerminated { waiter.finish() }
         }
         center.removeObserver(observer)
     }
@@ -481,10 +481,8 @@ final class UnityMacAppSession: UnityExternalSession {
     /// Resumes the wait once, whether the quit was seen before the wait began or after.
     private final class ExitWaiter {
         var continuation: CheckedContinuation<Void, Never>?
-        var finished = false
 
         func finish() {
-            finished = true
             continuation?.resume()
             continuation = nil
         }
