@@ -322,7 +322,6 @@ typedef struct R3 {
     int w, h;
     u32 *fb;
     float *zbuf;
-    int tint[3];
     struct R3x *x;
     struct View *view;
 } R3;
@@ -339,14 +338,11 @@ typedef struct Mesh {
 } Mesh;
 
 void mesh_add(Mesh *m, const Tri *t);
-void mesh_quad(Mesh *m, const Image *tex, Vec3 a, Vec3 b, Vec3 c, Vec3 d, float u0, float v0, float u1, float v1,
-               float shade, bool alphaTest);
 void mesh_free(Mesh *m);
 
 typedef struct Model {
     Mesh mesh;
     Image **textures;
-    u8 *modulate;
     int textureCount;
     struct Rig *rig;
 } Model;

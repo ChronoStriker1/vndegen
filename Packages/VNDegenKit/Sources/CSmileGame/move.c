@@ -88,12 +88,12 @@ static int chase_dir(SG *g, const Actor *a, int *alt) {
     return hz;
 }
 
-static void set_motion(SG *g, SgaEvent *ev, Actor *a, const char *motion) {
+static void set_motion(SgaEvent *ev, Actor *a, const char *motion) {
     if (!a->model || ev->graphicOverride) return;
     if (ev->motion && strcmp(ev->motion, motion) == 0) return;
     free(ev->motion);
     ev->motion = sg_strdup(motion);
-    sg_actor_motion(g, a, motion);
+    sg_actor_motion(a, motion);
 }
 
 static bool touches_player(SG *g, int npc, int x, int z) {
@@ -115,13 +115,13 @@ void sgi_wander(SG *g, u32 ms) {
         if (!ev->wanderStarted) {
             ev->wanderStarted = true;
             ev->wanderWait = sgi_rand(g, sgi_step_pause(sh->moveFreq) + 1);
-            set_motion(g, ev, a, "wait");
+            set_motion(ev, a, "wait");
         }
         if (ev->wanderLeft > 0) {
             sga_move_actor(g, a, &ev->wanderDir, &ev->wanderLeft, sgi_step_speed(sh->moveSpeed), false, ms);
             if (!ev->wanderLeft) {
                 ev->wanderWait = sgi_step_pause(sh->moveFreq);
-                set_motion(g, ev, a, "wait");
+                set_motion(ev, a, "wait");
             }
             continue;
         }
@@ -154,7 +154,7 @@ void sgi_wander(SG *g, u32 ms) {
         ev->wanderDir = chosen;
         ev->wanderLeft = 1;
         a->moving = false;
-        set_motion(g, ev, a, "walk");
+        set_motion(ev, a, "walk");
         sga_move_actor(g, a, &ev->wanderDir, &ev->wanderLeft, sgi_step_speed(sh->moveSpeed), false, ms);
     }
 }

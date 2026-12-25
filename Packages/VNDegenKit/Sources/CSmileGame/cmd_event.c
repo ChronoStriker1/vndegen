@@ -123,7 +123,7 @@ static void apply_sheet(SG *g, int i) {
     else ac->waitSheet = NULL;
     ac->visible = ac->graphic != NULL;
     ev->motion = sg_strdup(sh->motion ? sh->motion : "");
-    sg_actor_motion(g, ac, ev->motion);
+    sg_actor_motion(ac, ev->motion);
 }
 
 void sga_refresh_events(SG *g) {

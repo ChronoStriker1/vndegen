@@ -96,7 +96,6 @@
 #define menu_result smilegame_menu_result
 #define mesh_add smilegame_mesh_add
 #define mesh_free smilegame_mesh_free
-#define mesh_quad smilegame_mesh_quad
 #define model_free smilegame_model_free
 #define model_has_motion smilegame_model_has_motion
 #define model_load smilegame_model_load

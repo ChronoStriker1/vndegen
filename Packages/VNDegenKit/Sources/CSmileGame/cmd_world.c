@@ -129,7 +129,7 @@ static void cmd_hero_graphic(SG *g, const Cmd *c) {
     party_set_look(p, hero, cmd_guid(c, 1), cmd_guid(c, 2));
     if (p->count && guid_eq(p->members[0].hero, hero)) {
         update_leader_graphic(g);
-        sg_actor_motion(g, &g->field.player, cmd_str(c, 3));
+        sg_actor_motion(&g->field.player, cmd_str(c, 3));
     }
     sg_log(g, "hero graphic %s motion %s", g->field.player.graphic ? g->field.player.graphic->name : "default", cmd_str(c, 3));
 }
@@ -146,7 +146,7 @@ static void cmd_event_graphic(SG *g, const Cmd *c) {
     Actor *ac = &g->field.npcs[i];
     sga_actor_graphic(g, ac, ev->graphic);
     ac->visible = ac->graphic != NULL;
-    sg_actor_motion(g, ac, ev->motion);
+    sg_actor_motion(ac, ev->motion);
     sg_log(g, "event graphic %s motion %s", ac->graphic ? ac->graphic->name : "none", ev->motion);
 }
 

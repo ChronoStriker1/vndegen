@@ -775,7 +775,7 @@ bool sg_save_read(SG *g, int slot) {
                 if (se->motion && (!ev->motion || strcmp(se->motion, ev->motion) != 0)) {
                     free(ev->motion);
                     ev->motion = sg_strdup(se->motion);
-                    sg_actor_motion(g, a, ev->motion);
+                    sg_actor_motion(a, ev->motion);
                 }
             }
             break;
