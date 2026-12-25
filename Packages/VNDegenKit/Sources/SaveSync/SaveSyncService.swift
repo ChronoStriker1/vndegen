@@ -341,11 +341,14 @@ public final class SaveSyncService {
         guard let server = settings.server else { connection = .notSetUp; return }
         connection = .checking
         do {
-            foundGames = try await withStore(server) { store in
+            let count = try await withStore(server) { store in
                 try await store.countGames()
             }
+            guard settings.server == server else { return }
+            foundGames = count
             connection = .connected
         } catch {
+            guard settings.server == server else { return }
             connection = .failed(error.localizedDescription)
         }
     }
@@ -362,9 +365,11 @@ public final class SaveSyncService {
         guard let server = settings.server else { return }
         do {
             try await refreshIndex(server)
+            guard settings.server == server else { return }
             connection = .connected
             for folder in Array(mirroredMappings.keys) { await readMirroredMapping(folder) }
         } catch {
+            guard settings.server == server else { return }
             connection = .failed(error.localizedDescription)
         }
     }
@@ -375,6 +380,7 @@ public final class SaveSyncService {
     private func refreshIndex(_ server: SaveServer) async throws {
         await indexLoad?.value
         let index = try await withStore(server) { store in try await store.refreshIndex() }
+        guard settings.server == server else { return }
         apply(index)
     }
 
