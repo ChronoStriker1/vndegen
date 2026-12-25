@@ -403,6 +403,14 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         case file(URL)
         /// Sends `chunk` every 50 ms until the client stops loading.
         case slow(chunk: Data)
+        case server(@Sendable (URLRequest) -> Reply)
+    }
+
+    struct Reply: Sendable {
+        var status = 200
+        var headers: [String: String] = [:]
+        var body = Data()
+        var failure: URLError.Code?
     }
 
     struct Stub: Sendable {
@@ -433,6 +441,26 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.fileDoesNotExist))
             return
         }
+        if case .server(let respond) = stub.body {
+            let reply = respond(request)
+            DispatchQueue.global().async { [self] in
+                if reply.status > 0 {
+                    let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
+                                                   headerFields: reply.headers)!
+                    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                    for start in stride(from: 0, to: reply.body.count, by: 65_536) {
+                        client?.urlProtocol(self, didLoad: reply.body.subdata(in: start..<min(start + 65_536, reply.body.count)))
+                    }
+                }
+                if let failure = reply.failure {
+                    Thread.sleep(forTimeInterval: 0.05)
+                    client?.urlProtocol(self, didFailWithError: URLError(failure))
+                } else {
+                    client?.urlProtocolDidFinishLoading(self)
+                }
+            }
+            return
+        }
         let response = HTTPURLResponse(url: url, statusCode: stub.status, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         DispatchQueue.global().async { [self] in
@@ -445,6 +473,8 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
                 while !stopped.withLock({ $0 }), let data = try? handle.read(upToCount: 1 << 20), !data.isEmpty {
                     client?.urlProtocol(self, didLoad: data)
                 }
+            case .server:
+                break
             case .slow(let chunk):
                 for _ in 0..<2000 where !stopped.withLock({ $0 }) {
                     client?.urlProtocol(self, didLoad: chunk)
