@@ -155,7 +155,7 @@ static void test_config_detail_drag_close_does_not_index_oob(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -351,7 +351,7 @@ static void test_data_save_only_plays_done_on_success(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -416,7 +416,7 @@ static void test_museum_does_not_corrupt_map_autosave_mode(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -556,7 +556,7 @@ static void test_title_start_resets_dress_without_uaf(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot", "prologue"};
     const u32 labelOffs[] = {0, 0};
     const char *vars[] = {"#day"};
@@ -604,7 +604,7 @@ static void test_close_frees_thumb_and_anims(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -663,7 +663,7 @@ static void test_cmd_0x31_without_name_stops_all_bgv_loops(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *strs[] = {"ab001"};
@@ -717,7 +717,7 @@ static void test_deeply_nested_layout_terminates(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -767,7 +767,7 @@ static void test_log_scrollbar_top_reaches_first_entry(void) {
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
-    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
     const char *labels[] = {"boot"};
     const u32 labelOffs[] = {0};
     const char *vars[] = {"#day"};
@@ -835,6 +835,100 @@ static void test_log_scrollbar_top_reaches_first_entry(void) {
     rm_tree(dir);
 }
 
+static void test_load_play_once_bgm_and_save_roundtrip(void) {
+    char tmpl[] = "/tmp/bsx_bgm_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[12] = {0x1d, 0, 0, 0, 0, 0, 0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *strs[] = {"unused", "*bgm01"};
+    const char *vars[] = {"#day", "#time"};
+    const char *msgs[] = {"Music line"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, strs, 2, vars, 2, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"bg01.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    size_t oggSize = 0;
+    u8 *ogg = bx_read_file(BX_TEST_OGG, &oggSize);
+    assert(ogg != NULL && oggSize > 0);
+    BsaItem bItems[] = {{"bgm01.ogg", ogg, oggSize}};
+    char *bPath = bx_fmt("%s/bgm.bsa", dir);
+    write_bsa(bPath, bItems, 1);
+    free(bPath);
+    free(ogg);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n[bustup setting]\nch1 max wear no = 2\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    assert(vnbsx_frame(v, 20));
+
+    b->args[1] = (Val){0, 0};
+    b->args[2] = (Val){1, 1};
+    bx_cmd(b, 0x2c);
+    assert(b->bgmIndex == 1 && strcmp(b->bgmName, "bgm01") == 0);
+    assert(bx_snd_playing(b, CH_BGM));
+
+    b->globals[0].v = 7;
+    b->globals[1].v = 2;
+    b->locals[0].v = 42;
+    b->dressRec[0][1] = 4;
+    b->dressAll = 5;
+    bx_obj_put(b, OK_BG, 0, "bg01", 0, 0);
+    b->viewLevel = 2;
+    b->sight = 0.5f;
+    b->winLayer = true;
+    b->menuLayer = true;
+    b->infoLayer = false;
+    assert(bx_save_slot(b, 1));
+
+    bx_snd_stop(b, CH_BGM, 0);
+    b->bgmName[0] = 0;
+    b->bgmIndex = 0;
+    b->globals[0].v = 0;
+    b->locals[0].v = 0;
+    b->dressRec[0][1] = 0;
+    b->dressAll = 0;
+
+    assert(bx_load_slot(b, 1));
+    assert(b->bgmIndex == 1 && strcmp(b->bgmName, "bgm01") == 0);
+    assert(bx_snd_playing(b, CH_BGM));
+    assert(b->globals[0].v == 7 && b->globals[1].v == 2);
+    assert(b->locals[0].v == 42);
+    assert(b->dressRec[0][1] == 4 && b->dressAll == 5);
+    assert(b->viewLevel == 2 && b->sight > 0.49f && b->sight < 0.51f);
+    assert(b->winLayer == true && b->menuLayer == true && b->infoLayer == false);
+    assert(bx_obj_find(b, OK_BG, 0) != NULL && strcmp(bx_obj_find(b, OK_BG, 0)->name, "bg01") == 0);
+
+    assert(bx_save_slot(b, 2));
+    bx_snd_stop(b, CH_BGM, 0);
+    b->bgmName[0] = 0;
+    assert(bx_load_slot(b, 2));
+    assert(b->bgmIndex == 1 && strcmp(b->bgmName, "bgm01") == 0);
+    assert(bx_snd_playing(b, CH_BGM));
+    assert(b->globals[0].v == 7 && b->globals[1].v == 2 && b->locals[0].v == 42);
+    assert(b->dressRec[0][1] == 4 && b->dressAll == 5);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -847,6 +941,7 @@ int main(void) {
     test_cmd_0x31_without_name_stops_all_bgv_loops();
     test_deeply_nested_layout_terminates();
     test_log_scrollbar_top_reaches_first_entry();
+    test_load_play_once_bgm_and_save_roundtrip();
     printf("all bsx tests passed\n");
     return 0;
 }

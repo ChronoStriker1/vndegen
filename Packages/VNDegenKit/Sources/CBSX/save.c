@@ -496,8 +496,11 @@ bool bx_load_slot(BX *b, int slot) {
     b->dressEnabled = b->viewEnabled = bust;
     if ((i32)bgm > 0 && bgm < (u32)b->sc->strCount) {
         b->bgmIndex = (int)bgm;
-        snprintf(b->bgmName, sizeof b->bgmName, "%s", b->sc->strs[bgm]);
-        bx_snd_play(b, CH_BGM, RX_BGM, bx_bgm_track(b, b->bgmName), true, 500);
+        const char *name = b->sc->strs[bgm];
+        bool loop = *name != '*';
+        if (!loop) name++;
+        snprintf(b->bgmName, sizeof b->bgmName, "%s", name);
+        bx_snd_play(b, CH_BGM, RX_BGM, bx_bgm_track(b, b->bgmName), loop, 500);
     } else {
         b->bgmName[0] = 0;
         bx_snd_stop(b, CH_BGM, 300);
