@@ -6,43 +6,21 @@ bool battle_map_info(SG *g, Guid mapId, BattleMapInfo *out) {
     memset(out, 0, sizeof *out);
     const SgrRec *rec = game_record(&g->data, SGR_MAP, 0, mapId, NULL);
     if (!rec) return false;
-    Rd r = rd_make(rec->body, rec->size);
-    rd_guid(&r);
-    free(rd_str(&r));
-    rd_i32(&r);
-    free(rd_str(&r));
-    rd_i64(&r);
-    i32 n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 24 * (size_t)n);
-    out->rate = rd_i32(&r);
-    n = rd_i32(&r);
-    if (n < 0 || n > 1000) return false;
-    for (int i = 0; i < n && !r.bad; i++) {
-        i32 lo = rd_i32(&r), hi = rd_i32(&r);
-        Guid m = rd_guid(&r);
-        if (out->count < BATTLE_MAX_ENCOUNTERS) {
-            out->entries[out->count].monster = m;
-            out->entries[out->count].a = lo;
-            out->entries[out->count].b = hi;
-            out->count++;
+    Map m;
+    bool ok = map_parse(&m, rec);
+    if (ok) {
+        out->rate = m.encounterRate;
+        out->count = m.encounterCount < BATTLE_MAX_ENCOUNTERS ? m.encounterCount : BATTLE_MAX_ENCOUNTERS;
+        for (int i = 0; i < out->count; i++) {
+            out->entries[i].monster = m.encounters[i].monster;
+            out->entries[i].a = m.encounters[i].a;
+            out->entries[i].b = m.encounters[i].b;
         }
+        out->background = m.env;
+        out->bgm = m.battleBgm;
     }
-    rd_skip(&r, 36);
-    i32 w = rd_i32(&r), h = rd_i32(&r);
-    if (r.bad || w <= 0 || h <= 0 || w > 4096 || h > 4096) return false;
-    rd_skip(&r, 4 * (size_t)w * (size_t)h);
-    n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 28 * (size_t)n);
-    n = rd_i32(&r);
-    if (n < 0 || n > 100000) return false;
-    rd_skip(&r, 16 * (size_t)n + 32);
-    out->background = rd_guid(&r);
-    rd_guid(&r);
-    rd_guid(&r);
-    out->bgm = rd_guid(&r);
-    return !r.bad;
+    map_free(&m);
+    return ok;
 }
 
 Guid battle_bgm_for(SG *g, const BattleSetup *s, Guid mapId) {

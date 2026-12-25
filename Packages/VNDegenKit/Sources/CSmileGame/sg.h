@@ -189,6 +189,12 @@ typedef struct Map {
     MapEventRef *events;
     int eventCount;
     i32 encounterRate;
+    struct {
+        Guid monster;
+        i32 a, b;
+    } encounters[16];
+    int encounterCount;
+    i32 sky;
     i32 w, h;
     i16 *height;
     i16 *chip;
@@ -197,12 +203,13 @@ typedef struct Map {
     MapStair *stairs;
     int stairCount;
     i32 colors[8];
-    Guid env, bgm, bgs;
+    Guid env, bgm, bgs, battleBgm;
     MapChip *chips;
     int chipCount;
 } Map;
 
 bool map_parse(Map *m, const SgrRec *rec);
+bool sg_map_parse_tail(Map *m, const SgrRec *rec, Rd *after);
 void map_free(Map *m);
 Guid map_chip_guid(const Map *m, int index);
 
