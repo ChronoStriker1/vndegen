@@ -191,6 +191,31 @@ static void test_missing_script_ends_session(void) {
     rm_tree(save);
 }
 
+static void test_small_iel1_save_rejected(void) {
+    char game[256], save[256], slotPath[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+
+    u8 bad[16] = {'I', 'E', 'L', '1', 16, 0, 0, 0, 0xff, 'A', 'B', 'C', 'D', 'E', 'F', 'G'};
+    snprintf(slotPath, sizeof slotPath, "%s/_DAT0000.DAT", save);
+    write_bytes(slotPath, bad, sizeof bad);
+
+    SlotInfo info;
+    assert(!load_slot(t, 0));
+    assert(!save_info(t, 0, &info));
+
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -200,6 +225,7 @@ int main(void) {
     test_skip_read_only_mode();
     test_backlog_reaches_newest_multiline();
     test_missing_script_ends_session();
+    test_small_iel1_save_rejected();
     printf("ipac_test ok\n");
     return 0;
 }

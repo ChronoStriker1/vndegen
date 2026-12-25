@@ -47,7 +47,7 @@ static u8 *read_packed(const char *path, size_t want) {
     u8 *raw = NULL;
     if (n >= 8 && !memcmp(d, "IEL1", 4)) {
         size_t full = rd32(d + 4);
-        raw = lzss_decode(d + 8, n - 8, want && want < full ? want : full);
+        if (full >= want) raw = lzss_decode(d + 8, n - 8, want ? want : full);
     } else if (n >= want) {
         raw = d;
         d = NULL;
