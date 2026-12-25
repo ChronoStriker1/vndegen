@@ -130,8 +130,7 @@ void cmdMovie(E &e, const std::string &) {
     e.skipSpaces();
     size_t save = e.cur_.pos;
     if (e.readWord() == "stop") {
-        e.movie_.reset();
-        e.audio_.clearMovieSamples();
+        e.stopMovie();
         e.sceneDirty_ = true;
         return;
     }
