@@ -95,8 +95,7 @@ class Win32API
   end
 
   def window_title
-    title = (Win32API.profile['game'] ||= {})['title']
-    title || 'RGSS Player'
+    profile_value('Game', 'Title', 'Game.ini') || 'RGSS Player'
   end
 
   # Keys: bit 15 says the key is down.

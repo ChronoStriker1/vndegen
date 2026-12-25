@@ -177,4 +177,14 @@ check.call('MultiByteToWideChar and WideCharToMultiByte handle length -1 with te
   raise "wc2mb explicit length gave #{wexact}, want 3" unless wexact == 3
 end
 
+check.call('GetWindowText reads Title from Game.ini') do
+  require_relative '../ruby/win32api'
+  Kernel.define_singleton_method(:rgss_read_game_file) { |name| name.casecmp?('Game.ini') ? "[Game]\r\nTitle=My Game\r\n" : nil }
+  len = Win32API.new('user32', 'GetWindowTextLength', 'l', 'i').call(Win32API::WINDOW)
+  raise "length gave #{len}, want 7" unless len == 7
+  buf = "\0" * 32
+  got = Win32API.new('user32', 'GetWindowText', 'lpi', 'i').call(Win32API::WINDOW, buf, 32)
+  raise "text gave #{got} (#{buf[0, got].inspect})" unless got == 7 && buf[0, 8] == "My Game\0"
+end
+
 abort "#{failures.length} failed checks" unless failures.empty?
