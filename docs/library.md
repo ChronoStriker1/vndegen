@@ -137,6 +137,8 @@ Steam and VNDB work without setup. SteamGridDB and IGDB need keys, entered in Se
 - **SteamGridDB.** An API key from your SteamGridDB profile preferences.
 - **IGDB.** The client ID and secret of a Twitch developer application.
 
+The hub decodes each image off the main thread at the size it is drawn and keeps the decoded copies in memory, up to 256 MB of pixels. Core Animation keeps its own copy of each image it has drawn, so the hub's artwork can take about twice that. Past the limit, the least recently used images go first and are decoded again if they come back into view. That keeps about the last eight screens of the Grid layout on a 4K Mac display, five on a 5K one, and eleven on a 13 inch iPad. While the Grid stays open, SwiftUI keeps the tiles that have scrolled past, with their images, so the limit governs what stays once you leave it.
+
 Games without metadata are looked up one at a time, the most recently added first, so a game you add is looked up next, even while VNDegen is still going through others. Games added in the same minute, such as a whole folder, go in library order.
 
 A game page's About section takes its description, genres, and screenshots from Steam, or from IGDB when Steam has none, and its trailers from Steam. The match you confirm in Find metadata supplies the other details, and the remaining sources fill any gaps. A game matched before trailers existed gets them the next time its page opens, and keeps the rest of its details.

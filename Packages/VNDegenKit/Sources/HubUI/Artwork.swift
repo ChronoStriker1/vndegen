@@ -18,7 +18,11 @@ nonisolated enum ArtworkRendering: Hashable, Sendable {
 @MainActor
 final class ArtworkCache {
     static let shared = ArtworkCache()
-    private let cache = NSCache<NSString, CGImage>()
+    private let cache: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 256 << 20
+        return cache
+    }()
     private let halos = NSCache<NSString, HaloEntry>()
 
     /// NSCache can't hold nil, and "this logo needs no halo" is the common answer worth remembering.
@@ -34,7 +38,7 @@ final class ArtworkCache {
     func image(_ url: URL, _ rendering: ArtworkRendering) async -> CGImage? {
         if let hit = cached(url, rendering) { return hit }
         let image = await Task.detached(priority: .userInitiated) { Self.decode(url, rendering) }.value
-        if let image { cache.setObject(image, forKey: key(url, rendering)) }
+        if let image { cache.setObject(image, forKey: key(url, rendering), cost: image.bytesPerRow * image.height) }
         return image
     }
 
