@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#undef SA_STACK
 
 #include "sa_private.h"
 
@@ -900,9 +902,53 @@ static void test_sidecar_roundtrip_and_truncation(void) {
     rm_tree(dir);
 }
 
+static int run_tool(const char *bin, char *const argv[], char *out, size_t outSize) {
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        close(pfd[0]);
+        dup2(pfd[1], STDOUT_FILENO);
+        dup2(pfd[1], STDERR_FILENO);
+        close(pfd[1]);
+        execv(bin, argv);
+        _exit(127);
+    }
+    close(pfd[1]);
+    size_t got = 0;
+    while (got + 1 < outSize) {
+        ssize_t r = read(pfd[0], out + got, outSize - 1 - got);
+        if (r <= 0) break;
+        got += (size_t)r;
+    }
+    out[got] = 0;
+    close(pfd[0]);
+    int status = 0;
+    assert(waitpid(pid, &status, 0) == pid);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void test_satool_codec_missing(const char *satool) {
+    char dir[] = "/tmp/satest-codec-XXXXXX";
+    assert(mkdtemp(dir));
+    char *good = sa_fmt("%s/five.dat", dir);
+    assert(sa_write_file(good, "12345", 5));
+    char *missing = sa_fmt("%s/missing.dat", dir);
+    char *args[] = {(char *)satool, "codec", good, missing, NULL};
+    char out[1024];
+    int rc = run_tool(satool, args, out, sizeof out);
+    assert(rc == 1);
+    char *second = strstr(out, missing);
+    assert(second != NULL);
+    assert(strstr(second, "repacked 0 of 0, different") != NULL);
+    free(good);
+    free(missing);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+    const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
     test_chain_battle();
     test_pcsave_many_members_roundtrip();
@@ -915,6 +961,7 @@ int main(int argc, char **argv) {
     test_shop_hover_over_100_items();
     test_pcsave_clears_previous_maps();
     test_sidecar_roundtrip_and_truncation();
+    if (satool) test_satool_codec_missing(satool);
     printf("satest: all passed\n");
     return 0;
 }

@@ -23,7 +23,7 @@ static int usage(void) {
 static int codec(int count, char **files) {
     int bad = 0;
     for (int i = 0; i < count; i++) {
-        size_t n, rawLen, packedLen;
+        size_t n = 0, rawLen = 0, packedLen = 0;
         u8 *d = sa_read_file(files[i], &n);
         u8 *raw = d ? vnsystemaoi_unpack(d, n, &rawLen) : NULL;
         u8 *packed = raw ? vnsystemaoi_pack(raw, rawLen, &packedLen) : NULL;
