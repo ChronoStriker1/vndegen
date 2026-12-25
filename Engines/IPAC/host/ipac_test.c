@@ -275,6 +275,48 @@ static void test_slot_pitch_roundtrip(void) {
     rm_tree(save);
 }
 
+static void test_system_zero_opacity_and_damaged_backup(void) {
+    char game[256], save[256], log[300], sys[300], bak[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
+    snprintf(log, sizeof log, "%s/log.txt", save);
+    snprintf(sys, sizeof sys, "%s/_SYSDAT.DAT", save);
+    write_bytes(sys, "truncated", 9);
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .logPath = log, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    assert(t->winAlpha == 180);
+    t->winAlpha = 0;
+    t->volBgm = 77;
+    t->volSe = 55;
+    t->volVoice = 33;
+    t->vw[10] = 9;
+    save_system(t);
+    vnipac_close(v);
+
+    snprintf(bak, sizeof bak, "%s/_SYSDAT.DAT.damaged", save);
+    size_t bn = 0;
+    u8 *b = ip_read_file(bak, &bn);
+    assert(b != NULL && bn == 9 && memcmp(b, "truncated", 9) == 0);
+    free(b);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNIPAC *v2 = vnipac_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        IP *t2 = (IP *)v2;
+        assert(t2->winAlpha == 0);
+        assert(t2->volBgm == 77 && t2->volSe == 55 && t2->volVoice == 33 && t2->vw[10] == 9);
+        if (pass == 0) save_system(t2);
+        vnipac_close(v2);
+    }
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -287,6 +329,7 @@ int main(void) {
     test_small_iel1_save_rejected();
     test_save_info_case_insensitive();
     test_slot_pitch_roundtrip();
+    test_system_zero_opacity_and_damaged_backup();
     printf("ipac_test ok\n");
     return 0;
 }

@@ -454,11 +454,13 @@ static char *sys_path(IP *t) { return ip_fmt("%s/_SYSDAT.DAT", t->saveDir); }
 
 void load_system(IP *t) {
     char *p = sys_path(t);
-    size_t n;
+    bool existed = ip_file_exists(p);
+    size_t n = 0;
     u8 *d = ip_read_file(p, &n);
-    free(p);
     free(t->sys);
+    t->sysBlocked = false;
     if (!d || n != SYS_SIZE) {
+        if (existed) t->sysBlocked = !move_damaged(t, p);
         free(d);
         d = ip_alloc(SYS_SIZE);
         static const u8 head[8] = {0, 1, 1, 1, 0, 0x80, 0x80, 0x80};
@@ -470,6 +472,7 @@ void load_system(IP *t) {
         d[0x2c] = 0x80;
         d[0x2e] = 180;
     }
+    free(p);
     t->sys = d;
     for (int i = 0; i < IP_VARS && O_FLAGS + i < O_CGSEEN; i++) t->vw[i] = d[O_FLAGS + i];
     t->voiceOn = d[0x01] != 0;
@@ -483,13 +486,18 @@ void load_system(IP *t) {
     t->autoMode = d[0x2b] != 0;
     t->autoSlider = d[0x2c];
     t->voiceWait = d[0x2d] != 0;
-    if (d[0x2e]) t->winAlpha = d[0x2e];
+    t->winAlpha = d[0x2e];
     t->textSpeed = 32 - t->speedSlider * 32 / 255;
     load_read_marks(t);
 }
 
 void save_system(IP *t) {
     if (!t->sys) load_system(t);
+    if (t->sysBlocked) {
+        ip_log(t, "refusing to overwrite unreadable _SYSDAT.DAT");
+        save_read_marks(t);
+        return;
+    }
     u8 *d = t->sys;
     for (int i = 0; i < IP_VARS && O_FLAGS + i < O_CGSEEN; i++) d[O_FLAGS + i] = (u8)t->vw[i];
     d[0x01] = t->voiceOn;

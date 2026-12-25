@@ -260,7 +260,7 @@ struct IP {
     char viewerBase[96];
     int viewerIndex;
     u8 *sys;
-    bool sysDirty;
+    bool sysDirty, sysBlocked;
     ReadScript *readScripts;
     int readScriptCount;
     bool readDirty, readBlocked;
