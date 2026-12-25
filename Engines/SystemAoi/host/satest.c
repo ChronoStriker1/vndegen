@@ -690,6 +690,56 @@ static void test_key_ignored_when_backlog_open(void) {
     sa_test_free(s);
 }
 
+static void test_shop_blocks_selling_bench_equipped(void) {
+    SA *s = sa_test_new();
+    table_init(&s->party.units, 2, 64);
+    add_unit_row(&s->party.units, 0, 1, "darkus", "Darkus", 170, 50, 10, 1);
+    add_unit_row(&s->party.units, 1, 2, "ally", "Ally", 120, 40, 5, 1);
+    sa_party_new_game(&s->party, &s->vfs);
+    assert(sa_party_join(&s->party, &s->vfs, "ally"));
+
+    table_init(&s->equip.items, 1, 35);
+    table_set_int(&s->equip.items, 0, 0, 100);
+    table_set_text(&s->equip.items, 0, 1, "BenchSword");
+    table_set_int(&s->equip.items, 0, 3, -1);
+    table_set_int(&s->equip.items, 0, 7, 0);
+    table_set_int(&s->equip.items, 0, 9, 400);
+    table_set_text(&s->equip.items, 0, 32, "");
+    table_set_text(&s->equip.items, 0, 33, "");
+    sa_party_add_item(&s->party, 100, 1);
+    s->party.bench[0].equip = 100;
+
+    sa_shop_open(s);
+    s->mouseX = 765 + 10;
+    s->mouseY = 74 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(s->shop.trade[0] == 0);
+    s->mouseX = 1048 + 10;
+    s->mouseY = 620 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(sa_party_item_count(&s->party, 100) == 1);
+    assert(s->vm.c[C_MONEY] == 0);
+
+    sa_party_add_item(&s->party, 100, 1);
+    s->mouseX = 765 + 10;
+    s->mouseY = 74 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(s->shop.trade[0] == -1);
+    s->mouseX = 1048 + 10;
+    s->mouseY = 620 + 10;
+    s->clicked = true;
+    sa_shop_frame(s);
+    assert(sa_party_item_count(&s->party, 100) == 1);
+    assert(s->vm.c[C_MONEY] == 100);
+
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -701,6 +751,7 @@ int main(int argc, char **argv) {
     test_missing_battle_group_frees_backdrop();
     test_equip_scroll();
     test_key_ignored_when_backlog_open();
+    test_shop_blocks_selling_bench_equipped();
     printf("satest: all passed\n");
     return 0;
 }

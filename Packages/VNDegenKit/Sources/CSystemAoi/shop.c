@@ -156,6 +156,8 @@ static int sellable(const SA *s, int r) {
     int id = sa_table_int(items(s), r, I_ID), equipped = 0;
     for (int i = 0; i < PARTY_SLOTS; i++)
         if (s->party.unit[i] && s->party.equip[i] == id) equipped++;
+    for (int i = 0; i < s->party.benchCount; i++)
+        if (s->party.bench[i].unit && s->party.bench[i].equip == id) equipped++;
     return sa_party_item_count(&s->party, id) - equipped;
 }
 
