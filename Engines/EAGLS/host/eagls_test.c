@@ -227,6 +227,37 @@ static void test_indexed_global_string_roundtrip(void) {
     rm_tree(save);
 }
 
+static void test_log_ini_rect_no_overflow(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    const char *ini =
+        "WindowTitle=Test\n"
+        "HistoryMesWnd1=0,0,200,100\n"
+        "HistorySndBtn1=0,0,20,20\n"
+        "HistorySndBtnSrc=1,2,3,4,5,6,7,8\n"
+        "HistorySndBtnOverSrc=1,2,3,4,5,6,7,8\n"
+        "HistoryScrollBarState=1,2,3,4,5,6,7,8\n"
+        "HistoryScrollTip=1,2,3,4,5,6,7,8\n";
+    make_game(game, "$Start\n#A=v1\n&1\"one\"\n#B=v2\n&2\"two\"\n", ini);
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    msg_name(e, "A", "v1");
+    msg_show(e, 1, "one");
+    msg_name(e, "B", "v2");
+    msg_show(e, 2, "two");
+    ui_open(e, UI_LOG);
+    ui_draw(e, e->screen);
+    ui_update(e);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -236,6 +267,7 @@ int main(void) {
     test_load_slot_clears_bgm();
     test_long_global_string_and_truncated_utf8();
     test_indexed_global_string_roundtrip();
+    test_log_ini_rect_no_overflow();
     printf("eagls_test ok\n");
     return 0;
 }

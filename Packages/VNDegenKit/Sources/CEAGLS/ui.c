@@ -95,7 +95,7 @@ static void draw_masked(u32 *dst, int dw, int dh, const Image *src, const Image 
     }
 }
 
-static int ini_rect(EG *e, const char *key, int *r) { return ini_ints(&e->ini, key, r, 8); }
+static int ini_rect(EG *e, const char *key, int *r, int max) { return ini_ints(&e->ini, key, r, max); }
 
 static i32 sysvar(EG *e, const char *name) {
     Var *v = var_find(&e->vars, name);
@@ -255,8 +255,8 @@ static void draw_saveload(EG *e, u32 *dst) {
     blit(dst, W, H, s->base, 0, 0, 255);
     int r[8];
     bool tog1 = e->uiMode == UI_SAVE ? u->confirmSave : u->confirmLoad;
-    if (ini_rect(e, "SaveChkTip", r) == 4 && tog1) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
-    if (ini_rect(e, "SaveDelTip", r) == 4 && u->loadDelete) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
+    if (ini_rect(e, "SaveChkTip", r, 8) == 4 && tog1) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
+    if (ini_rect(e, "SaveDelTip", r, 8) == 4 && u->loadDelete) blit_part(dst, W, H, s->hover, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], 255);
     draw_masked(dst, W, H, s->hover, s->mask, 80 + u->page * 5, 0, 0);
     if (u->hover && !u->checkKind) draw_masked(dst, W, H, s->hover, s->mask, u->hover, 0, 0);
     load_infos(e);
@@ -273,7 +273,7 @@ static void draw_saveload(EG *e, u32 *dst) {
             draw_lines(e, dst, txt, d[0], d[1] + 3, d[2], d[3], 9, 0xffffffffu);
         }
         snprintf(key, sizeof key, "SaveNewDataMarkPut%d", i + 1);
-        if (slot == u->newest && ini_ints(&e->ini, key, m, 2) == 2 && ini_rect(e, "SaveNewDataTip", r) == 4)
+        if (slot == u->newest && ini_ints(&e->ini, key, m, 2) == 2 && ini_rect(e, "SaveNewDataTip", r, 8) == 4)
             blit_part(dst, W, H, s->parts, r[0], r[1], r[2] - r[0], r[3] - r[1], m[0], m[1], 255);
     }
     if (u->checkKind) {
@@ -440,14 +440,14 @@ static void log_draw(EG *e, u32 *dst) {
         if (l->voice) {
             int b[4], src[4], over[4];
             snprintf(key, sizeof key, "HistorySndBtn%d", k + 1);
-            if (ini_ints(&e->ini, key, b, 4) == 4 && ini_rect(e, "HistorySndBtnSrc", src) == 4 && ini_rect(e, "HistorySndBtnOverSrc", over) == 4) {
+            if (ini_ints(&e->ini, key, b, 4) == 4 && ini_rect(e, "HistorySndBtnSrc", src, 4) == 4 && ini_rect(e, "HistorySndBtnOverSrc", over, 4) == 4) {
                 int *sr = u->logHover == (k + 1) * 10 ? over : src;
                 blit_part(dst, W, H, s->parts, sr[0], sr[1], sr[2] - sr[0], sr[3] - sr[1], b[0], b[1], 255);
             }
         }
     }
     int bar[4], tip[4];
-    if (ini_rect(e, "HistoryScrollBarState", bar) == 4 && ini_rect(e, "HistoryScrollTip", tip) == 4 && count > 4) {
+    if (ini_rect(e, "HistoryScrollBarState", bar, 4) == 4 && ini_rect(e, "HistoryScrollTip", tip, 4) == 4 && count > 4) {
         int th = tip[3] - tip[1];
         int span = bar[3] - bar[1] - th;
         int pos = bar[1] + (int)((i64)span * u->logTop / (count - 4 > 0 ? count - 4 : 1));
@@ -473,7 +473,7 @@ static void log_update(EG *e) {
     }
     if (u->dragBar && e->lDown) {
         int bar[4];
-        if (ini_rect(e, "HistoryScrollBarState", bar) == 4 && bar[3] > bar[1]) u->logTop = clampi((int)((i64)(e->my - bar[1]) * maxTop / (bar[3] - bar[1])), 0, maxTop);
+        if (ini_rect(e, "HistoryScrollBarState", bar, 4) == 4 && bar[3] > bar[1]) u->logTop = clampi((int)((i64)(e->my - bar[1]) * maxTop / (bar[3] - bar[1])), 0, maxTop);
     }
     if (!e->lDown) u->dragBar = false;
     if (e->lPress && c == 90) u->dragBar = true;
