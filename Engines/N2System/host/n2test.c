@@ -39,6 +39,27 @@ static void write_text(const char *dir, const char *rel, const char *content) {
     assert(fclose(f) == 0);
 }
 
+static void copy_testdata(const char *dir, const char *rel, const char *fixture) {
+    char srcPath[1024], dstPath[1024];
+    snprintf(srcPath, sizeof srcPath, "%s/%s", N2_TESTDATA_DIR, fixture);
+    snprintf(dstPath, sizeof dstPath, "%s/%s", dir, rel);
+    char *slash = strrchr(dstPath, '/');
+    if (slash) {
+        *slash = 0;
+        mkdirs(dstPath);
+        *slash = '/';
+    }
+    FILE *in = fopen(srcPath, "rb");
+    assert(in != NULL);
+    FILE *out = fopen(dstPath, "wb");
+    assert(out != NULL);
+    u8 buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) assert(fwrite(buf, 1, n, out) == n);
+    assert(fclose(out) == 0);
+    assert(fclose(in) == 0);
+}
+
 static void rm_tree(const char *path) {
     DIR *d = opendir(path);
     if (!d) {
@@ -495,6 +516,36 @@ static void test_slot_cyclic_ret_overflow(void) {
     close_game(&g, true);
 }
 
+static void test_system_script_sound(void) {
+    TestGame g;
+    init_game_dir(&g, "[スクリプト]\r\nmenu=nss/menu.nss\r\n",
+                  "\nchapter main\n{\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    write_text(g.gameDir, "nss/menu.nss",
+               "\nchapter main\n{\n"
+               "  CreateSound(\"ms\", SE, \"sound/se/tone.ogg\");\n"
+               "  Request(\"ms\", Play);\n"
+               "  WaitKey();\n"
+               "}\n");
+    copy_testdata(g.gameDir, "sound/se/tone.ogg", "tone.ogg");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 2, 16);
+    vnn2_mouse_button(n, VNN2_MOUSE_RIGHT, true);
+    step_frames(n, 3, 16);
+    vnn2_mouse_button(n, VNN2_MOUSE_RIGHT, false);
+    step_frames(n, 2, 16);
+    float pcm[4096];
+    vnn2_audio(n, pcm, 2048);
+    float peak = 0;
+    for (int i = 0; i < 4096; i++) {
+        float a = fabsf(pcm[i]);
+        if (a > peak) peak = a;
+    }
+    assert(peak > 0.05f);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -510,6 +561,7 @@ static const TestCase tests[] = {
     {"self_kill_process", test_self_kill_process},
     {"conquest_persist", test_conquest_persist},
     {"slot_cyclic_ret_overflow", test_slot_cyclic_ret_overflow},
+    {"system_script_sound", test_system_script_sound},
 };
 
 int main(int argc, char **argv) {

@@ -381,6 +381,7 @@ static void update_tree(N2 *n, Obj *o) {
 
 void mixer_update(N2 *n) {
     update_tree(n, &n->root);
+    update_tree(n, &n->sysRoot);
     if (g_voice) update_sound(n, g_voice);
     for (int i = 0; i < 4; i++)
         if (g_se[i]) update_sound(n, g_se[i]);
