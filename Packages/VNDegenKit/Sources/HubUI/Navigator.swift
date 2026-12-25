@@ -1057,7 +1057,7 @@ final class Navigator {
         do {
             try plugin.selectVariant(variant, for: game, dataDirectory: hub.library.paths.dataDirectory(for: id))
         } catch {
-            hub.launchError = error.localizedDescription
+            showError("Can't save the setting", error.localizedDescription)
         }
         variantRevision += 1
     }
