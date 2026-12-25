@@ -317,6 +317,49 @@ static void test_system_zero_opacity_and_damaged_backup(void) {
     rm_tree(save);
 }
 
+static void write_pcm_wav(const char *path, int channels, int frames) {
+    u32 dataLen = (u32)(channels * frames * 2);
+    u32 total = 44 + dataLen;
+    u8 *w = ip_alloc(total);
+    memcpy(w, "RIFF", 4);
+    wr32(w + 4, total - 8);
+    memcpy(w + 8, "WAVEfmt ", 8);
+    wr32(w + 16, 16);
+    wr16(w + 20, 1);
+    wr16(w + 22, (u16)channels);
+    wr32(w + 24, 44100);
+    wr32(w + 28, (u32)(44100 * channels * 2));
+    wr16(w + 32, (u16)(channels * 2));
+    wr16(w + 34, 16);
+    memcpy(w + 36, "data", 4);
+    wr32(w + 40, dataLen);
+    write_bytes(path, w, total);
+    free(w);
+}
+
+static void test_wav_too_many_channels_rejected(void) {
+    char game[256], save[256], p[512];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "#GAMEINFO Brand Test\r\n", "hello\r\n\r\n");
+    snprintf(p, sizeof p, "%s/DATA/SE", game);
+    mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/DATA/SE/SE01.wav", game);
+    write_pcm_wav(p, 9, 4);
+
+    VNIPACConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNIPAC *v = vnipac_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IP *t = (IP *)v;
+    snd_se(t, 1);
+    float buf[32];
+    vnipac_audio(v, buf, 16);
+    vnipac_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IP_FONTS_DIR};
     char table[1024];
@@ -330,6 +373,7 @@ int main(void) {
     test_save_info_case_insensitive();
     test_slot_pitch_roundtrip();
     test_system_zero_opacity_and_damaged_backup();
+    test_wav_too_many_channels_rejected();
     printf("ipac_test ok\n");
     return 0;
 }
