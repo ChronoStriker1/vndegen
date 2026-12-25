@@ -126,12 +126,16 @@ void Game::databaseCommand(Thread &t, const Command &c) {
     }
     if (row < 0 || field < 0 || field >= int(dt->fieldKinds.size())) return;
     if (row >= kMaxDatabaseRows && row >= int(dt->rows.size())) {
-        if (read) writeVar(target, 0, t);
+        if (read) {
+            if (dt->isString(field)) writeStr(target, op == 0x10 ? readStr(target, t) : "", t);
+            else writeVar(target, 0, t);
+        }
         return;
     }
     if (row >= int(dt->rows.size())) {
         if (read) {
-            writeVar(target, 0, t);
+            if (dt->isString(field)) writeStr(target, op == 0x10 ? readStr(target, t) : "", t);
+            else writeVar(target, 0, t);
             return;
         }
         // Writing past the end adds rows, as the editor's database grows.
