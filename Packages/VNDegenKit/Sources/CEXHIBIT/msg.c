@@ -81,8 +81,10 @@ void msg_ctrl_define(EX *e, char *args) {
     char *raw = ex_strdup(args);
     char *f[40];
     int n = split_csv(args, f, 40);
-    if (n < 7) return;
-    if (e->msg.ctrlCount >= EX_CTRLS) return;
+    if (n < 7 || e->msg.ctrlCount >= EX_CTRLS) {
+        free(raw);
+        return;
+    }
     Ctrl *c = &e->msg.ctrls[e->msg.ctrlCount++];
     memset(c, 0, sizeof *c);
     c->id = field_int(f[0]);
@@ -156,7 +158,7 @@ void msg_show(EX *e, bool on, int ms) {
     Msg *m = &e->msg;
     float to = on ? 255.0f : 0.0f;
     m->shown = on;
-    if (ms > 0) anim_start(e, &m->fade, m->a, to, ms, 0);
+    if (ms > 0 && !e->skipping && !e->ctrlHeld) anim_start(e, &m->fade, m->a, to, ms, 0);
     else {
         m->fade.active = false;
         m->a = to;
@@ -167,7 +169,7 @@ void msg_temp_hide(EX *e, bool hide, int ms) {
     Msg *m = &e->msg;
     float to = hide ? 0.0f : 255.0f;
     m->tempHidden = hide;
-    if (ms > 0) anim_start(e, &m->tempFade, m->tempA, to, ms, 0);
+    if (ms > 0 && !e->skipping && !e->ctrlHeld) anim_start(e, &m->tempFade, m->tempA, to, ms, 0);
     else {
         m->tempFade.active = false;
         m->tempA = to;
@@ -179,6 +181,10 @@ void msg_clear(EX *e) {
     m->count = m->visible = 0;
     m->nameLen = 0;
     m->active = false;
+    for (int i = 0; i < m->embCount; i++) {
+        free(m->emb[i].str);
+        m->emb[i].str = NULL;
+    }
     m->embCount = m->embNext = 0;
 }
 
@@ -189,7 +195,7 @@ static u32 *decode(const char *sjis, int *len, bool **italic) {
     int k = 0;
     bool on = false;
     for (const u8 *p = (const u8 *)sjis; *p;) {
-        if (p[0] == '{' && p[1] == 'I' && p[2] == ':' && p[4] == '}') {
+        if (p[0] == '{' && p[1] == 'I' && p[2] == ':' && p[3] && p[4] == '}') {
             on = p[3] == '1';
             p += 5;
             continue;
@@ -526,12 +532,15 @@ bool msg_input(EX *e) {
     }
     if (m->dragging) {
         Ctrl *c = m->dragging;
-        if (!e->lDown) m->dragging = NULL;
-        else {
+        if (!e->lDown) {
+            m->dragging = NULL;
+            cfg_save(e);
+        } else {
             int span = c->img->w - knob_w(c->knob);
             int v = span > 0 ? (e->mouseX - c->x - knob_w(c->knob) / 2) * 255 / span : 0;
             c->value = v < 0 ? 0 : v > 255 ? 255 : v;
             e->windowAlpha = c->value;
+            e->cfg.windowT = 100 - (c->value * 100 + 127) / 255;
         }
         e->lPress = false;
         return true;

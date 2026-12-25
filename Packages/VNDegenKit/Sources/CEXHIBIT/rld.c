@@ -163,13 +163,21 @@ static bool parse(Script *sc, size_t n) {
         op->nv = (u8)((w >> 16) & 0xff);
         op->ns = (u8)((w >> 24) & 0xf);
         op->flags = (u8)(w >> 28);
-        if (o + 4u * op->nv > n) return false;
+        if (o + 4u * op->nv > n) {
+            sc->count--;
+            return false;
+        }
         op->v = ex_alloc(sizeof(i32) * (op->nv ? op->nv : 1));
         for (int i = 0; i < op->nv; i++, o += 4) op->v[i] = (i32)rd32(d + o);
         op->s = ex_alloc(sizeof(char *) * (op->ns ? op->ns : 1));
         for (int i = 0; i < op->ns; i++) {
             u8 *z = memchr(d + o, 0, n - o);
-            if (!z) return false;
+            if (!z) {
+                free(op->v);
+                free(op->s);
+                sc->count--;
+                return false;
+            }
             op->s[i] = (char *)(d + o);
             o = (size_t)(z - d) + 1;
         }

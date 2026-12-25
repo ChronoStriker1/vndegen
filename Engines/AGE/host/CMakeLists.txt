@@ -37,3 +37,16 @@ if(SDL2_FOUND)
   target_link_libraries(agplay PRIVATE age SDL2::SDL2)
   target_compile_definitions(agplay PRIVATE AG_FONTS_DIR="${SHARED}/fonts")
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(age_test age_test.c)
+  target_link_libraries(age_test PRIVATE age)
+  target_compile_options(age_test PRIVATE -UNDEBUG)
+  target_compile_definitions(age_test PRIVATE
+    AG_FONTS_DIR="${SHARED}/fonts"
+    AG_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Tests/EngineNScripterTests/Fixtures/audio/tone.ogg"
+    AG_TEST_MPG="${SHARED}/testdata/red-tone.mpg"
+    AGRUN_BIN="$<TARGET_FILE:agrun>")
+  add_test(NAME age COMMAND age_test)
+endif()

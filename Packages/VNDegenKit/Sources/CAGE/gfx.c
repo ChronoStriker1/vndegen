@@ -91,6 +91,8 @@ void gfx_close(AG *g) {
     objs_clear(x);
     free(x->obj);
     for (int i = 0; i < AG_SURFACES; i++) image_free(x->surf[i].im);
+    image_free(x->trA);
+    image_free(x->trB);
 }
 
 void gfx_reset(AG *g) {
@@ -647,10 +649,12 @@ static int op_load_surface(AG *g) {
     Image *im = load_agf(g, res, key);
     if (im) {
         gfx_set_surface(g, slot, im, res, false);
-        Surface *s = &g->gfx.surf[slot];
-        s->rec[0] = res;
-        s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
-        s->rec[4] = 0;
+        if (slot >= 0 && slot < AG_SURFACES) {
+            Surface *s = &g->gfx.surf[slot];
+            s->rec[0] = res;
+            s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
+            s->rec[4] = 0;
+        }
     }
     return OP_NEXT;
 }
@@ -660,10 +664,12 @@ static int op_load_raw_surface(AG *g) {
     Image *im = load_agf(g, res, key);
     if (im) {
         gfx_set_surface(g, slot, im, -1, false);
-        Surface *s = &g->gfx.surf[slot];
-        s->rec[0] = -1;
-        s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
-        s->rec[4] = 0;
+        if (slot >= 0 && slot < AG_SURFACES) {
+            Surface *s = &g->gfx.surf[slot];
+            s->rec[0] = -1;
+            s->rec[1] = key < 0 ? 0 : (i32)(0xff000000u | (u32)key);
+            s->rec[4] = 0;
+        }
     }
     return OP_NEXT;
 }
@@ -1072,6 +1078,9 @@ static int op_scale_copy(AG *g) {
     i32 sx = arg_i(g, 3), sy = arg_i(g, 4), sw = arg_i(g, 5), sh = arg_i(g, 6);
     i32 dx = arg_i(g, 7), dy = arg_i(g, 8), dw = arg_i(g, 9), dh = arg_i(g, 10);
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return OP_NEXT;
+    int sl = sx < 0 ? 0 : sx, st = sy < 0 ? 0 : sy;
+    int sr = sx + sw > s->w ? s->w : sx + sw, sb = sy + sh > s->h ? s->h : sy + sh;
+    if (sl >= sr || st >= sb) return OP_NEXT;
     surf_drawn(g, arg_i(g, 2));
     for (i32 y = 0; y < dh; y++) {
         i32 ty = dy + y;
@@ -1080,7 +1089,7 @@ static int op_scale_copy(AG *g) {
             i32 tx = dx + x;
             if (tx < 0 || tx >= d->w) continue;
             float u = (float)sx + ((float)x + 0.5f) * (float)sw / (float)dw, v = (float)sy + ((float)y + 0.5f) * (float)sh / (float)dh;
-            d->px[(size_t)ty * (size_t)d->w + (size_t)tx] = sample_bilinear(s, u, v, sx < 0 ? 0 : sx, sy < 0 ? 0 : sy, sx + sw > s->w ? s->w : sx + sw, sy + sh > s->h ? s->h : sy + sh);
+            d->px[(size_t)ty * (size_t)d->w + (size_t)tx] = sample_bilinear(s, u, v, sl, st, sr, sb);
         }
     }
     return OP_NEXT;
@@ -1210,10 +1219,13 @@ static int begin(AG *g, int kind, Image *a, Image *b, i32 arg) {
     return OP_WAIT;
 }
 
-static i32 tr_total(Gfx *x) {
+static i32 tr_total(AG *g) {
+    Gfx *x = &g->gfx;
     if (x->trKind == TR_STRIPS || x->trKind == TR_STAGGER) {
         bool vert = x->trMode == 4 || x->trMode == 5 || x->trMode == 8 || x->trMode == 9;
-        i32 thick = x->trDiv > 0 ? ((vert ? 1024 : 576) / x->trDiv) : 1;
+        i32 len = vert ? g->width : g->height;
+        i32 thick = x->trDiv > 0 ? len / x->trDiv : len;
+        if (thick < 1) thick = 1;
         i32 steps = x->trKind == TR_STAGGER ? x->trDiv - 1 + thick : thick;
         return steps * x->trInterval;
     }
@@ -1223,7 +1235,7 @@ static i32 tr_total(Gfx *x) {
 bool gfx_transition_done(AG *g) {
     Gfx *x = &g->gfx;
     if (x->trKind == TR_NONE) return true;
-    return (i32)(g->now - x->trStart) >= tr_total(x);
+    return (i32)(g->now - x->trStart) >= tr_total(g);
 }
 
 static void tr_draw(AG *g, i32 el) {
@@ -1249,8 +1261,8 @@ static void tr_draw(AG *g, i32 el) {
             }
         return;
     }
-    i32 acc = x->trInterval > 0 ? (el / x->trInterval) * x->trStep : 256;
-    if (acc > 256) acc = 256;
+    i64 raw = x->trInterval > 0 ? (i64)(el / x->trInterval) * x->trStep : 256;
+    i32 acc = raw > 256 ? 256 : raw < 0 ? 0 : (i32)raw;
     for (size_t i = 0; i < (size_t)W * (size_t)H; i++) {
         u32 a = x->trA->px[i], b = x->trB ? x->trB->px[i] : (x->trKind == TR_TO_WHITE ? 0xffffffffu : 0xff000000u);
         u32 r = 0;

@@ -73,3 +73,17 @@ import VNCore
         #expect(String(decoding: problem.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) == "No ExHibit game was found in this folder.")
     }
 }
+
+@Suite struct ExHibitInputRouterTests {
+    @Test func accumulatesFractionalTrackpadScroll() {
+        var router = ExHibitInputRouter()
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4) == [.wheel(-1)])
+    }
+}
