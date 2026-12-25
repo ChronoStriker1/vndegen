@@ -89,8 +89,6 @@ bool th_ieq(const char *a, const char *b) {
 
 #include "vnsjis.h"
 
-static bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
-
 int th_sjis_decode(const u8 *p, u32 *cp) {
     u8 c = p[0];
     if (c < 0x80) { *cp = c; return 1; }

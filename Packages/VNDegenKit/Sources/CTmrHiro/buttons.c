@@ -2,8 +2,6 @@
 
 #include <math.h>
 
-static bool inside(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
-
 static void choose_label(TH *t, const char *label) {
     t->wait = W_NONE;
     t->buttonCount = 0;
@@ -150,9 +148,9 @@ void buttons_draw(TH *t) {
             int x, y, w, h;
             choice_rect(t, i, &x, &y, &w, &h);
             if (sel) blit_part(t->screen, t->W, t->H, sel, 0, i == t->hover ? h : 0, w, h, x, y, 255);
-            int tw = text_width(t, t->choices[i].text, size);
-            text_draw(t, t->screen, t->W, t->H, t->choices[i].text, x + (w - tw) / 2 + px, y + (h - size) / 2 + py, size,
-                      0xffffffffu, true, -1);
+            int tw = text_width(t->choices[i].text, size);
+            text_draw(t->screen, t->W, t->H, t->choices[i].text, x + (w - tw) / 2 + px, y + (h - size) / 2 + py, size,
+                      0xffffffffu, true);
         }
     } else if (t->wait == W_MAP) {
         map_draw(t, t->screen, true);
@@ -161,31 +159,29 @@ void buttons_draw(TH *t) {
 }
 
 void map_draw(TH *t, u32 *dst, bool card) {
-    {
-        Image *bg = t->mapBg[0] ? image_get(t, t->mapBg) : NULL;
-        Image *base = t->mapBase[0] ? image_get(t, t->mapBase) : NULL;
-        Image *sheet = t->mapSheet[0] ? image_get(t, t->mapSheet) : NULL;
-        if (bg) blit(dst, t->W, t->H, bg, 0, 0, 255);
-        if (base) blit(dst, t->W, t->H, base, 0, 0, 255);
-        for (int i = 0; i < t->mapCount; i++) {
-            MapButton *m = &t->maps[i];
-            int x, y;
-            if (!sheet || !m->w || !m->h || m->form == MAP_SLOT || !map_place(t, m, &x, &y)) continue;
-            if (m->form == MAP_GAUGE) {
-                blit_part(dst, t->W, t->H, sheet, m->sx, m->sy, m->w, m->h, x, y, 255);
-                const char *v = m->var[0] == '$' ? m->var + 1 : m->var;
-                int value = 0;
-                if (!strncmp(v, "glo", 3)) value = clampi(t->vars[2][clampi(atoi(v + 3), 0, TH_VARS - 1)], 0, 100);
-                blit_part(dst, t->W, t->H, sheet, m->bsx, m->bsy, m->bw * value / 100, m->bh, m->bx, m->by, 255);
-                continue;
-            }
-            bool hot = i == t->hover;
-            blit_part(dst, t->W, t->H, sheet, hot ? m->hx : m->sx, hot ? m->hy : m->sy, m->w, m->h, x, y, 255);
+    Image *bg = t->mapBg[0] ? image_get(t, t->mapBg) : NULL;
+    Image *base = t->mapBase[0] ? image_get(t, t->mapBase) : NULL;
+    Image *sheet = t->mapSheet[0] ? image_get(t, t->mapSheet) : NULL;
+    if (bg) blit(dst, t->W, t->H, bg, 0, 0, 255);
+    if (base) blit(dst, t->W, t->H, base, 0, 0, 255);
+    for (int i = 0; i < t->mapCount; i++) {
+        MapButton *m = &t->maps[i];
+        int x, y;
+        if (!sheet || !m->w || !m->h || m->form == MAP_SLOT || !map_place(t, m, &x, &y)) continue;
+        if (m->form == MAP_GAUGE) {
+            blit_part(dst, t->W, t->H, sheet, m->sx, m->sy, m->w, m->h, x, y, 255);
+            const char *v = m->var[0] == '$' ? m->var + 1 : m->var;
+            int value = 0;
+            if (!strncmp(v, "glo", 3)) value = clampi(t->vars[2][clampi(atoi(v + 3), 0, TH_VARS - 1)], 0, 100);
+            blit_part(dst, t->W, t->H, sheet, m->bsx, m->bsy, m->bw * value / 100, m->bh, m->bx, m->by, 255);
+            continue;
         }
-        if (card && t->hover >= 0 && t->maps[t->hover].form == MAP_ITEM && t->maps[t->hover].pic[0]) {
-            Image *pic = image_get(t, t->maps[t->hover].pic);
-            if (pic) blit(dst, t->W, t->H, pic, t->maps[t->hover].picX, 0, 255);
-        }
+        bool hot = i == t->hover;
+        blit_part(dst, t->W, t->H, sheet, hot ? m->hx : m->sx, hot ? m->hy : m->sy, m->w, m->h, x, y, 255);
+    }
+    if (card && t->hover >= 0 && t->maps[t->hover].form == MAP_ITEM && t->maps[t->hover].pic[0]) {
+        Image *pic = image_get(t, t->maps[t->hover].pic);
+        if (pic) blit(dst, t->W, t->H, pic, t->maps[t->hover].picX, 0, 255);
     }
 }
 

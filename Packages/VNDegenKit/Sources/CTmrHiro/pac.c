@@ -61,7 +61,7 @@ static bool read_index(Store *s, int kind, const char *path) {
     if (fread(idx, 1, indexSize, f) != indexSize) { free(idx); fclose(f); return false; }
     int file = s->fileCount++;
     s->files = th_realloc(s->files, sizeof(PacFile) * (size_t)s->fileCount);
-    s->files[file] = (PacFile){th_strdup(path), f};
+    s->files[file] = (PacFile){f};
     u8 *p = idx;
     char *name = th_alloc((size_t)nameLen + 1);
     for (int i = 0; i < count; i++) {
@@ -89,7 +89,7 @@ static bool read_index(Store *s, int kind, const char *path) {
 static const struct { const char *base; int kind; } archives[] = {
     {"Agrd", PAC_IMAGE}, {"Bgrd", PAC_IMAGE}, {"Cgrd", PAC_IMAGE}, {"Dgrd", PAC_IMAGE}, {"Egrd", PAC_IMAGE},
     {"Fgrd", PAC_IMAGE}, {"Ggrd", PAC_IMAGE}, {"Hgrd", PAC_IMAGE}, {"grd", PAC_IMAGE}, {"srp", PAC_SCRIPT},
-    {"mus", PAC_BGM}, {"se", PAC_SE}, {"sse", PAC_SSE}, {"vic", PAC_VOICE}, {"mov", PAC_MOVIE},
+    {"mus", PAC_BGM}, {"se", PAC_SE}, {"vic", PAC_VOICE},
 };
 
 bool store_open(Store *s, const char *dir, char *err, size_t errSize) {
@@ -112,10 +112,8 @@ bool store_open(Store *s, const char *dir, char *err, size_t errSize) {
 }
 
 void store_close(Store *s) {
-    for (int i = 0; i < s->fileCount; i++) {
+    for (int i = 0; i < s->fileCount; i++)
         if (s->files[i].f) fclose(s->files[i].f);
-        free(s->files[i].path);
-    }
     free(s->files);
     for (int k = 0; k < PAC_KINDS; k++) {
         for (int i = 0; i < s->groups[k].count; i++) free(s->groups[k].entries[i].name);

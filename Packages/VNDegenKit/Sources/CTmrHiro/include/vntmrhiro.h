@@ -36,7 +36,6 @@ void vnth_wheel(VNTH *th, int notches);
 
 void vnth_audio(VNTH *th, float *out, int frames);
 void vnth_set_paused(VNTH *th, bool paused);
-void vnth_request_quit(VNTH *th);
 
 const char *vnth_title(VNTH *th);
 const char *vnth_problem(VNTH *th);

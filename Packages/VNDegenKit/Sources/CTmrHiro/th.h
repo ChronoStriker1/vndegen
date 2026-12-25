@@ -17,7 +17,6 @@ typedef uint32_t u32;
 typedef uint64_t u64;
 typedef int16_t i16;
 typedef int32_t i32;
-typedef int64_t i64;
 
 typedef struct TH TH;
 
@@ -40,9 +39,22 @@ static inline u16 rdbe16(const u8 *p) { return (u16)(p[0] << 8 | p[1]); }
 static inline void wr16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline bool inside(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
+static inline bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
+static inline u32 over(u32 d, u32 s, int alpha) {
+    u32 a = (s >> 24) * (u32)alpha / 255;
+    if (a == 0) return d;
+    if (a == 255) return s | 0xff000000u;
+    u32 ia = 255 - a;
+    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
+    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
+    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
+    u32 da = d >> 24;
+    u32 oa = a + da * ia / 255;
+    return r | g << 8 | b << 16 | oa << 24;
+}
 
 typedef struct PacFile {
-    char *path;
     FILE *f;
 } PacFile;
 
@@ -60,7 +72,7 @@ typedef struct PacGroup {
     int hashSize;
 } PacGroup;
 
-enum { PAC_IMAGE, PAC_SCRIPT, PAC_BGM, PAC_SE, PAC_SSE, PAC_VOICE, PAC_MOVIE, PAC_KINDS };
+enum { PAC_IMAGE, PAC_SCRIPT, PAC_BGM, PAC_SE, PAC_VOICE, PAC_KINDS };
 
 typedef struct Store {
     PacFile *files;
@@ -83,7 +95,6 @@ typedef struct Image {
 
 Image *image_new(int cw, int ch, int x, int y, int w, int h);
 void image_free(Image *im);
-Image *image_copy(const Image *im);
 Image *grd_decode(const u8 *data, size_t size);
 Image *image_load(TH *t, const char *name);
 Image *image_get(TH *t, const char *name);
@@ -171,8 +182,6 @@ typedef struct Overlay {
 typedef struct Button {
     int x, y, w, h;
     char label[64];
-    int sx, sy;
-    int index;
 } Button;
 
 typedef struct Choice {
@@ -221,7 +230,6 @@ enum {
     W_BUTTONS,
     W_CHOICE,
     W_MAP,
-    W_QUIT,
     W_FLASH,
     W_GALLERY,
     W_CGVIEW,
@@ -229,7 +237,7 @@ enum {
     W_ROULETTE,
 };
 
-enum { UI_NONE, UI_SAVE, UI_LOAD, UI_SYSTEM, UI_BACKLOG, UI_CONFIRM, UI_GALLERY };
+enum { UI_NONE, UI_SAVE, UI_LOAD, UI_SYSTEM, UI_BACKLOG, UI_CONFIRM };
 
 #define TH_MAX_SPRITES 8
 #define TH_STACK 64
@@ -290,21 +298,15 @@ struct TH {
     int charCount;
     struct { bool on; int x0, y0, x1, y1, s0x, s0y, s1x, s1y; u32 start, dur; } bgMove;
     Image *navi;
-    char naviName[64];
     bool transActive;
     u32 transStart, transDur;
-    int transKind;
     u32 flashColor;
     u32 flashStart, flashDur;
-    int flashCount;
-    int shakeAmp;
-    u32 shakeStart, shakeDur;
     struct { bool active; Image *img; int fromY, toY; u32 start, dur; } pan;
 
-    bool winVisible, winHidden, winShown;
+    bool winVisible, winHidden;
     char *msgName;
     char *msgText;
-    int msgKind;
     u32 msgStart;
     int msgChars, msgShown;
     bool msgRead;
@@ -332,8 +334,6 @@ struct TH {
     char mapBg[64], mapBase[64], mapSheet[64];
     int mapMode;
     bool mapBuilding, jumped, mapLastActive;
-    struct { char name[64]; int x0, y0, x1, y1; u32 start, dur; int kind; } mapAnim[8];
-    int mapAnimCount;
 
     GalItem gal[48];
     int galCount;
@@ -346,14 +346,13 @@ struct TH {
     u8 *galleryMarks;
     int replayDepth;
     char replayScene[64];
-    int replayPc;
 
     BacklogEntry *backlog;
     int backlogCount;
 
     int uiMode;
     UI *ui;
-    bool menuBlocked, skipBlocked, saveBlocked;
+    bool menuBlocked;
     int sysVol[4];
     int textSpeed, autoSpeed;
     u32 winStat;
@@ -400,9 +399,10 @@ Image *compose_named(TH *t, const char *spec, bool chara);
 
 void text_init(TH *t);
 void text_close(TH *t);
-int text_draw(TH *t, u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, u32 color, bool shadow, int maxChars);
-int text_width(TH *t, const char *sjis, int size);
+int text_draw(u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, u32 color, bool shadow);
+int text_width(const char *sjis, int size);
 int text_count(const char *sjis);
+int text_speed_ms(TH *t);
 
 void vm_start(TH *t, const char *scene, const char *label);
 void vm_run(TH *t);

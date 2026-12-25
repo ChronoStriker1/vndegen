@@ -133,6 +133,12 @@ static void begin_wait(TH *t, int kind, u32 ms) {
     t->waitUntil = t->now + ms;
 }
 
+static int wait_transition(TH *t) {
+    if (!t->transActive) return 1;
+    begin_wait(t, W_TRANS, 0);
+    return 0;
+}
+
 void vm_clear_choices(TH *t) {
     for (int i = 0; i < t->choiceCount; i++) {
         free(t->choices[i].text);
@@ -222,6 +228,7 @@ static int step(TH *t) {
             return 1;
         }
         case 0x03:
+        case 0x08:
             if (!vm_return(t)) {
                 fail(t, "the script ended");
                 return 0;
@@ -244,12 +251,6 @@ static int step(TH *t) {
             return 1;
         case 0x05:
             if (r->len >= 6 && cond(t, b) && !vm_return(t)) {
-                fail(t, "the script ended");
-                return 0;
-            }
-            return 1;
-        case 0x08:
-            if (!vm_return(t)) {
                 fail(t, "the script ended");
                 return 0;
             }
@@ -305,7 +306,6 @@ static int step(TH *t) {
             t->mapRecs = 0;
             t->mapLimit = r->len >= 4 ? rd16(b + 2) : 0;
             t->mapCancel[0] = 0;
-            t->mapAnimCount = 0;
             return 1;
         }
         case 0x33: {
@@ -416,11 +416,7 @@ static int step(TH *t) {
             gfx_clear_overlay(t, -1);
             t->roulette.shown = false;
             if (r->op == 0x01) t->bgEffect = b[2];
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         }
         case 0x08: {
             if (r->len < 13) return 1;
@@ -448,19 +444,11 @@ static int step(TH *t) {
         }
         case 0xc8:
             gfx_clear_sprites(t, t->skipMode ? 0 : (r->len >= 2 ? rd16(b) : 0));
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         case 0xcb: {
             if (r->len < 4) return 1;
             gfx_set_sprites(t, s + 3, t->skipMode ? 0 : rd16(b));
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         }
         case 0x6e: {
             if (r->len < 27) return 1;
@@ -470,11 +458,7 @@ static int step(TH *t) {
                 return 1;
             }
             gfx_set_sprites(t, name, t->skipMode ? 0 : rd16(b));
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         }
         case 0x190:
         case 0x191:
@@ -486,13 +470,7 @@ static int step(TH *t) {
             return 0;
         case 0x1fe: {
             const char *name = r->len > 1 ? s + 1 : "";
-            if (!*name || !strcmp(name, "-")) {
-                t->navi = NULL;
-                t->naviName[0] = 0;
-            } else {
-                snprintf(t->naviName, sizeof t->naviName, "%s", name);
-                t->navi = image_get(t, name);
-            }
+            t->navi = (!*name || !strcmp(name, "-")) ? NULL : image_get(t, name);
             t->sceneDirty = true;
             return 1;
         }
@@ -504,21 +482,13 @@ static int step(TH *t) {
         case 0x0c:
             if (r->len < 22) return 1;
             gfx_move_bg(t, b, s + 21);
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         case 0x6b: {
             if (r->len < 24) return 1;
             char spec[160];
             snprintf(spec, sizeof spec, "%s/%d/%.2f/%.2f", s + 23, (i16)rd16(b + 11), rd16(b + 13) / 100.0, rd16(b + 15) / 100.0);
             gfx_set_sprites(t, spec, t->skipMode ? 0 : rd16(b));
-            if (t->transActive) {
-                begin_wait(t, W_TRANS, 0);
-                return 0;
-            }
-            return 1;
+            return wait_transition(t);
         }
         case 0x1f4:
             snprintf(t->hudName, sizeof t->hudName, "%s", s);
