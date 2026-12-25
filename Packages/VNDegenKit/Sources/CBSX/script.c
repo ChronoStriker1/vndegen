@@ -55,7 +55,7 @@ Script *bx_script_load(const char *path, char *err, size_t errSize) {
         sec[i][0] = rd32(d + 56 + 8 * i);
         sec[i][1] = rd32(d + 60 + 8 * i);
     }
-    if ((u64)codeOff + codeSize > n || (u64)168 + 8 * (u64)nsys > n) {
+    if ((u64)codeOff + codeSize > n || (u64)168 + 8 * (u64)nsys > n || (u64)sec[0][0] + sec[0][1] > n) {
         if (err) snprintf(err, errSize, "bsxx.dat is damaged");
         bx_script_free(s);
         return NULL;

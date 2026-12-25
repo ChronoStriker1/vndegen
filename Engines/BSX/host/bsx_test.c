@@ -978,6 +978,29 @@ static void test_missing_achievement_db_does_not_use_uninit_size(void) {
     rm_tree(dir);
 }
 
+static void test_script_rejects_oob_label_table(void) {
+    char tmpl[] = "/tmp/bsx_lbl_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 buf[512];
+    memset(buf, 0, sizeof buf);
+    memcpy(buf, "BSXScript 3.1", 13);
+    wr32(buf + 44, 168);
+    wr32(buf + 48, 16);
+    wr32(buf + 56, 0x4000000u);
+    wr32(buf + 60, 16);
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    assert(bx_write_file(datPath, buf, sizeof buf));
+
+    char err[256] = "";
+    Script *s = bx_script_load(datPath, err, sizeof err);
+    assert(s == NULL);
+    assert(strcmp(err, "bsxx.dat is damaged") == 0);
+    free(datPath);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -992,6 +1015,7 @@ int main(void) {
     test_log_scrollbar_top_reaches_first_entry();
     test_load_play_once_bgm_and_save_roundtrip();
     test_missing_achievement_db_does_not_use_uninit_size();
+    test_script_rejects_oob_label_table();
     printf("all bsx tests passed\n");
     return 0;
 }
