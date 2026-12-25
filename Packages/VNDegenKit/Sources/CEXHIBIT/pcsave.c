@@ -194,9 +194,9 @@ bool pc_save_write(EX *e, int slot, long long when, const u32 *shot) {
 
 static const u8 *next_str(const u8 *p, const u8 *end, const u8 **s, u32 *len) {
     while (p + 12 <= end) {
-        u32 m = (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
+        u32 m = rd32(p);
         if (m == MARK && !p[4] && !p[5] && !p[6] && !p[7]) {
-            u32 n = (u32)p[8] | (u32)p[9] << 8 | (u32)p[10] << 16 | (u32)p[11] << 24;
+            u32 n = rd32(p + 8);
             if (p + 12 + n > end) return NULL;
             *s = p + 12;
             *len = n;
@@ -219,13 +219,10 @@ bool pc_save_read(EX *e, int slot, char *script, size_t scriptSize, i32 **regs, 
     *regs = NULL;
     p = next_str(p, end, &s, &len);
     if (p && len >= 6 && !memcmp(s, "FCReg", 5) && p + 4 <= end) {
-        u32 c = (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
+        u32 c = rd32(p);
         if (c > 0 && c <= 65536 && p + 4 + (size_t)c * 4 <= end) {
             i32 *r = ex_alloc(sizeof(i32) * c);
-            for (u32 i = 0; i < c; i++) {
-                const u8 *q = p + 4 + i * 4;
-                r[i] = (i32)((u32)q[0] | (u32)q[1] << 8 | (u32)q[2] << 16 | (u32)q[3] << 24);
-            }
+            for (u32 i = 0; i < c; i++) r[i] = (i32)rd32(p + 4 + i * 4);
             *regs = r;
             *count = (int)c;
             p += 4 + (size_t)c * 4;
@@ -262,7 +259,7 @@ long long pc_slot_time(EX *e, int slot) {
     size_t n;
     u8 *d = db_read(e, slot, &n);
     size_t at = (size_t)kind_index(slot) * 17;
-    u32 v = at + 4 <= n ? (u32)d[at] | (u32)d[at + 1] << 8 | (u32)d[at + 2] << 16 | (u32)d[at + 3] << 24 : 0;
+    u32 v = at + 4 <= n ? rd32(d + at) : 0;
     free(d);
     long long t = from_dos(v);
     return t ? t : 1;

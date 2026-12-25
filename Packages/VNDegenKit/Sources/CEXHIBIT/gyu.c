@@ -92,8 +92,6 @@ static void gyu_lz(const u8 *src, size_t n, u8 *out, size_t outLen) {
     }
 }
 
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
-
 Image *gyu_decode(const u8 *d, size_t n) {
     if (n < 0x24 || memcmp(d, "GYU\x1a", 4)) return NULL;
     int flags = d[4] | d[5] << 8, mode = d[6] | d[7] << 8;
@@ -179,16 +177,6 @@ Image *image_load(EX *e, const char *rel) {
     free(d);
     if (!im) ex_log(e, "can't decode %s", rel);
     return im;
-}
-
-static inline u32 blend_px(u32 d, u32 s, u32 a) {
-    if (a >= 255) return s | 0xff000000u;
-    if (!a) return d;
-    u32 ia = 255 - a;
-    u32 r = ((s & 0xff) * a + (d & 0xff) * ia) / 255;
-    u32 g = (((s >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
-    u32 b = (((s >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
-    return r | g << 8 | b << 16 | 0xff000000u;
 }
 
 void blit_part(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int w, int h, int dx, int dy, int alpha) {

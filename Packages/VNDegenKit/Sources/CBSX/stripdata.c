@@ -4,16 +4,6 @@ static const u8 mesgwnd30[68] = {[4] = 7, [8] = 20, [12] = 0x50, [16] = 0xd6, [1
 static const u8 mesgwnd31[68] = {[4] = 10, [8] = 32, [12] = 254, [16] = 0x38, [17] = 2, [36] = 10, [40] = 32, [44] = 254, [48] = 0x59, [49] = 2};
 static const u8 defaultFreemsg[4] = {0};
 
-static Image *copy_image(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static char *slot_path(BX *b, int k) { return bx_fmt("%s/save/buex_ds%02d.dat", b->saveDir, k); }
 
 static void put32(u8 **p, u32 v) {
@@ -190,9 +180,9 @@ static void load_slot_thumbs(BX *b, Strip *s) {
 
 void bx_strip_data_open(BX *b, Strip *s) {
     const LNode *ds = bx_layout_get(s->layout, "data_store");
-    s->dsBase = copy_image(b, bx_layout_str(ds, "base"));
+    s->dsBase = bx_image_copy(b, bx_layout_str(ds, "base"));
     const LNode *cmd = bx_layout_get(ds, "edit_command");
-    s->cmdBase = copy_image(b, bx_layout_str(bx_layout_get(cmd, "base"), "name"));
+    s->cmdBase = bx_image_copy(b, bx_layout_str(bx_layout_get(cmd, "base"), "name"));
     bx_mbtn_node(b, &s->cmdSave, bx_layout_get(cmd, "save"), 0, 0);
     bx_mbtn_node(b, &s->cmdLoad, bx_layout_get(cmd, "load"), 0, 0);
     bx_mbtn_node(b, &s->cmdSlot, bx_layout_get(cmd, "toslot"), 0, 0);

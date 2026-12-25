@@ -25,20 +25,10 @@ struct BgvPanel {
 
 enum { DRAG_NONE = -1, DRAG_VOL = 100, DRAG_SCROLL = 200 };
 
-static Image *copy_image(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static void load_bar(BX *b, MBar *r, const LNode *n) {
     int pos[2] = {0, 0}, hit[4];
     bx_layout_ints(n, "pos", pos, 2);
-    Image *img = copy_image(b, bx_layout_str(n, "name"));
+    Image *img = bx_image_copy(b, bx_layout_str(n, "name"));
     bx_mbar_set(r, img, pos[0], pos[1], bx_layout_ints(n, "hit_region", hit, 4) == 4 ? hit : NULL);
 }
 
@@ -52,7 +42,7 @@ static void load_char(BX *b, BgvChar *c, const LNode *n) {
     const LNode *sb = bx_layout_get(ctl, "scroll_bar");
     int pos[2] = {0, 0};
     bx_layout_ints(sb, "pos", pos, 2);
-    c->bar = copy_image(b, bx_layout_str(sb, "name"));
+    c->bar = bx_image_copy(b, bx_layout_str(sb, "name"));
     c->barX = pos[0];
     c->barY = pos[1];
     const LNode *view = bx_layout_get(n, "view");
@@ -82,7 +72,7 @@ BgvPanel *bx_bgv_open(BX *b, bool overlay) {
     p->drag = DRAG_NONE;
     const LNode *ov = bx_layout_get(root, "overlay_mode");
     const char *base = bx_cfg_get(&b->cfg, "museum phase - bgv", "base");
-    p->base = copy_image(b, base ? base : bx_layout_str(ov, "base"));
+    p->base = bx_image_copy(b, base ? base : bx_layout_str(ov, "base"));
     if (overlay) bx_mbtn_node(b, &p->close, bx_layout_get(ov, "close"), 0, 0);
     const LNode *ctl = bx_layout_get(root, "control");
     bx_mbtn_node(b, &p->stop, bx_layout_get(ctl, "stop"), 0, 0);
@@ -165,8 +155,7 @@ bool bx_bgv_update(BX *b, BgvPanel *p) {
         } else if (p->drag == DRAG_VOL) set_volume(b, bx_mbar_value(b, &p->vol));
         else if (p->drag >= DRAG_SCROLL) {
             BgvChar *c = &p->ch[p->drag - DRAG_SCROLL];
-            int track = c->bar ? c->bar->h : 1;
-            scroll_to(c, (b->my - p->grab - c->barY) * c->count / (track > 0 ? track : 1));
+            scroll_to(c, (b->my - p->grab - c->barY) * c->count / c->bar->h);
         } else {
             int i = p->drag;
             *level_of(b, &p->ch[i]) = bx_mbar_value(b, &p->ch[i].vol);
@@ -252,7 +241,7 @@ void bx_bgv_draw(BX *b, BgvPanel *p, u32 *dst) {
             bx_text_draw(NULL, dst, b->W, b->H, c->labels[r], x + 1, y, p->font, p->cell, color, 0, 0);
         }
         if (c->bar) {
-            int y, h = knob(c, &y), cap = h < 12 ? h / 2 : 6;
+            int y, h = knob(c, &y), cap = 6;
             bx_blit_part(dst, b->W, b->H, c->bar, 0, 0, c->bar->w, h - cap, c->barX, y, 255);
             bx_blit_part(dst, b->W, b->H, c->bar, 0, c->bar->h - cap, c->bar->w, cap, c->barX, y + h - cap, 255);
         }

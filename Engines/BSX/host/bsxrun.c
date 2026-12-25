@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "bsx.h"
 #include "vnbsx.h"
@@ -61,19 +60,6 @@ static void print_state(BX *b) {
            b->th.wait, b->phase, b->choiceCount, b->bgmName, objs, b->cutIn, b->voice ? b->voice : "", b->speaker ? b->speaker : "", b->text ? b->text : "");
 }
 
-static void print_map(BX *b) {
-    int hit[16] = {0};
-    static const int pts[][2] = {{408, 488}, {424, 456}, {440, 392}, {472, 320}, {256, 224}, {248, 176}, {240, 128}, {112, 32}, {688, 16}, {744, 216}};
-    for (int i = 0; i < 10; i++) {
-        vnbsx_mouse_move((VNBSX *)b, pts[i][0], pts[i][1]);
-        bx_map_update(b);
-        hit[i] = bx_map_hover(b);
-    }
-    printf("map hover ids at place points:");
-    for (int i = 0; i < 10; i++) printf(" %d", hit[i]);
-    printf("\n");
-}
-
 static int choice_xy(BX *b, int pick, int *x) {
     Choice *c = &b->choice[pick - 1 < 0 ? 0 : pick - 1 >= b->choiceCount ? b->choiceCount - 1 : pick - 1];
     *x = c->x + c->w / 2;
@@ -116,15 +102,20 @@ static int card_xy(BX *b, int *x, int *y) {
     return 1;
 }
 
-static int autoplay(VNBSX *n, int steps, int pace) {
-    BX *b = (BX *)n;
-    int alive = 1;
-    int nt[2] = {448, 528};
-    bx_cfg_ints(&b->cfg, "map phase", "next time", nt, 2);
+static void next_time_pos(BX *b, int nt[2]) {
+    nt[0] = 448;
+    nt[1] = 528;
     const char *v = bx_cfg_get(&b->cfg, "map phase", "next time");
     char f[64];
     if (v && bx_cfg_field(v, 2, f, sizeof f) > 0) nt[0] = bx_eval(f, NULL);
     if (v && bx_cfg_field(v, 3, f, sizeof f) > 0) nt[1] = bx_eval(f, NULL);
+}
+
+static int autoplay(VNBSX *n, int steps, int pace) {
+    BX *b = (BX *)n;
+    int alive = 1;
+    int nt[2];
+    next_time_pos(b, nt);
     for (int j = 0; j < steps && alive; j++) {
         int x, y;
         if (b->phase == PH_MAP) alive = press(n, nt[0] + 52, nt[1] + 32, VNBSX_MOUSE_LEFT);
@@ -148,11 +139,8 @@ static bool close_up_shown(BX *b) {
 static int skipplay(VNBSX *n, int steps, int pickIcons, bool untilCloseUp) {
     BX *b = (BX *)n;
     int alive = 1;
-    int nt[2] = {448, 528};
-    const char *v = bx_cfg_get(&b->cfg, "map phase", "next time");
-    char f[64];
-    if (v && bx_cfg_field(v, 2, f, sizeof f) > 0) nt[0] = bx_eval(f, NULL);
-    if (v && bx_cfg_field(v, 3, f, sizeof f) > 0) nt[1] = bx_eval(f, NULL);
+    int nt[2];
+    next_time_pos(b, nt);
     b->set.skipUnread = 1;
     const char *last = "";
     for (int j = 0; j < steps && alive; j++) {
@@ -290,7 +278,6 @@ int main(int argc, char **argv) {
             bx_museum_open(b);
             alive = run(n, 100);
         } else if (!strcmp(c, "state")) print_state(b);
-        else if (!strcmp(c, "mapstate")) print_map(b);
         else if (!strcmp(c, "skip")) b->skipMode = true;
         else if (!strcmp(c, "noskip")) b->skipMode = false;
         else if (sscanf(c, "play:%d", &k) == 1) {

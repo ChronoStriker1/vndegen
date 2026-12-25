@@ -107,15 +107,14 @@ static void list_fonts(AN *a) {
     }
 }
 
-int an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional) {
+void an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional) {
     Font *f = a->font;
     bool frac = a->fractionalText;
     if (a->uiFont) a->font = a->uiFont;
     a->fractionalText = fractional;
-    int lines = an_text_draw(a, x, baseline, s, size, color, 0, 0, size);
+    an_text_draw(a, x, baseline, s, size, color, 0, 0, size);
     a->font = f;
     a->fractionalText = frac;
-    return lines;
 }
 
 static void font_free(Font *f) {
@@ -234,7 +233,7 @@ int an_text_width(AN *a, const char *s, int size) {
     return w;
 }
 
-bool an_text_opens(const char *s) {
+static bool text_opens(const char *s) {
     static const u32 OPENING[] = {'"', '(', 0x201c, 0x2018, 0x300c, 0x300e, 0xff08};
     if (!*s) return false;
     u32 cp;
@@ -244,11 +243,21 @@ bool an_text_opens(const char *s) {
     return false;
 }
 
-int an_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight) {
+const char *an_text_draw_hanging(AN *a, int x, int baseline, const char *s, int size, u32 color, u32 shadow, int lineHeight, int hang) {
+    if (!hang || !text_opens(s)) return s;
+    u32 cp;
+    int len = an_utf8_decode(s, &cp);
+    char open[8];
+    snprintf(open, sizeof open, "%.*s", len, s);
+    an_text_draw(a, x - hang, baseline, open, size, color, shadow, 0, lineHeight);
+    return s + len;
+}
+
+void an_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight) {
     Font *f = a->font;
-    if (!f) return 0;
+    if (!f) return;
     int base = baseline + baseline_shift(f, size);
-    int cx = x, lines = 1;
+    int cx = x;
     float fx = (float)x;
     while (*s) {
         if ((s[0] == '@' && s[1] == 'n') || s[0] == '\n') {
@@ -256,7 +265,6 @@ int an_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color,
             cx = x;
             fx = (float)x;
             base += lineHeight;
-            lines++;
             continue;
         }
         if (*s == ' ' && maxWidth > 0 && cx > x) {
@@ -266,7 +274,6 @@ int an_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color,
                 cx = x;
                 fx = (float)x;
                 base += lineHeight;
-                lines++;
                 continue;
             }
         }
@@ -286,5 +293,4 @@ int an_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color,
             cx = (int)lroundf(fx);
         } else cx += g->adv;
     }
-    return lines;
 }

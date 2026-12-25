@@ -330,18 +330,11 @@ static Obj *find_id(Scene *s, int id) {
     return NULL;
 }
 
-Obj *bx_obj_find(BX *b, int kind, int id) {
-    for (int i = 0; i < BX_OBJS; i++) {
-        Obj *o = &b->scene.obj[i];
-        if (o->used && o->kind == kind && (kind == OK_BG || o->id == id)) return o;
-    }
-    return NULL;
-}
+Obj *bx_bg_obj(BX *b) { return find_named(&b->scene, OK_BG, ""); }
 
 Obj *bx_obj_by_id(BX *b, int id) { return find_id(&b->scene, id); }
 
-Obj *bx_obj_put(BX *b, int kind, int id, const char *name, int x, int y) {
-    (void)id;
+Obj *bx_obj_put(BX *b, int kind, const char *name, int x, int y) {
     Scene *s = &b->scene;
     if (kind == OK_BG) {
         for (int i = 0; i < BX_OBJS; i++)
@@ -379,11 +372,6 @@ Obj *bx_obj_put(BX *b, int kind, int id, const char *name, int x, int y) {
     o->y = y;
     o->seq = ++s->seq;
     return o;
-}
-
-void bx_obj_remove(BX *b, Obj *o) {
-    (void)b;
-    if (o) o->used = false;
 }
 
 void bx_obj_face(BX *b, Obj *o, const char *name) {
@@ -449,8 +437,6 @@ static Anim *anim_get(BX *b, const char *name) {
     a->fps = 60;
     if (layer) {
         attr(layer, "fps", &a->fps, NULL);
-        attr(layer, "begin", &a->begin, NULL);
-        attr(layer, "end", &a->end, NULL);
         a->keep = strstr(layer, "takeover=\"true\"") == NULL;
     }
     int lastX = 0, lastY = 0, lastO = 100;
@@ -498,7 +484,7 @@ void bx_obj_keyframes(BX *b, int id, const char *spec) {
     b->shownDirty = true;
 }
 
-static bool keyframe_step(BX *b, Obj *o) {
+static void keyframe_step(BX *b, Obj *o) {
     Anim *a = o->key;
     int frame = (int)((u64)(b->now - o->animStart) * (u64)a->fps / 1000) - o->keyDelay;
     int last = a->frames[a->count - 1].no;
@@ -510,7 +496,7 @@ static bool keyframe_step(BX *b, Obj *o) {
         o->alpha = k->opacity * 255 / 100;
         o->key = NULL;
         if (o->alpha <= 0 && !a->keep) o->used = false;
-        return false;
+        return;
     }
     int i = 0;
     while (i + 1 < a->count && a->frames[i + 1].no <= frame) i++;
@@ -520,7 +506,6 @@ static bool keyframe_step(BX *b, Obj *o) {
     o->kx = k0->x + (k1->x - k0->x) * t / 256;
     o->ky = k0->y + (k1->y - k0->y) * t / 256;
     o->alpha = (k0->opacity + (k1->opacity - k0->opacity) * t / 256) * 255 / 100;
-    return true;
 }
 
 bool bx_anim_busy(BX *b) {
@@ -562,14 +547,7 @@ void bx_transition(BX *b, int type, int ticks, const char *mask) {
     bx_compose(b, &b->shown, b->to);
     b->shownDirty = false;
     bx_image_free(b->transMask);
-    b->transMask = NULL;
-    if (mask && *mask) {
-        Image *m = bx_image_load(b, mask);
-        if (m) {
-            b->transMask = bx_image_new(m->w, m->h);
-            memcpy(b->transMask->px, m->px, sizeof(u32) * (size_t)m->w * (size_t)m->h);
-        }
-    }
+    b->transMask = bx_image_copy(b, mask);
     b->transType = type;
     b->transStart = b->now;
     b->transDur = (u32)(ticks > 0 ? ticks : 0) * 100;

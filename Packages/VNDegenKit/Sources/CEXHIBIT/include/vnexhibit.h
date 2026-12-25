@@ -17,7 +17,6 @@ typedef struct VNExHibitConfig {
     const char *logPath;
     const char *cacheDir;
     int audioRate;
-    long long startTime;
 } VNExHibitConfig;
 
 VNExHibit *vnexhibit_open(const VNExHibitConfig *config, char *err, size_t errSize);
@@ -37,9 +36,7 @@ void vnexhibit_wheel(VNExHibit *ex, int notches);
 
 void vnexhibit_audio(VNExHibit *ex, float *out, int frames);
 void vnexhibit_set_paused(VNExHibit *ex, bool paused);
-void vnexhibit_request_quit(VNExHibit *ex);
 
-const char *vnexhibit_title(VNExHibit *ex);
 const char *vnexhibit_problem(VNExHibit *ex);
 
 #ifdef __cplusplus

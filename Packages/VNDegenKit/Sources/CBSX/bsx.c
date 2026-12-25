@@ -120,7 +120,7 @@ VNBSX *vnbsx_open(const VNBSXConfig *cfg, char *err, size_t errSize) {
     char path[2048];
     snprintf(path, sizeof path, "%s/bsxx.dat", b->gameDir);
     b->sc = bx_script_load(path, err, errSize);
-    if (!b->sc || !bx_archives_open(&b->arc, b->gameDir)) {
+    if (!b->sc || !bx_archives_open(b, &b->arc, b->gameDir)) {
         if (b->sc && err) snprintf(err, errSize, "can't read the game's .bsa archives");
         vnbsx_close((VNBSX *)b);
         return NULL;
@@ -359,8 +359,6 @@ void vnbsx_audio(VNBSX *n, float *out, int frames) {
 }
 
 void vnbsx_set_paused(VNBSX *n, bool paused) { ((BX *)n)->paused = paused; }
-
-void vnbsx_request_quit(VNBSX *n) { ((BX *)n)->quit = true; }
 
 const char *vnbsx_title(VNBSX *n) { return ((BX *)n)->title; }
 

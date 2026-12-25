@@ -15,7 +15,6 @@ struct Movie {
     float *buf;
     size_t bufCap, have;
     u32 lastNow, fadeStart, fadeTime;
-    char name[64];
 };
 
 static int64_t read_movie(void *user, uint64_t offset, void *buffer, size_t length) {
@@ -65,7 +64,6 @@ bool an_movie_play(AN *a, const char *name, bool loop, u32 fadeMs) {
         return false;
     }
     struct Movie *m = an_alloc(sizeof *m);
-    snprintf(m->name, sizeof m->name, "%s", name);
     m->file = fopen(path, "rb");
     free(path);
     if (!m->file || fseeko(m->file, 0, SEEK_END) != 0) {

@@ -6,7 +6,6 @@
 enum {
     SLOT_SIZE = 248216,
     SLOT_COUNT = 180,
-    FILE_HEAD = 20,
     OFF_COMMENT = 0x09,
     COMMENT_END = 0x74,
     COMMENT_MAX = 101,
@@ -184,7 +183,6 @@ static void write_thumbnail(AN *a, int slot) {
                     b += c >> 16 & 0xff;
                     count++;
                 }
-            if (!count) count = 1;
             px[y * TW + x] = (r / count) | (g / count) << 8 | (b / count) << 16 | 0xff000000u;
         }
     char *dir = an_fmt("%s/cg", a->saveDir);
@@ -299,16 +297,7 @@ bool an_set_comment(AN *a, int slot, const char *utf8) {
     u8 *s = slot_data(a, slot);
     if (!s || rd16(s) != 1) return false;
     char *sjis = an_utf8_to_sjis(utf8);
-    size_t n = strlen(sjis), cap = COMMENT_MAX - 1;
-    if (n > cap) {
-        n = 0;
-        for (const u8 *p = (const u8 *)sjis; *p;) {
-            size_t len = ((*p >= 0x81 && *p <= 0x9f) || (*p >= 0xe0 && *p <= 0xfc)) && p[1] ? 2 : 1;
-            if (n + len > cap) break;
-            n += len;
-            p += len;
-        }
-    }
+    size_t n = an_sjis_cut(sjis, COMMENT_MAX - 1);
     memcpy(s + OFF_COMMENT, sjis, n);
     s[OFF_COMMENT + n] = 0;
     free(sjis);
@@ -340,10 +329,8 @@ void an_auto_save(AN *a, u32 pc) {
     u8 *s = slot_data(a, slot);
     if (!s || a->textPc == 0) return;
     an_capture_shot(a);
-    u32 textPc = a->textPc;
     fill_slot(a, s);
     wr32(s + OFF_PC, pc);
-    a->textPc = textPc;
     if (!write_saves(a)) return;
     write_thumbnail(a, slot);
     a->saveSerial++;
@@ -386,8 +373,7 @@ static bool restore_slot(AN *a, const u8 *s) {
         get_name(l->idle, sizeof l->idle, s + OFF_LAYER_WAIT + LAYER_WAIT * i, LAYER_WAIT);
         if (!l->name[0]) continue;
         size_t n = strlen(l->name);
-        l->kind = n > 4 && an_ieq(l->name + n - 4, ".psb") ? LK_EMOTE : LK_IMAGE;
-        l->alpha = l->fromAlpha = l->toAlpha = 255;
+        l->kind = n > 4 && !strcasecmp(l->name + n - 4, ".psb") ? LK_EMOTE : LK_IMAGE;
         i32 zoom = (i32)rd32(s + OFF_LAYER_ZOOM + 4 * i);
         l->scale = zoom > 0 ? zoom : 1000;
         double base = i < POS_SLOTS ? rdf64(s + OFF_SLOT_X + 8 * i) : 0;
@@ -467,7 +453,7 @@ bool an_cg_unlocked(const AN *a, int id) {
 void an_cg_unlock(AN *a, const char *name) {
     if (!name || !*name) return;
     for (int i = 0; i < a->def.cgCount; i++)
-        if (an_ieq(a->def.cg[i], name)) {
+        if (!strcasecmp(a->def.cg[i], name)) {
             u8 *p = sys_flag(a, SYS_CG, i, SYS_CG_MAX);
             if (p) wr32(p, 1);
             return;
@@ -482,7 +468,7 @@ bool an_movie_unlocked(const AN *a, int id) {
 void an_movie_unlock(AN *a, const char *name) {
     if (!name || !*name) return;
     for (int i = 0; i < a->def.movieCount; i++)
-        if (an_ieq(a->def.movie[i], name)) {
+        if (!strcasecmp(a->def.movie[i], name)) {
             u8 *p = sys_flag(a, SYS_MOVIE, i, SYS_MOVIE_MAX);
             if (p) wr32(p, 1);
             return;
@@ -521,7 +507,7 @@ static const OptionByte OPTION_BYTES[GAME_COUNT][11] = {
         },
 };
 
-enum { SYS_VOLUME = 0x18, SYS_TEXT_SPEED = 0x27c, SYS_AUTO_SPEED = 0x280, SYS_OPACITY = 0x298, SYS_FONT = 0x7e324, SYS_MUTE = 0x64, SYS_FONT_SIZE = 32, SYS_SETTINGS_END = 0x7e530 };
+enum { SYS_TEXT_SPEED = 0x27c, SYS_AUTO_SPEED = 0x280, SYS_OPACITY = 0x298, SYS_FONT = 0x7e324, SYS_MUTE = 0x64, SYS_FONT_SIZE = 32, SYS_SETTINGS_END = 0x7e530 };
 static const u32 VOLUME_BYTES[5] = {0x18, 0x19, 0x1b, 0x1e, 0x1f};
 
 static void settings_read(AN *a) {
@@ -611,7 +597,7 @@ void an_system_save(AN *a) {
     wr32(a->sys + SYS_LAST_SLOT, (u32)a->lastSlot);
     settings_write(a);
     char *p = system_path(a);
-    write_plain(p, a->sys, a->sysSize, a->sysKey);
+    if (!write_plain(p, a->sys, a->sysSize, a->sysKey)) an_log(a, "can't write %s", p);
     free(p);
 }
 

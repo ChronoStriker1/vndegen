@@ -1,4 +1,5 @@
 #include "age.h"
+#include "ag_casepath.h"
 #include "vnvideo.h"
 
 #include <sys/types.h>
@@ -8,7 +9,6 @@ typedef struct Movie {
     u64 base, size;
     vnvideo *video;
     vnvideo_info info;
-    i32 slot;
     u32 startAt;
     double rate;
     double clock;
@@ -52,7 +52,7 @@ static bool open_entry(AG *g, Movie *m, u32 id) {
     const char *dirs[2] = { "patch", "" };
     for (int k = 0; k < 2; k++) {
         char *p = *dirs[k] ? ag_fmt("%s/%s/%s", g->gameDir, dirs[k], e->name) : ag_fmt("%s/%s", g->gameDir, e->name);
-        int r = ag_path_resolve(p, real, sizeof real);
+        int r = ag_casepath_resolve(p, real, sizeof real);
         free(p);
         if (r > 0 && (m->file = fopen(real, "rb"))) {
             fseeko(m->file, 0, SEEK_END);
@@ -64,7 +64,7 @@ static bool open_entry(AG *g, Movie *m, u32 id) {
     Catalog *c = &g->st.cat[(i32)id >> 24];
     if (e->arc < 0 || e->arc >= c->arcCount) return false;
     char *p = ag_fmt("%s/%s", g->gameDir, c->arcs[e->arc]);
-    int r = ag_path_resolve(p, real, sizeof real);
+    int r = ag_casepath_resolve(p, real, sizeof real);
     free(p);
     if (r <= 0 || !(m->file = fopen(real, "rb"))) return false;
     m->base = e->offset;
@@ -76,7 +76,6 @@ bool movie_play(AG *g, u32 id, i32 slot, i32 delay, i32 posMs, bool modal) {
     if (slot < 0 || slot >= AG_SURFACES) return false;
     movie_stop(g, slot);
     Movie *m = ag_alloc(sizeof *m);
-    m->slot = slot;
     m->rate = 1;
     if (!open_entry(g, m, id)) { ag_log(g, "movie %#x can't be opened", id); movie_free(g, m); return false; }
     char err[256] = "";

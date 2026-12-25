@@ -36,7 +36,6 @@ void vnanim_wheel(VNANIM *an, int notches);
 
 void vnanim_audio(VNANIM *an, float *out, int frames);
 void vnanim_set_paused(VNANIM *an, bool paused);
-void vnanim_request_quit(VNANIM *an);
 
 const char *vnanim_title(VNANIM *an);
 const char *vnanim_take_page(VNANIM *an);

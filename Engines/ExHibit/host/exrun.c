@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     }
     char log[1024];
     snprintf(log, sizeof log, "%s/exrun.log", argv[3]);
-    VNExHibitConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .cacheDir = argv[2], .logPath = log, .audioRate = 44100, .startTime = 1700000000};
+    VNExHibitConfig cfg = {.gameDir = argv[1], .saveDir = argv[2], .cacheDir = argv[2], .logPath = log, .audioRate = 44100};
     char err[512];
     VNExHibit *n = vnexhibit_open(&cfg, err, sizeof err);
     if (!n) {

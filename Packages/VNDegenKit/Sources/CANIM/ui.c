@@ -35,8 +35,6 @@ int an_bar_hit(AN *a) {
     return i < 0 ? -1 : an_ui(a)->barAction[i];
 }
 
-static bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
-
 void an_bar_draw(AN *a, Image *ui) {
     const UILayout *u = an_ui(a);
     an_gfx_blit(a->fb, a->W, a->H, ui, 2, 118, u->stripW, 26, u->stripX, BAR_Y - 2, 255);
@@ -126,15 +124,10 @@ static void draw_log(AN *a) {
         }
         const char *body = e->text;
         int hang = an_ui(a)->hangOpening;
-        if (e->name && hang && an_text_opens(body)) {
-            u32 cp;
-            int len = an_utf8_decode(body, &cp);
-            char open[8];
-            snprintf(open, sizeof open, "%.*s", len, body);
-            an_text_draw(a, x - hang, base, open, L->size, 0xffffffffu, 0x90000000u, 0, L->pitch);
-            body += len;
-        } else if (e->name && hang)
-            x -= hang;
+        if (e->name && hang) {
+            body = an_text_draw_hanging(a, x, base, body, L->size, 0xffffffffu, 0x90000000u, L->pitch, hang);
+            if (body == e->text) x -= hang;
+        }
         an_text_draw(a, x, base, body, L->size, 0xffffffffu, 0x90000000u, 1060, L->pitch);
         a->fractionalText = false;
         y += h;
@@ -201,7 +194,6 @@ static void bar_action(AN *a, int i) {
     case BAR_FLOW: an_flow_open(a, false); break;
     case BAR_VOL: an_volume_open(a); break;
     case BAR_SET: an_settings_open(a); break;
-    default: an_log(a, "menu bar button %d isn't built yet", i); break;
     }
 }
 

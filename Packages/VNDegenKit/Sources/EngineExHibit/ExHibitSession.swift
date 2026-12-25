@@ -74,7 +74,6 @@ final class ExHibitSession: EngineSession {
                         config.logPath = logPath
                         config.cacheDir = cachePath
                         config.audioRate = Int32(rate)
-                        config.startTime = Int64(Date().timeIntervalSince1970)
                         return vnexhibit_open(&config, &problem, problem.count)
                     }
                 }

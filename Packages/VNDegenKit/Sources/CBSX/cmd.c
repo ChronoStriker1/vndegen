@@ -27,14 +27,14 @@ void bx_cmd(BX *b, int op) {
     if (b->trace) bx_log(b, "cmd %02x %d|%s %d|%s %d|%s %d %d", op, a1, s1, a2, s2, a3, s3, a4, a5);
     switch (op) {
     case 0x1e:
-        if (bx_arg(b, 1).str) bx_obj_put(b, a2, 0, s1, 0, 0);
+        if (bx_arg(b, 1).str) bx_obj_put(b, a2, s1, 0, 0);
         else bx_log(b, "picture command without a name");
         break;
     case 0x1f:
-        bx_obj_put(b, a2, 0, s1, a3, a4);
+        bx_obj_put(b, a2, s1, a3, a4);
         break;
     case 0x21: {
-        Obj *bg = bx_obj_find(b, OK_BG, 0);
+        Obj *bg = bx_bg_obj(b);
         Obj *o = bg && !strncmp(bg->name, s2, strlen(bg->name)) ? bg : bx_obj_by_id(b, a1);
         if (!o) o = bg;
         if (o) bx_obj_face(b, o, s2);
@@ -43,7 +43,7 @@ void bx_cmd(BX *b, int op) {
     }
     case 0x22: {
         Obj *o = bx_obj_by_id(b, a1);
-        if (o) bx_obj_remove(b, o);
+        if (o) o->used = false;
         break;
     }
     case 0x23:
@@ -93,7 +93,7 @@ void bx_cmd(BX *b, int op) {
         bx_snd_loop_stop(b, CH_BGS, s1, 0);
         break;
     case 0x30:
-        if (s1 && bx_res_find(&b->arc, RX_VOICE, s1)) bx_snd_loop(b, CH_BGV, voice_key(s1, key), RX_VOICE, s1);
+        if (bx_res_find(&b->arc, RX_VOICE, s1)) bx_snd_loop(b, CH_BGV, voice_key(s1, key), RX_VOICE, s1);
         break;
     case 0x31:
         bx_snd_loop_stop(b, CH_BGV, s1[0] ? voice_key(s1, key) : NULL, 0);

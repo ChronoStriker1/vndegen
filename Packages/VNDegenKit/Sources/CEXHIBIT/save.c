@@ -132,8 +132,6 @@ void state_reset(EX *e) {
     free(e->blockR);
     e->blockR = NULL;
     e->blockCg = 0;
-    e->blockPc = 0;
-    e->blockSc = NULL;
     memset(&e->savePoint, 0, sizeof e->savePoint);
 }
 
@@ -241,7 +239,6 @@ bool load_state(EX *e, const char *data, size_t len) {
     memcpy(e->savePoint.stack, e->stack, sizeof(Frame) * (size_t)e->sp);
     e->wait = W_NONE;
     e->ended = false;
-    e->view.active = false;
     return true;
 }
 

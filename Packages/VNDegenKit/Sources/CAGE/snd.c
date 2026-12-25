@@ -186,8 +186,6 @@ static Voice *voice_memory(u8 *data, size_t size) {
     return v;
 }
 
-static void apply_gains(AG *g);
-
 static float bp_gain(i32 bp) {
     if (bp <= 0) return 0;
     if (bp >= 10000) return 1;
@@ -196,9 +194,7 @@ static float bp_gain(i32 bp) {
 
 static int route_of(int ch) { return ch == 11 ? 1 : ch == 12 ? 3 : 2; }
 
-void snd_apply(AG *g) { apply_gains(g); }
-
-static void apply_gains(AG *g) {
+void snd_apply(AG *g) {
     Sound *s = &g->snd;
     if (!s->mixer) return;
     float master = bp_gain(s->vol[0]);
@@ -217,11 +213,9 @@ void snd_init(AG *g, int rate) {
     Sound *s = &g->snd;
     s->rate = rate > 0 ? rate : 44100;
     s->mixer = mixer_new(s->rate);
-    for (int i = 0; i < 5; i++) { s->vol[i] = 10000; s->route[i] = true; }
     s->bgmLevel = 1;
     for (int i = 0; i < 10; i++) s->sfxDelayCh[i] = -1;
     s->voiceDelay = -1;
-    apply_gains(g);
 }
 
 void snd_close(AG *g) {
@@ -298,7 +292,7 @@ static void bgm_play(AG *g, i32 track, bool loop, bool force) {
     if (!v) { ag_log(g, "music %s can't be played", name); free(d); return; }
     s->bgm = track;
     s->bgmLevel = 1;
-    apply_gains(g);
+    snd_apply(g);
     set_voice(g, 11, v);
     start(g, 11, loop);
 }
@@ -317,7 +311,7 @@ void snd_tick(AG *g) {
             set_voice(g, 11, NULL);
             s->bgm = 0;
         }
-        apply_gains(g);
+        snd_apply(g);
     }
     for (int i = 0; i < 10; i++)
         if (s->sfxDelayCh[i] >= 0 && (i32)(g->now - s->sfxDelayAt[i]) >= 0) {
@@ -425,11 +419,10 @@ static int op_mute_next(AG *g) { g->snd.muteNext = true; return OP_NEXT; }
 static int op_voice_reset(AG *g) {
     set_voice(g, 12, NULL);
     g->snd.muteNext = false;
-    apply_gains(g);
+    snd_apply(g);
     return OP_NEXT;
 }
 
-static int op_duck(AG *g) { g->snd.duckFlags = (u32)arg_i(g, 1); return OP_NEXT; }
 static int op_nop(AG *g) { (void)g; return OP_NEXT; }
 
 static int op_vol_get(AG *g) {
@@ -441,14 +434,14 @@ static int op_vol_get(AG *g) {
 static int op_vol_set(AG *g) {
     i32 c = arg_i(g, 1);
     if (c >= 0 && c < 5) { g->snd.vol[c] = arg_i(g, 2); g->snd.volSet[c] = true; }
-    apply_gains(g);
+    snd_apply(g);
     return OP_NEXT;
 }
 
 static int op_route_set(AG *g) {
     i32 c = arg_i(g, 1);
     if (c >= 1 && c < 5) g->snd.route[c] = arg_i(g, 2) != 0;
-    apply_gains(g);
+    snd_apply(g);
     return OP_NEXT;
 }
 
@@ -480,7 +473,7 @@ void snd_register(void) {
     vm_register(0x1bd, op_voice_history);
     vm_register(0x1be, op_playing);
     vm_register(0x1bf, op_nop);
-    vm_register(0x1cf, op_duck);
+    vm_register(0x1cf, op_nop);
     vm_register(0x1d5, op_mute_next);
     vm_register(0x2bf, op_sfx_schedule);
     vm_register(0x2c0, op_voice_schedule);

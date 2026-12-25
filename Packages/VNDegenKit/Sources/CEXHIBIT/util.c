@@ -161,11 +161,6 @@ char *ex_utf8_to_sjis(const char *s) {
     return out;
 }
 
-int ex_sjis_len(const u8 *p) {
-    if (sjis_lead(p[0]) && p[1]) return 2;
-    return 1;
-}
-
 bool ex_file_exists(const char *path) {
     char real[2048];
     return ex_path_resolve(path, real, sizeof real) > 0;

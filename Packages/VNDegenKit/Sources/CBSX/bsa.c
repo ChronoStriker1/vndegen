@@ -140,7 +140,7 @@ static int kind_of(const char *file) {
 
 static int name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-bool bx_archives_open(Archives *a, const char *dir) {
+bool bx_archives_open(BX *b, Archives *a, const char *dir) {
     DIR *d = opendir(dir);
     if (!d) return false;
     char *names[256];
@@ -162,6 +162,7 @@ bool bx_archives_open(Archives *a, const char *dir) {
                 a->f[arc] = f;
                 a->path[arc] = bx_strdup(path);
                 if (!read_index(a, arc, &a->ix[kind_of(names[i])])) {
+                    bx_log(b, "can't read archive index %s", names[i]);
                     fclose(f);
                     free(a->path[arc]);
                     a->f[arc] = NULL;

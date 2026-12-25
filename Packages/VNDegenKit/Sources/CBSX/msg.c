@@ -6,16 +6,6 @@ static void four(BX *b, const char *sec, const char *key, int *out, int d0, int 
     memcpy(out, v, sizeof v);
 }
 
-static Image *owned(BX *b, const char *name) {
-    Image *im = bx_image_load(b, name);
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static void tint(u32 *dst, int dw, int dh, const Image *mask, int dx, int dy, u32 color) {
     u32 ca = color >> 24;
     for (int y = 0; y < mask->h; y++) {
@@ -41,11 +31,11 @@ void bx_msg_init(BX *b) {
     if (base) {
         char part[96];
         snprintf(part, sizeof part, "%s#0", base);
-        b->msgBase = owned(b, part);
+        b->msgBase = bx_image_copy(b, part);
         snprintf(part, sizeof part, "%s#1", base);
-        b->msgFrame = owned(b, part);
+        b->msgFrame = bx_image_copy(b, part);
         snprintf(part, sizeof part, "%s#2", base);
-        b->msgName = owned(b, part);
+        b->msgName = bx_image_copy(b, part);
     }
     int pos[2] = {0, b->H - 136};
     bx_cfg_ints(c, "message window", "base pos", pos, 2);
@@ -62,17 +52,9 @@ void bx_msg_init(BX *b) {
     b->lineH = b->sc->minor >= 1 ? b->fontH : b->fontH + 4;
     b->textDY = b->sc->minor >= 1 ? b->fontSize - points : 0;
     b->fontBold = bx_cfg_int(c, "default font", "weight", 400) >= 700;
-    b->lines = bx_cfg_int(c, "default font", "number of lines", 3);
     b->edge = bx_cfg_int(c, "default font", "edge", 1);
     b->shadow = bx_cfg_int(c, "default font", "shadow", 0);
-    const char *una = bx_cfg_get(c, "message window", "unagashi icon");
-    if (una) {
-        Image *u = bx_image_load(b, una);
-        if (u) {
-            b->unagashi = bx_image_new(u->w, u->h);
-            memcpy(b->unagashi->px, u->px, sizeof(u32) * (size_t)u->w * (size_t)u->h);
-        }
-    }
+    b->unagashi = bx_image_copy(b, bx_cfg_get(c, "message window", "unagashi icon"));
     int up[2] = {0, 0}, ui[4] = {32, 32, 1, 1};
     bx_cfg_ints(c, "message window", "unagashi pos", up, 2);
     bx_cfg_ints(c, "message window", "unagashi info", ui, 4);
@@ -85,23 +67,19 @@ void bx_msg_init(BX *b) {
     if (b->unaSpeed < 16) b->unaSpeed = 16;
     const char *item = bx_cfg_get(c, "select window", "design0 item");
     if (item) {
-        Image *im = bx_image_load(b, item);
-        if (im) {
-            b->choiceItem[0] = bx_image_new(im->w, im->h);
-            memcpy(b->choiceItem[0]->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-        }
+        b->choiceItem[0] = bx_image_copy(b, item);
         char part[80];
         if (bx_cfg_int(c, "select window", "design0 header/footer", 1)) {
             snprintf(part, sizeof part, "%s_head", item);
-            b->choiceItem[1] = owned(b, part);
+            b->choiceItem[1] = bx_image_copy(b, part);
             snprintf(part, sizeof part, "%s_foot", item);
-            b->choiceItem[2] = owned(b, part);
+            b->choiceItem[2] = bx_image_copy(b, part);
         }
     }
     const char *xp = bx_cfg_get(c, "message window", "x point counter");
     char name[64];
     if (xp && bx_cfg_field(xp, 0, name, sizeof name) > 0) {
-        b->xCounter = owned(b, name);
+        b->xCounter = bx_image_copy(b, name);
         char f[64];
         b->xFrames = bx_cfg_field(xp, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
         if (b->xFrames < 1) b->xFrames = 1;

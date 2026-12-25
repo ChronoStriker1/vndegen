@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "vnanim.h"
 
@@ -33,8 +34,8 @@ int an_path_resolve(const char *path, char *out, size_t size);
 void an_log(AN *a, const char *fmt, ...);
 char *an_sjis_to_utf8(const char *s);
 char *an_utf8_to_sjis(const char *s);
+size_t an_sjis_cut(const char *s, size_t max);
 int an_utf8_decode(const char *s, u32 *cp);
-bool an_ieq(const char *a, const char *b);
 u32 an_hash(const char *s);
 static inline u16 rd16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
 static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
@@ -50,7 +51,6 @@ typedef struct Image {
     u32 *px;
 } Image;
 
-Image *an_image_new(int w, int h);
 void an_image_free(Image *im);
 Image *an_image_png(const u8 *data, size_t size);
 Image *an_image_load(AN *a, const char *name);
@@ -188,8 +188,6 @@ typedef struct Layer {
     int x, y;
     int fromX, fromY, toX, toY;
     u32 moveStart, moveTime;
-    int alpha, fromAlpha, toAlpha;
-    u32 fadeStart, fadeTime;
     int scale, fromScale;
     u32 scaleStart, scaleTime;
     char motion[64];
@@ -266,7 +264,7 @@ struct AN {
     char problem[512];
     char title[256];
     int W, H;
-    u32 *fb, *prev, *trans;
+    u32 *fb, *prev;
     u32 serial;
     u32 now;
     u32 lastInput;
@@ -301,7 +299,7 @@ struct AN {
     int logCount, logCap;
 
     Choice choice[16];
-    int choiceCount, choiceHover;
+    int choiceCount;
     bool choiceOff[16];
     int choiceResult;
 
@@ -349,6 +347,8 @@ struct AN {
     int fontCount, fontTop;
 };
 
+static inline bool in_rect(AN *a, int x, int y, int w, int h) { return a->mx >= x && a->my >= y && a->mx < x + w && a->my < y + h; }
+
 bool an_vm_step(AN *a);
 void an_vm_start(AN *a, u32 pc);
 void an_fibers_step(AN *a);
@@ -377,10 +377,11 @@ void an_gfx_blit_fit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, 
 bool an_text_init(AN *a);
 void an_text_free(AN *a);
 bool an_text_set_font(AN *a, const char *name);
-int an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional);
-int an_text_draw(AN *a, int x, int y, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight);
+void an_ui_text_draw(AN *a, int x, int baseline, const char *s, int size, u32 color, bool fractional);
+void an_text_draw(AN *a, int x, int y, const char *s, int size, u32 color, u32 shadow, int maxWidth, int lineHeight);
 int an_text_width(AN *a, const char *s, int size);
-bool an_text_opens(const char *s);
+const char *an_text_draw_hanging(AN *a, int x, int baseline, const char *s, int size, u32 color, u32 shadow, int lineHeight, int hang);
+void an_wrap_chars(AN *a, const char *in, int size, int width, char *out, size_t cap);
 
 bool an_snd_init(AN *a);
 void an_snd_free(AN *a);

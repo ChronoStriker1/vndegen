@@ -8,16 +8,6 @@ typedef struct Slot {
     int value;
 } Slot;
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static bool quoted(const char *s, const char *key, char *out, size_t size, const char **after) {
     const char *p = strstr(s, key);
     if (!p) return false;
@@ -119,7 +109,7 @@ static void load_achievements(BX *b, StatusPhase *s, const char *layout) {
     s->textDY = s->fontSize - points;
     if (block(layout, "\"scroll bar\"", part, sizeof part)) {
         char bar[64];
-        if (quoted(part, "name:", bar, sizeof bar, NULL)) s->bar = own(b, bar);
+        if (quoted(part, "name:", bar, sizeof bar, NULL)) s->bar = bx_image_copy(b, bar);
         s->barX = field_int(part, "x:", 0);
         s->barY = field_int(part, "y:", 0);
         s->rows = field_int(part, "max_no:", 21);
@@ -175,10 +165,10 @@ bool bx_status_open(BX *b) {
     memcpy(text, d, n);
     free(d);
     char name[64];
-    if (quoted(text, "base:", name, sizeof name, NULL)) s->base = own(b, name);
+    if (quoted(text, "base:", name, sizeof name, NULL)) s->base = bx_image_copy(b, name);
     const char *mb = strstr(text, "\"mode button\"");
     if (mb && quoted(mb, "name:", name, sizeof name, NULL)) {
-        s->back = own(b, name);
+        s->back = bx_image_copy(b, name);
         const char *st = strstr(mb, "max_state:");
         s->backStates = st ? atoi(st + 10) : 1;
         if (s->backStates < 1) s->backStates = 1;
@@ -187,7 +177,7 @@ bool bx_status_open(BX *b) {
     const char *achLayout = strstr(text, "achievement:");
     if (achLayout) load_achievements(b, s, achLayout);
     const char *inv = achLayout ? NULL : strstr(text, "layout:");
-    if (inv && quoted(inv, "base:", name, sizeof name, NULL)) s->inner = own(b, name);
+    if (inv && quoted(inv, "base:", name, sizeof name, NULL)) s->inner = bx_image_copy(b, name);
     const char *slot = inv ? strstr(inv, "slot:") : NULL;
     for (const char *p = slot ? strchr(slot, '{') : NULL; p && s->count < 32; p = strchr(p + 1, '{')) {
         const char *end = strchr(p, '}');
@@ -200,7 +190,7 @@ bool bx_status_open(BX *b) {
         char cond[128] = "";
         if (!quoted(item, "name:", name, sizeof name, NULL) || !pos(item, &sl->x, &sl->y)) continue;
         quoted(item, "condition:", cond, sizeof cond, NULL);
-        sl->img = own(b, name);
+        sl->img = bx_image_copy(b, name);
         char op[3] = "";
         if (sscanf(cond, "%63s %2s %d", sl->var, op, &sl->value) == 3) snprintf(sl->op, sizeof sl->op, "%s", op);
         s->count++;

@@ -30,18 +30,15 @@ u8 *ag_read_file(const char *path, size_t *size);
 bool ag_write_file(const char *path, const void *data, size_t size);
 bool ag_file_exists(const char *path);
 bool ag_mkdirs(const char *dir);
-int ag_path_resolve(const char *path, char *out, size_t size);
 void ag_log(AG *e, const char *fmt, ...);
 int ag_sjis_decode(const u8 *p, u32 *cp);
-int ag_sjis_len(const u8 *p);
 char *ag_sjis_to_utf8(const char *s);
-char *ag_utf8_to_sjis(const char *s);
-bool ag_ieq(const char *a, const char *b);
 static inline u16 rd16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
 static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 static inline void wr16(u8 *p, u16 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline u32 rgb_of(i32 c) { u32 v = (u32)c; return (v >> 16 & 255) | (v & 0xff00) | (v & 255) << 16; }
 
 size_t ag_lzss(const u8 *src, size_t srcLen, u8 *dst, size_t dstLen);
 
@@ -121,7 +118,6 @@ typedef struct Ref {
 
 typedef struct Str {
     char *s;
-    u32 len;
 } Str;
 
 #define AG_FRAMES 40
@@ -136,7 +132,6 @@ typedef struct Frame {
     u32 nli, nls, nlir, nlsr;
     u32 ret[AG_RET];
     int rsp;
-    bool active;
     u32 handlerA, handlerB;
     int launchReturn;
     int preload;
@@ -174,7 +169,6 @@ typedef struct Queue {
 
 void vm_register(int op, OpFn fn);
 void vm_register_draw(int op, OpFn fn);
-bool vm_draws(u32 op);
 void vm_register_all(void);
 void ops_core_register(void);
 
@@ -201,7 +195,6 @@ bool vm_call_preloaded(AG *g, int slot);
 void vm_close(AG *g);
 void vm_run(AG *g, int budget);
 void vm_reset_root(AG *g);
-u32 vm_now(AG *g);
 
 typedef struct M4 {
     float m[4][4];
@@ -217,7 +210,6 @@ typedef struct Surface {
     Image *im;
     i32 res;
     bool created;
-    u32 flags;
     void *movie;
     i32 rec[5];
     i32 snap[5];
@@ -276,13 +268,11 @@ typedef struct Gfx {
     u32 background;
     i32 rangeFirst, rangeCount;
     Obj range;
-    bool dirty;
-    u32 frameNow, framePrev;
+    u32 frameNow;
     u32 animStart, animDur;
     bool animStarted;
     u32 serviceFlags;
     bool forceComplete;
-    i32 tileEdge;
     bool hold;
     int trKind;
     Image *trA, *trB;
@@ -328,28 +318,23 @@ typedef struct Hotspot {
 typedef struct Input {
     int mx, my;
     u32 buttons;
-    u32 buttonsPrev;
     u32 latch;
     u32 pollAt;
     int wheel;
     u8 keys[256];
     u8 keyAction[256];
     u8 mouseSlot[8];
-    i32 joyButton[32];
     int actionCount;
     u32 mask;
     int scan;
-    bool scanEmptyDone;
     u32 mouseTarget;
     i32 mouseInterval;
     u32 mouseLast;
-    int mouseOwner;
     Hotspot hot[100];
     int nhot;
     bool hotArmed;
     u32 clicks;
     u32 pressed;
-    u32 prevMask;
     int hit, hovered;
     int lastMx, lastMy;
     u32 waitStart;
@@ -382,7 +367,6 @@ typedef struct Sound {
     u32 bgmFadeStart, bgmFadeDur;
     bool bgmFading;
     bool muteNext;
-    u32 duckFlags;
     i32 sfxDelayCh[10];
     u32 sfxDelayAt[10];
     i32 sfxDelayMode[10];
@@ -406,7 +390,6 @@ typedef struct GlyphRec {
 } GlyphRec;
 
 typedef struct Layout {
-    bool defined;
     i32 w, h, ox, oy;
     i32 boundR, boundB;
     i32 resetX, resetY;
@@ -437,7 +420,7 @@ typedef struct Text {
     i32 size, bold, color, effColor, effMode, effX, effY, leading, rubySize, delay, aspect;
     i32 cur;
     Layout lay[10];
-    bool waitIndicator, followLast;
+    bool followLast;
     bool indActive;
     int indLayout;
     u32 indStart;
@@ -446,7 +429,7 @@ typedef struct Text {
     int nrec, crec;
     HistEntry *ent;
     int nent, cent;
-    int anchor, navOff;
+    int anchor;
     bool armGroup;
     i32 winAlpha;
     i32 autoTime[2];
@@ -526,14 +509,12 @@ struct VNAge {
     int nrt, crt;
     u64 playBase;
     u32 playStart;
-    long long wallStart;
     TimedEntry *timed;
     int ntimed, ctimed, timedCursor;
     u32 timedStart;
     bool timedRunning;
     int coState;
     u32 coResume;
-    int coFrame;
     int saveFrame;
     Frame pre[AG_FRAMES];
     ProfInt *pint;
@@ -569,12 +550,10 @@ struct VNAge {
     u64 steps;
     bool halted, quit;
     bool initialRun;
-    int blockDepth;
     Switch sw;
     Queue q[11];
     Queue stk[11];
     u8 trace[0x400];
-    u32 opSeen[0x400];
     u32 opMissing[0x400];
     u32 frameSerial;
     bool needRender;

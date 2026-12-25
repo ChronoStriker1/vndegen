@@ -19,8 +19,6 @@ static Item *item_get(Layer *l, int id) {
     Item *it = &l->items[l->itemCount++];
     memset(it, 0, sizeof *it);
     it->id = id;
-    it->layer = l->id;
-    it->enabled = true;
     return it;
 }
 
@@ -89,8 +87,7 @@ void view_prepare(EX *e, const char *spec) {
     v->result = -2;
 }
 
-void view_show(EX *e, char *args) {
-    (void)args;
+void view_show(EX *e) {
     e->view.shown = true;
 }
 
@@ -105,7 +102,7 @@ void view_select(EX *e, char *args) {
 
 Layer *view_layer(EX *e, int id) { return layer_get(&e->view, id, false); }
 
-static bool item_enabled(EX *e, Item *it) { return !it->disabledIf || !vm_cond(e, it->disabledIf) || !strcmp(it->disabledIf, "false"); }
+static bool item_enabled(EX *e, Item *it) { return !it->disabledIf || !vm_cond(e, it->disabledIf); }
 
 static void layer_pos(EX *e, Layer *l) {
     if (l->mx.active) l->x = (int)anim_value(e, &l->mx, (float)l->x);

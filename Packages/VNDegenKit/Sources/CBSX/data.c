@@ -5,11 +5,6 @@
 #define SLOTS_MAX 32
 #define PAGES_MAX 20
 
-typedef struct Btn {
-    Image *img;
-    int frames, skip, x, y;
-} Btn;
-
 typedef struct SlotCache {
     bool loaded, exists;
     Image *thumb;
@@ -28,7 +23,7 @@ struct DataPhase {
     int hoverBtn;
     Image *base[2], *empty, *frame, *autoOnly, *radio, *font, *noHeader, *week, *wday, *resave, *dayNo, *dayUnit, *daySp;
     int noHeaderPos[2], dayNoPos[2], dayNoOff, dayNoFrames, dayUnitPos[2], daySpPos[2], daySpFrames, daySpBorder;
-    Btn pageBtn[PAGES_MAX], mode[2], back, title, quit, ok, cancel;
+    MBtn pageBtn[PAGES_MAX], mode[2], back, title, quit, ok, cancel;
     int slotPos[SLOTS_MAX][2];
     int sortPos[3][2];
     int frameOff[2];
@@ -39,51 +34,12 @@ struct DataPhase {
     int *order;
 };
 
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
-static void btn(BX *b, const char *sec, const char *key, Btn *bt) {
-    memset(bt, 0, sizeof *bt);
-    const char *v = bx_cfg_get(&b->cfg, sec, key);
-    if (!v) return;
-    char name[64], f[64];
-    bx_cfg_field(v, 0, name, sizeof name);
-    bt->img = own(b, name);
-    bt->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
-    if (bt->frames < 1) bt->frames = 1;
-    bt->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    bt->y = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    bt->skip = bt->img && bt->frames > 2 && bx_hit_mask(bt->img, bt->img->h / bt->frames) ? 1 : 0;
-}
-
-static bool in_btn(const Btn *bt, int x, int y) {
-    if (!bt->img) return false;
-    int h = bt->img->h / bt->frames;
-    return x >= bt->x && y >= bt->y && x < bt->x + bt->img->w && y < bt->y + h;
-}
-
-static void draw_btn(BX *b, u32 *dst, const Btn *bt, int frame) {
-    if (!bt->img) return;
-    int h = bt->img->h / bt->frames;
-    frame = clampi(frame + bt->skip, 0, bt->frames - 1);
-    bx_blit_part(dst, b->W, b->H, bt->img, 0, frame * h, bt->img->w, h, bt->x, bt->y, 255);
-}
-
 static void pair(BX *b, const char *sec, const char *key, int *out, int dx, int dy) {
     int v[2] = {dx, dy};
     bx_cfg_ints(&b->cfg, sec, key, v, 2);
     out[0] = v[0];
     out[1] = v[1];
 }
-
-static int slot_no(DataPhase *d, int i) { return d->order ? d->order[i] : i; }
 
 static void slot_info(BX *b, DataPhase *d, int slot) {
     SlotCache *c = &d->cache[slot];
@@ -163,21 +119,21 @@ void bx_data_free(BX *b) {
     free(d->order);
     Image *ims[] = {d->base[0], d->base[1], d->empty, d->frame, d->autoOnly, d->radio, d->font, d->noHeader, d->week, d->wday, d->resave, d->dayNo, d->dayUnit, d->daySp};
     for (size_t i = 0; i < sizeof ims / sizeof *ims; i++) bx_image_free(ims[i]);
-    Btn *bs[] = {&d->mode[0], &d->mode[1], &d->back, &d->title, &d->quit, &d->ok, &d->cancel};
+    MBtn *bs[] = {&d->mode[0], &d->mode[1], &d->back, &d->title, &d->quit, &d->ok, &d->cancel};
     for (size_t i = 0; i < sizeof bs / sizeof *bs; i++) bx_image_free(bs[i]->img);
     for (int i = 0; i < PAGES_MAX; i++) bx_image_free(d->pageBtn[i].img);
     free(d);
     b->data = NULL;
 }
 
-static Image *sv_image(BX *b, const char *sec, const char *key, int *frames, int *pos) {
+Image *bx_cfg_image(BX *b, const char *sec, const char *key, int *frames, int *x, int *y) {
     const char *v = bx_cfg_get(&b->cfg, sec, key);
     char name[64], f[32];
     if (!v || bx_cfg_field(v, 0, name, sizeof name) <= 0) return NULL;
     if (frames) *frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? clampi(bx_eval(f, NULL), 1, 64) : 1;
-    pos[0] = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    pos[1] = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    return own(b, name);
+    *x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
+    *y = bx_cfg_field(v, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
+    return bx_image_copy(b, name);
 }
 
 void bx_data_open(BX *b, bool save) {
@@ -186,19 +142,12 @@ void bx_data_open(BX *b, bool save) {
     b->data = d;
     const char *sec = "data screen";
     d->save = save;
-    d->base[0] = own(b, bx_cfg_get(&b->cfg, sec, "save base"));
-    d->base[1] = own(b, bx_cfg_get(&b->cfg, sec, "load base"));
-    d->empty = own(b, bx_cfg_get(&b->cfg, sec, "no data"));
-    d->autoOnly = own(b, bx_cfg_get(&b->cfg, sec, "auto only"));
-    d->radio = own(b, bx_cfg_get(&b->cfg, sec, "radio button"));
-    const char *fr = bx_cfg_get(&b->cfg, sec, "select frame");
-    if (fr) {
-        char name[64], f[32];
-        bx_cfg_field(fr, 0, name, sizeof name);
-        d->frame = own(b, name);
-        d->frameOff[0] = bx_cfg_field(fr, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-        d->frameOff[1] = bx_cfg_field(fr, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    }
+    d->base[0] = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "save base"));
+    d->base[1] = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "load base"));
+    d->empty = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "no data"));
+    d->autoOnly = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "auto only"));
+    d->radio = bx_image_copy(b, bx_cfg_get(&b->cfg, sec, "radio button"));
+    d->frame = bx_cfg_image(b, sec, "select frame", NULL, &d->frameOff[0], &d->frameOff[1]);
     d->perPage = clampi(bx_cfg_int(&b->cfg, sec, "data slots", 15), 1, SLOTS_MAX);
     d->pages = clampi(bx_cfg_int(&b->cfg, sec, "page max", 10), 1, PAGES_MAX);
     d->first = bx_cfg_int(&b->cfg, sec, "no begin", 0);
@@ -210,39 +159,36 @@ void bx_data_open(BX *b, bool save) {
     for (int i = 0; i < d->pages; i++) {
         char key[32];
         snprintf(key, sizeof key, "page button%d", i);
-        btn(b, sec, key, &d->pageBtn[i]);
+        bx_mbtn_cfg(b, &d->pageBtn[i], sec, key, 0, 0);
     }
     static const char *sorts[] = {"sort button0", "sort button3", "sort button2"};
     for (int i = 0; i < 3; i++) pair(b, sec, sorts[i], d->sortPos[i], 697, 125 + 20 * i);
-    btn(b, sec, "save mode", &d->mode[0]);
-    btn(b, sec, "load mode", &d->mode[1]);
-    btn(b, sec, "back button", &d->back);
-    btn(b, sec, "title button", &d->title);
-    btn(b, sec, "exit button", &d->quit);
+    bx_mbtn_cfg(b, &d->mode[0], sec, "save mode", 0, 0);
+    bx_mbtn_cfg(b, &d->mode[1], sec, "load mode", 0, 0);
+    bx_mbtn_cfg(b, &d->back, sec, "back button", 0, 0);
+    bx_mbtn_cfg(b, &d->title, sec, "title button", 0, 0);
+    bx_mbtn_cfg(b, &d->quit, sec, "exit button", 0, 0);
     const char *sv = "slot viewer";
-    d->resave = own(b, bx_cfg_get(&b->cfg, sv, "base"));
-    btn(b, sv, "ok", &d->ok);
-    btn(b, sv, "cancel", &d->cancel);
+    d->resave = bx_image_copy(b, bx_cfg_get(&b->cfg, sv, "base"));
+    bx_mbtn_cfg(b, &d->ok, sv, "ok", 0, 0);
+    bx_mbtn_cfg(b, &d->cancel, sv, "cancel", 0, 0);
     pair(b, sv, "thumbnail", d->thumbPos, 170, 97);
     int ta[4] = {300, 140, 346, 58};
     bx_cfg_ints(&b->cfg, sv, "text area", ta, 4);
     memcpy(d->textArea, ta, sizeof ta);
-    d->font = own(b, bx_cfg_get(&b->cfg, sv, "numbers"));
+    d->font = bx_image_copy(b, bx_cfg_get(&b->cfg, sv, "numbers"));
     const char *nh = bx_cfg_get(&b->cfg, sv, "no header");
     if (nh) {
         char name[64];
         bx_cfg_field(nh, 0, name, sizeof name);
-        d->noHeader = own(b, name);
+        d->noHeader = bx_image_copy(b, name);
         char f[32];
         d->noHeaderPos[0] = bx_cfg_field(nh, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 305;
         d->noHeaderPos[1] = bx_cfg_field(nh, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 97;
-    } else {
-        d->noHeaderPos[0] = 305;
-        d->noHeaderPos[1] = 97;
     }
-    d->dayNo = sv_image(b, sv, "day no", &d->dayNoFrames, d->dayNoPos);
-    d->dayUnit = sv_image(b, sv, "day unit", NULL, d->dayUnitPos);
-    d->daySp = sv_image(b, sv, "day sp", &d->daySpFrames, d->daySpPos);
+    d->dayNo = bx_cfg_image(b, sv, "day no", &d->dayNoFrames, &d->dayNoPos[0], &d->dayNoPos[1]);
+    d->dayUnit = bx_cfg_image(b, sv, "day unit", NULL, &d->dayUnitPos[0], &d->dayUnitPos[1]);
+    d->daySp = bx_cfg_image(b, sv, "day sp", &d->daySpFrames, &d->daySpPos[0], &d->daySpPos[1]);
     d->dayNoOff = bx_cfg_int(&b->cfg, sv, "day no offset", -9);
     d->daySpBorder = bx_cfg_int(&b->cfg, sv, "day sp border", 0);
     pair(b, sv, "slot no pos", d->noPos, 350, 96);
@@ -252,20 +198,8 @@ void bx_data_open(BX *b, bool save) {
     pair(b, sv, "time pos", d->timePos, 494, 96);
     d->timeOff = bx_cfg_int(&b->cfg, sv, "time offset", 9);
     d->dayAdjust = bx_cfg_int(&b->cfg, sv, "day adjustment", -1);
-    const char *wk = bx_cfg_get(&b->cfg, sv, "week no"), *wd = bx_cfg_get(&b->cfg, sv, "week day");
-    char name[64], f[32];
-    if (wk) {
-        bx_cfg_field(wk, 0, name, sizeof name);
-        d->week = own(b, name);
-        d->weekPos[0] = bx_cfg_field(wk, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-        d->weekPos[1] = bx_cfg_field(wk, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    }
-    if (wd) {
-        bx_cfg_field(wd, 0, name, sizeof name);
-        d->wday = own(b, name);
-        d->wdayPos[0] = bx_cfg_field(wd, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-        d->wdayPos[1] = bx_cfg_field(wd, 3, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
-    }
+    d->week = bx_cfg_image(b, sv, "week no", NULL, &d->weekPos[0], &d->weekPos[1]);
+    d->wday = bx_cfg_image(b, sv, "week day", NULL, &d->wdayPos[0], &d->wdayPos[1]);
     d->cacheCount = d->pages * d->perPage;
     d->cache = bx_alloc(sizeof(SlotCache) * (size_t)d->cacheCount);
     d->order = bx_alloc(sizeof(int) * (size_t)d->cacheCount);
@@ -301,7 +235,7 @@ void bx_data_update(BX *b) {
     DataPhase *d = b->data;
     if (!d) return;
     if (d->confirmSlot >= 0) {
-        d->hoverBtn = in_btn(&d->ok, b->mx, b->my) ? 1 : in_btn(&d->cancel, b->mx, b->my) ? 2 : 0;
+        d->hoverBtn = bx_mbtn_on(b, &d->ok) ? 1 : bx_mbtn_on(b, &d->cancel) ? 2 : 0;
         if (b->rclick) {
             b->rclick = false;
             d->confirmSlot = -1;
@@ -313,7 +247,7 @@ void bx_data_update(BX *b) {
         return;
     }
     int idx = slot_at(b, d, b->mx, b->my);
-    d->hover = idx >= 0 && idx < d->cacheCount ? slot_no(d, idx) : -1;
+    d->hover = idx >= 0 ? d->order[idx] : -1;
     if (b->rclick) {
         b->rclick = false;
         close_data(b);
@@ -326,7 +260,7 @@ void bx_data_update(BX *b) {
     if (!b->click) return;
     b->click = false;
     for (int i = 0; i < d->pages; i++)
-        if (in_btn(&d->pageBtn[i], b->mx, b->my)) {
+        if (bx_mbtn_on(b, &d->pageBtn[i])) {
             d->page = i;
             return;
         }
@@ -336,24 +270,24 @@ void bx_data_update(BX *b) {
             reorder(b, d);
             return;
         }
-    if (in_btn(&d->mode[0], b->mx, b->my) && b->phase != PH_TITLE_LOAD) {
+    if (bx_mbtn_on(b, &d->mode[0]) && b->phase != PH_TITLE_LOAD) {
         d->save = true;
         return;
     }
-    if (in_btn(&d->mode[1], b->mx, b->my)) {
+    if (bx_mbtn_on(b, &d->mode[1])) {
         d->save = false;
         return;
     }
-    if (in_btn(&d->back, b->mx, b->my)) {
+    if (bx_mbtn_on(b, &d->back)) {
         close_data(b);
         return;
     }
-    if (in_btn(&d->title, b->mx, b->my)) {
+    if (bx_mbtn_on(b, &d->title)) {
         close_data(b);
         bx_system(b, "@title");
         return;
     }
-    if (in_btn(&d->quit, b->mx, b->my)) {
+    if (bx_mbtn_on(b, &d->quit)) {
         b->quit = true;
         return;
     }
@@ -451,19 +385,17 @@ void bx_data_draw(BX *b, u32 *dst) {
     if (!d) return;
     Image *base = d->base[d->save ? 0 : 1];
     if (base) bx_blit(dst, b->W, b->H, base, base->x, base->y, 255);
-    for (int i = 0; i < d->pages; i++) draw_btn(b, dst, &d->pageBtn[i], i == d->page ? 2 : in_btn(&d->pageBtn[i], b->mx, b->my) ? 1 : 0);
+    for (int i = 0; i < d->pages; i++) bx_mbtn_draw(b, dst, &d->pageBtn[i], i == d->page ? 2 : bx_mbtn_on(b, &d->pageBtn[i]) ? 1 : 0);
     if (d->radio)
         for (int i = 0; i < 3; i++)
             if (i == d->sort) bx_blit(dst, b->W, b->H, d->radio, d->sortPos[i][0] + 1, d->sortPos[i][1] + 3, 255);
-    draw_btn(b, dst, &d->mode[0], d->save ? 2 : in_btn(&d->mode[0], b->mx, b->my) ? 1 : 0);
-    draw_btn(b, dst, &d->mode[1], !d->save ? 2 : in_btn(&d->mode[1], b->mx, b->my) ? 1 : 0);
-    draw_btn(b, dst, &d->back, in_btn(&d->back, b->mx, b->my));
-    draw_btn(b, dst, &d->title, in_btn(&d->title, b->mx, b->my));
-    draw_btn(b, dst, &d->quit, in_btn(&d->quit, b->mx, b->my));
+    bx_mbtn_draw(b, dst, &d->mode[0], d->save ? 2 : bx_mbtn_on(b, &d->mode[0]) ? 1 : 0);
+    bx_mbtn_draw(b, dst, &d->mode[1], !d->save ? 2 : bx_mbtn_on(b, &d->mode[1]) ? 1 : 0);
+    bx_mbtn_draw(b, dst, &d->back, bx_mbtn_on(b, &d->back));
+    bx_mbtn_draw(b, dst, &d->title, bx_mbtn_on(b, &d->title));
+    bx_mbtn_draw(b, dst, &d->quit, bx_mbtn_on(b, &d->quit));
     for (int i = 0; i < d->perPage; i++) {
-        int idx = d->page * d->perPage + i;
-        if (idx >= d->cacheCount) break;
-        int slot = slot_no(d, idx);
+        int slot = d->order[d->page * d->perPage + i];
         SlotCache *c = &d->cache[slot];
         int x = d->slotPos[i][0], y = d->slotPos[i][1];
         if (c->exists && c->thumb) bx_blit(dst, b->W, b->H, c->thumb, x, y, 255);
@@ -475,7 +407,7 @@ void bx_data_draw(BX *b, u32 *dst) {
     if (d->confirmSlot >= 0) {
         if (d->resave) bx_blit(dst, b->W, b->H, d->resave, 0, 0, 255);
         draw_info(b, d, dst, d->confirmSlot);
-        draw_btn(b, dst, &d->ok, d->hoverBtn == 1);
-        draw_btn(b, dst, &d->cancel, d->hoverBtn == 2);
+        bx_mbtn_draw(b, dst, &d->ok, d->hoverBtn == 1);
+        bx_mbtn_draw(b, dst, &d->cancel, d->hoverBtn == 2);
     }
 }

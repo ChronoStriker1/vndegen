@@ -61,7 +61,6 @@ typedef struct EmoteSlot {
     size_t cacheCap;
     int cacheX, cacheY, cacheW, cacheH;
     u32 cacheSerial;
-    float cacheOx, cacheOy, cacheScale;
     float viewOx, viewOy, viewScale;
     bool cacheValid;
     const vnemote_draw *draws;
@@ -215,11 +214,6 @@ static inline u32 blend_px(u32 d, float r, float g, float b, float al, u32 mode)
         dr = r * (1 - dr) + dr;
         dg = g * (1 - dg) + dg;
         db = b * (1 - db) + db;
-        break;
-    default:
-        dr = r * al + dr * (1 - al);
-        dg = g * al + dg * (1 - al);
-        db = b * al + db * (1 - al);
         break;
     }
     u32 R = (u32)(fminf(fmaxf(dr, 0), 1) * 255.0f + 0.5f), G = (u32)(fminf(fmaxf(dg, 0), 1) * 255.0f + 0.5f),
@@ -592,7 +586,6 @@ static float idle_random(EmoteSlot *s) {
 }
 
 static bool idle_owned(const IdleTrack *t, const char *name) {
-    if (!t || !t->motion) return false;
     for (int i = 0; i < t->motion->count && i < IDLE_VARS; i++)
         if (!strcmp(t->motion->vars[i].name, name)) return true;
     return false;
@@ -867,7 +860,7 @@ void an_emote_draw(AN *a, u32 *fb, int layer, Layer *l, int x, int y, int alpha)
         an_parallel(a, j.bands, raster_band, &j);
         return;
     }
-    if (!s->cacheValid || s->cacheSerial != s->buildSerial || s->cacheOx != v->ox || s->cacheOy != v->oy || s->cacheScale != v->scale) {
+    if (!s->cacheValid || s->cacheSerial != s->buildSerial) {
         int x0, y0, x1, y1;
         if (!cache_bounds(a, s, v, &x0, &y0, &x1, &y1)) return;
         s->cacheX = x0;
@@ -894,9 +887,6 @@ void an_emote_draw(AN *a, u32 *fb, int layer, Layer *l, int x, int y, int alpha)
         an_parallel(a, j.bands, raster_band, &j);
         s->cacheValid = true;
         s->cacheSerial = s->buildSerial;
-        s->cacheOx = v->ox;
-        s->cacheOy = v->oy;
-        s->cacheScale = v->scale;
     }
     an_parallel(a, j.bands, composite_band, &j);
 }
