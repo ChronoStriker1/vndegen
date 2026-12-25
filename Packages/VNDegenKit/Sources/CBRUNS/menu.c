@@ -58,7 +58,6 @@ static bool hit_item(BR *e, MenuItem *it, int ox) {
 
 static void run_event(BR *e, const char *ev) {
     if (!ev) return;
-    snd_se_click(e);
     if (!strcmp(ev, "skipmsg")) {
         e->skipMode = !e->skipMode;
         e->autoMode = false;
@@ -75,10 +74,6 @@ static void run_event(BR *e, const char *ev) {
             sys_call(e, scripts[i].script);
             return;
         }
-}
-
-void menu_event(BR *e, const char *ev) {
-    if (menu_allowed(e)) run_event(e, ev);
 }
 
 bool menu_input(BR *e) {

@@ -377,10 +377,7 @@ static Obj *update_hover(BR *e, bool active) {
             Obj *o = e->obj[k][i];
             if (!o) continue;
             bool hv = o == h;
-            if (hv && !o->hover) {
-                snd_se_hover(e);
-                entered = o;
-            }
+            if (hv && !o->hover) entered = o;
             o->hover = hv;
             o->pressed = hv && e->lDown;
         }

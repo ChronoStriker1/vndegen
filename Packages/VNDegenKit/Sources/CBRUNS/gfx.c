@@ -122,8 +122,6 @@ void bg_set(BR *e, int num, int ms) {
     if (ms > 0) {
         e->bgPrev = image_new(BR_W, BR_H);
         if (e->bg) blit(e->bgPrev->px, BR_W, BR_H, e->bg, (int)anim_value(e, &e->bgPanX), (int)anim_value(e, &e->bgPanY), BR_W, BR_H, 0, 0, 255);
-        else
-            for (int i = 0; i < BR_W * BR_H; i++) e->bgPrev->px[i] = 0;
     }
     image_free(e->bg);
     e->bg = num >= 0 ? image_storage(e, num) : NULL;

@@ -9,9 +9,8 @@ typedef struct SelCfg {
 
 static int kv(Node *en, const char *k, int d) { return sx_int(sx_cdr_value(sx_find(en, k)), d); }
 
-static SelCfg sel_cfg(BR *e, int id) {
-    Node *en = sx_assoc(sx_find(e->cfg.root, ":select-window"), id);
-    if (!en) en = sx_assoc(sx_find(e->cfg.root, ":select-window"), 0);
+static SelCfg sel_cfg(BR *e) {
+    Node *en = sx_assoc(sx_find(e->cfg.root, ":select-window"), 0);
     SelCfg c;
     c.x = kv(en, "window-x", 50);
     c.y = kv(en, "window-y", 100);
@@ -58,9 +57,8 @@ static int item_at(BR *e, SelCfg *c) {
 
 void choice_tick(BR *e) {
     Choice *ch = &e->choice;
-    SelCfg c = sel_cfg(e, 0);
+    SelCfg c = sel_cfg(e);
     int h = item_at(e, &c);
-    if (h != ch->hover && h >= 0) snd_se_hover(e);
     ch->hover = h;
     if (e->lPress && h >= 0) {
         e->reflag = ch->index[h];
@@ -72,7 +70,7 @@ void choice_tick(BR *e) {
 void choice_draw(BR *e, u32 *dst) {
     Choice *ch = &e->choice;
     if (!ch->active || e->wait != W_CHOICE) return;
-    SelCfg c = sel_cfg(e, 0);
+    SelCfg c = sel_cfg(e);
     int h = c.base + ch->count * (c.itemH + c.gap) - c.gap;
     fill_rect(dst, BR_W, BR_H, c.x, c.y, c.w, h, c.win, c.winA);
     int size = c.itemH;

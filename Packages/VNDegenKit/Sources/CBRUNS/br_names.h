@@ -59,7 +59,6 @@
 #define menu_allowed br_menu_allowed
 #define menu_builtin br_menu_builtin
 #define menu_draw br_menu_draw
-#define menu_event br_menu_event
 #define menu_input br_menu_input
 #define mixer_free br_mixer_free
 #define mixer_mix br_mixer_mix
@@ -104,8 +103,6 @@
 #define snd_music br_snd_music
 #define snd_playing br_snd_playing
 #define snd_se br_snd_se
-#define snd_se_click br_snd_se_click
-#define snd_se_hover br_snd_se_hover
 #define snd_stop br_snd_stop
 #define snd_stop_voices br_snd_stop_voices
 #define snd_voice br_snd_voice
@@ -114,7 +111,6 @@
 #define state_capture br_state_capture
 #define str_get br_str_get
 #define str_set br_str_set
-#define stream_done br_stream_done
 #define stream_frame br_stream_frame
 #define stream_free br_stream_free
 #define stream_open br_stream_open
@@ -135,7 +131,6 @@
 #define sys_info br_sys_info
 #define sys_load br_sys_load
 #define sys_load_slot br_sys_load_slot
-#define sys_mark_dirty br_sys_mark_dirty
 #define sys_return br_sys_return
 #define sys_save br_sys_save
 #define sys_title br_sys_title
@@ -145,7 +140,6 @@
 #define touch_cursor br_touch_cursor
 #define touch_event br_touch_event
 #define touch_last_pos br_touch_last_pos
-#define touch_poll br_touch_poll
 #define touch_position br_touch_position
 #define touch_take br_touch_take
 #define touch_tick br_touch_tick
@@ -156,7 +150,6 @@
 #define view_flag br_view_flag
 #define view_flag_set br_view_flag_set
 #define vm_eval br_vm_eval
-#define vm_jump br_vm_jump
 #define vm_run br_vm_run
 #define vm_start br_vm_start
 #define vm_word br_vm_word

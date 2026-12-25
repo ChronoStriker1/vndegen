@@ -147,10 +147,8 @@ static bool move_damaged(BR *e, const char *path) {
 }
 
 void sys_load(BR *e) {
-    char rel[128];
-    snprintf(rel, sizeof rel, "save/bruns-system0.dat");
     size_t n;
-    u8 *d = br_read_game(e, rel, &n);
+    u8 *d = br_read_game(e, "save/bruns-system0.dat", &n);
     if (d) {
         Node *def = sx_parse((const char *)d, n);
         if (def->n) flags_from(e, def->k[0]);
@@ -222,8 +220,6 @@ bool sys_save(BR *e) {
     free(enc);
     return ok;
 }
-
-void sys_mark_dirty(BR *e) { e->sysDirty = true; }
 
 static Node *layer_node(BR *e, Layer *l) {
     Node *n = nl();
@@ -522,8 +518,6 @@ bool state_apply(BR *e, Node *st, bool globals) {
     return true;
 }
 
-static Node *slot_find(Node *map, int slot) { return sx_assoc(map, slot); }
-
 static Node *fms(BR *e) { return ensure(e->sysRoot, "flowmodestate"); }
 
 Node *sx_copy(const Node *n) {
@@ -588,10 +582,10 @@ bool save_slot(BR *e, int slot, const char *comment) {
     return sys_save(e);
 }
 
-Node *slot_info(BR *e, int slot) { return slot_find(sx_find(sx_find(e->sysRoot, "flowmodestate"), "saveData"), slot); }
+Node *slot_info(BR *e, int slot) { return sx_assoc(sx_find(sx_find(e->sysRoot, "flowmodestate"), "saveData"), slot); }
 
 Node *slot_state(BR *e, int slot) {
-    Node *s = slot_find(sx_find(sx_find(e->sysRoot, "flowmodestate"), "stateMap"), slot);
+    Node *s = sx_assoc(sx_find(sx_find(e->sysRoot, "flowmodestate"), "stateMap"), slot);
     if (!s) return NULL;
     Node *st = nl();
     for (int i = 1; i < s->n; i++) add(st, s->k[i]);

@@ -59,13 +59,6 @@ void touch_cursor(BR *e, int no, int mode, const char *path) {
     l->tmCursorMode = mode;
 }
 
-int touch_poll(BR *e, int no) {
-    Layer *l = layer_find(e, no);
-    if (!l) return -1;
-    int r = region_at(e, l, e->mouseX, e->mouseY);
-    return r;
-}
-
 int touch_position(BR *e) { return (e->mouseX & 0xffff) | (e->mouseY & 0xffff) << 16; }
 
 bool touch_event(BR *e, int *out) {
@@ -75,7 +68,6 @@ bool touch_event(BR *e, int *out) {
     if (r != l->tmRegion) {
         l->tmRegion = r;
         if (r >= 0 && l->tmHas[5]) {
-            snd_se_hover(e);
             *out = l->tmBase[5] + r;
             return true;
         }

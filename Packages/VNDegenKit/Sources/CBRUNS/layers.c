@@ -98,7 +98,7 @@ void pic_reload(BR *e, Pic *p) {
     p->img = NULL;
     stream_free(p->stream);
     p->stream = NULL;
-    if (p->type == 2) p->stream = stream_open(e, p->url, 1, e->now);
+    if (p->type == 2) p->stream = stream_open(e, p->url, e->now);
     else if (p->path) p->img = image_load(e, p->path);
     else p->img = image_storage(e, p->url);
 }

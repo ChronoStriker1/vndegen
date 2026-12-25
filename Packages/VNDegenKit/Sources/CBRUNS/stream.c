@@ -1,7 +1,7 @@
 #include "br.h"
 
 struct Stream {
-    int num, loop, loopIndex;
+    int loopIndex;
     u32 start;
     int frames;
     char **file;
@@ -19,7 +19,7 @@ static Node *top_pair(Node *root, const char *key) {
     return NULL;
 }
 
-Stream *stream_open(BR *e, int num, int loop, u32 now) {
+Stream *stream_open(BR *e, int num, u32 now) {
     char rel[128];
     snprintf(rel, sizeof rel, "stream/%08d/index.txt", num);
     size_t n;
@@ -31,8 +31,6 @@ Stream *stream_open(BR *e, int num, int loop, u32 now) {
     Node *root = sx_parse((const char *)d, n);
     free(d);
     Stream *s = br_alloc(sizeof *s);
-    s->num = num;
-    s->loop = loop;
     s->start = now;
     s->curFrame = -1;
     const char *base = sx_str(top_pair(root, "image-basename"));
@@ -76,7 +74,6 @@ static int frame_at(Stream *s, u32 now) {
 }
 
 Image *stream_frame(BR *e, Stream *s, u32 now) {
-    if (!s) return NULL;
     int f = frame_at(s, now);
     if (f < 0) return NULL;
     if (f != s->curFrame) {
@@ -87,11 +84,7 @@ Image *stream_frame(BR *e, Stream *s, u32 now) {
     return s->cur;
 }
 
-bool stream_done(Stream *s, u32 now) { return !s || (s->loopIndex < 0 && now - s->start >= s->total); }
-
-void stream_restart(Stream *s, u32 now) {
-    if (s) s->start = now;
-}
+void stream_restart(Stream *s, u32 now) { s->start = now; }
 
 void stream_free(Stream *s) {
     if (!s) return;
