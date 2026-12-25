@@ -468,7 +468,7 @@ public final class SaveSyncService {
     /// The game's backups on the server, oldest first. Reads the game's mapping.yaml from the server.
     public func backups(for id: GameID) async throws -> [BackupSummary] {
         guard let server = settings.server, let match = await loadedMatch(for: id) else { return [] }
-        let summaries = try await withStore(server) { store in
+        let summaries: [BackupSummary] = try await withStore(server) { store in
             guard try await store.refreshGame(match.folder) != nil else { return [] }
             return try store.local.mapping(match.folder).summaries
         }
