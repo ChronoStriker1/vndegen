@@ -108,7 +108,6 @@ static void apply(AN *a) {
         memset(l, 0, sizeof *l);
         l->kind = LK_EMOTE;
         snprintf(l->name, sizeof l->name, "%s", name);
-        l->alpha = l->fromAlpha = l->toAlpha = 255;
         l->fresh = true;
     }
     an_layer_apply_preset(a, l, "AllReset", 0);
@@ -215,8 +214,6 @@ static void screenshot(AN *a) {
     free(dir);
 }
 
-static int cell_icon_x(int k, int i) { return 2 + 50 * i; }
-
 static int pick_icon(AN *a, int k, int index) {
     RoomChar *c = cur(a);
     if (k == PICK_OUTFIT && c && index < c->outfitCount) return c->outfitIcon[index];
@@ -277,7 +274,7 @@ void an_room_render(AN *a, Image *b) {
             int index = room.scroll[k] + i, x = CELL_X + CELL_DX * i, y = PICK_Y[k];
             bool sel = index == (k == PICK_CHAR ? room.ch : room.pick[k]), hover = in_rect(a, x, y, CELL, CELL);
             int row = sel ? 2 : hover ? 1 : 0;
-            an_gfx_blit(a->fb, a->W, a->H, b, cell_icon_x(k, pick_icon(a, k, index)), PICK_ATLAS_Y[k] + 50 * row, CELL, CELL, x, y, 255);
+            an_gfx_blit(a->fb, a->W, a->H, b, 2 + 50 * pick_icon(a, k, index), PICK_ATLAS_Y[k] + 50 * row, CELL, CELL, x, y, 255);
             if (sel && a->game == GAME_MGSW) an_gfx_blit(a->fb, a->W, a->H, b, 4, 1272, 44, 44, x + 2, y + 2, 255);
         }
         if (n > CELLS) an_gfx_blit(a->fb, a->W, a->H, b, 881, in_rect(a, ARROW_X, PICK_Y[k] + 8, ARROW, ARROW) ? 246 : 212, ARROW, ARROW, ARROW_X, PICK_Y[k] + 8, 255);
@@ -379,11 +376,10 @@ bool an_room_input(AN *a) {
         }
     if (in_rect(a, 969, 615, 70, 56)) {
         a->clicked = false;
-        bool hidden = room.hidden;
         room.hidden = true;
         an_gfx_render(a);
         an_capture_shot(a);
-        room.hidden = hidden;
+        room.hidden = false;
         screenshot(a);
         return true;
     }

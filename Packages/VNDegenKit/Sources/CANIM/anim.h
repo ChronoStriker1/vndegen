@@ -188,8 +188,6 @@ typedef struct Layer {
     int x, y;
     int fromX, fromY, toX, toY;
     u32 moveStart, moveTime;
-    int alpha, fromAlpha, toAlpha;
-    u32 fadeStart, fadeTime;
     int scale, fromScale;
     u32 scaleStart, scaleTime;
     char motion[64];
@@ -301,7 +299,7 @@ struct AN {
     int logCount, logCap;
 
     Choice choice[16];
-    int choiceCount, choiceHover;
+    int choiceCount;
     bool choiceOff[16];
     int choiceResult;
 

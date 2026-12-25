@@ -162,7 +162,6 @@ int main(int argc, char **argv) {
                 memset(l, 0, sizeof *l);
                 l->kind = LK_EMOTE;
                 snprintf(l->name, sizeof l->name, "%s", model);
-                l->alpha = l->fromAlpha = l->toAlpha = 255;
                 l->scale = 1000;
                 an_layer_apply_preset(a, l, "AllReset", 0);
                 an_layer_apply_preset(a, l, preset, 0);
