@@ -147,4 +147,30 @@ check.call('Dir.glob and Dir.entries work when game folders contain glob charact
   end
 end
 
+check.call('MultiByteToWideChar and WideCharToMultiByte handle length -1 with terminating NUL') do
+  require_relative '../ruby/win32api'
+  mb2wc = Win32API.new('kernel32', 'MultiByteToWideChar', 'ilpipi', 'i')
+  wc2mb = Win32API.new('kernel32', 'WideCharToMultiByte', 'ilpipipp', 'i')
+  count = mb2wc.call(65_001, 0, 'abc', -1, nil, 0)
+  raise "mb2wc count gave #{count}, want 4" unless count == 4
+  wbuf = "\xFF".b * (count * 2)
+  written = mb2wc.call(65_001, 0, 'abc', -1, wbuf, count)
+  raise "mb2wc wrote #{written} (#{wbuf.inspect})" unless written == 4 && wbuf == "abc\0".encode('UTF-16LE').b
+  stopped = mb2wc.call(65_001, 0, "a\0bc", -1, nil, 0)
+  raise "mb2wc NUL stop gave #{stopped}, want 2" unless stopped == 2
+  exact = mb2wc.call(65_001, 0, 'abc', 3, nil, 0)
+  raise "mb2wc explicit length gave #{exact}, want 3" unless exact == 3
+
+  wide = 'abc'.encode('UTF-16LE').b
+  mcount = wc2mb.call(65_001, 0, wide, -1, nil, 0, nil, nil)
+  raise "wc2mb count gave #{mcount}, want 4" unless mcount == 4
+  mbuf = "\xFF".b * mcount
+  mwritten = wc2mb.call(65_001, 0, wide, -1, mbuf, mcount, nil, nil)
+  raise "wc2mb wrote #{mwritten} (#{mbuf.inspect})" unless mwritten == 4 && mbuf == "abc\0".b
+  wstop = wc2mb.call(65_001, 0, "a\0bc".encode('UTF-16LE').b, -1, nil, 0, nil, nil)
+  raise "wc2mb NUL stop gave #{wstop}, want 2" unless wstop == 2
+  wexact = wc2mb.call(65_001, 0, wide, 3, nil, 0, nil, nil)
+  raise "wc2mb explicit length gave #{wexact}, want 3" unless wexact == 3
+end
+
 abort "#{failures.length} failed checks" unless failures.empty?
