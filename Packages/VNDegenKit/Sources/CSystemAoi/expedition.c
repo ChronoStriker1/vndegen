@@ -1051,7 +1051,7 @@ void sa_exp_chain_battle(SA *s, const char *name) {
         return;
     }
     snprintf(e->chain, sizeof e->chain, "%s", name);
-    if (e->after == AFTER_WALK) e->after = AFTER_CHAIN;
+    if (e->after == AFTER_WALK || e->after == AFTER_BATTLE_END) e->after = AFTER_CHAIN;
     sa_log(s, "chain battle: %s", name);
 }
 
