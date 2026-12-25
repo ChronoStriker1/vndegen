@@ -59,7 +59,7 @@ nonisolated public struct RenPyPlugin: EnginePlugin {
 
     /// The runtime choice is macOS only, since iOS has only Ren'Py 8. An advanced option: detection gets it right for
     /// almost every game.
-    nonisolated public func variants(for game: Game, dataDirectory: URL) -> EngineVariants? {
+    nonisolated public func variants(for game: Game, folder: URL, dataDirectory: URL) -> EngineVariants? {
         #if os(macOS)
         let automatic = game.detected?.version.map { Self.line(of: $0) }
         return EngineVariants(

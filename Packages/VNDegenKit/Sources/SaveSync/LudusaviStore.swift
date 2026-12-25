@@ -465,25 +465,29 @@ public struct LudusaviStore: Sendable {
     /// The registry data a restore of the latest backup applies on Windows, found as Ludusavi's `registry_content` finds
     /// it: the latest differential's file, else nothing when that differential drops the registry, else the full backup's.
     /// Nil when Ludusavi would restore none, such as a recorded hash whose file is missing or can't be read.
-    static func latestRegistry(_ mapping: LudusaviMapping, in gameDir: URL) -> StoredRegistry? {
+    static func latestRegistry(_ mapping: LudusaviMapping, in gameDir: URL, requireReadable: Bool = true) -> StoredRegistry? {
         guard let full = mapping.backups.last else { return nil }
         if let diff = full.children.last, let override = diff.registry {
-            if let found = stored(override.hash, in: diff.name, gameDir: gameDir) { return found }
+            if let found = stored(override.hash, in: diff.name, gameDir: gameDir, requireReadable: requireReadable) { return found }
             if override.hash == nil { return nil }
         }
-        return stored(full.registryHash, in: full.name, gameDir: gameDir)
+        return stored(full.registryHash, in: full.name, gameDir: gameDir, requireReadable: requireReadable)
     }
 
     /// The registry files `backup` holds under the recorded `hash`, nil when it records none or none can be read.
-    static func stored(_ hash: String?, in backup: String, gameDir: URL) -> StoredRegistry? {
+    static func stored(_ hash: String?, in backup: String, gameDir: URL, requireReadable: Bool = true) -> StoredRegistry? {
         guard let hash else { return nil }
         // Ludusavi looks inside a zip backup. VNDegen can't, so it takes the registry to be there.
-        if backup.hasSuffix(".zip") { return StoredRegistry(hash: hash, backup: backup, files: []) }
+        if backup.hasSuffix(".zip") { return requireReadable ? StoredRegistry(hash: hash, backup: backup, files: []) : nil }
         let files = registryFiles.filter { name in
             (try? registryFile(name, of: backup, in: gameDir)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         }
-        let folder = backup == "." ? gameDir : gameDir.appendingPathComponent(backup, isDirectory: true)
-        guard files.contains(where: { readable($0, in: folder) }) else { return nil }
+        if requireReadable {
+            let folder = backup == "." ? gameDir : gameDir.appendingPathComponent(backup, isDirectory: true)
+            guard files.contains(where: { readable($0, in: folder) }) else { return nil }
+        } else {
+            guard !files.isEmpty else { return nil }
+        }
         return StoredRegistry(hash: hash, backup: backup, files: files)
     }
 

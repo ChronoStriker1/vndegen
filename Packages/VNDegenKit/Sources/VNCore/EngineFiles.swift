@@ -201,19 +201,13 @@ nonisolated enum EngineFiles {
                 let url = directory.appendingPathComponent(stored)
                 guard let item = attributes(url.path) else { all = false; continue }
                 if item.type == .typeDirectory {
-                    if list.folders.contains(lower) {
+                    let inner: (found: [EngineFile], all: Bool) = list.folders.contains(lower) ? ([], true)
+                        : list.reaches(folder: lower) ? visit(path) : ([], false)
+                    if inner.all {
                         let contents = folderContents(url, iCloud: iCloud)
                         found.append(EngineFile(path: base + path, size: contents.size, fileCount: contents.count, stored: base + prefix + stored, contents: contents.contents))
-                    } else if list.reaches(folder: lower) {
-                        let inner = visit(path)
-                        if inner.all {
-                            let contents = folderContents(url, iCloud: iCloud)
-                            found.append(EngineFile(path: base + path, size: contents.size, fileCount: contents.count, stored: base + prefix + stored, contents: contents.contents))
-                        } else {
-                            found += inner.found
-                            all = false
-                        }
                     } else {
+                        found += inner.found
                         all = false
                     }
                 } else if item.type == .typeRegular {

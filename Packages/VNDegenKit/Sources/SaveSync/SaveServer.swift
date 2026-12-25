@@ -235,33 +235,24 @@ enum OldSSHKey {
 #if !os(macOS)
 /// Save sync's generic passwords in the Keychain.
 private enum Keychain {
-    static func query(_ account: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: KeychainService.named("com.chronostriker1.vndegen.savesync"), kSecAttrAccount: account]
+    static func item(_ account: String) -> KeychainItem {
+        KeychainItem(service: KeychainService.named("com.chronostriker1.vndegen.savesync"), account: account,
+                     accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
     }
 
     static func read(account: String) throws -> Data? {
-        var lookup = query(account)
-        lookup[kSecReturnData] = true
-        lookup[kSecMatchLimit] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(lookup as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw SaveSyncError.keychain(status) }
-        return data
+        do { return try item(account).read() }
+        catch { throw SaveSyncError.keychain(error.status) }
     }
 
     static func add(_ data: Data, account: String) throws {
-        var item = query(account)
-        item[kSecValueData] = data
-        // Readable after the first unlock, so a backup can run while the screen is locked, and never copied to another device.
-        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw SaveSyncError.keychain(status) }
+        do { try item(account).add(data) }
+        catch { throw SaveSyncError.keychain(error.status) }
     }
 
     static func delete(account: String) throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw SaveSyncError.keychain(status) }
+        do { try item(account).delete() }
+        catch { throw SaveSyncError.keychain(error.status) }
     }
 }
 #endif

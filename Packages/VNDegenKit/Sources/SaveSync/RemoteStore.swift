@@ -25,7 +25,7 @@ struct RemoteStore: Sendable {
         try fm.createDirectory(at: mirror, withIntermediateDirectories: true)
         try await call("sync/sync", ["srcFs": root, "dstFs": mirror.path, "_filter": ["IncludeRule": ["/*/\(LudusaviStore.mappingFile)"]]])
         var folders: [String] = []
-        for folder in (try? fm.contentsOfDirectory(atPath: mirror.path)) ?? [] {
+        for folder in try fm.contentsOfDirectory(atPath: mirror.path) {
             if fm.fileExists(atPath: mirror.appendingPathComponent(folder).appendingPathComponent(LudusaviStore.mappingFile).path) {
                 folders.append(folder)
             } else {

@@ -60,6 +60,8 @@ public final class LibraryStore {
     public private(set) var folders: [LibraryFolder] = []
     /// Why each added folder the last scan couldn't reach is unavailable. Its games stay in `games`.
     public private(set) var folderProblems: [LibraryFolderID: String] = [:]
+    public private(set) var builtInFolderProblem: String?
+    public var readOnlyProblem: String? { libraryFile.loadProblem ?? foldersFile.loadProblem }
     private var records: [GameID: Game] = [:]
     @ObservationIgnored private var libraryFile: StoredList<Game>
     @ObservationIgnored private var foldersFile: StoredList<LibraryFolder>
@@ -123,7 +125,7 @@ public final class LibraryStore {
 
     /// Why the game can't be used, when its library folder is unavailable or was removed.
     public func unavailableReason(_ id: GameID) -> String? {
-        guard let folder = records[id]?.libraryFolder else { return nil }
+        guard let folder = records[id]?.libraryFolder else { return builtInFolderProblem }
         if let problem = folderProblems[folder] { return problem }
         return folders.contains { $0.id == folder } ? nil : "The library folder that held it was removed."
     }
@@ -286,24 +288,37 @@ public final class LibraryStore {
     private func scan() async {
         let recordsBefore = records, foldersBefore = folders
         let gamesRoot = paths.gamesRoot
-        let builtIn = await Task.detached {
-            try? FileManager.default.createDirectory(at: gamesRoot, withIntermediateDirectories: true)
-            return (try? FolderAccess.gameFolders(in: gamesRoot)) ?? []
+        let builtInResult: Result<[String], Error> = await Task.detached {
+            Result {
+                try FileManager.default.createDirectory(at: gamesRoot, withIntermediateDirectories: true)
+                return try FolderAccess.gameFolders(in: gamesRoot)
+            }
         }.value
+        let builtInListing: Listing
+        switch builtInResult {
+        case let .success(names):
+            builtInFolderProblem = nil
+            builtInListing = Listing(folder: nil, root: gamesRoot, names: names, available: true, label: "VNDegen")
+        case let .failure(error):
+            Logger(subsystem: "com.chronostriker1.vndegen", category: "library")
+                .error("built-in games folder unreadable: \(error.localizedDescription, privacy: .public)")
+            builtInFolderProblem = error.localizedDescription
+            let known = recordsBefore.values.filter { $0.libraryFolder == nil }.map { $0.folderName ?? $0.id.rawValue }.sorted()
+            builtInListing = Listing(folder: nil, root: gamesRoot, names: known, available: false, label: "VNDegen")
+        }
         let reserved = Set(removed.map(\.id))
         var early = records
         let lastSeen = folders.map { folder in
             Listing(folder: folder.id, root: root(of: folder.id) ?? folder.url, names: folder.lastSeen, available: false, label: folder.name)
         }
-        show(Self.place([Listing(folder: nil, root: gamesRoot, names: builtIn, available: true, label: "VNDegen")] + lastSeen,
-                        in: &early, reserved: reserved), known: recordsBefore)
+        show(Self.place([builtInListing] + lastSeen, in: &early, reserved: reserved), known: recordsBefore)
         var reached: [LibraryFolderID: FolderAccess.Reach] = [:]
         await withTaskGroup(of: (LibraryFolderID, FolderAccess.Reach).self) { group in
             for folder in folders { group.addTask { (folder.id, await self.reach(folder)) } }
             for await (id, reach) in group { reached[id] = reach }
         }
 
-        var listings = [Listing(folder: nil, root: gamesRoot, names: builtIn, available: true, label: "VNDegen")]
+        var listings = [builtInListing]
         for index in folders.indices {
             let folder = folders[index]
             guard let reach = reached[folder.id] else { continue }
@@ -534,6 +549,7 @@ struct StoredList<Element: Codable & Sendable & Identifiable & Equatable>: Senda
     let journal: URL?
     private var unreadable: [Data] = []
     private var writable = true
+    private(set) var loadProblem: String?
     private let pending = Pending()
     private let state = State()
 
@@ -584,7 +600,13 @@ struct StoredList<Element: Codable & Sendable & Identifiable & Equatable>: Senda
         do {
             data = try Data(contentsOf: url)
         } catch {
-            writable = !FileManager.default.fileExists(atPath: url.path)
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            writable = !exists
+            if exists {
+                Logger(subsystem: "com.chronostriker1.vndegen", category: "library")
+                    .error("\(url.lastPathComponent, privacy: .public) read failed, changes will not be saved: \(error.localizedDescription, privacy: .public)")
+                loadProblem = "Changes to \(url.lastPathComponent) will not be saved because it could not be read: \(error.localizedDescription)"
+            }
             return []
         }
         var elements: [Element] = []

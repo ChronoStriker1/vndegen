@@ -202,9 +202,11 @@ struct SettingsView: View {
     /// The built-in games folder, which can't be removed.
     private var builtInFolderRow: some View {
         let root = hub.library.paths.gamesRoot
+        let problem = hub.library.builtInFolderProblem
         return HStack(spacing: 12) {
             folderSummary(name: root.lastPathComponent, path: Self.displayPath(root),
-                          status: "Built in · \(gameCount(nil))")
+                          status: problem.map { "Unavailable. \($0) \(gameCount(nil)) still listed." } ?? "Built in · \(gameCount(nil))",
+                          unavailable: problem != nil)
             Spacer()
             Button(FileBrowser.openTitle) { nav.select(.openFolder) }
                 .buttonStyle(.borderless)

@@ -114,7 +114,7 @@ nonisolated struct KiriKiriMenuBarSettings: Codable, Equatable {
 
 extension KiriKiriPlugin {
     /// Whether the game's window menu bar reports visible, for games that change what they show on screen by it.
-    nonisolated public func variants(for game: Game, dataDirectory: URL) -> EngineVariants? {
+    nonisolated public func variants(for game: Game, folder: URL, dataDirectory: URL) -> EngineVariants? {
         let settings = KiriKiriMenuBarSettings.load(dataDirectory)
         return EngineVariants(
             title: "Window menu",

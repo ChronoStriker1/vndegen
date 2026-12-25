@@ -29,19 +29,7 @@ extension LudusaviStore {
     /// so a backup carries them forward byte for byte with their recorded hash rather than dropping them. Nil when it
     /// records none, when its files are missing, or when `latestRegistry` finds a readable one.
     static func unreadableRegistry(_ mapping: LudusaviMapping, in gameDir: URL) -> StoredRegistry? {
-        guard let full = mapping.backups.last else { return nil }
-        func present(_ hash: String?, in backup: String) -> StoredRegistry? {
-            guard let hash, !backup.hasSuffix(".zip") else { return nil }
-            let files = registryFiles.filter { name in
-                (try? registryFile(name, of: backup, in: gameDir)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
-            }
-            return files.isEmpty ? nil : StoredRegistry(hash: hash, backup: backup, files: files)
-        }
-        if let diff = full.children.last, let override = diff.registry {
-            if let found = present(override.hash, in: diff.name) { return found }
-            if override.hash == nil { return nil }
-        }
-        return present(full.registryHash, in: full.name)
+        latestRegistry(mapping, in: gameDir, requireReadable: false)
     }
 
     /// True when the latest backup records registry data, whether or not its files can be read, as `latestRegistry`
