@@ -22,14 +22,6 @@ typedef struct ImageCache {
 
 enum { CACHE_BUDGET = 320u << 20 };
 
-Image *an_image_new(int w, int h) {
-    Image *im = an_alloc(sizeof *im);
-    im->w = im->cw = w;
-    im->h = im->ch = h;
-    im->px = an_alloc(sizeof(u32) * (size_t)(w > 0 ? w : 1) * (size_t)(h > 0 ? h : 1));
-    return im;
-}
-
 void an_image_free(Image *im) {
     if (!im) return;
     free(im->px);
@@ -117,7 +109,7 @@ Image *an_image_load(AN *a, const char *name) {
     ImageCache *c = a->images;
     c->tick++;
     for (int i = 0; i < c->count; i++)
-        if (an_ieq(c->e[i].name, name)) {
+        if (!strcasecmp(c->e[i].name, name)) {
             c->e[i].used = c->tick;
             return c->e[i].im;
         }

@@ -386,7 +386,7 @@ static bool restore_slot(AN *a, const u8 *s) {
         get_name(l->idle, sizeof l->idle, s + OFF_LAYER_WAIT + LAYER_WAIT * i, LAYER_WAIT);
         if (!l->name[0]) continue;
         size_t n = strlen(l->name);
-        l->kind = n > 4 && an_ieq(l->name + n - 4, ".psb") ? LK_EMOTE : LK_IMAGE;
+        l->kind = n > 4 && !strcasecmp(l->name + n - 4, ".psb") ? LK_EMOTE : LK_IMAGE;
         l->alpha = l->fromAlpha = l->toAlpha = 255;
         i32 zoom = (i32)rd32(s + OFF_LAYER_ZOOM + 4 * i);
         l->scale = zoom > 0 ? zoom : 1000;
@@ -467,7 +467,7 @@ bool an_cg_unlocked(const AN *a, int id) {
 void an_cg_unlock(AN *a, const char *name) {
     if (!name || !*name) return;
     for (int i = 0; i < a->def.cgCount; i++)
-        if (an_ieq(a->def.cg[i], name)) {
+        if (!strcasecmp(a->def.cg[i], name)) {
             u8 *p = sys_flag(a, SYS_CG, i, SYS_CG_MAX);
             if (p) wr32(p, 1);
             return;
@@ -482,7 +482,7 @@ bool an_movie_unlocked(const AN *a, int id) {
 void an_movie_unlock(AN *a, const char *name) {
     if (!name || !*name) return;
     for (int i = 0; i < a->def.movieCount; i++)
-        if (an_ieq(a->def.movie[i], name)) {
+        if (!strcasecmp(a->def.movie[i], name)) {
             u8 *p = sys_flag(a, SYS_MOVIE, i, SYS_MOVIE_MAX);
             if (p) wr32(p, 1);
             return;

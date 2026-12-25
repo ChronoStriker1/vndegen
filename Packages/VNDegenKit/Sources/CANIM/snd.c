@@ -133,32 +133,23 @@ void an_snd_mix(AN *a, float *out, int frames) {
     for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
 }
 
+static u8 *pack_sound(AN *a, const char *name, size_t *size) {
+    char key[96];
+    snprintf(key, sizeof key, "%s.eog", name);
+    const PackEntry *e = an_pack_find(&a->voice, key);
+    if (!e) return NULL;
+    *size = e->size;
+    return an_pack_read(&a->voice, e);
+}
+
 static u8 *sound_data(AN *a, const char *name, bool fromVoice, size_t *size) {
-    u8 *d = NULL;
-    if (fromVoice) {
-        char key[96];
-        snprintf(key, sizeof key, "%s.eog", name);
-        const PackEntry *e = an_pack_find(&a->voice, key);
-        if (e) {
-            d = an_pack_read(&a->voice, e);
-            *size = e->size;
-        }
-    }
+    u8 *d = fromVoice ? pack_sound(a, name, size) : NULL;
     if (!d) {
         char *path = an_fmt("%s/bgm/%s.eog", a->dir, name);
         d = an_read_file(path, size);
         free(path);
     }
-    if (!d) {
-        const PackEntry *e = NULL;
-        char key[96];
-        snprintf(key, sizeof key, "%s.eog", name);
-        if (!fromVoice) e = an_pack_find(&a->voice, key);
-        if (e) {
-            d = an_pack_read(&a->voice, e);
-            *size = e->size;
-        }
-    }
+    if (!d && !fromVoice) d = pack_sound(a, name, size);
     return d;
 }
 
@@ -305,12 +296,10 @@ float an_channel_volume(AN *a, int channel, const char *name, int tag) {
     }
     if (channel >= CH_BGV0) {
         int k = char_index(a, name, tag);
-        if (a->mix) {
-            float talk = a->talkMute[k] ? 0 : master * (float)a->talkVolume[k] / 100.0f;
-            pthread_mutex_lock(&a->mix->lock);
-            a->mix->talk[channel] = talk;
-            pthread_mutex_unlock(&a->mix->lock);
-        }
+        float talk = a->talkMute[k] ? 0 : master * (float)a->talkVolume[k] / 100.0f;
+        pthread_mutex_lock(&a->mix->lock);
+        a->mix->talk[channel] = talk;
+        pthread_mutex_unlock(&a->mix->lock);
         return a->bgvMute[k] ? 0 : master * (float)a->bgvVolume[k] / 100.0f;
     }
     return a->mute[2] ? 0 : master * (float)a->volume[2] / 100.0f;

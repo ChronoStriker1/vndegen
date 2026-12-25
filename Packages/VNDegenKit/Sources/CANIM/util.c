@@ -137,6 +137,17 @@ static int utf8_put(char *o, u32 cp) {
 
 static bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
 
+size_t an_sjis_cut(const char *s, size_t max) {
+    size_t n = 0;
+    for (const u8 *p = (const u8 *)s; *p;) {
+        size_t len = sjis_lead(*p) && p[1] ? 2 : 1;
+        if (n + len > max) break;
+        n += len;
+        p += len;
+    }
+    return n;
+}
+
 char *an_sjis_to_utf8(const char *s) {
     size_t n = strlen(s);
     char *out = an_alloc(n * 3 + 1), *o = out;
@@ -210,12 +221,6 @@ int an_utf8_decode(const char *s, u32 *cp) {
     }
     *cp = 0xfffd;
     return 1;
-}
-
-bool an_ieq(const char *a, const char *b) {
-    for (; *a && *b; a++, b++)
-        if (tolower((u8)*a) != tolower((u8)*b)) return false;
-    return *a == *b;
 }
 
 u32 an_hash(const char *s) {

@@ -222,7 +222,7 @@ static Layer *layer(AN *a, const Arg *g) {
 
 static bool ends_with(const char *s, const char *tail) {
     size_t n = strlen(s), m = strlen(tail);
-    return n >= m && an_ieq(s + n - m, tail);
+    return n >= m && !strcasecmp(s + n - m, tail);
 }
 
 static void skip_case(AN *a) {
