@@ -650,6 +650,46 @@ static void test_equip_scroll(void) {
     sa_test_free(s);
 }
 
+static void test_key_ignored_when_backlog_open(void) {
+    SA *s = sa_test_new();
+    s->mode = MODE_STORY;
+    s->hover = -1;
+    s->vm.depth = 1;
+    s->vm.state = VM_WAIT_CHOICE;
+    s->vm.choiceCount = 2;
+    s->vm.choice[0].label = sa_strdup("First");
+    s->vm.choice[0].target = 10;
+    s->vm.choice[1].label = sa_strdup("Second");
+    s->vm.choice[1].target = 20;
+    char *line = "Hello";
+    sa_log_add(&s->log, "Speaker", "", &line, 1);
+
+    vnsystemaoi_wheel((VNSystemAoi *)s, 1);
+    assert(s->log.open);
+    vnsystemaoi_key((VNSystemAoi *)s, 0x0d, true);
+    vnsystemaoi_key((VNSystemAoi *)s, 0x20, true);
+    vnsystemaoi_key((VNSystemAoi *)s, 0x28, true);
+    assert(s->vm.state == VM_WAIT_CHOICE);
+    assert(s->vm.choiceCount == 2);
+    assert(s->hover == -1);
+    assert(!s->clicked);
+
+    s->log.open = false;
+    s->mode = MODE_OPTION;
+    vnsystemaoi_key((VNSystemAoi *)s, 0x0d, true);
+    assert(s->vm.state == VM_WAIT_CHOICE);
+    assert(s->vm.choiceCount == 2);
+
+    s->mode = MODE_STORY;
+    s->clicked = false;
+    vnsystemaoi_key((VNSystemAoi *)s, 0x0d, true);
+    assert(s->vm.state == VM_RUN);
+    assert(s->vm.choiceCount == 0);
+
+    sa_log_free(&s->log);
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -660,6 +700,7 @@ int main(int argc, char **argv) {
     test_speed_special_round_one_order();
     test_missing_battle_group_frees_backdrop();
     test_equip_scroll();
+    test_key_ignored_when_backlog_open();
     printf("satest: all passed\n");
     return 0;
 }

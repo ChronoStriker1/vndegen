@@ -1658,9 +1658,10 @@ void vnsystemaoi_key(VNSystemAoi *sa, int virtualKey, bool down) {
         sa_exp_key(s, virtualKey);
         return;
     }
+    if (s->log.open) return;
     if (virtualKey == 0x0d || virtualKey == 0x20) {
-        if (s->vm.state == VM_WAIT_CHOICE && s->hover < 0) s->hover = 0;
-        if (s->vm.state == VM_WAIT_CHOICE) {
+        if (s->mode == MODE_STORY && s->vm.state == VM_WAIT_CHOICE) {
+            if (s->hover < 0) s->hover = 0;
             int c = s->hover;
             clear_text(s);
             s->name[0] = 0;
@@ -1672,7 +1673,7 @@ void vnsystemaoi_key(VNSystemAoi *sa, int virtualKey, bool down) {
             s->mouseX = s->mouseY = -1;
         }
     } else if (virtualKey == 0x26 || virtualKey == 0x28) {
-        if (s->vm.state == VM_WAIT_CHOICE && s->vm.choiceCount) {
+        if (s->mode == MODE_STORY && s->vm.state == VM_WAIT_CHOICE && s->vm.choiceCount) {
             int n = s->vm.choiceCount;
             s->hover = ((s->hover < 0 ? 0 : s->hover) + (virtualKey == 0x28 ? 1 : n - 1)) % n;
             s->dirty = true;
