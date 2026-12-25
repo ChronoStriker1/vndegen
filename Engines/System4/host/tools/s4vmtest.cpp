@@ -185,12 +185,70 @@ void delegateArrayRealloc() {
     check(vm.page(vm.globalPage)->v[1] == 77, "globals remain intact after delegate array free");
 }
 
+void arrayCopyDelegatesAndSubArrays() {
+    Ain ain;
+    ain.globals.push_back({"dgSrc", {67, -1, 1}});
+    ain.globals.push_back({"dgDst", {67, -1, 1}});
+    ain.globals.push_back({"mSrc", {T_ARRAY_INT, -1, 2}});
+    ain.globals.push_back({"mDst", {T_ARRAY_INT, -1, 2}});
+    ain.globals.push_back({"afterDgCount", {T_INT, -1, 0}});
+    ain.globals.push_back({"afterMatVal", {T_INT, -1, 0}});
+    ain.functions.resize(2);
+    Code c;
+    ain.functions[1].name = "main";
+    ain.functions[1].address = c.func(1);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {1}); c.op(OP_A_ALLOC);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {1}); c.op(OP_A_ALLOC);
+    c.op(OP_SH_GLOBALREF, {0}); c.op(OP_PUSH, {0}); c.op(OP_REF);
+    c.op(OP_PUSH, {-1}); c.op(OP_PUSH, {1}); c.op(OP_DG_ADD);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {0});
+    c.op(OP_SH_GLOBALREF, {0}); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {1});
+    c.op(OP_A_COPY); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {0}); c.op(OP_A_FREE);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {4});
+    c.op(OP_SH_GLOBALREF, {1}); c.op(OP_PUSH, {0}); c.op(OP_REF); c.op(OP_DG_NUMOF);
+    c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {1}); c.op(OP_A_FREE);
+
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {2}); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {2}); c.op(OP_PUSH, {2}); c.op(OP_A_ALLOC);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {3}); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {2}); c.op(OP_PUSH, {2}); c.op(OP_A_ALLOC);
+    c.op(OP_SH_GLOBALREF, {2}); c.op(OP_PUSH, {0}); c.op(OP_REF); c.op(OP_PUSH, {1}); c.op(OP_PUSH, {42}); c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {3}); c.op(OP_PUSH, {0});
+    c.op(OP_SH_GLOBALREF, {2}); c.op(OP_PUSH, {0}); c.op(OP_PUSH, {1});
+    c.op(OP_A_COPY); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {2}); c.op(OP_A_FREE);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {5});
+    c.op(OP_SH_GLOBALREF, {3}); c.op(OP_PUSH, {0}); c.op(OP_REF); c.op(OP_PUSH, {1}); c.op(OP_REF);
+    c.op(OP_ASSIGN); c.op(OP_POP);
+    c.op(OP_PUSHGLOBALPAGE); c.op(OP_PUSH, {3}); c.op(OP_A_FREE);
+    c.op(OP_RETURN);
+    c.op(OP_ENDFUNC, {1});
+    ain.code = c.b;
+    ain.mainFunction = 1;
+
+    VM vm(std::move(ain));
+    vm.start();
+    try {
+        vm.call(1, {});
+    } catch (const VMExit &e) {
+        check(false, "A_COPY delegate/sub-array threw: " + e.reason);
+        return;
+    }
+    Page *g = vm.page(vm.globalPage);
+    check(g->v[4] == 1, "copied delegate survives freeing source array, got " + std::to_string(g->v[4]));
+    check(g->v[5] == 42, "copied sub-array survives freeing source array, got " + std::to_string(g->v[5]));
+    size_t live = 0;
+    for (const Slot &s : vm.heap) live += s.inUse;
+    check(live == 5, "no leaked slots after A_COPY and A_FREE: " + std::to_string(live) + " live, want 5");
+}
+
 }  // namespace
 
 int main() {
     arrayByValue();
     implementedOpcodes();
     delegateArrayRealloc();
+    arrayCopyDelegatesAndSubArrays();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
