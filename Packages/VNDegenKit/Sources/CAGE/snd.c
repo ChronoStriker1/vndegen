@@ -20,19 +20,13 @@
 
 #include "vnvideo.h"
 
-typedef struct Voice {
-    u8 *data;
-    size_t size;
-    drwav wav;
-    bool isWav;
-    stb_vorbis *ogg;
-    int channels, rate;
-    double step, pos;
-    int16_t cur[2], next[2];
-    bool primed, loop, done, playing, muted;
-    int16_t buf[4096];
-    int bufLen, bufPos;
-} Voice;
+#define VNVOICE_HAS_DRWAV
+#define VNVOICE_HAS_OGG
+#define VNVOICE_WANT_INIT_MEMORY
+#define VNVOICE_EXTRA_FIELDS \
+    size_t size;             \
+    bool playing, muted;
+#include "../../../../Engines/Shared/vnvoice.h"
 
 struct Mixer {
     int rate;
@@ -52,17 +46,9 @@ Mixer *mixer_new(int rate) {
     return m;
 }
 
-static void voice_free(Voice *v) {
-    if (!v) return;
-    if (v->isWav) drwav_uninit(&v->wav);
-    if (v->ogg) stb_vorbis_close(v->ogg);
-    free(v->data);
-    free(v);
-}
-
 void mixer_free(Mixer *m) {
     if (!m) return;
-    for (int i = 0; i < AG_CHANNELS; i++) voice_free(m->v[i]);
+    for (int i = 0; i < AG_CHANNELS; i++) vnvoice_free_one(m->v[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
 }
@@ -76,63 +62,13 @@ static void voice_rewind(Voice *v) {
     v->pos = 0;
 }
 
-static bool refill(Voice *v) {
-    v->bufPos = 0;
-    v->bufLen = 0;
-    for (int attempt = 0; attempt < 2; attempt++) {
-        if (v->isWav) {
-            int16_t tmp[4096];
-            int ch = v->channels > 0 ? v->channels : 1;
-            drwav_uint64 want = (drwav_uint64)(4096 / ch);
-            if (want > 2048) want = 2048;
-            drwav_uint64 got = drwav_read_pcm_frames_s16(&v->wav, want, tmp);
-            for (drwav_uint64 i = 0; i < got; i++) {
-                v->buf[i * 2] = tmp[i * (drwav_uint64)ch];
-                v->buf[i * 2 + 1] = ch > 1 ? tmp[i * (drwav_uint64)ch + 1] : tmp[i * (drwav_uint64)ch];
-            }
-            v->bufLen = (int)got;
-        } else if (v->ogg) v->bufLen = stb_vorbis_get_samples_short_interleaved(v->ogg, 2, v->buf, 4096);
-        if (v->bufLen > 0) return true;
-        if (!v->loop) return false;
-        if (v->isWav) drwav_seek_to_pcm_frame(&v->wav, 0);
-        else if (v->ogg) stb_vorbis_seek_start(v->ogg);
-    }
-    return false;
-}
-
-static bool read_frame(Voice *v, int16_t out[2]) {
-    if (v->bufPos >= v->bufLen && !refill(v)) return false;
-    out[0] = v->buf[v->bufPos * 2];
-    out[1] = v->buf[v->bufPos * 2 + 1];
-    v->bufPos++;
-    return true;
-}
-
 void mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     memset(out, 0, sizeof(float) * (size_t)frames * 2);
     if (!m || paused) return;
     pthread_mutex_lock(&m->lock);
     for (int c = 0; c < AG_CHANNELS; c++) {
         Voice *v = m->v[c];
-        if (!v || !v->playing || v->done) continue;
-        if (!v->primed) {
-            if (!read_frame(v, v->cur) || !read_frame(v, v->next)) { v->done = true; continue; }
-            v->primed = true;
-        }
-        float g = v->muted ? 0 : m->gain[c] / 32768.0f;
-        for (int i = 0; i < frames; i++) {
-            float f = (float)v->pos;
-            out[i * 2] += ((float)v->cur[0] + ((float)v->next[0] - (float)v->cur[0]) * f) * g;
-            out[i * 2 + 1] += ((float)v->cur[1] + ((float)v->next[1] - (float)v->cur[1]) * f) * g;
-            v->pos += v->step;
-            while (v->pos >= 1.0) {
-                v->pos -= 1.0;
-                v->cur[0] = v->next[0];
-                v->cur[1] = v->next[1];
-                if (!read_frame(v, v->next)) { v->done = true; break; }
-            }
-            if (v->done) break;
-        }
+        if (v && v->playing) vnvoice_mix(v, v->muted ? 0 : m->gain[c], out, frames);
     }
     for (int mv = 0; mv < 8; mv++) {
         vnvideo *video = m->movie[mv];
@@ -163,26 +99,19 @@ void mixer_mix(Mixer *m, float *out, int frames, bool paused) {
         }
     }
     pthread_mutex_unlock(&m->lock);
-    for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
+    vnvoice_clamp(out, frames);
 }
 
 static Voice *voice_memory(u8 *data, size_t size) {
     Voice *v = ag_alloc(sizeof *v);
     v->data = data;
     v->size = size;
-    if (size >= 4 && !memcmp(data, "OggS", 4)) {
-        int err = 0;
-        v->ogg = stb_vorbis_open_memory(data, (int)size, &err, NULL);
-        if (!v->ogg) { v->data = NULL; voice_free(v); return NULL; }
-        stb_vorbis_info info = stb_vorbis_get_info(v->ogg);
-        v->channels = 2;
-        v->rate = (int)info.sample_rate;
-        return v;
+    if (!vnvoice_init_memory(v, data, size)) {
+        v->data = NULL;
+        vnvoice_free_one(v);
+        return NULL;
     }
-    if (!drwav_init_memory(&v->wav, data, size, NULL)) { v->data = NULL; voice_free(v); return NULL; }
-    v->isWav = true;
-    v->channels = v->wav.channels;
-    v->rate = (int)v->wav.sampleRate;
+    v->gain = v->target = 1;
     return v;
 }
 
@@ -237,13 +166,13 @@ void snd_movie(AG *g, void *video, bool add) {
 
 static void set_voice(AG *g, int ch, Voice *v) {
     Mixer *m = g->snd.mixer;
-    if (!m || ch < 0 || ch >= AG_CHANNELS) { voice_free(v); return; }
+    if (!m || ch < 0 || ch >= AG_CHANNELS) { vnvoice_free_one(v); return; }
     if (v) v->step = (double)v->rate / (double)m->rate;
     pthread_mutex_lock(&m->lock);
     Voice *old = m->v[ch];
     m->v[ch] = v;
     pthread_mutex_unlock(&m->lock);
-    voice_free(old);
+    vnvoice_free_one(old);
 }
 
 static void start(AG *g, int ch, bool loop) {
