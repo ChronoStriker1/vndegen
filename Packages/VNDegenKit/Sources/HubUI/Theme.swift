@@ -2,13 +2,13 @@ import SwiftUI
 import ControllerUI
 
 enum Theme {
-    static let background = Color(red: 0.035, green: 0.035, blue: 0.06)
-    static let surface = Color.white.opacity(0.07)
-    static let stroke = Color.white.opacity(0.12)
-    static let accent = Color(red: 1.0, green: 0.25, blue: 0.5)
-    static let secondaryText = Color.white.opacity(0.64)
-    static let tertiaryText = Color.white.opacity(0.42)
-    static let focusAnimation = Animation.spring(response: 0.28, dampingFraction: 0.78)
+    static let background = HubPalette.background
+    static let surface = HubPalette.surface
+    static let stroke = HubPalette.stroke
+    static let accent = HubPalette.accent
+    static let secondaryText = HubPalette.secondaryText
+    static let tertiaryText = HubPalette.tertiaryText
+    static let focusAnimation = HubPalette.focusAnimation
     static let heroAnimation = Animation.easeInOut(duration: 0.45)
 }
 

@@ -1,3 +1,4 @@
+import ControllerUI
 import SwiftUI
 import VNCore
 
@@ -13,36 +14,6 @@ struct HubButton<Label: View>: View {
             .buttonStyle(HubButtonStyle(kind: kind, focused: nav.isFocused(target)))
             .onHover { if $0 { nav.hover(target) } }
             .id(target)
-    }
-}
-
-struct HubButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, icon, destructive }
-    let kind: Kind
-    let focused: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        // Circular, not the default continuous style: issue 10's lines show at a capsule's ends on real devices.
-        let shape = kind == .icon ? AnyShape(Circle()) : AnyShape(Capsule(style: .circular))
-        configuration.label
-            .font(.system(size: kind == .primary ? 17 : 15, weight: .bold))
-            .foregroundStyle(kind == .primary || kind == .destructive ? .white : (focused ? .black : .white))
-            .padding(.horizontal, kind == .icon ? 0 : (kind == .primary ? 28 : 18))
-            .frame(minWidth: kind == .icon ? 44 : nil, minHeight: kind == .primary ? 52 : 44)
-            .background {
-                switch kind {
-                case .primary: shape.fill(Theme.accent.gradient)
-                case .destructive: shape.fill(Color.red.opacity(focused ? 1 : 0.8))
-                case .secondary, .icon:
-                    if focused { shape.fill(.white) } else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.white.opacity(0.06))) }
-                }
-            }
-            .overlay { shape.stroke(focused ? .white : Theme.stroke, lineWidth: focused ? (kind == .primary || kind == .destructive ? 3 : 0) : 1) }
-            .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
-            .shadow(color: focused ? Theme.accent.opacity(kind == .primary ? 0.7 : 0.35) : .clear, radius: 16)
-            .animation(Theme.focusAnimation, value: focused)
-            .animation(Theme.focusAnimation, value: configuration.isPressed)
     }
 }
 
