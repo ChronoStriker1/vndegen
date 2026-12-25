@@ -94,4 +94,75 @@ public struct FolderProbe: Sendable {
         defer { try? handle.close() }
         return try? handle.read(upToCount: limit)
     }
+
+    public func contains(_ relative: String, in folder: String) -> Bool {
+        contains(folder.isEmpty ? relative : "\(folder)/\(relative)")
+    }
+
+    public func findRoot(
+        marker: String,
+        maxDepth: Int = 1,
+        where matches: (_ folder: String, _ entry: String) -> Bool = { _, _ in true }
+    ) -> FolderMatch? {
+        let markerParts = marker.lowercased().split(separator: "/").map(String.init)
+        var best: FolderMatch?
+        for entry in entries.sorted() {
+            let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            let depth = parts.count - markerParts.count
+            guard depth >= 0, depth <= maxDepth else { continue }
+            guard parts.suffix(markerParts.count).map({ $0.lowercased() }) == markerParts else { continue }
+            if let current = best, depth >= current.depth { continue }
+            let folder = parts.dropLast(markerParts.count).joined(separator: "/")
+            guard matches(folder, entry) else { continue }
+            best = FolderMatch(root: folder, evidence: entry)
+        }
+        return best
+    }
+
+    public func findRoot(
+        suffix: String,
+        maxDepth: Int = 1,
+        where matches: (_ folder: String, _ entry: String, _ base: String) -> Bool
+    ) -> FolderMatch? {
+        let lowered = suffix.lowercased()
+        var best: FolderMatch?
+        for entry in entries.sorted() {
+            let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            let depth = parts.count - 1
+            guard depth >= 0, depth <= maxDepth, let file = parts.last,
+                  file.lowercased().hasSuffix(lowered), file.count > lowered.count else { continue }
+            if let current = best, depth >= current.depth { continue }
+            let folder = parts.dropLast().joined(separator: "/")
+            let base = String(file.dropLast(lowered.count))
+            guard matches(folder, entry, base) else { continue }
+            best = FolderMatch(root: folder, evidence: entry)
+        }
+        return best
+    }
+}
+
+public struct FolderMatch: Equatable, Sendable {
+    public var root: String
+    public var evidence: String
+
+    public init(root: String, evidence: String) {
+        self.root = root
+        self.evidence = evidence
+    }
+
+    public var depth: Int { root.isEmpty ? 0 : root.split(separator: "/").count }
+
+    public func url(in folder: URL) -> URL {
+        root.isEmpty ? folder : folder.appendingPathComponent(root, isDirectory: true)
+    }
+}
+
+public protocol FolderLayout: Equatable, Sendable {
+    var match: FolderMatch { get }
+}
+
+extension FolderLayout {
+    public var root: String { match.root }
+    public var evidence: String { match.evidence }
+    public func url(in folder: URL) -> URL { match.url(in: folder) }
 }

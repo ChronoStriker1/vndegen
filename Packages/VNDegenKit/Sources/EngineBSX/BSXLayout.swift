@@ -1,35 +1,19 @@
-import Foundation
 import VNCore
 
-nonisolated struct BSXLayout: Equatable, Sendable {
-    var root: String
-    var evidence: String
+nonisolated struct BSXLayout: FolderLayout {
+    let match: FolderMatch
 
     init?(_ probe: FolderProbe) {
-        var best: BSXLayout?
-        for entry in probe.entries.sorted() {
-            let parts = entry.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count <= 2, parts.last?.lowercased() == "bsxx.dat" else { continue }
-            let folder = parts.dropLast().joined(separator: "/")
+        guard let match = probe.findRoot(marker: "bsxx.dat", where: { folder, _ in
+            guard probe.contains("bsxx.cfg", in: folder) else { return false }
             let prefix = folder.isEmpty ? "" : folder.lowercased() + "/"
-            let names = probe.entries.filter { $0.lowercased().hasPrefix(prefix) }.map { $0.lowercased().dropFirst(prefix.count) }
-            guard names.contains("bsxx.cfg"), names.contains(where: { $0.hasPrefix("graphics") && $0.hasSuffix(".bsa") && !$0.contains("/") })
-            else { continue }
-            if let current = best, parts.count - 1 >= current.depth { continue }
-            best = BSXLayout(root: folder, evidence: entry)
-        }
-        guard let best else { return nil }
-        self = best
-    }
-
-    private init(root: String, evidence: String) {
-        self.root = root
-        self.evidence = evidence
-    }
-
-    private var depth: Int { root.isEmpty ? 0 : root.split(separator: "/").count }
-
-    func url(in folder: URL) -> URL {
-        root.isEmpty ? folder : folder.appendingPathComponent(root, isDirectory: true)
+            return probe.entries.contains {
+                let lowered = $0.lowercased()
+                guard lowered.hasPrefix(prefix) else { return false }
+                let name = lowered.dropFirst(prefix.count)
+                return name.hasPrefix("graphics") && name.hasSuffix(".bsa") && !name.contains("/")
+            }
+        }) else { return nil }
+        self.match = match
     }
 }
