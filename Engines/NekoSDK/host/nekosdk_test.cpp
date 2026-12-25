@@ -535,6 +535,18 @@ void testFunbagFantasy1BackVoiceSwitchMutesBackVoice() {
     vnneko_stop(e);
 }
 
+void testCorruptWavChunkSizeDoesNotHang() {
+    neko::Audio audio;
+    for (uint32_t badSize : {0xFFFFFFF8u, 0xFFFFFFF7u}) {
+        auto wav = std::make_shared<std::vector<uint8_t>>();
+        const char hdr[] = "RIFF\x24\x00\x00\x00WAVELIST";
+        wav->insert(wav->end(), hdr, hdr + 16);
+        put32(*wav, badSize);
+        wav->resize(32, 0);
+        assert(audio.open(wav) == 0);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -543,6 +555,7 @@ int main() {
     testReplayDuringGoodTimingDoesNotPlayExtensionScripts();
     testSoundVolumeAndPanSavedAndRoundTripped();
     testFunbagFantasy1BackVoiceSwitchMutesBackVoice();
+    testCorruptWavChunkSizeDoesNotHang();
     std::printf("nekosdk_test passed\n");
     return 0;
 }
