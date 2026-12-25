@@ -13,6 +13,7 @@ nonisolated struct YuRISInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var hostScrolled = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -64,6 +65,14 @@ nonisolated struct YuRISInputRouter {
         case .dash: press(.key(0x11), pressed)
         case .hub: []
         }
+    }
+
+    mutating func hostScroll(_ notches: Double) -> [YuRISInput] {
+        hostScrolled += notches
+        let whole = Int(hostScrolled)
+        guard whole != 0 else { return [] }
+        hostScrolled -= Double(whole)
+        return [.wheel(whole)]
     }
 
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [YuRISInput] {

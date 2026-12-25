@@ -14,4 +14,24 @@ import Testing
         #expect(router.hostKey(hidUsage: 75, pressed: true) == [.key(0x21, down: true)])
         #expect(router.hostKey(hidUsage: 75, pressed: false) == [.key(0x21, down: false)])
     }
+
+    @Test func fractionalTrackpadScrollAccumulatesToWholeNotches() {
+        var router = YuRISInputRouter()
+        var total = 0
+        for _ in 0..<10 {
+            for event in router.hostScroll(0.4) {
+                if case let .wheel(n) = event { total += n }
+            }
+        }
+        #expect(total == 4)
+
+        var downTotal = 0
+        for _ in 0..<10 {
+            for event in router.hostScroll(-0.4) {
+                if case let .wheel(n) = event { downTotal += n }
+            }
+        }
+        #expect(downTotal == -4)
+        #expect(router.hostScroll(1.0) == [.wheel(1)])
+    }
 }
