@@ -43,7 +43,11 @@ std::string normalizePath(std::string path) {
 
 GameFiles::GameFiles(fs::path root) : root_(std::move(root)) {
     data_ = findCaseless(root_, "Data").value_or(root_ / "Data");
-    if (auto whole = findCaseless(root_, "Data.wolf")) whole_ = Archive::open(whole->string());
+    if (auto whole = findCaseless(root_, "Data.wolf")) {
+        std::string error;
+        whole_ = Archive::open(whole->string(), &error);
+        if (!whole_) wholeError_ = "cannot read " + whole->filename().string() + ": " + error;
+    }
 }
 
 // The path as it is on disk, matched without regard to case as Windows matches it (casepath, shared by the engines).
@@ -107,6 +111,7 @@ std::string GameFiles::missingReason(const std::string &raw) const {
         archiveFor(path.substr(0, slash));
         if (auto it = archiveErrors_.find(upperAscii(path.substr(0, slash))); it != archiveErrors_.end()) return it->second;
     }
+    if (!wholeError_.empty()) return wholeError_;
     return "missing " + raw;
 }
 
