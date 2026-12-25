@@ -185,7 +185,7 @@ static bool parse_wav(Voice *v) {
             v->pcmChannels = rd16(d + p + 10);
             v->rate = (int)rd32(d + p + 12);
             v->pcmBits = rd16(d + p + 22);
-            fmt = v->pcmChannels >= 1 && v->pcmChannels <= 2 && (v->pcmBits == 8 || v->pcmBits == 16);
+            fmt = v->pcmChannels >= 1 && v->pcmChannels <= 2 && (v->pcmBits == 8 || v->pcmBits == 16) && v->rate > 0;
         } else if (!memcmp(d + p, "data", 4) && fmt) {
             size_t avail = n - (p + 8);
             if (len > avail) len = (u32)avail;
@@ -213,7 +213,7 @@ static Voice *open_voice(PJ *p, int ch, const char *name, bool loop) {
         v->ogg = stb_vorbis_open_memory(d, (int)n, &err, NULL);
         if (v->ogg) v->rate = (int)stb_vorbis_get_info(v->ogg).sample_rate;
     }
-    if (!v->ogg && !parse_wav(v)) {
+    if ((!v->ogg && !parse_wav(v)) || v->rate <= 0) {
         pj_log(p, "can't decode sound %s", name);
         voice_free(v);
         return NULL;

@@ -498,6 +498,45 @@ static void test_intro_retires_off_audio_thread(void) {
     remove_tree(dir);
 }
 
+static void test_wav_zero_rate_rejected(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-wav-zero");
+    u8 scenario[0x20 + 4];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    scenario[0x20] = 1;
+    scenario[0x23] = 0x01;
+    u8 text[16];
+    make_minimal_text(text);
+    size_t wavSize = 0;
+    u8 *wav = make_wav(64, 0, 10000, &wavSize);
+    Entry entries[] = {
+        {"scenario.dat", scenario, sizeof scenario},
+        {"textdata.bin", text, sizeof text},
+        {"zero.wav", wav, wavSize},
+    };
+    char arc[128], saveDir[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    write_pac(arc, entries, 3);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.audioRate = 44100;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 1;
+    char err[256] = {0};
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *pj = (PJ *)v;
+    pj_play(pj, CH_SE, 0, "zero.wav", false);
+    assert(!pj_playing(pj, CH_SE, 0));
+    vnpjadv_close(v);
+    free(wav);
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
     test_image_cache_evicts_full_slots();
@@ -505,5 +544,6 @@ int main(void) {
     test_pause_release_outside_button_silent();
     test_save_roundtrip_and_unreadable_backup();
     test_intro_retires_off_audio_thread();
+    test_wav_zero_rate_rejected();
     return 0;
 }
