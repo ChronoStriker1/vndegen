@@ -352,9 +352,10 @@ static void track_add(EX *e, int id, char *spec) {
             loopAt = t->count;
             i++;
         } else if (tok[i] == 6 && i + 1 < nt) {
-            int reps = tok[i + 1], body = t->count - (loopAt < 0 ? 0 : loopAt);
+            int start = loopAt < 0 ? 0 : loopAt;
+            int reps = tok[i + 1], body = t->count - start;
             for (int r = 0; r < reps && body > 0; r++)
-                for (int k = 0; k < body && t->count < EX_STEPS; k++) t->steps[t->count++] = t->steps[loopAt + k];
+                for (int k = 0; k < body && t->count < EX_STEPS; k++) t->steps[t->count++] = t->steps[start + k];
             loopAt = -1;
             i += 2;
         } else i++;

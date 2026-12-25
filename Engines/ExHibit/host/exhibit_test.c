@@ -482,6 +482,16 @@ static void test_entry23(void) {
     free_ex(e);
 }
 
+static void test_entry24(void) {
+    EX *e = make_ex();
+    char b1[] = "1,7,0,255,0,0,10,10,0,0,16";
+    gfx_billboard(e, b1);
+    char t1[] = "0,-1,7,0.0.0.3.50.10.20.0.6.1";
+    gfx_move(e, t1);
+    check(e->tracks[0].count == 2 && e->tracks[0].steps[1].ms == 50 && e->tracks[0].steps[1].dx == 10 && e->tracks[0].steps[1].dy == 20, "entry24 loop end without start repeats from step 0");
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -492,6 +502,7 @@ int main(void) {
     test_entry10();
     test_entry22();
     test_entry23();
+    test_entry24();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
