@@ -602,6 +602,23 @@ static void test_shake_zero_duration_clears_offset(void) {
     close_game(&g, true);
 }
 
+static void test_slot_truncated_no_leak(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 2, 16);
+    int procs = 0;
+    bool drop = false;
+    Buf script = slot_script_write(n, &procs, &drop);
+    assert(procs == 1 && script.len > 200);
+    assert(slot_script_read(n, script.data, 128, false) == false);
+    buf_free(&script);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -620,6 +637,7 @@ static const TestCase tests[] = {
     {"system_script_sound", test_system_script_sound},
     {"icon_pattern_format", test_icon_pattern_format},
     {"shake_zero_duration_clears_offset", test_shake_zero_duration_clears_offset},
+    {"slot_truncated_no_leak", test_slot_truncated_no_leak},
 };
 
 int main(int argc, char **argv) {

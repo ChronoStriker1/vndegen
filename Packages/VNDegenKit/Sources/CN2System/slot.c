@@ -377,6 +377,7 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
             textBefore += len;
         }
         if (!ok || o + 28 > size) {
+            for (int k = 0; k < P->p.fileCount; k++) free(texts[k]);
             ok = false;
             break;
         }
