@@ -348,8 +348,9 @@ static void test_config(void) {
     size_t sz = 0;
     u8 *raw = sg_read_file(path, &sz);
     SaveData s;
-    CHECK(raw && save_parse(&s, raw, sz));
-    if (raw && save_parse(&s, raw, sz)) {
+    bool parsed = raw && save_parse(&s, raw, sz);
+    CHECK(parsed);
+    if (parsed) {
         CHECK(rd_le32(s.config + 2) == 40);
         CHECK(rd_le32(s.config + 6) == 70);
         CHECK(rd_le32(s.config + 10) == 0);
@@ -399,10 +400,70 @@ static void test_config(void) {
     free_bare_menu(g);
 }
 
+static void test_face_cache(void) {
+    SG *g = bare_menu_game();
+    char tmp[] = "/tmp/sgtestBface.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char *pngPath = sg_fmt("%s/one.png", tmp);
+    u32 red = 0xff0000ffu;
+    CHECK(png_write(pngPath, &red, 1, 1) != 0);
+    size_t pngSize = 0;
+    u8 *pngData = sg_read_file(pngPath, &pngSize);
+    remove(pngPath);
+    free(pngPath);
+    rmdir(tmp);
+    FILE *pf = tmpfile();
+    u8 hdr[30] = {0};
+    fwrite(hdr, 1, sizeof hdr, pf);
+    fwrite(pngData, 1, pngSize, pf);
+    fflush(pf);
+    free(pngData);
+    g->data.pack.f = pf;
+    g->data.pack.count = 9;
+    g->data.pack.entries = sg_alloc(sizeof(PackEntry) * 9);
+    g->res.count = 10;
+    g->res.items = sg_alloc(sizeof(Res) * 10);
+    for (int i = 0; i < 10; i++) {
+        g->res.items[i].id.b[0] = (u8)(100 + i);
+        g->res.items[i].kind = RES_FACE;
+        g->res.items[i].name = sg_fmt("f%d", i);
+        g->res.items[i].path = sg_fmt("f%d", i);
+        if (i < 9)
+            g->data.pack.entries[i] =
+                (PackEntry){.key = sg_fmt("f%d/f%d_normal.png", i, i), .offset = 0, .csize = (u32)pngSize, .usize = (u32)pngSize, .method = 0};
+    }
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DDDOO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "status") == 0);
+    for (int i = 0; i < 9; i++) {
+        g->b.tables.heroes[0].face = g->res.items[i].id;
+        memset(g->fb, 0, sizeof(u32) * (size_t)g->w * (size_t)g->h);
+        vnsmilegame_frame((VNSmileGame *)g, 16);
+    }
+    CHECK(g->fb[10 * g->w + 14] == red);
+    g->log = tmpfile();
+    g->b.tables.heroes[0].face = g->res.items[9].id;
+    for (int i = 0; i < 5; i++) vnsmilegame_frame((VNSmileGame *)g, 16);
+    fflush(g->log);
+    rewind(g->log);
+    char line[256];
+    int missing = 0;
+    while (fgets(line, sizeof line, g->log))
+        if (strstr(line, "menu: image missing")) missing++;
+    CHECK(missing == 1);
+    fclose(g->log);
+    g->log = NULL;
+    res_free(&g->res);
+    pack_close(&g->data.pack);
+    free_bare_menu(g);
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "shots") == 0) return shots(argv[2], argv[3], argv[4]);
     test_self_skill();
     test_config();
+    test_face_cache();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette table checks skipped\n");

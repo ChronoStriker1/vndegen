@@ -65,6 +65,8 @@ struct Menu {
     char note[256];
     Image *faces[8];
     Guid faceIds[8];
+    u8 faceTried[8];
+    int faceNext;
     Image *equipIcons, *guide, *arrow, *arrowSelected, *pageIcons;
     bool sysLoaded;
 };
@@ -214,21 +216,27 @@ static char *map_name(SG *g, Guid id) {
 
 static Image *face_image(SG *g, Menu *m, Guid face) {
     if (guid_zero(face)) return NULL;
-    int free_slot = -1;
+    int slot = -1;
     for (int i = 0; i < 8; i++) {
-        if (m->faces[i] && guid_eq(m->faceIds[i], face)) return m->faces[i];
-        if (!m->faces[i] && free_slot < 0) free_slot = i;
+        if (m->faceTried[i] && guid_eq(m->faceIds[i], face)) return m->faces[i];
+        if (!m->faceTried[i] && slot < 0) slot = i;
     }
     const Res *r = res_find(&g->res, face);
-    if (!r || free_slot < 0) return NULL;
+    if (!r) return NULL;
+    if (slot < 0) {
+        slot = m->faceNext;
+        m->faceNext = (m->faceNext + 1) % 8;
+        img_free(m->faces[slot]);
+    }
     const char *base = strrchr(r->path, '/');
     const char *bs = strrchr(r->path, '\\');
     if (bs && (!base || bs > base)) base = bs;
     char *path = sg_fmt("%s/%s_normal.png", r->path, base ? base + 1 : r->path);
     Image *im = pack_image(g, path);
     free(path);
-    m->faces[free_slot] = im;
-    m->faceIds[free_slot] = face;
+    m->faces[slot] = im;
+    m->faceIds[slot] = face;
+    m->faceTried[slot] = 1;
     return im;
 }
 
