@@ -9,7 +9,7 @@ def as_object(b):
     offs = [o for _, o in tab]
     start = 4 + 8*n
     if any(o < start or o > len(b) for o in offs): return None
-    if sorted(offs) != sorted(offs, reverse=False) or len(set(f for f, _ in tab)) != n: return None
+    if len(set(f for f, _ in tab)) != n: return None
     s = sorted(offs)
     if s[0] != start: return None
     out = {}
@@ -119,7 +119,6 @@ def as_keyed_tags(b):
     return out if o == len(b) else None
 
 if __name__ == '__main__':
-    from bow import sections
     d = open(sys.argv[1], 'rb').read()
     root = as_object(d[8:])
     secs = [int(x) for x in sys.argv[2:]] or sorted(root)

@@ -39,8 +39,6 @@ final class ArtemisSession: EngineSession {
     private var clock = MillisecondClock()
     private var paused = false
     private var stopped = false
-    /// The last pointer position, in stage pixels, where a click lands.
-    private var pointer = CGPoint.zero
     /// The game's dialog while one is open, and what holds its view.
     private var prompt: ArtemisPrompt?
     private var promptHost: AnyObject?
@@ -261,9 +259,7 @@ final class ArtemisSession: EngineSession {
     }
 
     nonisolated static func browserURL(_ link: String?) -> URL? {
-        guard let link, let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host() != nil
-        else { return nil }
-        return url
+        link.flatMap { WebLinks.page($0) }
     }
 
     func askToOpen(_ url: URL) {
@@ -362,7 +358,7 @@ final class ArtemisSession: EngineSession {
         guard bounds.width > 0, bounds.height > 0, stage.width > 0, stage.height > 0 else { return }
         let scale = min(bounds.width / stage.width, bounds.height / stage.height)
         let left = (bounds.width - stage.width * scale) / 2, top = (bounds.height - stage.height * scale) / 2
-        pointer = CGPoint(x: (location.x * bounds.width - left) / scale, y: (location.y * bounds.height - top) / scale)
+        let pointer = CGPoint(x: (location.x * bounds.width - left) / scale, y: (location.y * bounds.height - top) / scale)
         core.api.runtime_feed_mouse!(runtime, Int32(pointer.x.rounded()), Int32(pointer.y.rounded()))
     }
 
