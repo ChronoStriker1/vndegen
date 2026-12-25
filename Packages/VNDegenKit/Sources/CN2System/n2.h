@@ -427,6 +427,7 @@ struct VNN2 {
     bool pendingReset;
     struct Backlog *backlog;
     Map conquest;        // "path|block" of every text block shown, for skip
+    bool conquestDirty;
     u32 varOrder;
     Obj sysRoot;         // objects of system scripts, apart from the game's
     Obj *curRoot;        // the object tree of the running thread
@@ -571,6 +572,8 @@ u8 *save_read_file(N2 *n, const char *path, size_t *size);
 void save_write_file(N2 *n, const char *path, const u8 *data, size_t size);
 bool conquest_read(N2 *n, const char *file, const char *scene);
 void conquest_mark(N2 *n, Script *s, TextBlock *b);
+void save_conquest(N2 *n);
+void load_conquest(N2 *n);
 Buf slot_script_write(N2 *n, int *procCount, bool *dropLastLog);
 bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText);
 u32 slot_proc_serial(int proc);

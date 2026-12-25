@@ -354,6 +354,109 @@ static void test_self_kill_process(void) {
     close_game(&g, true);
 }
 
+static void test_conquest_persist(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  CreateWindow(\"box\", 100, 20, 400, 760, 180, false);\n"
+                  "  SetAlias(\"box\", \"box\");\n"
+                  "  CreateColor(\"bg\", 10, 40, 60, 120, 80, \"RED\");\n"
+                  "  SetAlias(\"bg\", \"bg_alias\");\n"
+                  "  Fade(\"bg\", 0, 500, null, true);\n"
+                  "  Zoom(\"bg\", 0, 1500, 1200, null, true);\n"
+                  "  Rotate(\"bg\", 0, 0, 0, 45, null, true);\n"
+                  "  Request(\"bg\", Lock);\n"
+                  "  Request(\"bg\", Hideable);\n"
+                  "  Request(\"bg\", AddRender);\n"
+                  "  $flag_num = 42;\n"
+                  "  $flag_str = \"hello\";\n"
+                  "  #glob_num = 99;\n"
+                  "  SetBacklog(\"First line\", null);\n"
+                  "  SetBacklog(\"Second line\", null);\n"
+                  "  if ($read_now == 1) {\n"
+                  "    call_scene nss/ch1.nss->scene_a;\n"
+                  "  }\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    write_text(g.gameDir, "nss/ch1.nss",
+               "\nscene scene_a\n{\n"
+               "  <PRE @box>[text0010]\nHello one.\n</PRE>\n"
+               "  LoadText(\"\", \"@box\", \"text0010\", 700, 150, 0, 24);\n"
+               "  Request(\"@text0010\", Enter);\n"
+               "  <PRE @box>[text0020]\nHello two.\n</PRE>\n"
+               "  LoadText(\"\", \"@box\", \"text0020\", 700, 150, 0, 24);\n"
+               "  Request(\"@text0020\", Enter);\n"
+               "}\n");
+    write_text(g.gameDir, "nss/ch2.nss",
+               "\nscene scene_b\n{\n"
+               "  <PRE @box>[text0030]\nUnread.\n</PRE>\n"
+               "}\n");
+
+    VNN2 *n = open_game(&g, 44100);
+    Value one = v_num(1);
+    var_set(n, "$read_now", &one);
+    step_frames(n, 4, 16);
+    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(save_slot(n, 1));
+    close_game(&g, false);
+
+    n = open_game(&g, 44100);
+    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(load_slot(n, 1));
+    assert(v_tonum(var_get(n, "$flag_num")) == 42);
+    assert(strcmp(var_get(n, "$flag_str")->s->s, "hello") == 0);
+    assert(v_tonum(var_get(n, "#glob_num")) == 99);
+    Obj *bg1 = obj_find(n, "bg");
+    assert(bg1 != NULL);
+    assert(bg1->prio == 10 && bg1->x == 40 && bg1->y == 60 && bg1->w == 120 && bg1->h == 80);
+    assert(fabs(bg1->opacity - 498.0) <= 5.0);
+    assert(bg1->zoomX == 1500 && bg1->zoomY == 1200 && bg1->rotZ == 45);
+    assert(bg1->locked && bg1->hideable && bg1->blend == 1);
+    assert(bg1->alias && strcmp(bg1->alias, "bg_alias") == 0);
+    int logCount1 = backlog_count(n);
+    Buf logBuf1 = backlog_save(n, false);
+    int fp1 = n->main->fp;
+    int pc1 = n->main->frames[fp1 - 1].pc;
+    step_frames(n, 1, 16);
+    assert(save_slot(n, 2));
+    close_game(&g, false);
+
+    n = open_game(&g, 44100);
+    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch2.nss", NULL) == false);
+    assert(load_slot(n, 2));
+    assert(v_tonum(var_get(n, "$flag_num")) == 42);
+    assert(strcmp(var_get(n, "$flag_str")->s->s, "hello") == 0);
+    assert(v_tonum(var_get(n, "#glob_num")) == 99);
+    Obj *bg2 = obj_find(n, "bg");
+    assert(bg2 != NULL);
+    assert(bg2->prio == 10 && bg2->x == 40 && bg2->y == 60 && bg2->w == 120 && bg2->h == 80);
+    assert(fabs(bg2->opacity - 498.0) <= 5.0);
+    assert(bg2->zoomX == 1500 && bg2->zoomY == 1200 && bg2->rotZ == 45);
+    assert(bg2->locked && bg2->hideable && bg2->blend == 1);
+    assert(bg2->alias && strcmp(bg2->alias, "bg_alias") == 0);
+    assert(backlog_count(n) == logCount1);
+    Buf logBuf2 = backlog_save(n, false);
+    assert(logBuf1.len == logBuf2.len && memcmp(logBuf1.data, logBuf2.data, logBuf1.len) == 0);
+    assert(n->main->fp == fp1);
+    assert(n->main->frames[n->main->fp - 1].pc == pc1);
+    buf_free(&logBuf1);
+    buf_free(&logBuf2);
+
+    Script *ch2 = n2_load_script(n, "nss/ch2.nss");
+    assert(ch2 != NULL && ch2->blockCount == 1);
+    conquest_mark(n, ch2, &ch2->blocks[0]);
+    assert(conquest_read(n, "nss/ch2.nss", NULL) == true);
+    close_game(&g, false);
+
+    n = open_game(&g, 44100);
+    assert(conquest_read(n, "nss/ch1.nss", NULL) == true);
+    assert(conquest_read(n, "nss/ch2.nss", NULL) == true);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -367,6 +470,7 @@ static const TestCase tests[] = {
     {"transition_skip_hide", test_transition_skip_hide},
     {"move_centered", test_move_centered},
     {"self_kill_process", test_self_kill_process},
+    {"conquest_persist", test_conquest_persist},
 };
 
 int main(int argc, char **argv) {

@@ -319,6 +319,7 @@ static void img_free_v(void *p) { img_unref(p); }
 
 void vnn2_close(VNN2 *n) {
     if (!n) return;
+    if (n->conquestDirty && n->saveDir) save_conquest(n);
     Obj *roots[2] = {&n->root, &n->sysRoot};
     for (int i = 0; i < 2; i++) {
         while (roots[i]->childCount) obj_destroy(n, roots[i]->children[roots[i]->childCount - 1]);
