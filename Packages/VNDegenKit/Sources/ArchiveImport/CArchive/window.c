@@ -1,4 +1,4 @@
-#include "CArchive.h"
+#include "stream.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -7,20 +7,37 @@
 enum { WINDOW_BUFFER = 1 << 20 };
 
 struct window {
+    struct carchive_stream stream;
     FILE *file;
     int64_t start;
-    int64_t length;
-    int64_t position;
     unsigned char buffer[WINDOW_BUFFER];
 };
+
+int64_t carchive_seek(struct archive *a, void *client, int64_t offset, int whence) {
+    struct carchive_stream *s = client;
+    int64_t target = whence == SEEK_SET ? offset : whence == SEEK_CUR ? s->position + offset : s->length + offset;
+    if (target < 0) {
+        archive_set_error(a, EINVAL, "Seek before the start of the %s", s->kind);
+        return -1;
+    }
+    s->position = target > s->length ? s->length : target;
+    return s->position;
+}
+
+int64_t carchive_skip(struct archive *a, void *client, int64_t request) {
+    struct carchive_stream *s = client;
+    int64_t before = s->position;
+    if (carchive_seek(a, client, request, SEEK_CUR) < 0) return 0;
+    return s->position - before;
+}
 
 static ssize_t window_read(struct archive *a, void *client, const void **out) {
     struct window *w = client;
     *out = w->buffer;
-    int64_t left = w->length - w->position;
+    int64_t left = w->stream.length - w->stream.position;
     if (left <= 0) return 0;
     size_t count = left < WINDOW_BUFFER ? (size_t)left : WINDOW_BUFFER;
-    if (fseeko(w->file, (off_t)(w->start + w->position), SEEK_SET) != 0) {
+    if (fseeko(w->file, (off_t)(w->start + w->stream.position), SEEK_SET) != 0) {
         archive_set_error(a, EIO, "The file could not be read");
         return -1;
     }
@@ -29,26 +46,8 @@ static ssize_t window_read(struct archive *a, void *client, const void **out) {
         archive_set_error(a, EIO, "The file could not be read");
         return -1;
     }
-    w->position += (int64_t)got;
+    w->stream.position += (int64_t)got;
     return (ssize_t)got;
-}
-
-static int64_t window_seek(struct archive *a, void *client, int64_t offset, int whence) {
-    struct window *w = client;
-    int64_t target = whence == SEEK_SET ? offset : whence == SEEK_CUR ? w->position + offset : w->length + offset;
-    if (target < 0) {
-        archive_set_error(a, EINVAL, "Seek before the start of the archive");
-        return -1;
-    }
-    w->position = target > w->length ? w->length : target;
-    return w->position;
-}
-
-static int64_t window_skip(struct archive *a, void *client, int64_t request) {
-    struct window *w = client;
-    int64_t before = w->position;
-    if (window_seek(a, client, request, SEEK_CUR) < 0) return 0;
-    return w->position - before;
 }
 
 static int window_close(struct archive *a, void *client) {
@@ -77,10 +76,11 @@ int carchive_open_window(struct archive *a, const char *path, int64_t start) {
         return ARCHIVE_FATAL;
     }
     w->start = start;
-    w->length = size - start;
+    w->stream.length = size - start;
+    w->stream.kind = "archive";
     archive_read_set_read_callback(a, window_read);
-    archive_read_set_skip_callback(a, window_skip);
-    archive_read_set_seek_callback(a, window_seek);
+    archive_read_set_skip_callback(a, carchive_skip);
+    archive_read_set_seek_callback(a, carchive_seek);
     archive_read_set_close_callback(a, window_close);
     archive_read_set_callback_data(a, w);
     return archive_read_open1(a);

@@ -1,4 +1,4 @@
-#include "CArchive.h"
+#include "stream.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -8,19 +8,19 @@
 enum { USER_BYTES = 2048, BATCH = 32 };
 
 struct raw_sectors {
+    struct carchive_stream stream;
     FILE *file;
     int sector_size;
     int data_offset;
     int64_t sectors;
-    int64_t position;
     unsigned char buffer[USER_BYTES * BATCH];
     unsigned char *raw;
 };
 
 static ssize_t raw_read(struct archive *a, void *client, const void **out) {
     struct raw_sectors *r = client;
-    int64_t sector = r->position / USER_BYTES;
-    int64_t skip = r->position % USER_BYTES;
+    int64_t sector = r->stream.position / USER_BYTES;
+    int64_t skip = r->stream.position % USER_BYTES;
     if (sector >= r->sectors) {
         *out = r->buffer;
         return 0;
@@ -35,27 +35,8 @@ static ssize_t raw_read(struct archive *a, void *client, const void **out) {
         memcpy(r->buffer + i * USER_BYTES, r->raw + i * r->sector_size + r->data_offset, USER_BYTES);
     ssize_t size = (ssize_t)(count * USER_BYTES - skip);
     *out = r->buffer + skip;
-    r->position += size;
+    r->stream.position += size;
     return size;
-}
-
-static int64_t raw_seek(struct archive *a, void *client, int64_t offset, int whence) {
-    struct raw_sectors *r = client;
-    int64_t end = r->sectors * USER_BYTES;
-    int64_t target = whence == SEEK_SET ? offset : whence == SEEK_CUR ? r->position + offset : end + offset;
-    if (target < 0) {
-        archive_set_error(a, EINVAL, "Seek before the start of the disc image");
-        return -1;
-    }
-    r->position = target > end ? end : target;
-    return r->position;
-}
-
-static int64_t raw_skip(struct archive *a, void *client, int64_t request) {
-    struct raw_sectors *r = client;
-    int64_t before = r->position;
-    if (raw_seek(a, client, request, SEEK_CUR) < 0) return 0;
-    return r->position - before;
 }
 
 static int raw_close(struct archive *a, void *client) {
@@ -82,11 +63,13 @@ int carchive_open_raw_sectors(struct archive *a, const char *path, int sector_si
     }
     fseeko(r->file, 0, SEEK_END);
     r->sectors = ftello(r->file) / sector_size;
+    r->stream.length = r->sectors * USER_BYTES;
+    r->stream.kind = "disc image";
     r->sector_size = sector_size;
     r->data_offset = data_offset;
     archive_read_set_read_callback(a, raw_read);
-    archive_read_set_skip_callback(a, raw_skip);
-    archive_read_set_seek_callback(a, raw_seek);
+    archive_read_set_skip_callback(a, carchive_skip);
+    archive_read_set_seek_callback(a, carchive_seek);
     archive_read_set_close_callback(a, raw_close);
     archive_read_set_callback_data(a, r);
     return archive_read_open1(a);
