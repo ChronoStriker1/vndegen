@@ -1084,6 +1084,23 @@ static void test_extra_crafted_sam_vfs(void) {
     rm_tree(dir);
 }
 
+static void test_extra_wheel_ignores_view_page(void) {
+    SA *s = sa_test_new();
+    table_init(&s->extra.cg, 200, 2);
+    s->mode = MODE_EXTRA;
+    s->extra.page = 2;
+    s->extra.scroll = 20;
+    sa_extra_wheel(s, -1);
+    sa_extra_wheel(s, 1);
+    assert(s->extra.scroll == 20);
+
+    s->extra.page = 1;
+    sa_extra_wheel(s, -1);
+    assert(s->extra.scroll == 21);
+
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     const char *satool = argc > 1 ? argv[1] : NULL;
     test_unbench_sole_fielded_unit();
@@ -1102,6 +1119,7 @@ int main(int argc, char **argv) {
     test_carry_write_failure_logged();
     test_failed_resume_clears_flag();
     test_extra_crafted_sam_vfs();
+    test_extra_wheel_ignores_view_page();
     if (satool) {
         test_satool_codec_missing(satool);
         test_satool_box_write_failure(satool);
