@@ -6,23 +6,15 @@
 #include "vnfont.h"
 
 #include "hostpng.h"
+#include "hostwav.h"
 
-static FILE *wav;
-static long wavFrames;
+static HostWav wav;
 static float audio[2048];
 
 static int step(VNPJADV *n) {
     int alive = vnpjadv_frame(n, 16);
     vnpjadv_audio(n, audio, 705);
-    if (wav) {
-        int16_t s[1410];
-        for (int i = 0; i < 1410; i++) {
-            float v = audio[i] * 32767.0f;
-            s[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-        }
-        fwrite(s, sizeof s, 1, wav);
-        wavFrames += 705;
-    }
+    hostwav_write(&wav, audio, 705);
     return alive;
 }
 
@@ -30,17 +22,6 @@ static int run(VNPJADV *n, int ms) {
     for (int t = 0; t < ms; t += 16)
         if (!step(n)) return 0;
     return 1;
-}
-
-static void wav_header(FILE *f, long frames) {
-    uint32_t data = (uint32_t)(frames * 4);
-    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0,
-                     0x44, 0xac, 0, 0, 0x10, 0xb1, 2, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a'};
-    uint32_t riff = data + 36;
-    memcpy(h + 4, &riff, 4);
-    fseek(f, 0, SEEK_SET);
-    fwrite(h, 1, 40, f);
-    fwrite(&data, 4, 1, f);
 }
 
 static int press(VNPJADV *n, int x, int y, int button) {
@@ -129,8 +110,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-l")) cfg.language = atoi(argv[i + 1]);
         else if (!strcmp(argv[i], "-o")) cfg.logPath = argv[i + 1];
         else if (!strcmp(argv[i], "-w")) {
-            wav = fopen(argv[i + 1], "wb");
-            if (wav) fseek(wav, 44, SEEK_SET);
+            hostwav_open(&wav, argv[i + 1]);
         }
     }
     char err[512];
@@ -183,9 +163,6 @@ int main(int argc, char **argv) {
     if (vnpjadv_problem(n)) fprintf(stderr, "problem: %s\n", vnpjadv_problem(n));
     vnpjadv_request_quit(n);
     vnpjadv_close(n);
-    if (wav) {
-        wav_header(wav, wavFrames);
-        fclose(wav);
-    }
+    hostwav_close(&wav);
     return 0;
 }

@@ -7,9 +7,9 @@
 #include "vnfont.h"
 
 #include "hostpng.h"
+#include "hostwav.h"
 
-static FILE *wav;
-static long wavFrames;
+static HostWav wav;
 static float audio[2048];
 static int prefer[64];
 static int preferCount, preferUsed;
@@ -19,15 +19,7 @@ static int step(VNANIM *n) {
     const char *page = vnanim_take_page(n);
     if (page) printf("page %s\n", page);
     vnanim_audio(n, audio, 705);
-    if (wav) {
-        int16_t s[1410];
-        for (int i = 0; i < 1410; i++) {
-            float v = audio[i] * 32767.0f;
-            s[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-        }
-        fwrite(s, sizeof s, 1, wav);
-        wavFrames += 705;
-    }
+    hostwav_write(&wav, audio, 705);
     return alive;
 }
 
@@ -35,17 +27,6 @@ static int run(VNANIM *n, int ms) {
     for (int t = 0; t < ms; t += 16)
         if (!step(n)) return 0;
     return 1;
-}
-
-static void wav_header(FILE *f, long frames) {
-    uint32_t data = (uint32_t)(frames * 4);
-    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0,
-                     0x44, 0xac, 0, 0, 0x10, 0xb1, 2, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a'};
-    uint32_t riff = data + 36;
-    memcpy(h + 4, &riff, 4);
-    fseek(f, 0, SEEK_SET);
-    fwrite(h, 1, 40, f);
-    fwrite(&data, 4, 1, f);
 }
 
 static int press_button(VNANIM *n, int x, int y, int button) {
@@ -136,8 +117,7 @@ int main(int argc, char **argv) {
     if (getenv("ANIMRUN_WAV")) {
         char wavPath[1024];
         snprintf(wavPath, sizeof wavPath, "%s/audio.wav", argv[3]);
-        wav = fopen(wavPath, "wb");
-        if (wav) wav_header(wav, 0);
+        hostwav_open(&wav, wavPath);
     }
     int alive = 1, status = 0;
     for (int i = 4; i < argc && alive; i++) {
@@ -207,9 +187,6 @@ int main(int argc, char **argv) {
     }
     if (!alive) printf("game ended: %s\n", vnanim_problem(n) ? vnanim_problem(n) : "normally");
     vnanim_close(n);
-    if (wav) {
-        wav_header(wav, wavFrames);
-        fclose(wav);
-    }
+    hostwav_close(&wav);
     return status;
 }

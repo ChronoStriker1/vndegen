@@ -15,24 +15,16 @@
 #include "vnn2.h"
 
 #include "hostpng.h"
+#include "hostwav.h"
 
-static FILE *wav;
-static long wavFrames;
+static HostWav wav;
 static float audio[2048];
 
 static int step(VNN2 *n) {
     if (n->movie) usleep(16000);
     int alive = vnn2_frame(n, 16);
     vnn2_audio(n, audio, 705);
-    if (wav) {
-        int16_t s[1410];
-        for (int i = 0; i < 1410; i++) {
-            float v = audio[i] * 32767.0f;
-            s[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-        }
-        fwrite(s, sizeof s, 1, wav);
-        wavFrames += 705;
-    }
+    hostwav_write(&wav, audio, 705);
     return alive;
 }
 
@@ -50,17 +42,6 @@ static void dump(FILE *f, Obj *o, int depth) {
                 c->disused ? " disused" : "");
         dump(f, c, depth + 1);
     }
-}
-
-static void wav_header(FILE *f, long frames) {
-    uint32_t data = (uint32_t)(frames * 4);
-    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0,
-                     0x44, 0xac, 0, 0, 0x10, 0xb1, 2, 0, 4, 0, 16, 0, 'd', 'a', 't', 'a'};
-    uint32_t riff = data + 36;
-    memcpy(h + 4, &riff, 4);
-    fseek(f, 0, SEEK_SET);
-    fwrite(h, 1, 40, f);
-    fwrite(&data, 4, 1, f);
 }
 
 int main(int argc, char **argv) {
@@ -84,8 +65,7 @@ int main(int argc, char **argv) {
     }
     char wavPath[1024];
     snprintf(wavPath, sizeof wavPath, "%s/audio.wav", argv[3]);
-    wav = fopen(wavPath, "wb");
-    if (wav) wav_header(wav, 0);
+    hostwav_open(&wav, wavPath);
     int alive = 1;
     for (int i = 4; i < argc && alive; i++) {
         const char *c = argv[i];
@@ -159,11 +139,6 @@ int main(int argc, char **argv) {
     }
     if (!alive) printf("game ended: %s\n", vnn2_problem(n) ? vnn2_problem(n) : "normally");
     vnn2_close(n);
-    if (wav) {
-        wav_header(wav, wavFrames);
-        fclose(wav);
-    }
+    hostwav_close(&wav);
     return 0;
 }
-
-// A minimal PNG writer: stored (uncompressed) deflate blocks inside zlib, with CRC and Adler checksums.
