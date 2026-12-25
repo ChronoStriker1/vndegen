@@ -328,7 +328,7 @@ static void cmd_y30(S3 *s, int a, int b) {
     case 41: fade(s, false, false, b); return;
     case 43: fade(s, false, true, b); return;
     case 46: s->pcMode = b & 7; return;
-    case 230: t->clearOnMenu = b != 0; return;
+    case 230: t->clearOnMenu = b != 0; s->msgClearOnSelect = t->clearOnMenu; return;
     case 231: s3_var_set(s, 1, 640); s3_var_set(s, 2, b == 1 ? 480 : 400); s3_var_set(s, 3, 256); return;
     case 238: case 239: {
         u16 v[7] = {0};

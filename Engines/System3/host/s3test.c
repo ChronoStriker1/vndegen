@@ -288,6 +288,38 @@ static void test_short_gaiji_dat(const char *root) {
     free(s.gaiji);
 }
 
+static void test_y230_menu_clear(const char *root) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s/y230", root);
+    mkdir(dir, 0755);
+    u8 code[64];
+    size_t n = 0;
+    code[n++] = 'Y'; emit_expr(code, &n, 230); emit_expr(code, &n, 0);
+    code[n++] = '$';
+    size_t targetAt = n;
+    n += 2;
+    code[n++] = ' ';
+    code[n++] = '$';
+    code[n++] = ']';
+    put16(code + targetAt, (u16)(n + 2));
+    code[n++] = 'Y'; emit_expr(code, &n, 255); emit_expr(code, &n, 0);
+    write_adisk(dir, code, n);
+
+    VNS3Config cfg = { .gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1767225600 };
+    char err[256] = "";
+    VNS3 *g = vns3_open(&cfg, err, sizeof err);
+    check(g != NULL, "y230 game opens");
+    if (!g) return;
+    S3 *s = (S3 *)g;
+    vns3_frame(g, 16);
+    check(!s->msgClearOnSelect, "Y 230,0 disables msgClearOnSelect");
+    s3_fill(s, s->msgWin[1].x, s->msgWin[1].y, 16, 16, 9);
+    vns3_key(g, 0x0d, true);
+    vns3_frame(g, 16);
+    check(s->dib.p8[s->msgWin[1].y * s->dib.w + s->msgWin[1].x] == 9, "menu choice keeps message window when Y 230,0");
+    vns3_close(g);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { fprintf(stderr, "usage: s3test <scratch dir>\n"); return 2; }
     mkdir(argv[1], 0755);
@@ -297,6 +329,7 @@ int main(int argc, char **argv) {
     test_zoom_effect_key_color();
     test_empty_wav_no_leak(argv[1]);
     test_short_gaiji_dat(argv[1]);
+    test_y230_menu_clear(argv[1]);
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
