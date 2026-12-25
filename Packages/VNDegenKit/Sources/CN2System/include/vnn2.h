@@ -57,9 +57,6 @@ void vnn2_audio(VNN2 *n2, float *out, int frames);
 // Stops the game clock and its sound while paused.
 void vnn2_set_paused(VNN2 *n2, bool paused);
 
-// Asks the game to end; the next vnn2_frame returns false.
-void vnn2_request_quit(VNN2 *n2);
-
 // The game's window title, in UTF-8.
 const char *vnn2_title(VNN2 *n2);
 

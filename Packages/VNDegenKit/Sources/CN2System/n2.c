@@ -380,7 +380,6 @@ void vnn2_key(VNN2 *n, int vk, bool down) {
 void vnn2_wheel(VNN2 *n, int notches) { n->wheel += notches; }
 
 void vnn2_set_paused(VNN2 *n, bool paused) { n->paused = paused; }
-void vnn2_request_quit(VNN2 *n) { n->quit = true; }
 const char *vnn2_title(VNN2 *n) { return n->title; }
 const char *vnn2_problem(VNN2 *n) { return n->problem[0] ? n->problem : NULL; }
 
