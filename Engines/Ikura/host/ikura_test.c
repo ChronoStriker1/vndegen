@@ -379,6 +379,66 @@ static void test_save_slot_compacts_on_resize(void) {
     rm_tree(save);
 }
 
+static void test_damaged_slot_offset_wrap_rejected(void) {
+    char game[256], save[256], sav[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+
+    ScrBuf sb = {0};
+    scr_u16(&sb, 0x0100, 14);
+    scr_u16(&sb, 0x0200, 29);
+    scr_u16(&sb, 0x0300, 640);
+    scr_u16(&sb, 0x0400, 512);
+    scr_u32(&sb, 0x0700, 80);
+    scr_u16(&sb, 0x0909, 32);
+    scr_open_save(&sb, "TEST.SAV", 50);
+    scr_op(&sb, 0x0706, NULL, 0);
+    size_t startLen = 0;
+    u8 *start = scr_finish(&sb, NULL, 0, &startLen);
+    make_minimal_game(game, start, startLen);
+    free(start);
+
+    u8 bad[0x500] = {0};
+    wr32(bad, 50);
+    wr32(bad + 4, 0xffffffc0u);
+    wr32(bad + 8, 0xdc);
+    wr32(bad + 12, 0x114);
+    wr32(bad + 0x14, 0xffff9100u);
+    wr32(bad + 0x18, 0x400);
+    wr32(bad + 0x400, 0xfffffc00u);
+    snprintf(sav, sizeof sav, "%s/TEST.SAV", save);
+    write_bytes(sav, bad, sizeof bad);
+
+    VNIkuraConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100};
+    char err[256] = "";
+    VNIkura *v = vnikura_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IK *t = (IK *)v;
+    assert(vnikura_frame(v, 20));
+
+    u8 infoArgs[24];
+    wr32(infoArgs, 0);
+    wr32(infoArgs + 4, 2);
+    wr32(infoArgs + 8, (u32)-1);
+    wr32(infoArgs + 12, 0);
+    wr32(infoArgs + 16, 4);
+    wr32(infoArgs + 20, 10);
+    assert(save_exec(t, 0x0a08, infoArgs, sizeof infoArgs));
+    assert((t->flags[10 >> 3] & (1 << (10 & 7))) == 0);
+    assert((t->flags[11 >> 3] & (1 << (11 & 7))) == 0);
+
+    u8 s0[4], s1[4];
+    wr32(s0, 0);
+    wr32(s1, 1);
+    assert(save_exec(t, 0x0a07, s0, 4));
+    assert(save_exec(t, 0x0a07, s1, 4));
+    assert(save_exec(t, 0x0a02, NULL, 0));
+
+    vnikura_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IK_FONTS_DIR};
     char table[1024];
@@ -387,6 +447,7 @@ int main(void) {
     test_short_sound_movie_ends();
     test_raidy2_fresh_save_and_damaged_backup();
     test_save_slot_compacts_on_resize();
+    test_damaged_slot_offset_wrap_rejected();
     printf("ikura_test ok\n");
     return 0;
 }

@@ -239,7 +239,7 @@ static void load_settings(IK *t) {
     size_t n;
     u8 *d = read_save(t, &n);
     u32 at = rd32(d + 4);
-    if (at && at + SETTINGS_USED * 4 <= n)
+    if (at && at <= n && n - at >= SETTINGS_USED * 4)
         for (int i = 0; i < SETTINGS_USED; i++) t->settings[i] = (i32)rd32(d + at + 4 * i);
     free(d);
     settings_apply(t);
@@ -659,13 +659,17 @@ static bool load_slot(IK *t, int slot) {
     if (slot < 0 || slot >= t->save.slots) return false;
     size_t n;
     u8 *d = read_save(t, &n);
+    if ((size_t)TABLE + 4 * (size_t)slot + 4 > n) {
+        free(d);
+        return false;
+    }
     u32 at = rd32(d + TABLE + 4 * (u32)slot);
-    if (!at || at + STATE_AT > n) {
+    if (!at || at > n || n - at < STATE_AT) {
         free(d);
         return false;
     }
     u32 size = rd32(d + at);
-    if (at + size > n || size < STATE_AT) {
+    if (size < STATE_AT || size > n - at) {
         free(d);
         return false;
     }
@@ -696,7 +700,7 @@ static bool load_slot(IK *t, int slot) {
         get32(&r);
         get32(&r);
         u32 size = get32(&r);
-        if (r.at + size > r.n) r.bad = true;
+        if (size > r.n - r.at) r.bad = true;
         else {
             memcpy(t->automap.bits, r.p + r.at, size < t->automap.size ? size : t->automap.size);
             r.at += size;
@@ -809,8 +813,13 @@ static void slot_info(IK *t, int first, int count, int img, int dateBase, int ms
     Image *thumbs = img >= 0 && img < t->imageCount ? t->images[img] : NULL;
     for (int i = 0; i < count; i++) {
         int slot = first + i;
-        u32 at = slot >= 0 && slot < t->save.slots ? rd32(d + TABLE + 4 * (u32)slot) : 0;
-        bool ok = at && at + STATE_AT <= n;
+        bool inRange = slot >= 0 && slot < t->save.slots && (size_t)TABLE + 4 * (size_t)slot + 4 <= n;
+        u32 at = inRange ? rd32(d + TABLE + 4 * (u32)slot) : 0;
+        bool ok = inRange && at && at <= n && n - at >= STATE_AT;
+        if (ok) {
+            u32 size = rd32(d + at);
+            if (size < STATE_AT || size > n - at) ok = false;
+        }
         flag_put(t, flagBase + i, ok);
         if (!ok) {
             vm_set_text(t, dateBase + i, "", 0);
