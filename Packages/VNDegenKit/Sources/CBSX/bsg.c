@@ -164,7 +164,6 @@ static void over(Image *dst, const Image *src) {
             }
             u32 d = *dp, da = d >> 24;
             u32 oa = a + da * (255 - a) / 255;
-            if (!oa) continue;
             u32 out = oa << 24;
             for (int k = 0; k < 24; k += 8) {
                 u32 sc = (s >> k) & 0xff, dc = (d >> k) & 0xff;
@@ -258,6 +257,16 @@ Image *bx_image_load(BX *b, const char *name) {
     b->cache[slot].img = im;
     b->cache[slot].used = ++b->cacheClock;
     return im;
+}
+
+Image *bx_image_copy(BX *b, const char *name) {
+    Image *im = name && *name ? bx_image_load(b, name) : NULL;
+    if (!im) return NULL;
+    Image *c = bx_image_new(im->w, im->h);
+    c->x = im->x;
+    c->y = im->y;
+    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
+    return c;
 }
 
 void bx_image_cache_clear(BX *b) {

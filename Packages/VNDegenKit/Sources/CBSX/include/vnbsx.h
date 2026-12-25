@@ -36,7 +36,6 @@ void vnbsx_wheel(VNBSX *bx, int notches);
 
 void vnbsx_audio(VNBSX *bx, float *out, int frames);
 void vnbsx_set_paused(VNBSX *bx, bool paused);
-void vnbsx_request_quit(VNBSX *bx);
 
 const char *vnbsx_title(VNBSX *bx);
 const char *vnbsx_problem(VNBSX *bx);

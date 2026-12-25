@@ -487,7 +487,7 @@ static void random_bg(BX *b) {
         char *dot = strchr(key, '.');
         if (dot) *dot = 0;
         if (bg_name(key) && pick-- == 0) {
-            bx_obj_put(b, OK_BG, 0, key, 0, 0);
+            bx_obj_put(b, OK_BG, key, 0, 0);
             return;
         }
     }

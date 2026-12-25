@@ -64,7 +64,7 @@ typedef struct Archives {
     ResIndex ix[RX_COUNT];
 } Archives;
 
-bool bx_archives_open(Archives *a, const char *dir);
+bool bx_archives_open(BX *b, Archives *a, const char *dir);
 void bx_archives_close(Archives *a);
 const BsaEntry *bx_res_find(Archives *a, int ix, const char *name);
 u8 *bx_res_read(Archives *a, int ix, const char *name, size_t *size);
@@ -81,6 +81,7 @@ void bx_image_free(Image *im);
 Image *bx_bsg_decode(const u8 *data, size_t size);
 Image *bx_bsg_part(const u8 *data, size_t size, int index);
 Image *bx_image_load(BX *b, const char *name);
+Image *bx_image_copy(BX *b, const char *name);
 void bx_image_cache_clear(BX *b);
 
 typedef struct Script {
@@ -116,7 +117,7 @@ typedef struct Cfg {
     int count, cap;
 } Cfg;
 
-bool bx_cfg_parse(Cfg *c, const u8 *data, size_t size);
+void bx_cfg_parse(Cfg *c, const u8 *data, size_t size);
 void bx_cfg_free(Cfg *c);
 const char *bx_cfg_get(const Cfg *c, const char *sec, const char *key);
 bool bx_cfg_section(const Cfg *c, const char *sec);
@@ -176,7 +177,7 @@ typedef struct KeyFrame {
 typedef struct Anim {
     KeyFrame *frames;
     int count;
-    int fps, begin, end;
+    int fps;
     bool keep;
 } Anim;
 
@@ -374,10 +375,10 @@ struct BX {
     u32 cacheClock;
 
     Image *msgBase, *msgFrame, *msgName;
-    int msgX, msgY, msgH;
+    int msgX, msgY;
     int nameRect[4], textRect[4];
     u32 nameColor, textColor, bgColor;
-    int fontSize, fontW, fontH, lineH, textDY, lines, edge, shadow;
+    int fontSize, fontW, fontH, lineH, textDY, edge, shadow;
     bool fontBold;
     int msgSpeed;
     bool winShown, winHidden, winLayer, menuLayer, infoLayer;
@@ -400,7 +401,6 @@ struct BX {
     u32 hist[50];
     int histCount;
     int msgsShown;
-    int bgsIndex;
     int bgmIndex;
     Image *thumb;
 
@@ -428,7 +428,6 @@ struct BX {
     int replayPage;
     bool commonDirty;
     int phaseBack;
-    int phaseResult;
 
     Image *menuBase, *lamp;
     bool cutIn;
@@ -477,12 +476,11 @@ void bx_cmd(BX *b, int op);
 
 void bx_gfx_init(BX *b);
 void bx_gfx_close(BX *b);
-Obj *bx_obj_find(BX *b, int kind, int id);
+Obj *bx_bg_obj(BX *b);
 Obj *bx_obj_by_id(BX *b, int id);
 void bx_obj_keyframes(BX *b, int id, const char *spec);
 bool bx_anim_busy(BX *b);
-Obj *bx_obj_put(BX *b, int kind, int id, const char *name, int x, int y);
-void bx_obj_remove(BX *b, Obj *o);
+Obj *bx_obj_put(BX *b, int kind, const char *name, int x, int y);
 void bx_obj_face(BX *b, Obj *o, const char *name);
 void bx_transition(BX *b, int type, int ticks, const char *mask);
 void bx_flash(BX *b, int r, int g, int bl, int ticks);
@@ -580,7 +578,6 @@ void bx_museum_draw(BX *b, u32 *dst);
 void bx_museum_replay_end(BX *b);
 void bx_museum_stop_replay(BX *b);
 Image *bx_scaled(BX *b, const u32 *full, int tw, int th);
-int bx_museum_cg_pages(BX *b);
 int bx_museum_cg_thumbs(BX *b, int page);
 int bx_museum_cg_seen_variant(BX *b, int page, int thumb);
 Image *bx_museum_cg_thumb(BX *b, int page, int thumb);

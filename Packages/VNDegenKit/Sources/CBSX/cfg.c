@@ -20,9 +20,9 @@ static bool utf8_text(const u8 *s, size_t n) {
     return true;
 }
 
-bool bx_cfg_parse(Cfg *c, const u8 *data, size_t size) {
+void bx_cfg_parse(Cfg *c, const u8 *data, size_t size) {
     memset(c, 0, sizeof *c);
-    if (!data) return false;
+    if (!data) return;
     char *text = bx_alloc(size + 1);
     memcpy(text, data, size);
     char *utf = text;
@@ -60,7 +60,6 @@ bool bx_cfg_parse(Cfg *c, const u8 *data, size_t size) {
         line = next;
     }
     free(utf);
-    return true;
 }
 
 void bx_cfg_free(Cfg *c) {

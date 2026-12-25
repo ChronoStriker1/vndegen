@@ -734,8 +734,6 @@ static Image *make_thumb(BX *b, const int *ids, int count) {
     return t;
 }
 
-int bx_museum_cg_pages(BX *b) { return b->museum ? b->museum->pageCount : 0; }
-
 int bx_museum_cg_thumbs(BX *b, int page) { return b->museum && page >= 0 && page < b->museum->pageCount ? b->museum->pages[page].count : 0; }
 
 int bx_museum_cg_seen_variant(BX *b, int page, int thumb) {

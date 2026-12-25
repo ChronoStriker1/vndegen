@@ -458,7 +458,7 @@ bool bx_load_slot(BX *b, int slot) {
         }
         if (kind == OK_OVERLAY && last && last->kind == OK_BG && !strncmp(name, last->name, strlen(last->name))) bx_obj_face(b, last, name);
         else {
-            last = bx_obj_put(b, kind, 0, name, x, y);
+            last = bx_obj_put(b, kind, name, x, y);
             if (last) last->alpha = alpha;
         }
         free(name);
