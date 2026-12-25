@@ -16,4 +16,14 @@ import VNCore
         #expect(NekoSDKSession.hidUsage(forKeyCode: 40) == 81)
         #expect(NekoSDKSession.hidUsage(forKeyCode: 65) == nil)
     }
+
+    @Test func repeatedHostKeyDownEventsAreDroppedUntilKeyUp() {
+        var held: Set<Int> = []
+        #expect(NekoSDKSession.acceptHostKey(41, pressed: true, held: &held))
+        #expect(!NekoSDKSession.acceptHostKey(41, pressed: true, held: &held))
+        #expect(!NekoSDKSession.acceptHostKey(41, pressed: true, held: &held))
+        #expect(NekoSDKSession.acceptHostKey(41, pressed: false, held: &held))
+        #expect(!NekoSDKSession.acceptHostKey(41, pressed: false, held: &held))
+        #expect(NekoSDKSession.acceptHostKey(41, pressed: true, held: &held))
+    }
 }

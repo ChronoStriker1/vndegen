@@ -26,6 +26,7 @@ final class NekoSDKSession: EngineSession {
     private let root: URL
     private var scrolledNotches = 0.0
     private var scrolledPoints = 0.0
+    private var hostKeysDown: Set<Int> = []
 
     init(_ launch: GameLaunch, root: URL) {
         self.launch = launch
@@ -49,7 +50,10 @@ final class NekoSDKSession: EngineSession {
             scrolledNotches -= Double(whole)
             vnneko_mouse_wheel(engine, Int32(whole))
         }
-        frameView.onKey = { [weak self] usage, pressed, _ in self?.hostKey(usage, pressed) }
+        frameView.onKey = { [weak self] usage, pressed, _ in
+            guard let self, Self.acceptHostKey(usage, pressed: pressed, held: &self.hostKeysDown) else { return }
+            self.hostKey(usage, pressed)
+        }
         // Config's "stop the game when inactive" pauses it while VNDegen isn't the active app.
         #if canImport(UIKit)
         let resign = UIApplication.willResignActiveNotification, become = UIApplication.didBecomeActiveNotification
@@ -74,6 +78,10 @@ final class NekoSDKSession: EngineSession {
     /// Pauses the runtime while the app is inactive, when Config asks for it. The hub's own pause, `paused`, wins.
     private func setInactive(_ inactive: Bool) {
         self.inactive = inactive
+        if inactive {
+            for usage in hostKeysDown { hostKey(usage, false) }
+            hostKeysDown = []
+        }
         driver.holdChanged()
     }
 
@@ -264,6 +272,10 @@ final class NekoSDKSession: EngineSession {
         case 40: 81
         default: nil
         }
+    }
+
+    nonisolated static func acceptHostKey(_ usage: Int, pressed: Bool, held: inout Set<Int>) -> Bool {
+        pressed ? held.insert(usage).inserted : held.remove(usage) != nil
     }
 
     private func hostKey(_ usage: Int, _ pressed: Bool) {
