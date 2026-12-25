@@ -345,6 +345,7 @@ struct Thread {
     Obj *waitObj;
     bool paused;
     bool isMain;
+    u32 gen;
     TextObj *textOwner;  // a text block's thread
     Obj *owner;          // the process or text object that keeps this thread
     Obj *ctx;            // the object tree it creates and finds objects in

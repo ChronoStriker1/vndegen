@@ -306,6 +306,54 @@ static void test_move_centered(void) {
     close_game(&g, true);
 }
 
+static void test_self_kill_process(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  $del_ran = 0;\n"
+                  "  $stop_ran = 0;\n"
+                  "  $dis_ran = 0;\n"
+                  "  $re_count = 0;\n"
+                  "  CreateProcess(\"p_del\", 10, 0, 0, \"fn_del\");\n"
+                  "  Request(\"p_del\", Start);\n"
+                  "  CreateProcess(\"p_stop\", 10, 0, 0, \"fn_stop\");\n"
+                  "  Request(\"p_stop\", Start);\n"
+                  "  CreateProcess(\"p_dis\", 10, 0, 0, \"fn_dis\");\n"
+                  "  Request(\"p_dis\", Start);\n"
+                  "  CreateProcess(\"p_re\", 10, 0, 0, \"fn_re\");\n"
+                  "  Request(\"p_re\", Start);\n"
+                  "  WaitKey();\n"
+                  "}\n"
+                  "function fn_del()\n{\n"
+                  "  $del_ran = 1;\n"
+                  "  Delete(\"p_del\");\n"
+                  "  $del_ran = 2;\n"
+                  "}\n"
+                  "function fn_stop()\n{\n"
+                  "  $stop_ran = 1;\n"
+                  "  Request(\"p_stop\", Stop);\n"
+                  "  $stop_ran = 2;\n"
+                  "}\n"
+                  "function fn_dis()\n{\n"
+                  "  $dis_ran = 1;\n"
+                  "  Request(\"p_dis\", Disused);\n"
+                  "  $dis_ran = 2;\n"
+                  "}\n"
+                  "function fn_re()\n{\n"
+                  "  $re_count += 1;\n"
+                  "  if ($re_count < 2) { Request(\"p_re\", Start); }\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 4, 16);
+    assert(v_tonum(var_get(n, "$del_ran")) == 1);
+    assert(v_tonum(var_get(n, "$stop_ran")) == 1);
+    assert(v_tonum(var_get(n, "$dis_ran")) == 1);
+    assert(v_tonum(var_get(n, "$re_count")) == 2);
+    assert(obj_find(n, "p_del") == NULL);
+    assert(obj_find(n, "p_dis") == NULL);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -318,6 +366,7 @@ static const TestCase tests[] = {
     {"scrollbar_drag", test_scrollbar_drag},
     {"transition_skip_hide", test_transition_skip_hide},
     {"move_centered", test_move_centered},
+    {"self_kill_process", test_self_kill_process},
 };
 
 int main(int argc, char **argv) {

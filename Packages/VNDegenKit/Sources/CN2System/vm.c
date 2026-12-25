@@ -28,6 +28,7 @@ static void frame_free(Frame *f) {
 }
 
 static void thread_clear(Thread *t) {
+    t->gen++;
     while (t->fp > 0) frame_free(&t->frames[--t->fp]);
     for (int i = 0; i < t->sp; i++) v_free(&t->stack[i]);
     t->sp = 0;
@@ -327,6 +328,7 @@ void thread_run(N2 *n, Thread *t) {
             BuiltinFn b = builtin_find(name);
             Value ret = v_null();
             bool waits = false;
+            u32 gen = t->gen;
             if (b) {
                 waits = b(n, t, args, argc, &ret);
             } else {
@@ -335,6 +337,10 @@ void thread_run(N2 *n, Thread *t) {
                     map_set(&warned, name, (void *)1);
                     n2_log(n, "unknown function %s", name);
                 }
+            }
+            if (t->gen != gen) {
+                v_free(&ret);
+                break;
             }
             for (int i = 0; i < argc; i++) v_free(&args[i]);
             t->sp -= argc;
