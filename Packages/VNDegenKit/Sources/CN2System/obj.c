@@ -190,7 +190,11 @@ int obj_query(N2 *n, const char *query, ObjVisit visit, void *ctx) {
     Set s = resolve(n, query);
     // Visiting may destroy objects, so check each is still in the tree first.
     int count = s.count;
-    for (int i = 0; i < s.count; i++) visit(n, s.items[i], ctx);
+    u32 *serials = count ? n2_alloc(sizeof(u32) * (size_t)count) : NULL;
+    for (int i = 0; i < count; i++) serials[i] = s.items[i]->serial;
+    for (int i = 0; i < count; i++)
+        if (n2_obj_alive(n, s.items[i]) && s.items[i]->serial == serials[i]) visit(n, s.items[i], ctx);
+    free(serials);
     free(s.items);
     return count;
 }

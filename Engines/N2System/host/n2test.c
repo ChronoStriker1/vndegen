@@ -167,6 +167,49 @@ static void test_backlog_bar_deleted_while_open(void) {
     close_game(&g, true);
 }
 
+static void destroy_visit(N2 *n, Obj *o, void *ctx) {
+    int *hits = ctx;
+    (*hits)++;
+    obj_destroy(n, o);
+}
+
+static void test_obj_query_delete_during_walk(void) {
+    TestGame g;
+    init_game_dir(&g, "",
+                  "chapter main\n{\n"
+                  "  CreateColor(\"grp\", 10, 0, 0, 10, 10, \"RED\");\n"
+                  "  SetAlias(\"grp\", \"item_p\");\n"
+                  "  CreateColor(\"grp/child\", 11, 0, 0, 10, 10, \"BLUE\");\n"
+                  "  SetAlias(\"grp/child\", \"item_c\");\n"
+                  "  CreateColor(\"grp2\", 10, 0, 0, 10, 10, \"RED\");\n"
+                  "  SetAlias(\"grp2\", \"del_p\");\n"
+                  "  CreateColor(\"grp2/child\", 11, 0, 0, 10, 10, \"BLUE\");\n"
+                  "  SetAlias(\"grp2/child\", \"del_c\");\n"
+                  "  Delete(\"@del*\");\n"
+                  "  CreateColor(\"grp3\", 10, 0, 0, 10, 10, \"RED\");\n"
+                  "  SetAlias(\"grp3\", \"dis_p\");\n"
+                  "  CreateColor(\"grp3/child\", 11, 0, 0, 10, 10, \"BLUE\");\n"
+                  "  SetAlias(\"grp3/child\", \"dis_c\");\n"
+                  "  Request(\"@dis*\", Disused);\n"
+                  "  $done = 1;\n"
+                  "  WaitKey();\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 2, 16);
+    Value *done = var_get(n, "$done");
+    assert(done && v_tonum(done) == 1);
+    assert(obj_find(n, "@del_p") == NULL);
+    assert(obj_find(n, "@del_c") == NULL);
+    assert(obj_find(n, "@dis_p") == NULL);
+    assert(obj_find(n, "@dis_c") == NULL);
+    int hits = 0;
+    obj_query(n, "@item*", destroy_visit, &hits);
+    assert(hits == 1);
+    assert(obj_find(n, "@item_p") == NULL);
+    assert(obj_find(n, "@item_c") == NULL);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -175,6 +218,7 @@ typedef struct TestCase {
 static const TestCase tests[] = {
     {"backlog_reopen", test_backlog_reopen},
     {"backlog_bar_deleted_while_open", test_backlog_bar_deleted_while_open},
+    {"obj_query_delete_during_walk", test_obj_query_delete_during_walk},
 };
 
 int main(int argc, char **argv) {

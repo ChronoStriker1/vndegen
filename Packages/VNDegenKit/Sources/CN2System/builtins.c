@@ -332,16 +332,6 @@ static void del_visit(N2 *n, Obj *o, void *ctx) {
     obj_destroy(n, o);
 }
 
-typedef struct Collect {
-    Obj **list;
-    int *count;
-} Collect;
-
-static void collect(N2 *n, Obj *o, void *ctx) {
-    Collect *c = ctx;
-    if (*c->count < 1024) c->list[(*c->count)++] = o;
-}
-
 static bool bi_Delete(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *q = astr(a, argc, 0);
     // Images loaded by name go too ("select_img*").
@@ -352,14 +342,7 @@ static bool bi_Delete(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
             e->value = NULL;
         }
     }
-    // Destroying a parent frees its children, so collect matches first and skip ones that vanished.
-    Obj *list[1024];
-    int count = 0;
-    Collect c = {list, &count};
-    obj_query(n, q, collect, &c);
-    for (int i = 0; i < count; i++) {
-        if (n2_obj_alive(n, list[i])) del_visit(n, list[i], NULL);
-    }
+    obj_query(n, q, del_visit, NULL);
     return false;
 }
 
@@ -419,15 +402,6 @@ static bool bi_Request(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *q = astr(a, argc, 0);
     char act[64];
     snprintf(act, sizeof act, "%s", astr(a, argc, 1));
-    if (n2_streq_ci(act, "Disused")) {
-        Obj *list[1024];
-        int count = 0;
-        Collect c = {list, &count};
-        obj_query(n, q, collect, &c);
-        for (int i = 0; i < count; i++)
-            if (n2_obj_alive(n, list[i])) request_visit(n, list[i], act);
-        return false;
-    }
     obj_query(n, q, request_visit, act);
     return false;
 }
