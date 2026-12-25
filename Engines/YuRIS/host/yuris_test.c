@@ -873,6 +873,29 @@ static void test_real_bold_font_is_not_synthetically_emboldened(void) {
     free_save_yr(y);
 }
 
+static void test_text_width_includes_synthetic_bold_advance(void) {
+    const char *fontDirs[] = { YR_FONTS_DIR };
+    vnfont_init(YR_FONTS_DIR "/fonts.tsv", fontDirs, 1);
+    vnfont_match m;
+    assert(vnfont_resolve("MS Gothic", 1, 0, &m));
+    assert(m.embolden == 1);
+
+    YR *y = make_save_yr(480, "/tmp");
+    yr_text_open(y);
+    YFontSlot *slot = yr_font_slot(y, 0);
+    slot->name = yr_strdup("MS Gothic");
+    slot->sx = 24;
+    slot->sy = 24;
+    slot->bold = false;
+    int wPlain = yr_text_width(y, 0, "ABCDEFGHIJ");
+    slot->bold = true;
+    int wBold = yr_text_width(y, 0, "ABCDEFGHIJ");
+    assert(wBold == wPlain + 10);
+
+    yr_text_close(y);
+    free_save_yr(y);
+}
+
 int main(void) {
     test_save_groups_all_versions();
     test_sound_fadeout_silent_stops();
@@ -885,6 +908,7 @@ int main(void) {
     test_math_rnd_seeded_per_instance_from_start_time();
     test_oob_array_ref_does_not_overwrite_whole_array();
     test_real_bold_font_is_not_synthetically_emboldened();
+    test_text_width_includes_synthetic_bold_advance();
     puts("yuris_test: ok");
     return 0;
 }

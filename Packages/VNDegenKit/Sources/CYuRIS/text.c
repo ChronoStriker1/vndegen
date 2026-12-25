@@ -69,7 +69,7 @@ static float em_scale(YFont *f, int size) { return stbtt_ScaleForMappingEmToPixe
 
 int yr_text_width(YR *y, int bno, const char *s) {
     YFontSlot *slot = yr_font_slot(y, bno);
-    bool bold;
+    bool bold = false;
     YFont *f = slot_font(y, slot, &bold);
     if (!f) return 0;
     float sc = em_scale(f, slot->sy), sx = slot->sy ? sc * (float)slot->sx / (float)slot->sy : sc;
@@ -79,7 +79,7 @@ int yr_text_width(YR *y, int bno, const char *s) {
         p += yr_char_decode(y->enc, p, &cp);
         int adv, lsb;
         stbtt_GetCodepointHMetrics(&f->info, (int)cp, &adv, &lsb);
-        w += adv * sx;
+        w += adv * sx + (bold ? 1 : 0);
     }
     return (int)ceilf(w);
 }
