@@ -522,7 +522,9 @@ public final class GameSavesModel {
             await loadPreview()
         } catch {
             backups = []
+            sync = nil
             judged = nil
+            preview = nil
             status = Status(text: error.localizedDescription, isError: true)
         }
     }
