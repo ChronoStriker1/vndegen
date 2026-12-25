@@ -41,6 +41,46 @@ char *n2_fmt(const char *fmt, ...) {
     return s;
 }
 
+void n2_format_frame(char *out, size_t size, const char *pat, int frame) {
+    if (!size) return;
+    size_t o = 0;
+    bool used = false;
+    for (const char *p = pat; *p && o + 1 < size;) {
+        if (*p == '%' && p[1] == '%') {
+            out[o++] = '%';
+            p += 2;
+            continue;
+        }
+        if (*p == '%' && !used) {
+            const char *q = p + 1;
+            bool zero = *q == '0';
+            if (zero) q++;
+            int width = 0;
+            while (*q >= '0' && *q <= '9') {
+                if (width < 16) width = width * 10 + (*q - '0');
+                q++;
+            }
+            if (*q == 'd' || *q == 'i' || *q == 'u' || *q == 'x' || *q == 'X') {
+                char spec[8] = "%";
+                size_t k = 1;
+                if (zero) spec[k++] = '0';
+                spec[k++] = '*';
+                spec[k++] = *q;
+                spec[k] = 0;
+                char num[32];
+                int n = (*q == 'd' || *q == 'i') ? snprintf(num, sizeof num, spec, width, frame)
+                                                 : snprintf(num, sizeof num, spec, width, (unsigned)frame);
+                for (int i = 0; i < n && o + 1 < size; i++) out[o++] = num[i];
+                used = true;
+                p = q + 1;
+                continue;
+            }
+        }
+        out[o++] = *p++;
+    }
+    out[o] = 0;
+}
+
 bool n2_streq_ci(const char *a, const char *b) {
     for (; *a && *b; a++, b++)
         if (tolower((u8)*a) != tolower((u8)*b)) return false;

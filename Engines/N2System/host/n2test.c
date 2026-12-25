@@ -546,6 +546,39 @@ static void test_system_script_sound(void) {
     close_game(&g, true);
 }
 
+static void test_icon_pattern_format(void) {
+    char out[128];
+    n2_format_frame(out, sizeof out, "cg/cur_%02d.png", 3);
+    assert(strcmp(out, "cg/cur_03.png") == 0);
+    n2_format_frame(out, sizeof out, "cg/plain.png", 3);
+    assert(strcmp(out, "cg/plain.png") == 0);
+    n2_format_frame(out, sizeof out, "cg/a%%b_%d_%d.png", 5);
+    assert(strcmp(out, "cg/a%b_5_%d.png") == 0);
+    n2_format_frame(out, sizeof out, "cg/%s%s%n.png", 1);
+    assert(strcmp(out, "cg/%s%s%n.png") == 0);
+    TestGame g;
+    init_game_dir(&g, "",
+                  "\nchapter main\n{\n"
+                  "  $SYSTEM_backlog_icon_voice = \"cg/%s%s%s%s.png#2\";\n"
+                  "  $SYSTEM_text_icon_page = \"cg/%s%s%s%s.png#2\";\n"
+                  "  $SYSTEM_text_icon_line = \"cg/%s%s%s%s.png#2\";\n"
+                  "  SetBacklog(\"Spoken\", \"voice/v1.ogg\");\n"
+                  "  CreateBacklog(\"bl\", 100);\n"
+                  "  Draw();\n"
+                  "  Delete(\"bl\");\n"
+                  "  CreateWindow(\"box\", 10, 20, 400, 760, 180, false);\n"
+                  "  SetAlias(\"box\", \"box\");\n"
+                  "  <PRE @box>[t1]\nHi.\n</PRE>\n"
+                  "  LoadText(\"\", \"@box\", \"t1\", 700, 150, 0, 24);\n"
+                  "  Request(\"@t1\", PushText);\n"
+                  "  Request(\"@t1\", Enter);\n"
+                  "  WaitText(\"@t1\");\n"
+                  "}\n");
+    VNN2 *n = open_game(&g, 44100);
+    step_frames(n, 6, 16);
+    close_game(&g, true);
+}
+
 typedef struct TestCase {
     const char *name;
     void (*fn)(void);
@@ -562,6 +595,7 @@ static const TestCase tests[] = {
     {"conquest_persist", test_conquest_persist},
     {"slot_cyclic_ret_overflow", test_slot_cyclic_ret_overflow},
     {"system_script_sound", test_system_script_sound},
+    {"icon_pattern_format", test_icon_pattern_format},
 };
 
 int main(int argc, char **argv) {

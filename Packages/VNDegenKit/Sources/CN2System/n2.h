@@ -26,6 +26,7 @@ void *n2_grow(void *p, size_t size);
 char *n2_strdup(const char *s);
 char *n2_strndup(const char *s, size_t n);
 char *n2_fmt(const char *fmt, ...);
+void n2_format_frame(char *out, size_t size, const char *pat, int frame);
 bool n2_streq_ci(const char *a, const char *b);  // ASCII case-insensitive
 bool n2_glob(const char *pattern, const char *name);  // '*' wildcards, ASCII case-insensitive
 u32 n2_hash(const char *s);  // ASCII case-insensitive FNV-1a

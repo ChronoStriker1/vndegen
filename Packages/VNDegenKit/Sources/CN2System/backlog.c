@@ -226,12 +226,11 @@ void backlog_draw(N2 *n, Obj *o) {
     const char *ini = n2_ini(n, "バックログ", "icon_voice");
     if (icon && icon->t == V_STR) ini = icon->s->s;
     if (ini) {
-        snprintf(iconPath, sizeof iconPath, "%s", ini);
-        char *h = strrchr(iconPath, '#');
+        char pat[256];
+        snprintf(pat, sizeof pat, "%s", ini);
+        char *h = strrchr(pat, '#');
         if (h) *h = 0;
-        char tmp[256];
-        snprintf(tmp, sizeof tmp, iconPath, 0);
-        snprintf(iconPath, sizeof iconPath, "%s", tmp);
+        n2_format_frame(iconPath, sizeof iconPath, pat, 0);
     }
     Image *speaker = n2_load_image(n, iconPath);
     for (int i = 0; i < rows && b->top + i < b->rowCount; i++) {
