@@ -112,6 +112,12 @@ struct vnvideo {
     size_t audio_capacity;
     _Atomic size_t audio_head, audio_tail;
     _Atomic uint64_t audio_frames_out;
+
+    float *mix_buf;
+    size_t mix_cap, mix_have;
+    double mix_pos;
+    _Atomic uint64_t mix_played, mix_consumed;
+    atomic_int mix_out_rate;
 };
 
 // MARK: Reading
@@ -676,6 +682,7 @@ static void destroy(vnvideo *v) {
     free(v->current);
     free(v->audio);
     free(v->pcm);
+    free(v->mix_buf);
     pthread_mutex_destroy(&v->lock);
     pthread_cond_destroy(&v->wake);
     free(v);
@@ -719,8 +726,10 @@ vnvideo *vnvideo_open(vnvideo_read_fn read, void *user, uint64_t size, int loop,
         opened = opened && (v->current = malloc(pixels)) != NULL;
         if (v->info.audio_rate) {
             v->audio_capacity = (size_t)v->info.audio_rate * (size_t)v->info.audio_channels * AUDIO_SECONDS;
+            v->mix_cap = 16384 * (size_t)v->info.audio_channels;
             opened = opened && (v->audio = malloc(v->audio_capacity * sizeof(float))) != NULL &&
-                     (v->pcm = malloc((size_t)OPUS_MAX_FRAMES * 2 * sizeof(float))) != NULL;
+                     (v->pcm = malloc((size_t)OPUS_MAX_FRAMES * 2 * sizeof(float))) != NULL &&
+                     (v->mix_buf = malloc(v->mix_cap * sizeof(float))) != NULL;
         }
         if (!opened) snprintf(error, error_size, "out of memory");
     }
@@ -785,6 +794,60 @@ size_t vnvideo_read_audio(vnvideo *v, float *out, size_t frames) {
 double vnvideo_audio_time(vnvideo *v) {
     if (!v->info.audio_rate) return 0;
     return (double)atomic_load(&v->audio_frames_out) / v->info.audio_rate;
+}
+
+size_t vnvideo_mix_audio(vnvideo *v, float *out, size_t frames, int out_rate, float volume) {
+    int ch = v->info.audio_channels;
+    if (v->info.audio_rate <= 0 || ch <= 0 || out_rate <= 0 || !v->mix_buf) return 0;
+    double step = (double)v->info.audio_rate / out_rate;
+    size_t cap = v->mix_cap / (size_t)ch;
+    size_t total = 0;
+    uint64_t used_total = 0;
+    while (frames > 0) {
+        double fit = ((double)cap - 2.0 - v->mix_pos) / step;
+        if (!(fit >= 1.0)) break;
+        size_t n = fit < (double)frames ? (size_t)fit : frames;
+        size_t need = (size_t)(v->mix_pos + (double)n * step) + 2;
+        if (need > cap) need = cap;
+        if (v->mix_have < need)
+            v->mix_have += vnvideo_read_audio(v, v->mix_buf + v->mix_have * (size_t)ch, need - v->mix_have);
+        int drained = v->mix_have < need;
+        size_t i = 0;
+        for (; i < n; i++) {
+            size_t k = (size_t)v->mix_pos;
+            if (drained ? k >= v->mix_have : k + 1 >= v->mix_have) break;
+            float f = (float)(v->mix_pos - (double)k);
+            const float *a = v->mix_buf + k * (size_t)ch;
+            const float *b = k + 1 < v->mix_have ? a + ch : a;
+            float l = a[0] + (b[0] - a[0]) * f;
+            float r = ch > 1 ? a[1] + (b[1] - a[1]) * f : l;
+            out[i * 2] += l * volume;
+            out[i * 2 + 1] += r * volume;
+            v->mix_pos += step;
+        }
+        size_t used = (size_t)v->mix_pos;
+        if (used > v->mix_have) used = v->mix_have;
+        memmove(v->mix_buf, v->mix_buf + used * (size_t)ch, sizeof(float) * (v->mix_have - used) * (size_t)ch);
+        v->mix_have -= used;
+        v->mix_pos -= (double)used;
+        total += i;
+        used_total += used;
+        if (i < n) break;
+        out += n * 2;
+        frames -= n;
+    }
+    atomic_fetch_add_explicit(&v->mix_played, (uint64_t)total, memory_order_relaxed);
+    atomic_fetch_add_explicit(&v->mix_consumed, used_total, memory_order_relaxed);
+    atomic_store_explicit(&v->mix_out_rate, out_rate, memory_order_relaxed);
+    return total;
+}
+
+double vnvideo_mixed_time(const vnvideo *v) {
+    if (v->info.audio_rate <= 0) return 0;
+    int rate = atomic_load_explicit(&v->mix_out_rate, memory_order_relaxed);
+    double p = rate > 0 ? (double)atomic_load_explicit(&v->mix_played, memory_order_relaxed) / rate : 0;
+    double c = (double)atomic_load_explicit(&v->mix_consumed, memory_order_relaxed) / v->info.audio_rate;
+    return c > p ? c : p;
 }
 
 int vnvideo_ended(vnvideo *v, double time) {
