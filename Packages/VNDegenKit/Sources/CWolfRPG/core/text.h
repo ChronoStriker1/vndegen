@@ -26,6 +26,7 @@ struct TextStyle {
     // The game's text pixels per screen pixel. Wolf draws 320 by 240 games at twice the size, and the pixel counts in
     // \ax, \ay, \mx, \my and \- are in those doubled pixels.
     int unit = 1;
+    bool operator==(const TextStyle &) const = default;
 };
 
 // The style messages, choices and text pictures start from: the size and spacing Game.dat and the screen size give.

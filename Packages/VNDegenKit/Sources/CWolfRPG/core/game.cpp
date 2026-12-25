@@ -187,24 +187,31 @@ void Game::returnToTitle() {
 // ---------------------------------------------------------------------------------------------------------------
 // Variables
 
+namespace {
+template <class Cell, class DB>
+std::conditional_t<std::is_const_v<DB>, const Cell *, Cell *> dbCell(DB &db, int type, int row, int field) {
+    constexpr bool wantString = std::is_same_v<Cell, std::string>;
+    if (type < 0 || type >= int(db.types.size())) return nullptr;
+    auto &dt = db.types[type];
+    if (row < 0 || row >= int(dt.rows.size()) || field < 0 || field >= int(dt.fieldKinds.size()) || dt.isString(field) != wantString)
+        return nullptr;
+    auto &cells = [&]() -> auto & {
+        if constexpr (wantString) return dt.rows[row].strings;
+        else return dt.rows[row].numbers;
+    }();
+    size_t slot = dt.slot(field);
+    return slot < cells.size() ? &cells[slot] : nullptr;
+}
+}  // namespace
+
 int32_t Game::dbNumber(const Database &db, int type, int row, int field) const {
-    if (type < 0 || type >= int(db.types.size())) return 0;
-    auto &t = db.types[type];
-    if (row < 0 || row >= int(t.rows.size()) || field < 0 || field >= int(t.fieldKinds.size()) || t.isString(field))
-        return 0;
-    auto &nums = t.rows[row].numbers;
-    size_t slot = t.slot(field);
-    return slot < nums.size() ? nums[slot] : 0;
+    const int32_t *p = dbCell<int32_t>(db, type, row, field);
+    return p ? *p : 0;
 }
 
 std::string Game::dbString(const Database &db, int type, int row, int field) const {
-    if (type < 0 || type >= int(db.types.size())) return {};
-    auto &t = db.types[type];
-    if (row < 0 || row >= int(t.rows.size()) || field < 0 || field >= int(t.fieldKinds.size()) || !t.isString(field))
-        return {};
-    auto &strs = t.rows[row].strings;
-    size_t slot = t.slot(field);
-    return slot < strs.size() ? strs[slot] : std::string();
+    const std::string *p = dbCell<std::string>(db, type, row, field);
+    return p ? *p : std::string();
 }
 
 void Game::setFogSpeeds() {
@@ -278,27 +285,15 @@ int32_t *Game::selfSlot(int32_t id, const Thread &t) {
 }
 
 // 1 X TT DDDD FF: X picks the database (0 user, 1 changeable, 3 system), then type, row and field.
-namespace {
-template <class Cell>
-Cell *dbCell(std::array<Database *, 3> dbs, int32_t id, bool wantString) {
-    Database &db = *(id >= 1300000000 ? dbs[2] : id >= 1100000000 ? dbs[1] : dbs[0]);
-    int type = (id / 1000000) % 100, row = (id / 100) % 10000, field = id % 100;
-    if (type >= int(db.types.size())) return nullptr;
-    DatabaseType &dt = db.types[type];
-    if (row >= int(dt.rows.size()) || field >= int(dt.fieldKinds.size()) || dt.isString(field) != wantString)
-        return nullptr;
-    auto &cells = [&]() -> auto & {
-        if constexpr (std::is_same_v<Cell, std::string>) return dt.rows[row].strings;
-        else return dt.rows[row].numbers;
-    }();
-    size_t slot = dt.slot(field);
-    return slot < cells.size() ? &cells[slot] : nullptr;
+int32_t *Game::dbNumberCell(int32_t id) {
+    Database &db = id >= 1300000000 ? sdb_ : id >= 1100000000 ? cdb_ : udb_;
+    return dbCell<int32_t>(db, (id / 1000000) % 100, (id / 100) % 10000, id % 100);
 }
-}  // namespace
 
-int32_t *Game::dbNumberCell(int32_t id) { return dbCell<int32_t>({&udb_, &cdb_, &sdb_}, id, false); }
-
-std::string *Game::dbStringCell(int32_t id) { return dbCell<std::string>({&udb_, &cdb_, &sdb_}, id, true); }
+std::string *Game::dbStringCell(int32_t id) {
+    Database &db = id >= 1300000000 ? sdb_ : id >= 1100000000 ? cdb_ : udb_;
+    return dbCell<std::string>(db, (id / 1000000) % 100, (id / 100) % 10000, id % 100);
+}
 
 bool Game::isStringVar(int32_t id) const {
     if (id >= 9100000 && id < 9200000 && (id - 9100000) % 10 == 9) return true;

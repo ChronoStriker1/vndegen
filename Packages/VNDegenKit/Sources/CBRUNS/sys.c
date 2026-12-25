@@ -53,7 +53,7 @@ void sys_return(BR *e) {
     e->ended = true;
 }
 
-void sys_game_start(BR *e, int script, int sub) {
+void sys_game_start(BR *e, int script) {
     e->nextScript = script;
     e->nextSystem = false;
     e->sp = 0;

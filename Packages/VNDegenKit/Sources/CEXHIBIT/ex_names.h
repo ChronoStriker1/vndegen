@@ -35,6 +35,7 @@
 #define fadeout_finish ex_fadeout_finish
 #define field_int ex_field_int
 #define fill ex_fill
+#define bb_clear ex_bb_clear
 #define gfx_billboard ex_gfx_billboard
 #define gfx_busy ex_gfx_busy
 #define gfx_camera ex_gfx_camera

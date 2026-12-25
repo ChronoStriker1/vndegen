@@ -18,6 +18,7 @@
 #define gfx_obj_record ag_gfx_obj_record
 #define gfx_record_obj ag_gfx_record_obj
 #define gfx_register ag_gfx_register
+#define gfx_release_surface ag_gfx_release_surface
 #define gfx_render ag_gfx_render
 #define gfx_reset ag_gfx_reset
 #define gfx_restore_objects ag_gfx_restore_objects

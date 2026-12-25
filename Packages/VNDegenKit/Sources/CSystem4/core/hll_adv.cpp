@@ -8,6 +8,7 @@
 #include <cstring>
 #include <map>
 
+#include "bytereader.h"
 #include "font.h"
 #include "game.h"
 #include "serial.h"
@@ -238,29 +239,13 @@ struct Bytes {
     void f32(float f) { int32_t v; std::memcpy(&v, &f, 4); u32(v); }
     void str(const std::string &s) { b.insert(b.end(), s.begin(), s.end()); b.push_back(0); }
 };
-struct ByteReader {
-    std::vector<uint8_t> b;
-    size_t i = 0;
-    bool bad = false;
-    int32_t u32() {
-        if (i + 4 > b.size()) { bad = true; i = b.size(); return 0; }
-        int32_t v = int32_t(uint32_t(b[i]) | uint32_t(b[i + 1]) << 8 | uint32_t(b[i + 2]) << 16 | uint32_t(b[i + 3]) << 24);
-        i += 4;
-        return v;
-    }
+struct MultiReader : ByteReader {
+    int32_t u32() { return i32(); }
     int u8() {
-        if (i >= b.size()) { bad = true; return 0; }
-        return b[i++];
+        if (i >= d.size()) { bad = true; return 0; }
+        return d[i++];
     }
-    float f32() { int32_t v = u32(); float f; std::memcpy(&f, &v, 4); return f; }
-    std::string str() {
-        size_t j = i;
-        while (j < b.size() && b[j]) j++;
-        if (j >= b.size()) { bad = true; i = b.size(); return {}; }
-        std::string s(reinterpret_cast<const char *>(b.data() + i), j - i);
-        i = j + 1;
-        return s;
-    }
+    float f32() { int32_t v = i32(); float f; std::memcpy(&f, &v, 4); return f; }
 };
 
 S4_HLL(StoatSpriteEngine, MultiSprite_Encode) {
@@ -309,16 +294,16 @@ S4_HLL(StoatSpriteEngine, MultiSprite_Encode) {
 S4_HLL(StoatSpriteEngine, MultiSprite_Decode) {
     Page *a = c.page(0);
     if (!a) { c.retBool(false); return; }
-    ByteReader in;
-    in.b.resize(a->v.size() * 4);
-    std::memcpy(in.b.data(), a->v.data(), in.b.size());
+    std::vector<uint8_t> buf(a->v.size() * 4);
+    std::memcpy(buf.data(), a->v.data(), buf.size());
+    MultiReader in{{buf}};
     if (in.str() != "MST" || in.u32() != 0) { c.retBool(false); return; }
     // Which sprite each record is.
     std::map<int32_t, std::pair<int, int>> owner;
     int kinds = in.u32();
     for (int kind = 0; kind < kinds && !in.bad; kind++) {
         int32_t count = in.u32();
-        if (count < 0 || size_t(count) > (in.b.size() - in.i) / 4) { in.bad = true; break; }
+        if (count < 0 || size_t(count) > (in.d.size() - in.i) / 4) { in.bad = true; break; }
         std::vector<int32_t> nums(static_cast<size_t>(count));
         for (auto &n : nums) n = in.u32();
         int32_t nrec = in.u32();

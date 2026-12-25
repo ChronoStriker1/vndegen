@@ -460,14 +460,8 @@ static bool numbered_read(AG *g, int slot) {
     if (q + 8 + rsize > n) { free(handles); free(recs); goto bad; }
     i32 rfirst = (i32)rd32(b + q), rcount = (i32)rd32(b + q + 4);
     const char *af = store_setting(&g->st, "AUTOFREETEX");
-    if (af && (atoi(af) & 2)) {
-        for (int i = 0; i < AG_SURFACES; i++) {
-            movie_stop(g, i);
-            image_free(g->gfx.surf[i].im);
-            g->gfx.surf[i].im = NULL;
-            g->gfx.surf[i].res = -1;
-        }
-    }
+    if (af && (atoi(af) & 2))
+        for (int i = 0; i < AG_SURFACES; i++) gfx_release_surface(g, i);
     for (int i = 0; i < 1000; i++) {
         i32 r[5];
         for (int k = 0; k < 5; k++) r[k] = (i32)rd32(surfRec + i * 20 + k * 4);
@@ -739,7 +733,7 @@ void save_close(AG *g) {
     free(g->pstr);
 }
 
-static void write_sth(AG *g, int slot, Image *im) {
+static bool write_sth(AG *g, int slot, Image *im) {
     int w = im->w, h = im->h, stride = (w * 3 + 3) & ~3;
     size_t n = 54 + (size_t)stride * (size_t)h;
     u8 *d = ag_alloc(n);
@@ -763,9 +757,10 @@ static void write_sth(AG *g, int slot, Image *im) {
         }
     }
     char *p = slot_path(g, slot, "STH");
-    ag_write_file(p, d, n);
+    bool ok = ag_write_file(p, d, n);
     free(p);
     free(d);
+    return ok;
 }
 
 static int op_save(AG *g) {
@@ -880,8 +875,7 @@ static int op_copy(AG *g) {
 static int op_thumb_write(AG *g) {
     Image *im = gfx_surface(g, arg_i(g, 3));
     if (!im) { arg_set_i(g, 1, 2); return OP_NEXT; }
-    write_sth(g, arg_i(g, 2), im);
-    arg_set_i(g, 1, 0);
+    arg_set_i(g, 1, write_sth(g, arg_i(g, 2), im) ? 0 : 1);
     return OP_NEXT;
 }
 

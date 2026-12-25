@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "vns4.h"
+#include "hostwav.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb/stb_image_write.h"
 
@@ -55,9 +56,8 @@ int main(int argc, char **argv) {
     long hitch = std::getenv("S4_HITCH") ? std::atol(std::getenv("S4_HITCH")) : 0;
     long gameMs = 0, sampleClock = 0;  // time stepped and sound frames pulled so far
     bool audioLog = std::getenv("S4_AUDIOLOG") != nullptr;
-    std::FILE *wav = std::getenv("S4_WAV") ? std::fopen(std::getenv("S4_WAV"), "wb") : nullptr;
-    if (wav) std::fseek(wav, 44, SEEK_SET);
-    uint32_t wavFrames = 0;
+    HostWav wav{};
+    if (const char *wp = std::getenv("S4_WAV")) hostwav_open(&wav, wp);
     double sumSq = 0;
     long sampled = 0;
     bool ok = true;
@@ -83,12 +83,7 @@ int main(int argc, char **argv) {
         int n = int(gameMs * 441 / 10 - sampleClock);  // whole frames due by now, so no fraction is lost
         sampleClock += n;
         vns4_audio_render(e, audio.data(), n);
-        if (wav) {
-            std::vector<int16_t> pcm(size_t(n) * 2);
-            for (size_t i = 0; i < pcm.size(); i++) pcm[i] = int16_t(std::lround(audio[i] * 32767.0f));
-            std::fwrite(pcm.data(), 2, pcm.size(), wav);
-            wavFrames += uint32_t(n);
-        }
+        hostwav_write(&wav, audio.data(), n);
         if (audioLog) {
             for (int i = 0; i < n * 2; i++) sumSq += double(audio[i]) * audio[i];
             sampled += n;
@@ -99,16 +94,7 @@ int main(int argc, char **argv) {
             }
         }
     }
-    if (wav) {
-        uint32_t data = wavFrames * 4, riff = 36 + data, fmtLen = 16, rate = 44100, byteRate = 44100 * 4;
-        uint16_t pcmTag = 1, channels = 2, align = 4, bits = 16;
-        std::fseek(wav, 0, SEEK_SET);
-        std::fwrite("RIFF", 1, 4, wav); std::fwrite(&riff, 4, 1, wav); std::fwrite("WAVEfmt ", 1, 8, wav);
-        std::fwrite(&fmtLen, 4, 1, wav); std::fwrite(&pcmTag, 2, 1, wav); std::fwrite(&channels, 2, 1, wav);
-        std::fwrite(&rate, 4, 1, wav); std::fwrite(&byteRate, 4, 1, wav); std::fwrite(&align, 2, 1, wav);
-        std::fwrite(&bits, 2, 1, wav); std::fwrite("data", 1, 4, wav); std::fwrite(&data, 4, 1, wav);
-        std::fclose(wav);
-    }
+    hostwav_close(&wav);
     if (!shot(e, "s4play-last.png")) ok = false;
     if (const char *p = vns4_problem(e)) std::printf("problem: %s\n", p);
     vns4_stop(e);

@@ -41,7 +41,6 @@ VNNSEngine *vnns_start(const VNNSLaunch *launch) {
     vnns::setLogFile(launch->logPath);
     Engine::Config cfg;
     cfg.gameRoot = launch->gameRoot;
-    cfg.saveRoot = launch->gameRoot;
     cfg.englishWordWrap = launch->englishWordWrap;
     std::unique_ptr<Engine> engine;
     std::string error;

@@ -56,7 +56,7 @@ static void testCselBtnColors() {
            "btnwait %0\n"
            "cselgoto %0-1\n"
            "*a\nend\n*b\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     engine.mouseMove(25, 25);
@@ -114,7 +114,7 @@ static void testLoopBgmPendingCleared() {
                "loopbgm \"head.wav\",\"tail.wav\"\n"
                "bgmonce \"other.wav\"\n"
                "click\nend\n";
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -149,7 +149,7 @@ static void testLoopBgmPendingCleared() {
                "loopbgm \"head.wav\",\"tail.wav\"\n"
                "reset\n"
                "*after\nclick\nend\n";
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -191,7 +191,7 @@ static void testLoopBgmSaveRoundTrip() {
            "saveoff\n"
            "savegame 3\n"
            "click\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -234,7 +234,7 @@ static void testResetClearsWaveAndLogTags() {
            "saveoff\n"
            "savegame 1\n"
            "click\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     for (int i = 0; i < 20 && !fs::exists(dir.path / "save1.dat"); i++) {
@@ -264,14 +264,14 @@ static void testRngSeeding() {
            "click\nend\n";
     std::set<int> firsts;
     for (int i = 0; i < 8; i++) {
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
         firsts.insert(engine.num_[1]);
     }
     assert(firsts.size() > 1);
-    vnns::Engine::Config fixed{dir.path.string(), dir.path.string(), false, 12345};
+    vnns::Engine::Config fixed{dir.path.string(), false, 12345};
     vnns::Engine a(fixed), b(fixed);
     std::string err;
     assert(a.start(&err) && b.start(&err));
@@ -287,7 +287,7 @@ static void testSaveMenuScrolling() {
     TempDir dir("vnns-savemenu-scroll");
     std::ofstream(dir.path / "0.txt")
         << "*define\nsavenumber 20\ngame\n*start\nclick\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -354,7 +354,7 @@ static void testRestingPointerDoesNotOverrideKeys() {
         TempDir dir("vnns-menu-pointer");
         std::ofstream(dir.path / "0.txt")
             << "*define\nsavenumber 20\ngame\n*start\nclick\nend\n";
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -392,7 +392,7 @@ static void testRestingPointerDoesNotOverrideKeys() {
             << "*define\ngame\n*start\n"
                "selnum %0,\"One\",\"Two\",\"Three\"\n"
                "click\nend\n";
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         engine.mouseMove(engine.win_.tx + 10, engine.win_.ty + 4);
@@ -439,7 +439,7 @@ static void testTextExBtnInitialHover() {
            "textexbtn 1,\"P5\"\n"
            "textbtnwait %0\n"
            "end\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     engine.mouseMove(engine.win_.tx + 4, engine.win_.ty + 4);
@@ -455,7 +455,7 @@ static void testSelectFirstUpSelectsLast() {
         << "*define\ngame\n*start\n"
            "selnum %0,\"One\",\"Two\",\"Three\"\n"
            "click\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -481,7 +481,7 @@ static void testVolumeRespectsChVol() {
            "chvol 0,50\n"
            "voicevol 80\n"
            "click\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -503,7 +503,7 @@ static void testLuaQuotedDoubleQuotes() {
            "end\n";
     std::ofstream(dir.path / "0.txt")
         << "*define\nluasub loadq\ngame\n*start\nloadq\nclick\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -524,7 +524,7 @@ static void testTickLayersOnlyStepsMspDraw() {
            "print 1\n"
            "layermessage 2,\"draw/1,:s/20,20,0;#FF0000X,100,100,255,0,1,1,0,5,10,0\"\n"
            "click\nend\n";
-    vnns::Engine engine({dir.path.string(), dir.path.string()});
+    vnns::Engine engine({dir.path.string()});
     std::string err;
     assert(engine.start(&err));
     assert(engine.step(16));
@@ -542,7 +542,7 @@ static void testKidokuOnMenuLoadsKidoku() {
            "click\n`Hello`\\\nclick\nend\n";
     size_t textPos = 0;
     {
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -557,7 +557,7 @@ static void testKidokuOnMenuLoadsKidoku() {
     }
     assert(fs::exists(dir.path / "kidoku.dat"));
     {
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -582,7 +582,7 @@ static void testGlyphCacheClearedOnFontAndPerEngine() {
            "font \"OtherFont\"\n"
            "click\nend\n";
     {
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));
@@ -599,7 +599,7 @@ static void testGlyphCacheClearedOnFontAndPerEngine() {
     }
     fill = 250;
     {
-        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        vnns::Engine engine({dir.path.string()});
         std::string err;
         assert(engine.start(&err));
         assert(engine.step(16));

@@ -461,7 +461,7 @@ void seen_text(BR *e, int script, int line);
 bool seen_text_has(BR *e, int script, int line);
 void sys_call(BR *e, int script);
 void sys_return(BR *e);
-void sys_game_start(BR *e, int script, int sub);
+void sys_game_start(BR *e, int script);
 void sys_info(BR *e, int slot, int wA, int wB, int sC);
 bool sys_load_slot(BR *e, int slot);
 void sys_format_time(BR *e, int dst, i32 when);

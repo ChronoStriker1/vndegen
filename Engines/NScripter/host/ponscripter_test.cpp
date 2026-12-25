@@ -144,7 +144,7 @@ static void runGame() {
                                     "mov $5,\"var\"\r\n"
                                     "langjp「日本語」@\r\nlangen^Hello $5 {x} <y>^@\r\n^ and more^\r\n^ joined.^@\r\n";
     {
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         assert(engine.ponscripter_ && vnns::textEncoding() == TextEncoding::Utf8);
@@ -185,7 +185,7 @@ static void layout() {
                                     "lsp 5,\":s/30,30,1;#FFFFFF^AB^\",0,0\n"
                                     "^Hi 'a' ``b'' ~b~B~b~ end^@\nbr\n"
                                     "^mmmm oooo pppp qqqq rrrr ssss tttt uuuu vvvv wwww xxxx^@\nwait 100000\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 200; i++) engine.step(16);
@@ -231,7 +231,7 @@ static void commands() {
                                     "btndef \"pic\\test.bmp\"\nresettimer\nendroll 0,0,4,1,0,0,4,1,2,1000,1\ngettimer %7\n"
                                     "drawclear\ndrawsp 1,0,255,10,10\ndraw\nlogsp 7,\"ab\",20,40\nclick\n"
                                     "effect 5,18,800,\":c;pic\\test.bmp\"\nbg #FFFFFF,5\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     assert(engine.step(16));
@@ -264,7 +264,7 @@ static void endRollAndBounds() {
                                     "endroll 0,0,4,1,0,0,4,1,2,1000,1\nclick\n"
                                     "setwindow 0,0,10,10,1073741824,1073741824,0,0,0,0,0,#000000,0,0,639,479\n"
                                     "logsp 1,\"a\",0,0\nclick\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     // 1 pixel at 1.9 ms takes 2 ms, rounded up; the top row shows until then, the bottom row after.
@@ -296,7 +296,7 @@ static void hiddenTextSavesAndWrapping() {
     std::ofstream(dir / "fonts" / "face5.ttf", std::ios::binary).write("\x00\x01\x00\x00", 4);
     auto run = [&](const std::string &script, const auto &check) {
         std::ofstream(dir / "0.utf") << script;
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         engine.step(16);
@@ -375,7 +375,7 @@ static void wrappedSelectAndStringBounds() {
                                     "logsp 1,\"HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH\",0,0\n"
                                     "setwindow 0,0,8,10,2147483647,23,1,0,0,0,0,#000000,0,0,639,479\nindent 1\n"
                                     "puttext \"A\"\nclick\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     engine.step(16);
@@ -412,7 +412,7 @@ static void endRollUnderDialog() {
                                          "  return false\nend\n";
     std::ofstream(dir / "0.utf") << "*define\nnsa\nluacall animation\ngame\n*start\nbg #112233,1\n"
                                     "btndef \"pic.bmp\"\nmov %50,1\nendroll 0,0,4,1,0,0,4,1,2,1000,10\nclick\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 5; i++) engine.step(16);
@@ -436,7 +436,7 @@ static void luaEndRollAndEmptyLines() {
                                     "setwindow 10,10,20,10,23,23,0,2,0,0,0,#000000,0,0,639,479\n"
                                     "langen^aa^@\nlangen!sd\nlangen~c0~\nlangjp日本\nlangen^bb^@\nlangen^cc^@\n"
                                     "bg #112233,1\nbtndef \"pic.bmp\"\ncredits\nclick\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     engine.step(16);
@@ -468,7 +468,7 @@ static std::string savepointAfter(const std::string &body, int clicks) {
                          "*start\nsaveoff\nsetwindow 31,16,25,20,23,23,0,2,0,1,1,#999999,0,0,639,479\nclick\n"
                          "langjp!sd\nlangen!sd\n" + body + "wait 100000\n";
     std::ofstream(dir / "0.utf") << script;
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < clicks; i++) {
@@ -740,7 +740,7 @@ static void saveFormats() {
                                                                std::streamsize(testBitmap().size()));
         std::ofstream(dir / (pons ? "0.utf" : "0.txt")) << body;
         auto play = [&]() {
-            auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
+            auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root()});
             std::string error;
             assert(engine->start(&error));
             for (int i = 0; i < 10 && engine->wait_ != vnns::WaitKind::Click; i++) engine->step(16);
@@ -771,7 +771,7 @@ static void saveFormats() {
             assert(at(0) == 2);
         }
         // Loading in a fresh engine resumes inside the loop and finishes it: three more passes through *sub2.
-        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
+        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root()});
         std::string error;
         assert(engine->start(&error));
         engine->step(16);
@@ -791,7 +791,7 @@ static void defsubSaveAndRubyLine() {
     std::ofstream(dir / "0.utf") << "*define\ndefsub foo\ngame\n*start\nmov %8,8 foo 7 mov %9,9\nclick\nend\n"
                                     "*foo\nsaveon\nsavegame 1\nclick\ngetparam %1\nreturn\n";
     auto run = [&](bool load) {
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 5; i++) engine.step(16);
@@ -806,7 +806,7 @@ static void defsubSaveAndRubyLine() {
     run(false);
     run(true);
     std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nrubyon\nlangen(/r)\nlangen^b^@\nend\n";
-    vnns::Engine engine({game.root(), game.root()});
+    vnns::Engine engine({game.root()});
     std::string error;
     assert(engine.start(&error));
     for (int i = 0; i < 30; i++) engine.step(16);
@@ -823,7 +823,7 @@ static void saveValidationAndEdgeCases() {
     const fs::path &dir = game.dir;
     auto start = [&](const std::string &script) {
         std::ofstream(dir / "0.utf") << script;
-        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root(), game.root()});
+        auto engine = std::make_unique<vnns::Engine>(vnns::Engine::Config{game.root()});
         std::string error;
         assert(engine->start(&error));
         for (int i = 0; i < 20; i++) engine->step(16);
@@ -926,7 +926,7 @@ static void hugeWindowOrigin() {
             fs::copy_file(fs::path(VNNS_FONTS_DIR) / "LiberationSans-Regular.ttf", dir / "fonts" / "face0.ttf");
         }
         std::ofstream(dir / "0.utf") << huge;
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -945,7 +945,7 @@ static void saveCallRecords() {
     auto run = [&](const std::string &script, int mode) {  // 0 straight through, 1 loaded with the record, 2 without
         std::ofstream(dir / "0.utf") << script;
         fs::remove_all(dir / "vndegen-saves");
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -982,7 +982,7 @@ static void saveCallRecords() {
         std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nmov %1,1\nsavegame 1\nmov %1,2\nclick\nend\n";
         fs::remove_all(dir / "vndegen-saves");
         fs::create_directories(fs::path(record.string() + ".new"));  // a folder where the record would go
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -1012,7 +1012,7 @@ static void saveCallRecords() {
     {
         std::ofstream(dir / "0.utf") << gosubChainSave;
         fs::remove_all(dir / "vndegen-saves");
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 20; i++) engine.step(16);
@@ -1056,14 +1056,14 @@ static void importPcSaves() {
         return files;
     };
     auto start = [&]() {
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
     };
     std::ofstream(dir / "0.utf") << "*define\ngame\n*start\nsavegame 1\nend\n";
     // A save of the runtime's own, written as the PC engine writes it, stands for a PC save.
     {
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         for (int i = 0; i < 5; i++) engine.step(16);
@@ -1089,7 +1089,7 @@ static void importPcSaves() {
            copied.count("vndegen-imported-pc-saves.txt"));
     // The imported save loads.
     {
-        vnns::Engine engine({game.root(), game.root()});
+        vnns::Engine engine({game.root()});
         std::string error;
         assert(engine.start(&error));
         engine.step(16);

@@ -180,7 +180,6 @@ class Engine {
 public:
     struct Config {
         std::string gameRoot;
-        std::string saveRoot;  // where saves go when the script names no savedir; normally gameRoot
         bool englishWordWrap = false;
         uint32_t seed = 0;
     };

@@ -216,20 +216,7 @@ void blit_scaled(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int 
         blit(dst, dw, dh, im, sx, sy, sw, sh, dx, dy, alpha);
         return;
     }
-    int x0 = dx < 0 ? 0 : dx, y0 = dy < 0 ? 0 : dy;
-    int x1 = dx + w > dw ? dw : dx + w, y1 = dy + h > dh ? dh : dy + h;
-    for (int y = y0; y < y1; y++) {
-        int iy = sy + (int)((i64)(y - dy) * sh / h);
-        if (iy < 0 || iy >= im->h) continue;
-        const u32 *s = im->px + (size_t)iy * im->w;
-        u32 *d = dst + (size_t)y * dw;
-        for (int x = x0; x < x1; x++) {
-            int ix = sx + (int)((i64)(x - dx) * sw / w);
-            if (ix < 0 || ix >= im->w) continue;
-            u32 p = s[ix];
-            d[x] = mix(d[x], p, (int)(p >> 24) * alpha / 255);
-        }
-    }
+    blit_tinted(dst, dw, dh, im, sx, sy, sw, sh, dx, dy, w, h, alpha, 0xffffffu);
 }
 
 void fill_rect(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 color, int alpha) {

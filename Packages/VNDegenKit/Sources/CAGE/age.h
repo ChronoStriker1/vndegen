@@ -306,6 +306,7 @@ bool gfx_busy(AG *g);
 void gfx_complete(AG *g);
 Image *gfx_surface(AG *g, i32 slot);
 void gfx_set_surface(AG *g, i32 slot, Image *im, i32 res, bool created);
+void gfx_release_surface(AG *g, i32 slot);
 
 typedef struct Hotspot {
     i32 x, y, w, h;

@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <tuple>
 
 namespace wolf {
 
@@ -261,11 +260,7 @@ const Bitmap *Renderer::pictureImage(int number, const Picture &p, float &offset
 }
 
 Renderer::CachedText &Renderer::textFor(CachedText &cached, const std::string &text, const TextStyle &style, size_t visible) {
-    auto fields = [](const TextStyle &s) {
-        auto [size, color, lineSpacing, shadow, unit] = s;
-        return std::tuple(size, color, lineSpacing, shadow, unit);
-    };
-    if (!cached.valid || cached.visible != visible || cached.text != text || fields(cached.style) != fields(style)) {
+    if (!cached.valid || cached.visible != visible || cached.text != text || cached.style != style) {
         cached.valid = true;
         cached.text = text;
         cached.visible = visible;

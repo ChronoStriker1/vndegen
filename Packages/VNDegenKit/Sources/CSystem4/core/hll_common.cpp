@@ -187,12 +187,15 @@ S4_HLL(InputString, SetResultString) { g_inputResult = c.s(0); }
 // ---- PassRegister: sets of numbers and texts kept in a file per handle ----
 struct PassSet { std::string file; std::set<int32_t> numbers; std::set<std::string> texts; };
 std::map<int, PassSet> g_pass;
-void passWrite(PassSet &p) {
-    if (p.file.empty()) return;
+bool passWrite(PassSet &p) {
+    if (p.file.empty()) return true;
     std::string d;
     for (int32_t n : p.numbers) d += "N" + std::to_string(n) + "\n";
     for (auto &t : p.texts) d += "T" + t + "\n";
-    save::writeFile(save::hostPath(*game().vm, p.file, true), d.data(), d.size());
+    std::string path = save::hostPath(*game().vm, p.file, true);
+    if (save::writeFile(path, d.data(), d.size())) return true;
+    game().log("PassRegister: could not write " + path);
+    return false;
 }
 S4_HLL(PassRegister, SetFileName) {
     PassSet &p = g_pass[c.i(0)];
@@ -205,18 +208,19 @@ S4_HLL(PassRegister, SetFileName) {
     }
     c.retBool(true);
 }
-S4_HLL(PassRegister, RegistNumber) { auto &p = g_pass[c.i(0)]; if (p.numbers.insert(c.i(1)).second) passWrite(p); c.retBool(true); }
-S4_HLL(PassRegister, RegistText) { auto &p = g_pass[c.i(0)]; if (p.texts.insert(c.s(1)).second) passWrite(p); c.retBool(true); }
-S4_HLL(PassRegister, UnregistNumber) { auto &p = g_pass[c.i(0)]; if (p.numbers.erase(c.i(1))) passWrite(p); c.retBool(true); }
-S4_HLL(PassRegister, UnregistText) { auto &p = g_pass[c.i(0)]; if (p.texts.erase(c.s(1))) passWrite(p); c.retBool(true); }
+S4_HLL(PassRegister, RegistNumber) { auto &p = g_pass[c.i(0)]; c.retBool(!p.numbers.insert(c.i(1)).second || passWrite(p)); }
+S4_HLL(PassRegister, RegistText) { auto &p = g_pass[c.i(0)]; c.retBool(!p.texts.insert(c.s(1)).second || passWrite(p)); }
+S4_HLL(PassRegister, UnregistNumber) { auto &p = g_pass[c.i(0)]; c.retBool(!p.numbers.erase(c.i(1)) || passWrite(p)); }
+S4_HLL(PassRegister, UnregistText) { auto &p = g_pass[c.i(0)]; c.retBool(!p.texts.erase(c.s(1)) || passWrite(p)); }
 S4_HLL(PassRegister, UnregistAll) {
     auto &p = g_pass[c.i(0)];
+    bool ok = true;
     if (!p.numbers.empty() || !p.texts.empty()) {
         p.numbers.clear();
         p.texts.clear();
-        passWrite(p);
+        ok = passWrite(p);
     }
-    c.retBool(true);
+    c.retBool(ok);
 }
 S4_HLL(PassRegister, ExistNumber) { c.retBool(g_pass[c.i(0)].numbers.count(c.i(1)) > 0); }
 S4_HLL(PassRegister, ExistText) { c.retBool(g_pass[c.i(0)].texts.count(c.s(1)) > 0); }

@@ -77,38 +77,33 @@ static int op_call_script(AG *g) {
 
 static int op_nop(AG *g) { (void)g; return OP_NEXT; }
 
+static int bind_local(AG *g, Ref r) {
+    u32 t = arg_type(g, 1), v = arg_raw(g, 1);
+    Frame *f = cur(g);
+    if (t == 0xc && v < f->nlir) f->lir[v] = r;
+    else if (t == 0xe && v < f->nlsr) f->lsr[v] = r;
+    else vm_problem(g, "lookup binds type %#x", t);
+    return OP_NEXT;
+}
+
 static int op_lookup(AG *g) {
     Ref base;
     if (!arg_addr(g, 2, &base)) return OP_NEXT;
     base.index += arg_i(g, 3);
-    u32 t = arg_type(g, 1), v = arg_raw(g, 1);
-    Frame *f = cur(g);
-    if (t == 0xc && v < f->nlir) f->lir[v] = base;
-    else if (t == 0xe && v < f->nlsr) f->lsr[v] = base;
-    else vm_problem(g, "lookup binds type %#x", t);
-    return OP_NEXT;
+    return bind_local(g, base);
 }
 
 static int op_lookup2(AG *g) {
     Ref base;
     if (!arg_addr(g, 2, &base)) return OP_NEXT;
     base.index += arg_i(g, 3) * arg_i(g, 4) + arg_i(g, 5);
-    u32 t = arg_type(g, 1), v = arg_raw(g, 1);
-    Frame *f = cur(g);
-    if (t == 0xc && v < f->nlir) f->lir[v] = base;
-    else if (t == 0xe && v < f->nlsr) f->lsr[v] = base;
-    else vm_problem(g, "lookup binds type %#x", t);
-    return OP_NEXT;
+    return bind_local(g, base);
 }
 
 static int op_take_address(AG *g) {
     Ref r;
     if (!arg_addr(g, 2, &r)) return OP_NEXT;
-    u32 t = arg_type(g, 1), v = arg_raw(g, 1);
-    Frame *f = cur(g);
-    if (t == 0xc && v < f->nlir) f->lir[v] = r;
-    else if (t == 0xe && v < f->nlsr) f->lsr[v] = r;
-    return OP_NEXT;
+    return bind_local(g, r);
 }
 
 static int op_inline_array(AG *g) {
