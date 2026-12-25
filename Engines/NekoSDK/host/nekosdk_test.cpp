@@ -360,12 +360,144 @@ void testReplayDuringGoodTimingDoesNotPlayExtensionScripts() {
     vnneko_stop(e);
 }
 
+void put16(std::vector<uint8_t> &out, uint16_t v) {
+    out.push_back(uint8_t(v));
+    out.push_back(uint8_t(v >> 8));
+}
+
+std::vector<uint8_t> makeWav(int seconds) {
+    uint32_t frames = uint32_t(44100 * seconds);
+    std::vector<uint8_t> d;
+    const char riff[] = "RIFF";
+    d.insert(d.end(), riff, riff + 4);
+    put32(d, 36 + frames * 4);
+    const char wave[] = "WAVEfmt ";
+    d.insert(d.end(), wave, wave + 8);
+    put32(d, 16);
+    put16(d, 1);
+    put16(d, 2);
+    put32(d, 44100);
+    put32(d, 44100 * 4);
+    put16(d, 4);
+    put16(d, 16);
+    const char dataTag[] = "data";
+    d.insert(d.end(), dataTag, dataTag + 4);
+    put32(d, frames * 4);
+    for (uint32_t i = 0; i < frames * 2; i++) put16(d, 16384);
+    return d;
+}
+
+neko::SaveData readSaveSlot(const fs::path &saveDir, int slot, const neko::SaveLayout &layout) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "save%03d.sav", slot);
+    std::ifstream f(saveDir / name, std::ios::binary);
+    assert(f.good());
+    std::vector<uint8_t> packed((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto plain = neko::unpackEntry(packed.data(), packed.size());
+    assert(!plain.empty());
+    neko::SaveData out;
+    assert(neko::parseSave(plain, layout, out));
+    return out;
+}
+
+void assertSavesMatch(const neko::SaveData &a, const neko::SaveData &b) {
+    assert(a.flow == b.flow);
+    assert(a.flowNode == b.flowNode);
+    assert(a.scene == b.scene);
+    assert(a.node == b.node);
+    assert(a.windowShown == b.windowShown);
+    assert(a.current.name == b.current.name);
+    assert(a.current.text == b.current.text);
+    assert(a.current.voice == b.current.voice);
+    assert(a.variables == b.variables);
+    assert(a.choiceImage == b.choiceImage);
+    assert(a.backlog.size() == b.backlog.size());
+    for (size_t i = 0; i < a.backlog.size(); i++) {
+        assert(a.backlog[i].name == b.backlog[i].name);
+        assert(a.backlog[i].text == b.backlog[i].text);
+    }
+    assert(a.sounds.size() == b.sounds.size());
+    for (size_t i = 0; i < a.sounds.size(); i++) {
+        assert(a.sounds[i].index == b.sounds[i].index);
+        assert(a.sounds[i].path == b.sounds[i].path);
+        assert(a.sounds[i].volume == b.sounds[i].volume);
+        assert(a.sounds[i].pan == b.sounds[i].pan);
+        assert(a.sounds[i].playing == b.sounds[i].playing);
+    }
+}
+
+void testSoundVolumeAndPanSavedAndRoundTripped() {
+    std::string init = "UserDataDirectory\twaffle\\x2019_retry\n"
+                       "FirstFlow\tflow\\t.txt\n";
+    auto wav = makeWav(2);
+    TempGame game("soundsave", {
+        {"cfg/init.ini", bytesOf(init)},
+        {"bgm.pak", makePak({{"b.wav", wav}})},
+        {"se.pak", makePak({{"e.wav", wav}})},
+        {"flow/t.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {1, 3, 0, {}, {{1, "scr\\s.txt"}}},
+            {2, 0, 0, {}, {}},
+        })},
+        {"scr/s.txt", makeScript({
+            {0, 2, 0, {}, {}},
+            {30, 3, 0, {{0, 0}, {1, 100}, {2, 0}, {3, 0}, {4, 0}}, {{1, "bgm\\b.wav"}}},
+            {35, 4, 0, {{0, 2}, {1, 90}, {2, 0}, {3, 0}, {4, 0}}, {{1, "se\\e.wav"}}},
+            {33, 5, 0, {{0, 0}, {1, 40}, {2, 0}}, {}},
+            {34, 6, 0, {{0, 0}, {1, -50}, {2, 0}}, {}},
+            {38, 7, 0, {{0, 2}, {1, 35}, {2, 0}}, {}},
+            {39, 8, 0, {{0, 2}, {1, 60}, {2, 0}}, {}},
+            {5, 0, 0, {}, {{2, "saved line"}}},
+        })},
+    });
+    VNNekoLaunch launch{game.root.c_str(), game.data.c_str(), nullptr, NEKO_FONTS_DIR, nullptr};
+    VNNekoEngine *e = vnneko_start(&launch);
+    assert(e != nullptr);
+    assert(vnneko_debug_jump(e, "flow\\t.txt", 0));
+    for (int i = 0; i < 40; i++) vnneko_step(e, 16);
+    assert(vnneko_debug_save(e, 1));
+
+    const neko::SaveLayout *layout = neko::saveLayout("waffle\\x2019_retry");
+    assert(layout != nullptr);
+    fs::path saveDir = game.data / "AppData" / "Roaming" / "waffle" / "x2019_retry" / "save";
+    neko::SaveData d1 = readSaveSlot(saveDir, 1, *layout);
+    bool sawBgm = false, sawSe = false;
+    for (const auto &s : d1.sounds) {
+        if (s.index == 0) {
+            assert(s.playing);
+            assert(s.volume == 40);
+            assert(s.pan == -50);
+            sawBgm = true;
+        } else if (s.index == 62) {
+            assert(s.playing);
+            assert(s.volume == 35);
+            assert(s.pan == 60);
+            sawSe = true;
+        }
+    }
+    assert(sawBgm && sawSe);
+
+    assert(vnneko_debug_load(e, 1));
+    vnneko_step(e, 16);
+    assert(vnneko_debug_save(e, 2));
+    neko::SaveData d2 = readSaveSlot(saveDir, 2, *layout);
+    assertSavesMatch(d1, d2);
+
+    assert(vnneko_debug_load(e, 2));
+    vnneko_step(e, 16);
+    assert(vnneko_debug_save(e, 3));
+    neko::SaveData d3 = readSaveSlot(saveDir, 3, *layout);
+    assertSavesMatch(d1, d3);
+    vnneko_stop(e);
+}
+
 }  // namespace
 
 int main() {
     testRinjinMainStoryUsesMainFlow1();
     testSustainedShakeBlurAndLockResetOnStoryChange();
     testReplayDuringGoodTimingDoesNotPlayExtensionScripts();
+    testSoundVolumeAndPanSavedAndRoundTripped();
     std::printf("nekosdk_test passed\n");
     return 0;
 }

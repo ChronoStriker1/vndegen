@@ -4888,7 +4888,10 @@ void Engine::runScene(const Node &n) {
         break;
     case 39: {  // move a sound effect left or right
         auto it = se_.find(p[0]);
-        if (it != se_.end()) audio_.setPan(it->second, p[1], p[2]);
+        if (it != se_.end()) {
+            audio_.setPan(it->second, p[1], p[2]);
+            if (auto now = seNow_.find(p[0]); now != seNow_.end()) now->second.pan = p[1];
+        }
         break;
     }
     case 40:
@@ -4992,7 +4995,10 @@ void Engine::runScene(const Node &n) {
         startFlipbook(n);
         break;
     case 34:  // a music channel moves left or right
-        if (auto it = bgm_.find(p[0]); it != bgm_.end()) audio_.setPan(it->second, p[1], p[2]);
+        if (auto it = bgm_.find(p[0]); it != bgm_.end()) {
+            audio_.setPan(it->second, p[1], p[2]);
+            if (auto now = bgmNow_.find(p[0]); now != bgmNow_.end()) now->second.pan = p[1];
+        }
         break;
     case 43:  // every voice stops
         stopKind(kKindVoice, p[0]);
@@ -6925,7 +6931,14 @@ bool Engine::soundPlaying(int kind, int channel) {
 void Engine::changeVolume(int kind, int channel, int volume, int ms) {
     auto &channels = channelsOf(kind);
     auto it = channels.find(channel);
-    if (it != channels.end()) audio_.fade(it->second, std::max(ms, 0), volume, false);
+    if (it != channels.end()) {
+        audio_.fade(it->second, std::max(ms, 0), volume, false);
+        if (kind == kKindBgm) {
+            if (auto now = bgmNow_.find(channel); now != bgmNow_.end()) now->second.volume = volume;
+        } else if (kind == kKindSe) {
+            if (auto now = seNow_.find(channel); now != seNow_.end()) now->second.volume = volume;
+        }
+    }
 }
 
 void Engine::stopChannel(int kind, int channel, int ms) {
