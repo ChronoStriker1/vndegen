@@ -131,9 +131,43 @@ static void test_menu_null_event(void) {
     rm_tree(save);
 }
 
+static void test_save_failure_keeps_dirty(void) {
+    char game[256], save[256], log[300];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+    snprintf(log, sizeof log, "%s/log.txt", game);
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .logPath = log, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    e->flag[12] = 77;
+    e->sysDirty = true;
+    chmod(save, 0555);
+    assert(!sys_save(e));
+    assert(e->sysDirty);
+    chmod(save, 0755);
+    vnbruns_close(v);
+
+    size_t ln = 0;
+    u8 *l = br_read_file(log, &ln);
+    assert(l != NULL && strstr((const char *)l, "failed to write") != NULL);
+    free(l);
+
+    VNBruns *v2 = vnbruns_open(&cfg, err, sizeof err);
+    assert(v2 != NULL);
+    assert(((BR *)v2)->flag[12] == 77);
+    vnbruns_close(v2);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
     test_menu_null_event();
+    test_save_failure_keeps_dirty();
     printf("bruns_test ok\n");
     return 0;
 }

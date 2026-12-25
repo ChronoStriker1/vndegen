@@ -216,9 +216,10 @@ bool sys_save(BR *e) {
     br_mkdirs(e->saveDir);
     char *path = sys_path(e);
     bool ok = br_write_file(path, enc, n);
+    if (ok) e->sysDirty = false;
+    else br_log(e, "failed to write %s", path);
     free(path);
     free(enc);
-    e->sysDirty = false;
     return ok;
 }
 
