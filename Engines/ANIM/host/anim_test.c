@@ -1,0 +1,225 @@
+#include "anim.h"
+
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void write_gax(const char *path, const u8 *plain, size_t size, const u8 key[16]) {
+    u8 *out = an_alloc(size + 20);
+    wr32(out, 0x01000000u);
+    memcpy(out + 4, key, 16);
+    memcpy(out + 20, plain, size);
+    u8 k[16];
+    memcpy(k, key, 16);
+    an_gax_crypt(k, out + 20, size, true);
+    assert(an_write_file(path, out, size + 20));
+    free(out);
+}
+
+static void make_minimal_game(const char *dir, const u8 *code, size_t codeLen, const char *const *strs, int strCount) {
+    char *cgDir = an_fmt("%s/cg", dir);
+    assert(an_mkdirs(cgDir));
+    free(cgDir);
+
+    u8 key[16];
+    for (int i = 0; i < 16; i++) key[i] = (u8)(0x11 + i * 7);
+
+    size_t strBytes = 0;
+    for (int i = 0; i < strCount; i++) strBytes += strlen(strs[i]) + 1;
+    u32 codeEnd = (u32)(8 + codeLen);
+    u32 tableEnd = codeEnd;
+    size_t sceSize = tableEnd + strBytes;
+    u8 *sce = an_alloc(sceSize);
+    wr32(sce, codeEnd);
+    wr32(sce + 4, tableEnd);
+    memcpy(sce + 8, code, codeLen);
+    size_t p = tableEnd;
+    for (int i = 0; i < strCount; i++) {
+        size_t len = strlen(strs[i]) + 1;
+        memcpy(sce + p, strs[i], len);
+        p += len;
+    }
+    char *scePath = an_fmt("%s/test_sce.dat", dir);
+    write_gax(scePath, sce, sceSize, key);
+    free(scePath);
+    free(sce);
+
+    u8 def[4096];
+    memset(def, 0, sizeof def);
+    size_t dp = 0;
+    for (int i = 0; i < 8; i++) {
+        wr32(def + dp, 2);
+        wr32(def + dp + 4, (u32)i);
+        int n = snprintf((char *)def + dp + 8, 16, "CG00%da", i);
+        dp += 8 + (size_t)n + 1;
+    }
+    wr32(def + dp, 3);
+    wr32(def + dp + 4, 0);
+    memcpy(def + dp + 8, "MV001.mpg", 10);
+    dp += 18;
+    wr32(def + dp, 8);
+    wr32(def + dp + 4, 1);
+    wr32(def + dp + 8, 0);
+    memcpy(def + dp + 12, "MemOne", 7);
+    dp += 19;
+    wr32(def + dp, 0x11);
+    wr32(def + dp + 4, 0);
+    wr32(def + dp + 8, 101);
+    wr32(def + dp + 12, 100);
+    wr32(def + dp + 16, 100);
+    dp += 20;
+    wr32(def + dp, 0x11);
+    wr32(def + dp + 4, 0);
+    wr32(def + dp + 8, 102);
+    wr32(def + dp + 12, 1400);
+    wr32(def + dp + 16, 100);
+    dp += 20;
+    wr32(def + dp, 0x22);
+    wr32(def + dp + 4, 0);
+    wr32(def + dp + 8, 101);
+    wr32(def + dp + 12, 102);
+    wr32(def + dp + 16, 0x80a);
+    dp += 20;
+    char *defPath = an_fmt("%s/test_define.dat", dir);
+    write_gax(defPath, def, dp, key);
+    free(defPath);
+
+    size_t sysSize = 0x80000;
+    u8 *sys = an_alloc(sysSize);
+    wr32(sys + 0x08, (u32)-1);
+    wr32(sys + 0x0c, (u32)-1);
+    char *sysPath = an_fmt("%s/test_system.dat", dir);
+    write_gax(sysPath, sys, sysSize, key);
+    free(sysPath);
+    free(sys);
+}
+
+static void rm_tree(const char *dir) {
+    char *cmd = an_fmt("rm -rf '%s'", dir);
+    int rc = system(cmd);
+    (void)rc;
+    free(cmd);
+}
+
+static void test_system_save_on_close_pause_and_qsave(void) {
+    char tmpl[] = "/tmp/anim_test_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[64];
+    size_t cp = 0;
+    code[cp++] = 0x1f;
+    wr32(code + cp, 0);
+    cp += 4;
+    code[cp++] = 0x02;
+    code[cp++] = 1;
+    code[cp++] = 0x48;
+    code[cp++] = 0x43;
+    wr32(code + cp, 1);
+    cp += 4;
+    code[cp++] = 0xe1;
+    wr32(code + cp, 1);
+    cp += 4;
+    wr32(code + cp, 42);
+    cp += 4;
+    const char *strs[] = {"CG000a", "Hello line"};
+    make_minimal_game(dir, code, cp, strs, 2);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    assert(vnanim_frame(v, 16));
+    assert(an_is_read(a, 42));
+    assert(an_cg_unlocked(a, 0));
+    assert(an_memory_unlocked(a, 1));
+    assert(rd32(a->sys + 0x17bc) == 2);
+    assert(rd32(a->sys + 0x17bc + 4) == 1);
+
+    vnanim_set_paused(v, true);
+    VNANIM *vCheck = vnanim_open(&cfg, err, sizeof err);
+    assert(vCheck != NULL);
+    AN *aCheck = (AN *)vCheck;
+    assert(an_is_read(aCheck, 42));
+    assert(an_cg_unlocked(aCheck, 0));
+    assert(an_memory_unlocked(aCheck, 1));
+    assert(rd32(aCheck->sys + 0x17bc) == 2);
+    assert(rd32(aCheck->sys + 0x17bc + 4) == 1);
+    vnanim_close(vCheck);
+
+    vnanim_set_paused(v, false);
+    an_mark_read(a, 99);
+    an_cg_unlock(a, "CG003a");
+    an_movie_unlock(a, "MV001.mpg");
+    an_memory_unlock(a, 2);
+    a->lastSlot = 5;
+    a->volume[0] = 65;
+    a->mute[1] = true;
+    a->voiceVolume[0] = 55;
+    a->bgvVolume[0] = 45;
+    a->talkVolume[0] = 35;
+    a->option[OPT_SKIP_UNREAD] = 0;
+    a->windowOpacity = 100;
+    a->textSpeed = 50;
+    a->autoSpeed = 100;
+    snprintf(a->fontName, sizeof a->fontName, "Arial");
+    vnanim_close(v);
+
+    VNANIM *v2 = vnanim_open(&cfg, err, sizeof err);
+    assert(v2 != NULL);
+    AN *a2 = (AN *)v2;
+    assert(an_is_read(a2, 42));
+    assert(an_is_read(a2, 99));
+    assert(an_cg_unlocked(a2, 0));
+    assert(an_cg_unlocked(a2, 3));
+    assert(an_movie_unlocked(a2, 0));
+    assert(an_memory_unlocked(a2, 1));
+    assert(an_memory_unlocked(a2, 2));
+    assert(rd32(a2->sys + 0x17bc) == 2);
+    assert(rd32(a2->sys + 0x17bc + 4) == 1);
+    assert(a2->lastSlot == 5);
+    assert(a2->volume[0] == 65);
+    assert(a2->mute[1] == true);
+    assert(a2->voiceVolume[0] == 55);
+    assert(a2->bgvVolume[0] == 45);
+    assert(a2->talkVolume[0] == 35);
+    assert(a2->option[OPT_SKIP_UNREAD] == 0);
+    assert(a2->windowOpacity == 100 && rd32(a2->sys + 0x298) == 217);
+    assert(a2->textSpeed == 50 && rd32(a2->sys + 0x27c) == 114);
+    assert(a2->autoSpeed == 100 && rd32(a2->sys + 0x280) == 7);
+    assert(strcmp(a2->fontName, "Arial") == 0);
+
+    an_mark_read(a2, 123);
+    a2->textPc = 8;
+    assert(an_quick_save(a2));
+    VNANIM *v3 = vnanim_open(&cfg, err, sizeof err);
+    assert(v3 != NULL);
+    assert(an_is_read((AN *)v3, 123));
+    vnanim_close(v3);
+    vnanim_close(v2);
+
+    char *sysPath = an_fmt("%s/test_system.dat", dir);
+    const u8 broken[] = {0xde, 0xad, 0xbe, 0xef, 1, 2, 3, 4};
+    assert(an_write_file(sysPath, broken, sizeof broken));
+    VNANIM *vBad = vnanim_open(&cfg, err, sizeof err);
+    assert(vBad != NULL);
+    assert(((AN *)vBad)->sys == NULL);
+    vnanim_set_paused(vBad, true);
+    vnanim_close(vBad);
+    size_t got = 0;
+    u8 *after = an_read_file(sysPath, &got);
+    assert(after != NULL && got == sizeof broken && memcmp(after, broken, sizeof broken) == 0);
+    free(after);
+    free(sysPath);
+
+    rm_tree(dir);
+}
+
+int main(void) {
+    test_system_save_on_close_pause_and_qsave();
+    printf("all anim tests passed\n");
+    return 0;
+}

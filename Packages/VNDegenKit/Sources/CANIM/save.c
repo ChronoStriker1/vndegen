@@ -406,6 +406,7 @@ bool an_quick_save(AN *a) {
     bool ok = write_plain(p, s, SLOT_SIZE, key);
     free(p);
     free(s);
+    if (ok) an_system_save(a);
     an_log(a, "quick save at %x: %s", a->textPc, ok ? "ok" : "failed");
     return ok;
 }
