@@ -599,6 +599,53 @@ static void test_title_start_resets_dress_without_uaf(void) {
     rm_tree(dir);
 }
 
+static void test_close_frees_thumb_and_anims(void) {
+    char tmpl[] = "/tmp/bsx_leak_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Leak"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(10, 10, 0xff224466u, &imgSize);
+    BsaItem gItems[] = {{"a.bsg", img, imgSize}};
+    char *gPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(gPath, gItems, 1);
+    free(gPath);
+    free(img);
+
+    const char *animXml = "<layer fps=\"60\" begin=\"0\" end=\"10\"><frame no=\"0\" pos=\"0 0\" opacity=\"100\"/></layer>";
+    BsaItem dItems[] = {{"move1.txt", (const u8 *)animXml, strlen(animXml)}};
+    char *dPath = bx_fmt("%s/define.bsa", dir);
+    write_bsa(dPath, dItems, 1);
+    free(dPath);
+
+    const char *cfgText = "[main window]\nwidth = 800\nheight = 600\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    bx_save_capture_thumb(b);
+    bx_obj_put(b, OK_OVERLAY, 1, "a", 0, 0);
+    bx_obj_keyframes(b, 1, "move1");
+    assert(b->thumb != NULL && b->animCount == 1);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_config_detail_drag_close_does_not_index_oob();
     test_data_title_from_custom_map_returns_to_title();
@@ -607,6 +654,7 @@ int main(void) {
     test_museum_does_not_corrupt_map_autosave_mode();
     test_load_and_title_clear_replay_mode();
     test_title_start_resets_dress_without_uaf();
+    test_close_frees_thumb_and_anims();
     printf("all bsx tests passed\n");
     return 0;
 }
