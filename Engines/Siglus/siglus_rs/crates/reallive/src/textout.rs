@@ -1528,4 +1528,23 @@ mod tests {
         // Indented to just after the opening quote (name + quote).
         assert_eq!(wrapped.x, 20);
     }
+
+    #[test]
+    fn reset_presentation_clears_rest_instant() {
+        let mut sys = System::new(
+            Rc::new(crate::gameexe::Gameexe::default()),
+            std::path::PathBuf::new(),
+            crate::system::SystemOptions {
+                virtual_clock: true,
+                audio: false,
+                persist: false,
+                save_dir: None,
+                nls: crate::nls::Nls::Sjis,
+                fonts: false,
+            },
+        );
+        sys.text.rest_instant = true;
+        sys.reset_presentation();
+        assert!(!sys.text.rest_instant);
+    }
 }
