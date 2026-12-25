@@ -37,59 +37,63 @@ static void dump(const Commands &cmds) {
 int main(int argc, char **argv) {
     // wolfstat <Data> ce <id>: dumps one common event. wolfstat <Data> map <file.mps>: dumps a map's events.
     // wolfstat <Data> db <DataBase|CDataBase|SysDatabase>: lists the types and fields.
-    if (argc >= 4) {
+    if (argc >= 3) {
         fs::path basic = fs::path(argv[1]) / "BasicData";
         std::string what = argv[2];
-        if (what == "ce") {
-            auto ces = parseCommonEvents(readFile(basic / "CommonEvent.dat"));
-            for (auto &ce : ces) {
-                if (ce.id != std::atoi(argv[3])) continue;
-                std::printf("common %d \"%s\" run %d op %d var %d value %d args %d/%d returns %d\n", ce.id,
-                            ce.name.c_str(), ce.runCondition, ce.conditionOperator, ce.conditionVariable,
-                            ce.conditionValue, ce.numberArgCount, ce.stringArgCount, ce.returnVariable);
-                dump(ce.commands);
-            }
-        } else if (what == "list") {
+        if (what == "list") {
             auto ces = parseCommonEvents(readFile(basic / "CommonEvent.dat"));
             for (auto &ce : ces)
                 if (ce.commands.size() > 1)
                     std::printf("%d run %d var %d op %d val %d lines %zu \"%s\"\n", ce.id, ce.runCondition,
                                 ce.conditionVariable, ce.conditionOperator, ce.conditionValue, ce.commands.size(),
                                 ce.name.c_str());
-        } else if (what == "map") {
-            auto m = parseMap(readFile(argv[3]));
-            std::printf("map \"%s\" tileset %d %dx%d\n", m.name.c_str(), m.tileset, m.width, m.height);
-            for (auto &ev : m.events) {
-                std::printf("event %d \"%s\" at %d,%d\n", ev.id, ev.name.c_str(), ev.x, ev.y);
-                for (auto &pg : ev.pages) {
-                    std::printf(" page flags %d trigger %d graphic \"%s\" chip %d range %d,%d conds", int(pg.flags), pg.trigger, pg.graphic.c_str(), pg.chip, pg.rangeX, pg.rangeY);
-                    for (int i = 0; i < 4; i++) std::printf(" [%d %d %d]", pg.condOps[i], pg.condVars[i], pg.condValues[i]);
-                    std::printf("\n");
-                    dump(pg.commands);
+            return 0;
+        }
+        if (argc >= 4) {
+            if (what == "ce") {
+                auto ces = parseCommonEvents(readFile(basic / "CommonEvent.dat"));
+                for (auto &ce : ces) {
+                    if (ce.id != std::atoi(argv[3])) continue;
+                    std::printf("common %d \"%s\" run %d op %d var %d value %d args %d/%d returns %d\n", ce.id,
+                                ce.name.c_str(), ce.runCondition, ce.conditionOperator, ce.conditionVariable,
+                                ce.conditionValue, ce.numberArgCount, ce.stringArgCount, ce.returnVariable);
+                    dump(ce.commands);
                 }
-            }
-        } else if (what == "db") {
-            std::string n = argv[3];
-            auto g = parseGameDat(readFile(basic / "Game.dat"));
-            auto db = parseDatabase(readFile(basic / (n + ".project")), readFile(basic / (n + ".dat")), g.encoding);
-            int ti = 0;
-            for (auto &t : db.types) {
-                std::printf("type %d \"%s\" id %u %zu rows:", ti++, t.name.c_str(), t.idMethod, t.rows.size());
-                for (size_t f = 0; f < t.fieldNames.size(); f++) std::printf(" [%zu %s]", f, t.fieldNames[f].c_str());
-                std::printf("\n");
-                if (argc > 4 && std::atoi(argv[4]) == ti - 1) {
-                    for (size_t r = 0; r < t.rows.size(); r++) {
-                        std::printf("  row %zu %s:", r, r < t.dataNames.size() ? t.dataNames[r].c_str() : "");
-                        for (size_t f = 0; f < t.fieldKinds.size(); f++) {
-                            if (t.isString(f)) std::printf(" \"%s\"", t.rows[r].strings[t.slot(f)].c_str());
-                            else std::printf(" %d", t.rows[r].numbers[t.slot(f)]);
-                        }
+            } else if (what == "map") {
+                auto m = parseMap(readFile(argv[3]));
+                std::printf("map \"%s\" tileset %d %dx%d\n", m.name.c_str(), m.tileset, m.width, m.height);
+                for (auto &ev : m.events) {
+                    std::printf("event %d \"%s\" at %d,%d\n", ev.id, ev.name.c_str(), ev.x, ev.y);
+                    for (auto &pg : ev.pages) {
+                        std::printf(" page flags %d trigger %d graphic \"%s\" chip %d range %d,%d conds", int(pg.flags), pg.trigger, pg.graphic.c_str(), pg.chip, pg.rangeX, pg.rangeY);
+                        for (int i = 0; i < 4; i++) std::printf(" [%d %d %d]", pg.condOps[i], pg.condVars[i], pg.condValues[i]);
                         std::printf("\n");
+                        dump(pg.commands);
+                    }
+                }
+            } else if (what == "db") {
+                std::string n = argv[3];
+                auto g = parseGameDat(readFile(basic / "Game.dat"));
+                auto db = parseDatabase(readFile(basic / (n + ".project")), readFile(basic / (n + ".dat")), g.encoding);
+                int ti = 0;
+                for (auto &t : db.types) {
+                    std::printf("type %d \"%s\" id %u %zu rows:", ti++, t.name.c_str(), t.idMethod, t.rows.size());
+                    for (size_t f = 0; f < t.fieldNames.size(); f++) std::printf(" [%zu %s]", f, t.fieldNames[f].c_str());
+                    std::printf("\n");
+                    if (argc > 4 && std::atoi(argv[4]) == ti - 1) {
+                        for (size_t r = 0; r < t.rows.size(); r++) {
+                            std::printf("  row %zu %s:", r, r < t.dataNames.size() ? t.dataNames[r].c_str() : "");
+                            for (size_t f = 0; f < t.fieldKinds.size(); f++) {
+                                if (t.isString(f)) std::printf(" \"%s\"", t.rows[r].strings[t.slot(f)].c_str());
+                                else std::printf(" %d", t.rows[r].numbers[t.slot(f)]);
+                            }
+                            std::printf("\n");
+                        }
                     }
                 }
             }
+            return 0;
         }
-        return 0;
     }
     if (argc < 2) {
         std::fprintf(stderr, "usage: wolfstat <Data folder>\n");
