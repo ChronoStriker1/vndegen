@@ -51,7 +51,7 @@ void rgss_fs_close(void) {
     fs.archive = NULL;
 }
 
-static bool read_file(const char *path, uint8_t **data, size_t *size) {
+bool rgss_fs_read_file(const char *path, uint8_t **data, size_t *size) {
     FILE *file = fopen(path, "rb");
     if (!file) return false;
     fseek(file, 0, SEEK_END);
@@ -90,39 +90,22 @@ static bool find_one(const char *name, char *disk, size_t diskLength, long *entr
 }
 
 // Tries the path as given, then with each extension. RGSS treats "Title" and "Title.png" alike.
-static bool find(const char *path, const char *const *extensions, char *disk, size_t diskLength, long *entry,
-                 const char **foundExtension) {
-    if (find_one(path, disk, diskLength, entry)) {
-        if (foundExtension) {
-            const char *dot = strrchr(path, '.');
-            *foundExtension = dot && !strchr(dot, '/') && !strchr(dot, '\\') ? dot : "";
-        }
-        return true;
-    }
+static bool find(const char *path, const char *const *extensions, char *disk, size_t diskLength, long *entry) {
+    if (find_one(path, disk, diskLength, entry)) return true;
     for (int i = 0; extensions && extensions[i]; i++) {
         char name[1024];
         snprintf(name, sizeof name, "%s%s", path, extensions[i]);
-        if (find_one(name, disk, diskLength, entry)) {
-            if (foundExtension) *foundExtension = extensions[i];
-            return true;
-        }
+        if (find_one(name, disk, diskLength, entry)) return true;
     }
     return false;
 }
 
-bool rgss_fs_read(const char *path, const char *const *extensions, uint8_t **data, size_t *size,
-                  const char **foundExtension) {
+bool rgss_fs_read(const char *path, const char *const *extensions, uint8_t **data, size_t *size) {
     char disk[2048];
     long entry;
-    if (!find(path, extensions, disk, sizeof disk, &entry, foundExtension)) return false;
-    if (disk[0]) return read_file(disk, data, size);
+    if (!find(path, extensions, disk, sizeof disk, &entry)) return false;
+    if (disk[0]) return rgss_fs_read_file(disk, data, size);
     return rgss_archive_read(fs.archive, entry, data, size);
-}
-
-bool rgss_fs_exists(const char *path, const char *const *extensions) {
-    char disk[2048];
-    long entry;
-    return find(path, extensions, disk, sizeof disk, &entry, NULL);
 }
 
 bool rgss_fs_disk_path(const char *path, char *out, size_t length) {
@@ -135,25 +118,7 @@ bool rgss_fs_disk_path(const char *path, char *out, size_t length) {
 }
 
 void rgss_fs_write_path(const char *path, char *out, size_t length) {
-    // Reuse the case of any folders that already exist in the save folder.
-    char folder[1024];
-    snprintf(folder, sizeof folder, "%s", path);
-    for (char *p = folder; *p; p++) if (*p == '\\') *p = '/';
-    char *slash = strrchr(folder, '/');
-    if (!slash) {
-        snprintf(out, length, "%s/%s", fs.saveDir, folder);
-        if (rgss_resolve_case(fs.saveDir, folder, out, length)) return;
-        snprintf(out, length, "%s/%s", fs.saveDir, folder);
-        return;
-    }
-    *slash = 0;
-    char resolved[2048];
-    rgss_resolve_case(fs.saveDir, folder, resolved, sizeof resolved);
-    char file[2048];
-    snprintf(file, sizeof file, "%s/%s", resolved, slash + 1);
-    char existing[2048];
-    if (rgss_resolve_case(resolved, slash + 1, existing, sizeof existing)) snprintf(out, length, "%s", existing);
-    else snprintf(out, length, "%s", file);
+    rgss_resolve_case(fs.saveDir, path, out, length);
 }
 
 const char *rgss_fs_save_dir(void) { return fs.saveDir; }

@@ -25,7 +25,6 @@ for cls, sup, attrs, inits, signature in order:
     if sup: print('      super')
     for k, v in inits: print(f'      @{k} = {v.strip()}')
     print('    end')
-    own = [a for a in attrs]
-    if own: print('    attr_accessor ' + ', '.join(':' + a for a in own))
+    if attrs: print('    attr_accessor ' + ', '.join(':' + a for a in attrs))
     print('  end')
 print('end')

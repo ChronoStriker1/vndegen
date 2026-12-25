@@ -100,7 +100,7 @@ static void num_text(char *out, size_t size, int fig, unsigned v, bool half) {
 
 // ---- waits ----
 
-static u32 keymask_now(S3 *s) {
+u32 s3_keymask_now(S3 *s) {
     u32 m = 0;
     if (s->keyDown[0x26] || s->keyDown[0x68]) m |= 1;
     if (s->keyDown[0x28] || s->keyDown[0x62]) m |= 2;
@@ -163,7 +163,7 @@ void s3_service_wait(S3 *s) {
         if (s3_menu_update(s)) {
             int choice = s->waitArg[0];
             if (s->trace) s3_log(s, "menu choice %d of %d", choice, s->menuCount);
-            s3_menu_close(s, choice);
+            s3_menu_close(s);
             s->wait = S3_WAIT_NONE;
             if (choice >= 0) {
                 S3MenuItem *m = &s->menu[choice];
@@ -200,7 +200,7 @@ void s3_service_wait(S3 *s) {
         break;
     }
     case S3_WAIT_INPUT_POLL: {
-        u32 p = s->pressedMask | keymask_now(s);
+        u32 p = s->pressedMask | s3_keymask_now(s);
         if (p || (s->msgSkip && !s->sys30)) {
             rnd(s, (u16)p);
             // System 3.0's K also returns the pointer, in variables 57 and 58.
@@ -258,7 +258,6 @@ void s3_load_cg(S3 *s, int n, int key, int yOffset) {
     if (s->pcMode & 2) memcpy(s->shownPal, s->pal, sizeof s->pal);
     if (s->pcMode & 1) s3_draw_image(s, &img, x, y, key);
     s3_mark_dirty(s);
-    s->lastCg = n;
     if (s->cgCountVar.on) {
         S3LV lv = { .var = s->cgCountVar.pointer, .offset = n, .element = true };
         u16 *c = s3_lv_at(s, &lv, 0);
@@ -302,7 +301,7 @@ static void cmd_B(S3 *s) {
         return;
     }
     case 2: args(s, "eeeeee", a); if (a[0].v >= 1 && a[0].v <= 100) { s->curSel = a[0].v; s->selFrameOn = a[1].v; } return;
-    case 4: args(s, "eeeeee", a); s3_msg_select_window(s, a[0].v, a[1].v, a[4].v, a[5].v); return;
+    case 4: args(s, "eeeeee", a); s3_msg_select_window(s, a[0].v, a[4].v, a[5].v); return;
     case 10: args(s, "ee", a); put(s, &a[0], 0, (u16)s->tx); put(s, &a[1], 0, (u16)s->ty); return;
     case 11: args(s, "ee", a); put(s, &a[0], 0, (u16)s->curSel); put(s, &a[1], 0, (u16)s->curMsg); return;
     case 12: args(s, "e", a); put(s, &a[0], 0, (u16)s->menuCount); return;
@@ -626,13 +625,13 @@ static void cmd_I(S3 *s) {
         int n = s3_byte(s);
         s->polls++;
         if ((n == 0 || n == 1) && !s->msgSkip) { // the text skip passes these waits too, as games wait for text with them
-            u32 m = keymask_now(s);
+            u32 m = s3_keymask_now(s);
             if (m) { rnd(s, (u16)m); return; }
             s->pressedMask = 0;
             s->wait = S3_WAIT_INPUT_POLL;
             return;
         }
-        u32 m = keymask_now(s) | s->pressedMask;
+        u32 m = s3_keymask_now(s) | s->pressedMask;
         s->pressedMask = 0;
         if (n == 2) m &= 48;
         rnd(s, (u16)m);
@@ -892,12 +891,12 @@ static void cmd_S(S3 *s) {
         for (int i = 1; i < 4; i++) put(s, &a[0], i, 0);
         return; }
     case 'I': { s3_byte(s); args(s, "e", a); put(s, &a[0], 0, 1); return; }
-    case 'P': args(s, "ee", a); { S3Blob b; if (s3_archive_get(&s->wa, a[0].v, &b, NULL)) s3_wav_play(s, 0, b.data, b.size, a[1].v); } return;
-    case 'Q': args(s, "eee", a); { S3Blob b; if (s3_archive_get(&s->wa, a[0].v, &b, NULL)) s3_wav_play(s, 0, b.data, b.size, a[2].v); } return;
-    case 'T': args(s, "e", a); s3_wav_stop(s, 0); return;
+    case 'P': args(s, "ee", a); { S3Blob b; if (s3_archive_get(&s->wa, a[0].v, &b, NULL)) s3_wav_play(s, b.data, b.size, a[1].v); } return;
+    case 'Q': args(s, "eee", a); { S3Blob b; if (s3_archive_get(&s->wa, a[0].v, &b, NULL)) s3_wav_play(s, b.data, b.size, a[2].v); } return;
+    case 'T': args(s, "e", a); s3_wav_stop(s); return;
     case 'M': args(s, "e", a); return;
     case 'O': args(s, "e", a); put(s, &a[0], 0, 1); return;
-    case 'U': args(s, "ee", a); put(s, &a[0], 0, s3_wav_playing(s, 0)); put(s, &a[1], 0, 0); return;
+    case 'U': args(s, "ee", a); put(s, &a[0], 0, s3_wav_playing(s)); put(s, &a[1], 0, 0); return;
     case 'W': args(s, "eeee", a); put(s, &a[0], 0, 2); return;
     case 'G': {
         int sub = s3_byte(s);
@@ -911,8 +910,7 @@ static void cmd_S(S3 *s) {
     }
     case 'X': {
         int dev = s3_byte(s), sub = s3_byte(s);
-        (void)dev;
-        if (sub == 1) { args(s, "eee", a); if (a[2].v) { if (dev == 1 || dev == 0) s3_music_stop(s); if (dev == 2 || dev == 0) s3_midi_stop(s); if (dev == 3 || dev == 0) s3_wav_stop(s, 0); } }
+        if (sub == 1) { args(s, "eee", a); if (a[2].v) { if (dev == 1 || dev == 0) s3_music_stop(s); if (dev == 2 || dev == 0) s3_midi_stop(s); if (dev == 3 || dev == 0) s3_wav_stop(s); } }
         else if (sub == 2) { args(s, "e", a); put(s, &a[0], 0, 1); }
         else if (sub == 4) { args(s, "e", a); put(s, &a[0], 0, 100); }
         return;
@@ -968,8 +966,8 @@ static void cmd_Z(S3 *s) {
     int k = s3_byte(s);
     Arg a[4];
     switch (k) {
-    case 'A': args(s, "be", a); if (a[0].v == 0) s->decoration = a[1].v; else if (a[0].v == 1) s->decorationColor = a[1].v; return;
-    case 'B': args(s, "e", a); s->fontWeight = a[0].v; return;
+    case 'A': args(s, "be", a); return;
+    case 'B': args(s, "e", a); return;
     case 'C': args(s, "ee", a); {
         int n = a[1].v;
         switch (a[0].v) {
@@ -980,9 +978,7 @@ static void cmd_Z(S3 *s) {
         case 4: s->menuBg = n; break;
         case 5: s->msgFrame = n; break;
         case 6: s->msgBg = n; break;
-        case 7: s->hitColor = n; break;
         case 10: s->menuCursor = n; break;
-        case 11: s->menuSelColor = n; break;
         case 13: s->msgBgAlpha = n; break;
         case 14: s->menuBgAlpha = n; break;
         case 15: s->menuDefault = n; break;
@@ -993,7 +989,7 @@ static void cmd_Z(S3 *s) {
     case 'F': args(s, "e", a); return;
     case 'G': args(s, "e", a); if (a[0].isVar) { s->cgCountVar.on = true; s->cgCountVar.pointer = a[0].lv.var; } return;
     case 'H': args(s, "e", a); s->zh = a[0].v; return;
-    case 'I': args(s, "ee", a); if (a[0].v < 8) s->keyMode[a[0].v] = a[1].v; return;
+    case 'I': args(s, "ee", a); return;
     case 'L': args(s, "e", a); s->lineSpace = a[0].v; return;
     case 'M': args(s, "e", a); s->fontSize = a[0].v; return;
     case 'R': args(s, "ee", a); s->rand = s->rand * 1103515245u + 12345u; put(s, &a[1], 0, a[0].v ? (u16)(1 + (s->rand >> 16) % a[0].v) : 0); return;

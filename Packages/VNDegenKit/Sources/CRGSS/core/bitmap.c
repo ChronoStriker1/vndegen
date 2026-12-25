@@ -16,21 +16,6 @@ IRect irect_clip(IRect r, int w, int h) {
     return (IRect){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
 }
 
-// Source over destination with straight alpha. `alpha` is the source pixel's alpha already scaled by the opacity.
-static inline Pixel blend_over(Pixel dst, Pixel src, int alpha) {
-    if (alpha <= 0) return dst;
-    int da = px_a(dst);
-    if (alpha >= 255) return src | 0xFF000000u;
-    if (da == 0) return (src & 0x00FFFFFFu) | (Pixel)alpha << 24;
-    // Result alpha: a + d(1 - a). Colors weighted by each side's share of it.
-    int outA = alpha + da * (255 - alpha) / 255;
-    int dw = da * (255 - alpha) / 255;
-    int r = (px_r(src) * alpha + px_r(dst) * dw) / outA;
-    int g = (px_g(src) * alpha + px_g(dst) * dw) / outA;
-    int b = (px_b(src) * alpha + px_b(dst) * dw) / outA;
-    return px_make(r, g, b, outA);
-}
-
 void image_blt(Image *dst, int x, int y, const Image *src, IRect s, int opacity) {
     if (opacity <= 0) return;
     if (opacity > 255) opacity = 255;

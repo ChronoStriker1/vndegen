@@ -195,7 +195,7 @@ int main(int argc, char **argv) {
     }
     while (ok && repl) {
         FILE *in = fopen(repl, "r");
-        if (!in) break;
+        if (!in) { perror(repl); ok = 0; break; }
         char line[600];
         bool quit = false;
         while (ok && !quit && fgets(line, sizeof line, in)) {

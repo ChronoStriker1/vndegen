@@ -9,8 +9,6 @@ nonisolated enum RGSSInput: Equatable, Sendable {
     case mouseMove(to: CGPoint)
     /// 0 left, 1 right.
     case mouseButton(Int32, down: Bool)
-    /// Notches, positive turned away from the player.
-    case wheel(Double)
 }
 
 /// Libretro key codes (`RETROK_*` in libretro.h). Letters, digits, and punctuation are their lowercase ASCII.
@@ -125,9 +123,6 @@ nonisolated extension KeyboardKey {
 /// button remapped to Return, so a key goes down with the first press and up with the last release. Keys the session
 /// view reads from a hardware keyboard pass through `hostKey` and share the same count.
 nonisolated struct RGSSInputRouter {
-    /// Scroll distance in points that makes one wheel notch.
-    static let pointsPerNotch = 40.0
-
     private var held: [UInt32: Int] = [:]
     private var pointer = CGPoint(x: 0.5, y: 0.5)
 
@@ -146,8 +141,8 @@ nonisolated struct RGSSInputRouter {
             return self.pointer(pointer, at: frame(pointer.location))
         case let .click(button, pressed):
             return [.mouseMove(to: pointer), .mouseButton(button == .primary ? 0 : 1, down: pressed)]
-        case let .scroll(dy):
-            return [.wheel(dy / Self.pointsPerNotch)]
+        case .scroll:
+            return []
         }
     }
 

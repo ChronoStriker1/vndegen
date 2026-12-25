@@ -1,6 +1,7 @@
 #include "game.h"
 #include "save.h"
 
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -26,12 +27,12 @@ std::string trim(const std::string &s) {
     return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
 }
 
-std::string lower(std::string s) {
+}  // namespace
+
+std::string lowerAscii(std::string s) {
     for (char &c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-
-}  // namespace
 
 // The file in dir whose name matches name ignoring case, or "".
 std::string findCaseless(const std::string &dir, const std::string &name) {
@@ -94,14 +95,14 @@ std::string codeFile(const std::string &root, const Ini &ini) {
     if (!path.empty()) return path;
     std::error_code ec;
     for (auto &e : fs::directory_iterator(root, ec))
-        if (lower(e.path().extension().string()) == ".ain") path = e.path().string();
+        if (lowerAscii(e.path().extension().string()) == ".ain") path = e.path().string();
     return path;
 }
 
 // Later games (Test Game 56) draw their battles and maps in 3D with SealEngine, which this runtime doesn't run: the
 // game stops with a notice where a 3D scene starts (Game::stopAt3D). The game page says so before the player starts.
 std::string compatibilityNote(const Ain &ain, const std::string &codeFile) {
-    if (lower(fs::path(codeFile).stem().string()) == "evenicle")
+    if (lowerAscii(fs::path(codeFile).stem().string()) == "evenicle")
         return "This game can't run yet. It sets up its 3D field as it starts, and VNDegen doesn't run 3D yet, so "
                "it stops before its title.";
     for (auto &lib : ain.libraries)
@@ -114,6 +115,7 @@ std::string compatibilityNote(const Ain &ain, const std::string &codeFile) {
 bool Game::start(std::string &error) {
     if (!cfg.logPath.empty()) logFile_ = std::fopen(cfg.logPath.c_str(), "a");
     HllState::resetAll();
+    transEnd();
     if (!cfg.fontsDir.empty()) setFontPackDir(cfg.fontsDir);
     ini = readIni(cfg.root);
     if (ini.count("ViewWidth")) screenW = std::atoi(ini["ViewWidth"].c_str());
@@ -137,7 +139,7 @@ bool Game::start(std::string &error) {
         std::error_code ec2;
         setGameFontLibrary("");
         for (auto &e : fs::directory_iterator(cfg.root, ec2))
-            if (lower(e.path().extension().string()) == ".fnl") { setGameFontLibrary(e.path().string()); break; }
+            if (lowerAscii(e.path().extension().string()) == ".fnl") { setGameFontLibrary(e.path().string()); break; }
     }
     cgArchive = openAld("G");
     if (std::string afa = findCaseless(cfg.root, stem + "CG.afa"); !afa.empty()) cgAfa = AfaArchive::open(afa);
@@ -152,7 +154,7 @@ bool Game::start(std::string &error) {
     if (ini.count("SaveFolder")) vm->saveFolderName = ini["SaveFolder"];
     // Test Game 19's 2009 Sys42VM writes plain GD containers and version 7 resume saves (checked with a PC save
     // made under Wine). Sys43VM (Test Game 46) uses the XOR and version 8, the default.
-    if (lower(ini["MainVM"]) == "sys42vm") vm->saveFormat = {false, 7, 5};
+    if (lowerAscii(ini["MainVM"]) == "sys42vm") vm->saveFormat = {false, 7, 5};
     else if (vm->ain.version != 5) vm->saveFormat.globalLayout = 7;
     // A game whose ini names no VM DLL runs the VM built into its exe. Test Game 56's writes resume saves of version
     // 9 in a GD container without the XOR (checked with a PC save made under Wine).
@@ -308,12 +310,28 @@ void Game::showFrame(std::vector<uint8_t> f) {
     frame_.swap(f);
 }
 
-bool Game::takeFrame(std::vector<uint8_t> &out, int &w, int &h) {
+void Game::transBegin() {
+    transFrom_.assign(size_t(screenW) * screenH * 4, 0);
+    sprites.compose(transFrom_, screenW, screenH, 0, 0);
+}
+
+void Game::transUpdate(float t) {
+    std::vector<uint8_t> now(size_t(screenW) * screenH * 4);
+    sprites.compose(now, screenW, screenH, 0, 0);
+    if (transFrom_.size() == now.size()) {
+        int a = int(std::clamp(t, 0.0f, 1.0f) * 256);
+        for (size_t i = 0; i < now.size(); i++) now[i] = uint8_t(transFrom_[i] + ((now[i] - transFrom_[i]) * a >> 8));
+    }
+    showFrame(std::move(now));
+}
+
+void Game::transEnd() { transFrom_.clear(); }
+
+void Game::takeFrame(std::vector<uint8_t> &out, int &w, int &h) {
     std::lock_guard<std::mutex> lock(frameMu_);
     out = frame_;
     w = screenW;
     h = screenH;
-    return true;
 }
 
 bool Game::cgExists(int number) const { return cgArchive && cgArchive->find(number); }
@@ -341,20 +359,25 @@ bool Game::cgLoad(int number, Image &out, int depth) {
     return true;
 }
 
-std::shared_ptr<const Image> Game::cgCached(int number) {
+template <class Map, class Key, class Load>
+std::shared_ptr<const Image> Game::cgCachedIn(Map &cache, const Key &key, Load load) {
     {
         std::lock_guard<std::mutex> lock(cgMu_);
-        auto it = cgCache_.find(number);
-        if (it != cgCache_.end())
+        auto it = cache.find(key);
+        if (it != cache.end())
             if (auto p = it->second.lock()) return p;
     }
     auto img = std::make_shared<Image>();
-    if (!cgLoad(number, *img)) return nullptr;
+    if (!load(*img)) return nullptr;
     std::lock_guard<std::mutex> lock(cgMu_);
-    cgCache_[number] = img;
+    cache[key] = img;
     cgRecent_.push_back(img);
     if (cgRecent_.size() > 64) cgRecent_.erase(cgRecent_.begin());
     return img;
+}
+
+std::shared_ptr<const Image> Game::cgCached(int number) {
+    return cgCachedIn(cgCache_, number, [&](Image &img) { return cgLoad(number, img); });
 }
 
 const ArchiveEntry *Game::cgFind(const std::string &name, AfaArchive **from) const {
@@ -391,19 +414,7 @@ bool Game::cgLoadNamed(const std::string &name, Image &out) {
 }
 
 std::shared_ptr<const Image> Game::cgCachedNamed(const std::string &name) {
-    {
-        std::lock_guard<std::mutex> lock(cgMu_);
-        auto it = cgNamedCache_.find(name);
-        if (it != cgNamedCache_.end())
-            if (auto p = it->second.lock()) return p;
-    }
-    auto img = std::make_shared<Image>();
-    if (!cgLoadNamed(name, *img)) return nullptr;
-    std::lock_guard<std::mutex> lock(cgMu_);
-    cgNamedCache_[name] = img;
-    cgRecent_.push_back(img);
-    if (cgRecent_.size() > 64) cgRecent_.erase(cgRecent_.begin());
-    return img;
+    return cgCachedIn(cgNamedCache_, name, [&](Image &img) { return cgLoadNamed(name, img); });
 }
 
 void Game::stopAt3D() {

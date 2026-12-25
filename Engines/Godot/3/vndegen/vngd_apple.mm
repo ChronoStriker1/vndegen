@@ -5,10 +5,7 @@
 #include "vngd_files.h"
 #include "vngd_platform.h"
 
-#include "vngd_keys.h"
-
 #include "core/io/logger.h"
-#include "core/os/input_event.h"
 #include "core/print_string.h"
 #include "core/project_settings.h"
 #include "drivers/coreaudio/audio_driver_coreaudio.h"
@@ -16,11 +13,7 @@
 #include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/unix/os_unix.h"
 #include "main/input_default.h"
-#include "main/main.h"
-#include "scene/main/scene_tree.h"
-#include "scene/main/viewport.h"
 #include "servers/visual/visual_server_raster.h"
-#include "servers/visual/visual_server_wrap_mt.h"
 
 #include <vngd.h>
 
@@ -35,9 +28,6 @@
 #import <OpenGL/CGLIOSurface.h>
 #import <OpenGL/OpenGL.h>
 #endif
-
-#include <string>
-#include <vector>
 
 namespace {
 
@@ -246,8 +236,6 @@ public:
 		_set_logger(memnew(CompositeLogger(loggers)));
 		AudioDriverManager::add_driver(&audio_driver);
 	}
-
-	InputDefault *get_input() const { return input; }
 
 	Size2i pixel_size() const { return Size2i(Math::round(points.width * scale), Math::round(points.height * scale)); }
 

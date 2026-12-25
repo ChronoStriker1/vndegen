@@ -72,7 +72,6 @@ struct HllCall {
     float &refF(int k) const;
     std::string &refS(int k) const;   // ref string
     Page *page(int k) const;          // struct, ref struct, arrays and ref arrays: the page, or nullptr
-    int32_t slot(int k) const { return slotWord(k); }
 
     void retInt(int32_t v) { ret = v; retSet = true; }
     void retBool(bool v) { retInt(v ? 1 : 0); }
@@ -171,7 +170,7 @@ public:
     uint32_t ip = 0;
     int32_t globalPage = -1;
 
-    void start();                       // initializes globals; main runs on the first runUntilYield
+    void start();                       // initializes globals
     // Calls a function from native code and runs it to completion. Arguments are raw words.
     int32_t call(int32_t function, const std::vector<int32_t> &args, int32_t thisPage = -1);
     void run(size_t untilFrames);       // executes until the frame count drops to untilFrames
@@ -184,10 +183,10 @@ public:
     // Hooks the HLL modules and the host set.
     std::function<void(const std::string &)> log;
     std::function<void(const std::string &)> trace;  // every call, for debugging
-    std::function<void(const std::string &)> hllTrace;
+    std::function<void(const std::string &)> hllTrace;  // every HLL call with its argument words, for debugging
     std::function<void(const std::string &lib)> onUnboundHll;  // a library call nothing implements, by library name
     // "Library.Function" for each library function the game declares that VNDegen doesn't implement.
-    std::vector<std::string> unboundHll() const;  // every HLL call with its argument words, for debugging
+    std::vector<std::string> unboundHll() const;
     std::function<void()> peek;             // system.Peek and other points where the host may run a frame
     std::function<uint32_t()> timeMs;       // the game clock
     // Set by the host to stop the game. The VM checks it every 65536 instructions, so code that never shows a frame
@@ -208,8 +207,7 @@ public:
 
     std::string functionName(int32_t f) const;
 
-    // system.ResumeSave and ResumeLoad: the whole VM state in the PC engine's "RSM" layout (resume.cpp). The snapshot is
-    // empty when the heap holds a delegate, which it can't encode yet.
+    // system.ResumeSave and ResumeLoad: the whole VM state in the PC engine's "RSM" layout (resume.cpp).
     std::vector<uint8_t> resumeSnapshot(const std::string &key, uint32_t resumeIp);
     bool resumeRestore(const std::vector<uint8_t> &data, const std::string &key, std::string &error);
     [[noreturn]] void fatal(const std::string &msg);
@@ -222,9 +220,8 @@ private:
     void callHll(int32_t lib, int32_t fn);
     void callSys(int32_t n);
     std::vector<std::vector<HllImpl>> hll_;
-    std::unordered_set<std::string> hllWarned_;
-    int32_t dgLastReturn_ = 0;  // the return of the last method a delegate call ran  // unimplemented HLL functions already logged
-    int32_t arg(int k) const;
+    std::unordered_set<std::string> hllWarned_;  // unimplemented HLL functions already logged
+    int32_t dgLastReturn_ = 0;  // the return of the last method a delegate call ran
     void structAssign(int32_t dst, int32_t src);
     void freePage(Page &p);
 };

@@ -2,7 +2,6 @@
 // Color and Tone, four int32 for Rect, five int32 and int16 cells for Table).
 #include "binding.h"
 
-#include <math.h>
 #include <string.h>
 
 VALUE rgss_cColor, rgss_cTone, rgss_cRect, rgss_cTable;

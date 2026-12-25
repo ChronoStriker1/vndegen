@@ -476,8 +476,6 @@ void MoviePlayer::ApplyVolume()
 
 void MoviePlayer::Post(int message, intptr_t wparam, intptr_t lparam)
 {
-    if (!callback)
-        return;
     NativeEvent event(message);
     event.WParam = wparam;
     event.LParam = lparam;

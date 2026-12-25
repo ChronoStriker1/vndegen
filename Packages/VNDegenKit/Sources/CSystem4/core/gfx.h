@@ -19,7 +19,6 @@ struct Surface {
 
     void create(int width, int height, bool alpha);
     uint8_t *at(int x, int y) { return px.data() + (size_t(y) * w + x) * 4; }
-    const uint8_t *at(int x, int y) const { return px.data() + (size_t(y) * w + x) * 4; }
     void fill(int x, int y, int fw, int fh, int r, int g, int b, int a);  // a < 0 leaves the alpha map
 };
 

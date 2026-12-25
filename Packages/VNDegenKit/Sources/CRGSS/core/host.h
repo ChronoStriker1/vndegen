@@ -7,7 +7,7 @@
 enum { HOST_KEY_COUNT = 512 };
 
 typedef struct {
-    char *gameIni, *saveDir, *logPath, *soundFont, *fallbackSoundFont;
+    char *gameIni, *saveDir;
     char **rtps;
     int rtpCount;
 } HostLaunch;
@@ -29,7 +29,6 @@ bool host_copy_frame(Image *out);
 // Waits for the next frame without handing one over, as a frozen screen does.
 bool host_wait_frame(void);
 bool host_wait_frame_locked(void);
-bool host_stop_requested(void);
 void host_set_frame_rate(int rate);
 // Drops frames owed from a slow stretch, for Graphics.frame_reset.
 void host_frame_reset(void);

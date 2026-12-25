@@ -292,8 +292,6 @@ nonisolated enum System4Input: Equatable, Sendable {
     case text(String)  // typed characters for the game's text entry, in order with the keys around them
 }
 
-/// Turns VNDegen's controller events and the session view's own keyboard into keys the game reads. Several buttons
-/// can hold the same key, so a key goes down with the first press and up with the last release.
 /// Paces input for the games, which read the keyboard and mouse once per game frame and only take a click on a button
 /// the pointer has rested on. A touch moves the pointer, presses and lets go within a few milliseconds, which they
 /// would miss. Inputs apply in the order they came, with these waits, counted in frames the game has finished
@@ -397,6 +395,8 @@ nonisolated struct System4InputPacer {
     }
 }
 
+/// Turns VNDegen's controller events and the session view's own keyboard into keys the game reads. Several buttons
+/// can hold the same key, so a key goes down with the first press and up with the last release.
 nonisolated struct System4InputRouter {
     static let pointsPerNotch = 40.0
     private var held: [Int32: Int] = [:]

@@ -15,7 +15,6 @@
 #include "Platform.h"
 #include "PlatformAudio.h"
 #include "PlatformView.h"
-#include "TVPCompositor.h"
 #include "TVPFont.h"
 #include "TVPScript.h"
 #include "TVPSystem.h"

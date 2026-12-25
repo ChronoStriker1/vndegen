@@ -31,7 +31,6 @@ typedef struct S3State30 {
     bool columns;              // column mode: some x coordinates count 8-pixel columns
     int srcScreen, dstScreen;  // Y30, Y31
     int cdTrack[100];          // Z 101-199: S n plays CD track cdTrack[n], 0 for none
-    bool clearOnMenu;
     bool menuSet[11], msgSet[11]; // boxes B1 and B3 set, which the image keeps; others stay zero there
     char **jp, **en;           // replacement.txt pairs, sorted by jp
     int pairs;
@@ -233,16 +232,11 @@ bool s3_open30(S3 *s) {
     int colours[8] = { 0, 15, 15, 15, 0, 15, 0, 15 };
     memcpy(t->colours, colours, sizeof colours);
     t->columns = true;
-    t->clearOnMenu = true;
     for (int i = 0; i < 128; i++) { s->msgWin[i] = (S3Win){0}; s->selWin[i] = (S3Win){0}; }
     s->msgWin[1] = (S3Win){ 8, 304, 624, 88, 0 };
     s->selWin[1] = (S3Win){ 464, 80, 160, 200, 1 };
-    s->strCount = 10;
     state_out(s);
-    S3Win msgDefault = s->msgWin[1], selDefault = s->selWin[1];
     state_in(s);
-    s->msgWin[1] = msgDefault;
-    s->selWin[1] = selDefault;
     s->zh = 0;
     s->palBank = 0;
     load_replacements(s);
@@ -269,20 +263,8 @@ void s3_close30(S3 *s) {
 
 // ---- commands ----
 
-static void e_args(S3 *s, u16 *v, S3LV *lv, int n) {
-    for (int i = 0; i < n; i++) {
-        u32 at = s->pc;
-        int c = s->pc < s->codeSize ? s->code[s->pc] : 0x7f;
-        if (lv) lv[i].var = 0xffff;
-        if (c >= 0x80 && lv) {
-            s3_lvarg(s, &lv[i]);
-            if (!s->vmError) { v[i] = s3_lv_get(s, &lv[i], 0); continue; }
-            s->vmError = false;
-            s->pc = at;
-            lv[i].var = 0xffff;
-        }
-        v[i] = s3_expr(s);
-    }
+static void e_args(S3 *s, u16 *v, int n) {
+    for (int i = 0; i < n; i++) v[i] = s3_expr(s);
 }
 
 static void fade(S3 *s, bool in, bool white, int speed) {
@@ -328,27 +310,26 @@ static void cmd_y30(S3 *s, int a, int b) {
     case 41: fade(s, false, false, b); return;
     case 43: fade(s, false, true, b); return;
     case 46: s->pcMode = b & 7; return;
-    case 230: t->clearOnMenu = b != 0; s->msgClearOnSelect = t->clearOnMenu; return;
+    case 230: s->msgClearOnSelect = b != 0; return;
     case 231: s3_var_set(s, 1, 640); s3_var_set(s, 2, b == 1 ? 480 : 400); s3_var_set(s, 3, 256); return;
     case 238: case 239: {
         u16 v[7] = {0};
+        time_t ts = 0;
+        bool hasTime = false;
         if (a == 238) {
-            time_t now = (time_t)(s->startTime + (long long)(s->clockMs / 1000));
-            struct tm tm;
-            localtime_r(&now, &tm);
-            u16 w[7] = { (u16)(tm.tm_year + 1900), (u16)(tm.tm_mon + 1), (u16)tm.tm_mday, (u16)tm.tm_hour, (u16)tm.tm_min, (u16)tm.tm_sec, (u16)(tm.tm_wday + 1) };
-            memcpy(v, w, sizeof w);
+            ts = (time_t)(s->startTime + (long long)(s->clockMs / 1000));
+            hasTime = true;
         } else {
             char *path = save_path(s, b);
             struct stat st;
-            if (stat(path, &st) == 0) {
-                struct tm tm;
-                time_t mt = st.st_mtime;
-                localtime_r(&mt, &tm);
-                u16 w[7] = { (u16)(tm.tm_year + 1900), (u16)(tm.tm_mon + 1), (u16)tm.tm_mday, (u16)tm.tm_hour, (u16)tm.tm_min, (u16)tm.tm_sec, (u16)(tm.tm_wday + 1) };
-                memcpy(v, w, sizeof w);
-            }
+            if (stat(path, &st) == 0) { ts = st.st_mtime; hasTime = true; }
             free(path);
+        }
+        if (hasTime) {
+            struct tm tm;
+            localtime_r(&ts, &tm);
+            u16 w[7] = { (u16)(tm.tm_year + 1900), (u16)(tm.tm_mon + 1), (u16)tm.tm_mday, (u16)tm.tm_hour, (u16)tm.tm_min, (u16)tm.tm_sec, (u16)(tm.tm_wday + 1) };
+            memcpy(v, w, sizeof w);
         }
         for (int i = 0; i < 7; i++) s3_var_set(s, (u16)(1 + i), v[i]);
         return;
@@ -361,29 +342,15 @@ static void cmd_y30(S3 *s, int a, int b) {
     }
 }
 
-static u32 keys_now(S3 *s) {
-    u32 m = 0;
-    if (s->keyDown[0x26] || s->keyDown[0x68]) m |= 1;
-    if (s->keyDown[0x28] || s->keyDown[0x62]) m |= 2;
-    if (s->keyDown[0x25] || s->keyDown[0x64]) m |= 4;
-    if (s->keyDown[0x27] || s->keyDown[0x66]) m |= 8;
-    if (s->keyDown[0x0d] || s->mouseL) m |= 16;
-    if (s->keyDown[0x20] || s->mouseR) m |= 32;
-    if (s->keyDown[0x1b]) m |= 64;
-    if (s->keyDown[0x09]) m |= 128;
-    return m;
-}
-
 static void command30(S3 *s) {
     S3State30 *t = s->s30;
     int c = s3_byte(s);
     u16 v[8];
-    S3LV lv[8];
     char buf[64];
     switch (c) {
     case 'B': {
         int sub = s3_byte(s);
-        e_args(s, v, NULL, 6);
+        e_args(s, v, 6);
         int k = v[0];
         if (k < 1 || k > 10) return;
         if (sub == 1 || sub == 3) {
@@ -394,17 +361,17 @@ static void command30(S3 *s) {
             s->curSel = k;
             s->selFrameOn = v[1];
         } else if (sub == 4) {
-            s3_msg_select_window(s, k, v[1], v[4], v[5]);
+            s3_msg_select_window(s, k, v[4], v[5]);
         }
         return;
     }
-    case 'E': e_args(s, v, NULL, 6); if (v[0] <= 100) { s->clrColor[v[0]] = v[1]; s->clr[v[0]] = (S3Win){ col(s, v[2]), v[3], col(s, v[4]) - col(s, v[2]) + (t->columns ? 8 : 1), v[5] - v[3] + 1, 0 }; } return;
-    case 'G': e_args(s, v, NULL, 1); s3_load_cg(s, v[0], -1, t->dstScreen * 480); return;
-    case 'U': e_args(s, v, NULL, 2); s3_load_cg(s, v[0], v[1], t->dstScreen * 480); return;
-    case 'J': e_args(s, v, NULL, 2); s->cgX = col(s, v[0]); s->cgY = v[1]; s->cgPos = true; s->cgPosMode = 30; return;
+    case 'E': e_args(s, v, 6); if (v[0] <= 100) { s->clrColor[v[0]] = v[1]; s->clr[v[0]] = (S3Win){ col(s, v[2]), v[3], col(s, v[4]) - col(s, v[2]) + (t->columns ? 8 : 1), v[5] - v[3] + 1, 0 }; } return;
+    case 'G': e_args(s, v, 1); s3_load_cg(s, v[0], -1, t->dstScreen * 480); return;
+    case 'U': e_args(s, v, 2); s3_load_cg(s, v[0], v[1], t->dstScreen * 480); return;
+    case 'J': e_args(s, v, 2); s->cgX = col(s, v[0]); s->cgY = v[1]; s->cgPos = true; s->cgPosMode = 30; return;
     case 'H': {
         int len = s3_byte(s);
-        e_args(s, v, NULL, 1);
+        e_args(s, v, 1);
         if (len >= 9) return;
         char d[16];
         snprintf(d, sizeof d, "%u", v[0]);
@@ -417,7 +384,7 @@ static void command30(S3 *s) {
         return;
     }
     case 'I': {
-        e_args(s, v, NULL, 6);
+        e_args(s, v, 6);
         int sx = col(s, v[0]), sy = v[1], w = (t->columns ? v[2] * 8 + 8 : v[2] + 1) - sx, h = v[3] - sy + 1;
         s3_copy(s, sx, sy + t->srcScreen * 480, w, h, col(s, v[4]), v[5] + t->dstScreen * 480);
         return;
@@ -425,14 +392,14 @@ static void command30(S3 *s) {
     case 'K': { // input: waits for a key or click (modes 0 and 6) and returns it in RND; mode 2 reads at once
         int mode = s3_byte(s);
         s->polls++;
-        u32 m = keys_now(s) | (s->pressedMask & 0xff);
+        u32 m = s3_keymask_now(s) | (s->pressedMask & 0xff);
         if (mode == 2 || m) { s->pressedMask = 0; s3_var_set(s, 0, (u16)m); s3_var_set(s, 57, (u16)s->mouseX); s3_var_set(s, 58, (u16)s->mouseY); return; }
         s->pressedMask = 0;
         s->wait = S3_WAIT_INPUT_POLL;
         return;
     }
-    case 'L': e_args(s, v, NULL, 1); if (!load30(s, v[0])) s3_var_set(s, 0, 255); return;
-    case 'Q': e_args(s, v, NULL, 1); s3_var_set(s, 0, save30(s, v[0]) ? 1 : 255); return;
+    case 'L': e_args(s, v, 1); if (!load30(s, v[0])) s3_var_set(s, 0, 255); return;
+    case 'Q': e_args(s, v, 1); s3_var_set(s, 0, save30(s, v[0]) ? 1 : 255); return;
     case 'M': {
         const char *p = (const char *)s->code + s->pc;
         size_t n = 0;
@@ -442,23 +409,23 @@ static void command30(S3 *s) {
         if (dst) snprintf(dst, TEXT_LEN, "%.*s", (int)n, p);
         return;
     }
-    case 'N': s3_byte(s); e_args(s, v, NULL, 2); return;
+    case 'N': s3_byte(s); e_args(s, v, 2); return;
     case 'O': {
-        e_args(s, v, NULL, 2);
+        e_args(s, v, 2);
         if (v[0] == 0) for (int i = 0; i < 16; i++) s3_var_set(s, (u16)(41 + i), (v[1] >> i) & 1);
         else { u16 r = 0; for (int i = 0; i < 16; i++) if (s3_var_get(s, (u16)(41 + i))) r |= (u16)(1 << i); s3_var_set(s, v[1], r); }
         return;
     }
-    case 'P': e_args(s, v, NULL, 4); { int i = v[0] & 255; s->pal[i][0] = (u8)(v[1] * 17); s->pal[i][1] = (u8)(v[2] * 17); s->pal[i][2] = (u8)(v[3] * 17); memcpy(s->shownPal[i], s->pal[i], 3); s3_mark_dirty(s); } return;
+    case 'P': e_args(s, v, 4); { int i = v[0] & 255; s->pal[i][0] = (u8)(v[1] * 17); s->pal[i][1] = (u8)(v[2] * 17); s->pal[i][2] = (u8)(v[3] * 17); memcpy(s->shownPal[i], s->pal[i], 3); s3_mark_dirty(s); } return;
     case 'S': {
         int n = s3_byte(s);
         if (n == 0) s3_music_stop(s);
         else if (n < 100 && t->cdTrack[n]) s3_music_play(s, t->cdTrack[n], 0);
         return;
     }
-    case 'T': e_args(s, v, NULL, 2); s->tx = col(s, v[0]); s->ty = v[1]; return;
+    case 'T': e_args(s, v, 2); s->tx = col(s, v[0]); s->ty = v[1]; return;
     case 'V': {
-        e_args(s, v, NULL, 2);
+        e_args(s, v, 2);
         int k = v[1];
         u8 *slot = t->img + IMG_STACKS + (size_t)k * STACK_SIZE;
         if (k > 28) return;
@@ -478,11 +445,11 @@ static void command30(S3 *s) {
         state_in(s);
         return;
     }
-    case 'W': e_args(s, v, NULL, 3); return;
+    case 'W': e_args(s, v, 3); return;
     case 'X': { int n = s3_byte(s); const char *x = text_var(s, n); if (x) text30(s, x); return; }
-    case 'Y': e_args(s, v, NULL, 2); cmd_y30(s, v[0], v[1]); return;
+    case 'Y': e_args(s, v, 2); cmd_y30(s, v[0], v[1]); return;
     case 'Z': {
-        e_args(s, v, NULL, 2);
+        e_args(s, v, 2);
         if (v[0] <= 7) {
             t->colours[v[0]] = v[1];
             switch (v[0]) {
@@ -499,19 +466,11 @@ static void command30(S3 *s) {
     }
     default: s->vmError = true;
     }
-    (void)lv;
 }
 
 static void inline_text30(S3 *s) {
     char buf[512];
-    int n = 0;
-    while (s->pc < s->codeSize && n < (int)sizeof buf - 3) {
-        u8 c = s->code[s->pc];
-        if (s3_sjis_lead(c)) { buf[n++] = (char)c; buf[n++] = (char)s->code[s->pc + 1]; s->pc += 2; }
-        else if ((c >= 0xa0 && c <= 0xdf) || c == ' ') { buf[n++] = (char)c; s->pc++; }
-        else break;
-    }
-    buf[n] = 0;
+    s3_read_inline_text(s, buf, sizeof buf);
     text30(s, buf);
 }
 

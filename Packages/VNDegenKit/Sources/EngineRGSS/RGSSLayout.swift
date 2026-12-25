@@ -4,39 +4,9 @@ import VNCore
 /// Where an RGSS game sits in its folder and what it needs. The game's root holds `Game.ini`, at the top of the folder
 /// or up to two folders down, as games unpacked from an archive often are.
 nonisolated struct RGSSLayout: Equatable, Sendable {
-    enum Version: String, CaseIterable, Sendable {
-        case xp, vx, vxAce
-
-        /// The packed archive and the scripts file each version's editor writes.
-        var archive: String {
-            switch self {
-            case .xp: "Game.rgssad"
-            case .vx: "Game.rgss2a"
-            case .vxAce: "Game.rgss3a"
-            }
-        }
-
-        var scripts: String {
-            switch self {
-            case .xp: "Data/Scripts.rxdata"
-            case .vx: "Data/Scripts.rvdata"
-            case .vxAce: "Data/Scripts.rvdata2"
-            }
-        }
-
-        /// The RGSS major version in `Game.ini`'s `Library=RGSS<n>xx.dll`.
-        var rgss: Character {
-            switch self {
-            case .xp: "1"
-            case .vx: "2"
-            case .vxAce: "3"
-            }
-        }
-    }
-
     /// The folder holding `Game.ini`, relative to the game's folder, empty for the folder itself.
     var root: String
-    var version: Version
+    var version: RGSSPlugin.Flavor
     /// The file that told the version apart, relative to the game's folder.
     var evidence: String
     /// RTP names `Game.ini` lists, such as `RPGVXAce`, in its order.
@@ -63,20 +33,20 @@ nonisolated struct RGSSLayout: Equatable, Sendable {
     /// `Game.ini` relative to the game's folder.
     var gameIni: String { root.isEmpty ? "Game.ini" : "\(root)/Game.ini" }
 
-    private static func version(_ probe: FolderProbe, root: String, settings: [String: String]) -> (Version, String)? {
+    private static func version(_ probe: FolderProbe, root: String, settings: [String: String]) -> (RGSSPlugin.Flavor, String)? {
         func path(_ name: String) -> String { root.isEmpty ? name : "\(root)/\(name)" }
         // The scan reads three levels, so an unpacked game two folders down needs a direct look for its scripts.
         func exists(_ name: String) -> Bool {
             probe.contains(path(name)) || FileManager.default.fileExists(atPath: FileCase.resolve(path(name), in: probe.root).path)
         }
-        for version in Version.allCases.reversed() {
+        for version in RGSSPlugin.Flavor.allCases.reversed() {
             if exists(version.archive) { return (version, path(version.archive)) }
             if exists(version.scripts) { return (version, path(version.scripts)) }
         }
         // A game whose archive has another name still names its library and scripts file.
         let library = settings["library"]?.lowercased() ?? ""
         let scripts = settings["scripts"]?.lowercased() ?? ""
-        for version in Version.allCases.reversed() {
+        for version in RGSSPlugin.Flavor.allCases.reversed() {
             let ext = (version.scripts as NSString).pathExtension
             if library.contains("rgss\(version.rgss)") || scripts.hasSuffix(".\(ext)") {
                 return (version, path("Game.ini"))

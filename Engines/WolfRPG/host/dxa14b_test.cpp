@@ -1,12 +1,11 @@
 #include "dxa.h"
+#include "host_io.h"
 
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -71,14 +70,8 @@ static void workedExample() {
                                                   0x75, 0x2F, 0xDB, 0xB8, 0xBF}));
 }
 
-static std::vector<uint8_t> load(const fs::path &path) {
-    std::ifstream f(path, std::ios::binary);
-    assert(f);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
-
 static void mapData(const fs::path &path) {
-    std::vector<uint8_t> raw = load(path);
+    std::vector<uint8_t> raw = readFile(path);
     assert(raw.size() == 252043);
     assert(std::memcmp(raw.data(), storedHeader, 64) == 0);
     const uint8_t tableStored[16] = {0x30, 0x59, 0x6C, 0xEF, 0x36, 0xD7, 0x0E, 0xF7,

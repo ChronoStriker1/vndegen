@@ -1,10 +1,5 @@
 // system.* calls. Numbers 0 to 23 are the order of the SDK compiler's system function table; later ones were
 // read from how the games call them (see docs/system4-cleanroom.md).
-#include <chrono>
-#include <cstdio>
-#include <filesystem>
-#include <thread>
-
 #include "save.h"
 #include "sjis.h"
 #include "vm.h"
@@ -44,10 +39,9 @@ void VM::callSys(int32_t n) {
         int32_t ri = pop(), rp = pop();
         std::string file = popStr(), key = popStr();
         std::vector<uint8_t> snap = resumeSnapshot(key, ip);
-        bool ok = !snap.empty() && save::writeGD(save::hostPath(*this, file, true), snap, saveFormat.xorData);
+        bool ok = save::writeGD(save::hostPath(*this, file, true), snap, saveFormat.xorData);
         if (log)
-            log(std::string(ok ? "resume saved: " : snap.empty() ? "resume save refused, the game holds delegates: " : "resume save failed: ") +
-                sjis::toUtf8(file));
+            log(std::string(ok ? "resume saved: " : "resume save failed: ") + sjis::toUtf8(file));
         if (Page *p = page(rp); p && ri >= 0 && size_t(ri) < p->v.size()) p->v[ri] = ok;
         push(1);
         break;

@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <functional>
 #include <fstream>
 #include <string_view>
 #include <system_error>
@@ -13,6 +12,8 @@
 #include <unistd.h>
 #include <zlib.h>
 
+#include "bytereader.h"
+#include "game.h"
 #include "s4_casepath.h"
 #include "sjis.h"
 #include "vm.h"
@@ -75,7 +76,6 @@ bool readGD(const std::string &path, std::vector<uint8_t> &plain) {
 }
 
 bool writeGD(const std::string &path, const std::vector<uint8_t> &plain, bool xorData) {
-    if (path.empty()) return false;  // hostPath refused it: nothing, not even the temporary file, is written
     uLongf cap = compressBound(uLong(plain.size()));
     std::vector<uint8_t> d(8 + cap);
     if (compress2(d.data() + 8, &cap, plain.data(), uLong(plain.size()), 9) != Z_OK) return false;
@@ -151,9 +151,7 @@ std::string hostPath(VM &vm, const std::string &name, bool inSaveFolder) {
     p = relative.string();
     // A path that starts with the save folder's name, as system.GetSaveFolderName returns it, is in the save folder.
     std::string first = p.substr(0, p.find('/'));
-    std::string lowFirst = first, lowSave = sjis::toUtf8(vm.saveFolderName);
-    for (char &ch : lowFirst) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-    for (char &ch : lowSave) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    std::string lowFirst = lowerAscii(first), lowSave = lowerAscii(sjis::toUtf8(vm.saveFolderName));
     if (!lowSave.empty() && lowFirst == lowSave && first.size() < p.size()) return caseless(vm.saveDir, p.substr(first.size() + 1));
     if (inSaveFolder) return caseless(vm.saveDir, p);
     return caseless(vm.rootDir, p);
@@ -215,8 +213,7 @@ struct Writer {
         case T_STRING: return addString(v);
         case T_STRUCT: return addStruct(v);
         default:
-            if (t.type >= T_ARRAY_INT && t.type <= T_ARRAY_STRUCT) return addArray(v, t);
-            if (t.type == T_ARRAY_BOOL || t.type == T_ARRAY_FUNCTYPE || t.type == 58 || t.type == 67) return addArray(v, t);
+            if (isArray(t.type)) return addArray(v);
             if (isRefType(t.type) || t.type == 63) return -1;  // references are saved as NULL
             return v;
         }
@@ -269,7 +266,7 @@ struct Writer {
         }
     }
 
-    int32_t addArray(int32_t slot, const VarType &t) {
+    int32_t addArray(int32_t slot) {
         Page *a = vm.page(slot);
         std::vector<uint8_t> rec;
         if (!a || a->v.empty()) {
@@ -290,7 +287,6 @@ struct Writer {
             u32(rec, nRows);
             rec.insert(rec.end(), body.begin(), body.end());
         }
-        (void)t;
         arrays.insert(arrays.end(), rec.begin(), rec.end());
         return nArrays++;
     }
@@ -359,7 +355,6 @@ int32_t globalSave(VM &vm, const std::string &key, const std::string &file, cons
     std::vector<uint8_t> defs = w.layout7 ? w.definitions() : std::vector<uint8_t>{};
     std::vector<uint8_t> out;
     Writer::cstr(out, key);
-    size_t keyLen = out.size();
     size_t headerAt = out.size();
     out.resize(out.size() + 56);
     Writer::cstr(out, group);
@@ -380,7 +375,6 @@ int32_t globalSave(VM &vm, const std::string &key, const std::string &file, cons
                         recordsOff, uint32_t(w.records.size()), globalsOff, uint32_t(saved.size()),
                         stringsOff, uint32_t(w.nStrings), arraysOff, uint32_t(w.nArrays), structOff, uint32_t(w.nStructVals)};
     std::memcpy(out.data() + headerAt, hdr, 56);
-    (void)keyLen;
     if (count) *count = int32_t(saved.size());
     return writeGD(hostPath(vm, file, true), out, vm.saveFormat.xorData) ? 1 : 0;
 }
@@ -393,29 +387,9 @@ constexpr size_t kMaxArrayPages = 1 << 20;  // arrays one load may make; empty d
 // Apple systems; no game's data comes close.
 constexpr int kMaxNesting = 128;
 
-struct Reader {
-    const std::vector<uint8_t> &d;
-    bool bad = false;
-    uint32_t u32(size_t &i) {
-        if (i + 4 > d.size()) { bad = true; return 0; }
-        uint32_t v;
-        std::memcpy(&v, d.data() + i, 4);
-        i += 4;
-        return v;
-    }
-    std::string cstr(size_t &i) {
-        size_t j = i;
-        while (j < d.size() && d[j]) j++;
-        if (j >= d.size()) { bad = true; return {}; }
-        std::string s(reinterpret_cast<const char *>(d.data() + i), j - i);
-        i = j + 1;
-        return s;
-    }
-};
-
 struct Loaded {
-    struct Val { int32_t type, value; std::string name; };
-    struct Rec { int32_t kind; std::string name; std::vector<int32_t> idx; };
+    struct Val { int32_t value; std::string name; };
+    struct Rec { int32_t kind; std::vector<int32_t> idx; };
     std::vector<Rec> records;
     std::vector<Val> globals, structVals;
     std::vector<std::string> strings;
@@ -425,74 +399,71 @@ struct Loaded {
 };
 
 bool parse(const std::vector<uint8_t> &d, Loaded &L, std::string &key, std::string &group) {
-    Reader r{d};
-    size_t i = 0;
-    key = r.cstr(i);
-    size_t h = i;
+    ByteReader r{d};
+    key = r.str();
+    size_t headerAt = r.i;
     uint32_t hdr[14];
-    for (auto &x : hdr) x = r.u32(h);
+    for (auto &x : hdr) x = r.u32();
     if (r.bad || hdr[0] != 1000 || (hdr[1] != 5 && hdr[1] != 7)) return false;
     L.layout7 = hdr[1] == 7;
-    size_t g = i + 56;
-    group = r.cstr(g);
-    size_t p = hdr[4];
+    r.i = headerAt + 56;
+    group = r.str();
+    r.i = hdr[4];
     for (uint32_t k = 0; k < hdr[5] && !r.bad; k++) {
         Loaded::Rec rec;
-        rec.kind = int32_t(r.u32(p));  // in layout 7, a struct record's definition index
-        if (!L.layout7) rec.name = r.cstr(p);
-        uint32_t n = r.u32(p);
-        for (uint32_t m = 0; m < n && !r.bad; m++) rec.idx.push_back(int32_t(r.u32(p)));
+        rec.kind = r.i32();  // in layout 7, a struct record's definition index
+        if (!L.layout7) r.str();
+        uint32_t n = r.u32();
+        for (uint32_t m = 0; m < n && !r.bad; m++) rec.idx.push_back(r.i32());
         L.records.push_back(std::move(rec));
     }
-    p = hdr[6];
+    r.i = hdr[6];
     for (uint32_t k = 0; k < hdr[7] && !r.bad; k++) {
         Loaded::Val v;
-        v.type = int32_t(r.u32(p));
-        v.value = int32_t(r.u32(p));
-        v.name = r.cstr(p);
-        if (!L.layout7) r.u32(p);
+        r.u32();
+        v.value = r.i32();
+        v.name = r.str();
+        if (!L.layout7) r.u32();
         L.globals.push_back(std::move(v));
     }
-    p = hdr[8];
-    for (uint32_t k = 0; k < hdr[9] && !r.bad; k++) L.strings.push_back(r.cstr(p));
+    r.i = hdr[8];
+    for (uint32_t k = 0; k < hdr[9] && !r.bad; k++) L.strings.push_back(r.str());
     // Array records vary in length, so walk them to find each one's start.
-    p = hdr[10];
+    r.i = hdr[10];
     for (uint32_t k = 0; k < hdr[11] && !r.bad; k++) {
-        L.arrayAt.push_back(p);
-        int32_t rank = int32_t(r.u32(p));
-        if (rank < 0) { r.u32(p); continue; }
+        L.arrayAt.push_back(r.i);
+        int32_t rank = r.i32();
+        if (rank < 0) { r.u32(); continue; }
         if (rank > kMaxRank) { r.bad = true; break; }
-        p += 4 * size_t(rank);  // dimensions
-        uint32_t nRows = r.u32(p);
+        r.i += 4 * size_t(rank);  // dimensions
+        uint32_t nRows = r.u32();
         for (uint32_t row = 0; row < nRows && !r.bad; row++) {
-            size_t n = r.u32(p);
-            p += L.layout7 ? 4 + 4 * n : 8 * n;
-            if (p > d.size()) r.bad = true;  // a truncated last row must fail here, before anything is applied
+            size_t n = r.u32();
+            r.i += L.layout7 ? 4 + 4 * n : 8 * n;
+            if (r.i > d.size()) r.bad = true;  // a truncated last row must fail here, before anything is applied
         }
     }
-    p = hdr[12];
+    r.i = hdr[12];
     for (uint32_t k = 0; k < hdr[13] && !r.bad; k++) {
         Loaded::Val v;
-        if (!L.layout7) v.type = int32_t(r.u32(p));
-        v.value = int32_t(r.u32(p));
-        if (!L.layout7) v.name = r.cstr(p);
+        if (!L.layout7) r.u32();
+        v.value = r.i32();
+        if (!L.layout7) v.name = r.str();
         L.structVals.push_back(std::move(v));
     }
     if (L.layout7 && !r.bad) {
-        // The definitions give each struct record its name, and its values their members' types and names.
-        struct Def { std::string name; std::vector<Loaded::Val> members; };
+        // The definitions give each struct record its values' member names.
+        struct Def { std::vector<std::string> members; };
         // Each definition takes at least its name's NUL and its member count.
-        uint32_t nDefs = r.u32(p);
-        if (r.bad || nDefs > (d.size() - p) / 5) return false;
+        uint32_t nDefs = r.u32();
+        if (r.bad || nDefs > (d.size() - r.i) / 5) return false;
         std::vector<Def> defs(nDefs);
         for (Def &def : defs) {
-            def.name = r.cstr(p);
-            uint32_t n = r.u32(p);
+            r.str();
+            uint32_t n = r.u32();
             for (uint32_t m = 0; m < n && !r.bad; m++) {
-                Loaded::Val mv;
-                mv.type = int32_t(r.u32(p));
-                mv.name = r.cstr(p);
-                def.members.push_back(std::move(mv));
+                r.u32();
+                def.members.push_back(r.str());
             }
             if (r.bad) return false;
         }
@@ -500,12 +471,10 @@ bool parse(const std::vector<uint8_t> &d, Loaded &L, std::string &key, std::stri
             Loaded::Rec &rec = L.records[k];
             if (rec.kind < 0 || size_t(rec.kind) >= defs.size()) return false;
             const Def &def = defs[size_t(rec.kind)];
-            rec.name = def.name;
             for (size_t m = 0; m < rec.idx.size() && m < def.members.size(); m++) {
                 int32_t vi = rec.idx[m];
                 if (vi < 0 || size_t(vi) >= L.structVals.size()) return false;
-                L.structVals[size_t(vi)].type = def.members[m].type;
-                L.structVals[size_t(vi)].name = def.members[m].name;
+                L.structVals[size_t(vi)].name = def.members[m];
             }
         }
     }
@@ -550,14 +519,13 @@ struct Checker {
         if (index < 0 || size_t(index) >= L.arrayAt.size()) return;
         if (arrayOpen[size_t(index)]) { failed = true; return; }
         arrayOpen[size_t(index)] = 1;
-        Reader r{*L.data};
-        size_t p = L.arrayAt[size_t(index)];
-        int32_t rank = int32_t(r.u32(p));
+        ByteReader r{*L.data, L.arrayAt[size_t(index)]};
+        int32_t rank = r.i32();
         if (rank > kMaxRank) { failed = true; return; }
         if (rank >= 0) {  // as Applier::node, rank 0 is read like rank 1
             std::vector<uint32_t> dims(static_cast<size_t>(rank), 0);
-            for (auto &d : dims) d = r.u32(p);
-            r.u32(p);
+            for (auto &d : dims) d = r.u32();
+            r.u32();
             // Applier makes the top array, then one per node below it: the outer dimensions' running products,
             // the last of which are the innermost rows.
             uint64_t level = 1;
@@ -569,11 +537,11 @@ struct Checker {
             }
             // The innermost rows, in order, with their struct elements.
             for (uint64_t row = 0; row < level && !failed && !r.bad; row++) {
-                uint32_t n = r.u32(p);
-                if (L.layout7) r.u32(p);  // the row's element type
+                uint32_t n = r.u32();
+                if (L.layout7) r.u32();  // the row's element type
                 for (uint32_t k = 0; k < n && !r.bad && !failed; k++) {
-                    int32_t val = int32_t(r.u32(p));
-                    if (!L.layout7) r.u32(p);
+                    int32_t val = r.i32();
+                    if (!L.layout7) r.u32();
                     // Applier stores each element as a value, one level down.
                     if (++depth > kMaxNesting) failed = true;
                     else if (elemStruct >= 0) record(elemStruct, val);
@@ -596,14 +564,14 @@ struct Applier {
     int depth = 0;
     bool failed = false;
 
-    void store(int32_t &dst, const VarType &t, int32_t savedType, int32_t value) {
+    void store(int32_t &dst, const VarType &t, int32_t value) {
         if (failed) return;
         if (++depth > kMaxNesting) failed = true;  // as Checker; it has refused such a save already
-        else storeValue(dst, t, savedType, value);
+        else storeValue(dst, t, value);
         depth--;
     }
 
-    void storeValue(int32_t &dst, const VarType &t, int32_t savedType, int32_t value) {
+    void storeValue(int32_t &dst, const VarType &t, int32_t value) {
         if (t.type == T_STRING) {
             if (!vm.valid(dst)) dst = vm.newString();
             vm.str(dst) = value >= 0 && size_t(value) < L.strings.size() ? L.strings[value] : std::string();
@@ -615,8 +583,7 @@ struct Applier {
                 fillStruct(dst, L.records[value]);
                 recordOpen[size_t(value)] = 0;
             }
-        } else if ((t.type >= T_ARRAY_INT && t.type <= T_ARRAY_STRUCT) || t.type == T_ARRAY_BOOL || t.type == T_ARRAY_FUNCTYPE ||
-                   t.type == 58 || t.type == 67) {
+        } else if (isArray(t.type)) {
             fillArray(dst, t, value);
         } else if (isRefType(t.type)) {
             // references come back as NULL
@@ -628,7 +595,6 @@ struct Applier {
                 for (auto &e : old) vm.decref(e.first);
             }
         } else {
-            (void)savedType;
             dst = value;
         }
     }
@@ -643,7 +609,7 @@ struct Applier {
             for (size_t m = 0; m < st.members.size(); m++) {
                 if (st.members[m].name != sv.name) continue;
                 int32_t v = vm.page(slot)->v[m];
-                store(v, st.members[m].t, sv.type, sv.value);
+                store(v, st.members[m].t, sv.value);
                 vm.page(slot)->v[m] = v;
                 break;
             }
@@ -659,9 +625,8 @@ struct Applier {
     }
 
     void fillArrayAt(int32_t &dst, const VarType &t, int32_t index) {
-        Reader r{*L.data};
-        size_t p = L.arrayAt[index];
-        int32_t rank = int32_t(r.u32(p));
+        ByteReader r{*L.data, L.arrayAt[index]};
+        int32_t rank = r.i32();
         Page *old = vm.page(dst);
         int32_t elemType = old ? old->elemType : T_INT, elemStruct = old ? old->elemStruct : t.structType;
         int32_t declRank = old ? old->rank : std::max(1, t.rank);
@@ -673,15 +638,15 @@ struct Applier {
             return;
         }
         std::vector<uint32_t> dims(static_cast<size_t>(rank));
-        for (auto &d : dims) d = r.u32(p);
-        r.u32(p);  // the number of rows, which the dimensions give
-        int32_t s = node(r, p, elemType, elemStruct, rank, dims);
+        for (auto &d : dims) d = r.u32();
+        r.u32();  // the number of rows, which the dimensions give
+        int32_t s = node(r, elemType, elemStruct, rank, dims);
         vm.decref(dst);
         dst = s;
     }
 
     // An array of this rank: its outer length from the dimensions, its innermost rows read in order.
-    int32_t node(Reader &r, size_t &p, int32_t elemType, int32_t elemStruct, int rank, const std::vector<uint32_t> &dims) {
+    int32_t node(ByteReader &r, int32_t elemType, int32_t elemStruct, int rank, const std::vector<uint32_t> &dims) {
         int32_t none[1] = {0};
         int32_t s = vm.newArray(elemType, elemStruct, rank, none, 1);
         if (++pages > kMaxArrayPages) {
@@ -690,18 +655,19 @@ struct Applier {
         }
         if (rank > 1) {
             for (uint32_t k = 0; k < dims[size_t(rank - 1)] && !r.bad && !failed; k++) {
-                int32_t v = node(r, p, elemType, elemStruct, rank - 1, dims);
+                int32_t v = node(r, elemType, elemStruct, rank - 1, dims);
                 vm.page(s)->v.push_back(v);
             }
             return s;
         }
-        uint32_t n = r.u32(p);
-        int32_t rowType = L.layout7 ? int32_t(r.u32(p)) : 0;
+        uint32_t n = r.u32();
+        if (L.layout7) r.u32();
         for (uint32_t k = 0; k < n && !r.bad && !failed; k++) {
-            int32_t val = int32_t(r.u32(p)), typ = L.layout7 ? rowType : int32_t(r.u32(p));
+            int32_t val = r.i32();
+            if (!L.layout7) r.u32();
             int32_t v = elemType == T_STRING ? vm.newString() : elemType == T_STRUCT ? vm.newStruct(elemStruct) :
                         elemType == 63 ? vm.newDelegate() : 0;
-            store(v, VarType{elemType, elemStruct, 0}, typ, val);
+            store(v, VarType{elemType, elemStruct, 0}, val);
             vm.page(s)->v.push_back(v);
         }
         return s;
@@ -734,7 +700,7 @@ int32_t globalLoad(VM &vm, const std::string &key, const std::string &file, cons
         for (size_t i = 0; i < vm.ain.globals.size(); i++) {
             if (vm.ain.globals[i].name != gv.name) continue;
             int32_t v = vm.page(vm.globalPage)->v[i];
-            a.store(v, vm.ain.globals[i].t, gv.type, gv.value);
+            a.store(v, vm.ain.globals[i].t, gv.value);
             vm.page(vm.globalPage)->v[i] = v;
             n++;
             break;

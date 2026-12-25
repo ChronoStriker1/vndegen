@@ -30,7 +30,6 @@ private:
     void drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int x, int y, const DrawOptions &o = {});
     void drawCharacter(Canvas &canvas, const Tileset &ts, const Character &c, int camX, int camY);
     void drawShadow(Canvas &canvas, const Character &c, int camX, int camY);
-    uint32_t tileFlags(const Tileset &ts, int32_t value) const;
 
     ImageCache &images_;
     const Game &game_;

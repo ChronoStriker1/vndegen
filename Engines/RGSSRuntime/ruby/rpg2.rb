@@ -1,14 +1,6 @@
 # The RPG module's methods for RPG Maker VX (RGSS2), written from the behavior the help's RPG pages describe.
 # rpg2_data.rb, loaded first, defines the data classes and their attributes.
 module RPG
-  class AudioFile
-    def initialize(name = '', volume = 100, pitch = 100)
-      @name = name
-      @volume = volume
-      @pitch = pitch
-    end
-  end
-
   # BGM and BGS remember what played last, so a scene can stop the music and resume it later.
   class BGM < AudioFile
     def play
@@ -60,25 +52,6 @@ module RPG
     def self.last = @@last
 
     @@last = BGS.new
-  end
-
-  class ME < AudioFile
-    def play
-      if @name.empty? then Audio.me_stop
-      else Audio.me_play("Audio/ME/#{@name}", @volume, @pitch)
-      end
-    end
-
-    def self.stop = Audio.me_stop
-    def self.fade(time) = Audio.me_fade(time)
-  end
-
-  class SE < AudioFile
-    def play
-      Audio.se_play("Audio/SE/#{@name}", @volume, @pitch) unless @name.empty?
-    end
-
-    def self.stop = Audio.se_stop
   end
 
   class Enemy

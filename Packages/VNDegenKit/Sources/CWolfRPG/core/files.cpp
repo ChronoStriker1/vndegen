@@ -10,15 +10,7 @@ namespace fs = std::filesystem;
 
 namespace wolf {
 
-namespace {
-
-std::string upperAscii(std::string s) {
-    for (auto &c : s)
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    return s;
-}
-
-std::vector<uint8_t> readAll(const fs::path &p) {
+std::vector<uint8_t> readWholeFile(const fs::path &p) {
     std::ifstream f(p, std::ios::binary | std::ios::ate);
     if (!f) return {};
     std::vector<uint8_t> bytes(size_t(f.tellg()));
@@ -26,8 +18,6 @@ std::vector<uint8_t> readAll(const fs::path &p) {
     f.read(reinterpret_cast<char *>(bytes.data()), std::streamsize(bytes.size()));
     return bytes;
 }
-
-}  // namespace
 
 std::string normalizePath(std::string path) {
     // A file name ends at the first line break or NUL. Games pass strings whose first line is the file and whose next
@@ -117,7 +107,7 @@ std::string GameFiles::missingReason(const std::string &raw) const {
 
 std::optional<std::vector<uint8_t>> GameFiles::read(const std::string &raw) const {
     std::string path = normalizePath(raw);
-    if (auto p = looseFile(path)) return readAll(*p);
+    if (auto p = looseFile(path)) return readWholeFile(*p);
     size_t slash = path.find('/');
     if (slash != std::string::npos) {
         if (Archive *a = archiveFor(path.substr(0, slash))) {

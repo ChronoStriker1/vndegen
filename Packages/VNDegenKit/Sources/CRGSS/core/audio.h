@@ -19,12 +19,12 @@ void audio_stop(void);
 void audio_set_paused(bool paused);
 void audio_render(float *out, int frames);
 
-// Called by the game thread. `data` is the whole file, which the audio side takes and frees. `extension` is the
-// file's, lower case, which picks the decoder when the data doesn't say. Volume is RGSS's 0..100, pitch its percent.
+// Called by the game thread. `data` is the whole file, which the audio side takes and frees. Volume is RGSS's 0..100,
+// pitch its percent.
 bool audio_play(AudioTrack track, uint8_t *data, size_t size, const char *name, int volume, int pitch, double position);
 void audio_stop_track(AudioTrack track);
 void audio_fade_track(AudioTrack track, int ms);
-// Seconds into the track's sound, for VX Ace's bgm_pos and bgs_pos, as the sample count RGSS reports.
+// Source sample frames into the track's sound, for VX Ace's bgm_pos and bgs_pos.
 long audio_position(AudioTrack track);
 bool audio_play_se(uint8_t *data, size_t size, const char *name, int volume, int pitch);
 void audio_stop_se(void);

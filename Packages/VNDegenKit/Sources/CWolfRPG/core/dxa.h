@@ -81,6 +81,7 @@ Block encryptBlock(const RoundKeys &keys, Block block);
 // DxLib's LZ decompression. The source starts with the decoded size, the packed size, and the escape byte. Returns
 // nothing for damaged data, and before allocating when the decoded size isn't `expected` or exceeds 512 MB, so a damaged
 // size can't ask for a large buffer.
+std::string upperAscii(std::string s);
 std::optional<std::vector<uint8_t>> dxlibDecode(const uint8_t *src, size_t srcSize, uint64_t expected);
 
 }  // namespace wolf

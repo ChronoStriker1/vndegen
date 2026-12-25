@@ -1,4 +1,5 @@
 #include "game.h"
+#include "host_io.h"
 #include "render.h"
 #include "savefile.h"
 
@@ -6,24 +7,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 
 namespace fs = std::filesystem;
 
 namespace {
-
-std::vector<uint8_t> readFile(const fs::path &p) {
-    std::ifstream f(p, std::ios::binary);
-    assert(f);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
-
-void writeFile(const fs::path &p, const std::vector<uint8_t> &bytes) {
-    std::ofstream(p, std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
-}
 
 struct Player {
     wolf::Game game;

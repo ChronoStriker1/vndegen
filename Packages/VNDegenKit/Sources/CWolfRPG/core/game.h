@@ -160,7 +160,7 @@ private:
 };
 
 struct ShakeState {
-    int power = 0, speed = 0, type = 0, frames = 0;
+    int power = 0, speed = 0, frames = 0;
     double offset = 0;
 };
 
@@ -191,7 +191,6 @@ struct MessageState {
     std::string text;        // without a leading face code
     int x = -1, y = -1;      // the text's top left from system variables 1 and 2 when shown; -1 for the default place
     size_t shown = 0, total = 0;  // characters typed so far, and in all
-    bool instant = false;
     bool heldForChoice = false;  // stays up until the choice after it is answered
     bool autoClose = false;
     std::vector<std::pair<size_t, size_t>> instantRanges;
@@ -287,7 +286,6 @@ struct MapEventState {
     const MapEvent *data = nullptr;
     Actor actor;
     int page = -1;  // active page, or -1
-    std::array<int32_t, 10> self{};
     bool erased = false;
     bool pageChanged = false;  // since its parallel script last started
 };
@@ -301,7 +299,10 @@ struct TouchHit {
 };
 int touchedEvent(const std::vector<TouchHit> &hits);
 
+struct TestAccess;
+
 class Game {
+    friend struct TestAccess;
 public:
     explicit Game(std::filesystem::path root);
 
@@ -359,7 +360,6 @@ public:
     int pauseIconFrames() const;
     int choiceTop() const { return system_.size() > 4 ? system_[4] : -1; }
     int choiceCenterX() const { return system_.size() > 3 ? system_[3] : -1; }
-    std::string systemString(int i) const;
     int32_t systemNumber(int i) const;
     std::array<uint8_t, 3> textColor(int i) const;
     std::string shadowGraphic(const Character &c) const;
@@ -370,8 +370,6 @@ public:
     // characters, the background and fog zoom; pictures don't.
     std::array<double, 3> mapZoom() const { return {mapZoom_.value(), mapZoomX_.value(), mapZoomY_.value()}; }
     const TransitionState &transition() const { return transition_; }
-    double scrollX() const { return scrollX_; }
-    double scrollY() const { return scrollY_; }
     bool quitRequested() const { return quitRequested_; }
     // The game's sound. The host pulls its mix from the audio thread with Audio::render.
     Audio *audio() const { return audio_.get(); }
@@ -459,7 +457,6 @@ private:
     // Saves (savestate.cpp): the save and load commands, and reading and writing Save/SaveDataNN.sav as the PC
     // engine does.
     void saveCommand(Thread &t, const Command &c);
-    // --- savestate.cpp: declarations for saving and loading go here ---
 public:
     // Writes the game as it stands to Save/SaveDataNN.sav (slot 1 is SaveData01.sav), in the PC engine's format.
     bool saveSlot(int slot, std::string *error = nullptr);
@@ -495,15 +492,12 @@ private:
     bool wolf35_ = false;  // the game's data is in Wolf RPG Editor 3.5's format
     int32_t loadedPlaySeconds_ = 0, loadedPlayFrames_ = 0;
     uint64_t frameAtLoad_ = 0;
-    // --- end of savestate.cpp declarations ---
     Database *databaseKind(int kind);
-    uint32_t keysNow() const;
     void gatherInput(const Input &input);  // this frame's input: the host's, with auto input and the game's key rules
     void keyControl(Thread &t, const Command &c);  // command 126
     void autoInput(Thread &t, const Command &c);   // command 125
     bool pictureUnderMouse(const Picture &p) const;
     int eventUnderMouse() const;
-    void chooseWithMouse(int n);
 
     // Maps and events.
     bool loadMap(int id);
@@ -535,9 +529,9 @@ private:
     void gatherParty();
     void turn(Actor &a, int dir);
     void updateActor(Actor &a, bool isHero);
-    void runRoute(Actor &a, bool isHero);
+    void runRoute(Actor &a);
     void heroControl();
-    void checkTouch(int x, int y, bool heroMoved);
+    void checkTouch(int x, int y);
     bool eventAt(int x, int y, int trigger, bool startIt);
     int framesPerStep(const Actor &a) const;
     void autonomousMove(MapEventState &e);
@@ -602,7 +596,7 @@ private:
     void playListed(SoundKind kind, int id, int fadeFrames, int startMs = 0);
     void playMapMusic();
 
-    bool moveDuringEvents_ = false, haltNonPicture_ = false, scrollLocked_ = false;
+    bool moveDuringEvents_ = false, scrollLocked_ = false;
     bool pendingTitle_ = false, quitRequested_ = false;
     std::string soundFont_, soundFontFallback_;
     // What command 125 presses, which counts as input on the next frame.
@@ -630,7 +624,6 @@ private:
     double scrollX_ = 0, scrollY_ = 0;
 };
 
-class Game;
 XYImage resolveXYImage(const std::string &source, const Game &game);
 
 }  // namespace wolf

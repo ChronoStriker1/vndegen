@@ -54,7 +54,6 @@ std::unique_ptr<AldArchive> AldArchive::open(const std::string &first) {
     if (p.parent_path().empty()) p = fs::path(".") / p;
     std::string stem = p.stem().string();
     if (stem.empty()) return nullptr;
-    char disk0 = stem.back();
     std::string base = stem.substr(0, stem.size() - 1);
     // Disks are the files that differ only in the last letter of the stem.
     std::map<int, int> diskFile;
@@ -68,7 +67,6 @@ std::unique_ptr<AldArchive> AldArchive::open(const std::string &first) {
         diskFile[c - 'A' + 1] = int(a->paths_.size());
         a->paths_.push_back(de.path().string());
     }
-    (void)disk0;
     auto t3 = [](const std::vector<uint8_t> &d, size_t i) { return uint32_t(d[i] | d[i + 1] << 8 | d[i + 2] << 16); };
     // Each disk's pointer table.
     std::map<int, std::vector<uint32_t>> ptrs;

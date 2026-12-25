@@ -68,7 +68,6 @@ static std::string readLog(const std::string &path)
     return contents.str();
 }
 
-// Whether a line of the log ends with the marker.
 static bool logHasLineEnding(const std::string &path, const std::string &marker)
 {
     return readLog(path).find(marker + "\n") != std::string::npos;

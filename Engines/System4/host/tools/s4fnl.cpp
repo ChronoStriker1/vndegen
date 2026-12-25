@@ -58,7 +58,7 @@ int render(s4::FnlFont &font, int face, int size, const std::string &utf8, const
             pen += g.advance;
             continue;
         }
-        width = std::max(width, pen + g.left + g.w);
+        width = std::max(width, pen + g.w);
         glyphs.push_back({g, pen});
         pen += g.advance;
     }
@@ -73,7 +73,7 @@ int render(s4::FnlFont &font, int face, int size, const std::string &utf8, const
     for (const Placed &p : glyphs)
         for (int y = 0; y < p.g.h && y < height; y++)
             for (int x = 0; x < p.g.w; x++) {
-                uint8_t &px = gray[size_t(y) * width + p.x + p.g.left + x];
+                uint8_t &px = gray[size_t(y) * width + p.x + x];
                 px = uint8_t(std::min<int>(px, 255 - p.g.coverage[size_t(y) * p.g.w + x]));
             }
     std::printf("%dx%d, ascent %d\n", width, height, font.ascent(face, size, downscale));

@@ -2,46 +2,20 @@
 #include <string>
 #include <vector>
 
-#include "game.h"
+#include "s4check.h"
 #include "serial.h"
 
 using namespace s4;
 
 namespace {
 
-int g_checks = 0, g_failed = 0;
-
-void check(bool ok, const std::string &what) {
-    g_checks++;
-    if (ok) return;
-    g_failed++;
-    std::printf("FAIL %s\n", what.c_str());
-}
-
-int32_t call(const std::string &name, const std::vector<int32_t> &args) {
-    auto it = HllRegistry::table().find(name);
-    if (it == HllRegistry::table().end()) {
-        check(false, name + " isn't registered");
-        return 0;
-    }
-    HllFunction decl;
-    decl.name = name;
-    HllCall c{*game().vm, decl};
-    for (int32_t a : args) {
-        c.argWord.push_back(int(c.words.size()));
-        c.words.push_back(a);
-    }
-    it->second(c);
-    return c.ret;
-}
-
 int32_t create() { return call("StoatSpriteEngine.CharSpriteManager_CreateHandle", {}); }
-void release(int32_t h) { call("StoatSpriteEngine.CharSpriteManager_ReleaseHandle", {h}); }
+void release(int32_t h) { call("StoatSpriteEngine.CharSpriteManager_ReleaseHandle", {{Arg::Int, h}}); }
 
 std::vector<int32_t> save() {
     VM &vm = *game().vm;
     int32_t slot = vm.newPage(PageKind::Array, -1, 0);
-    check(call("StoatSpriteEngine.CharSpriteManager_Save", {slot}) == 1, "Save succeeds");
+    check(call("StoatSpriteEngine.CharSpriteManager_Save", {{Arg::Int, slot}}) == 1, "Save succeeds");
     return vm.page(slot)->v;
 }
 
@@ -49,7 +23,7 @@ bool load(const std::vector<int32_t> &data) {
     VM &vm = *game().vm;
     int32_t slot = vm.newPage(PageKind::Array, -1, 0);
     vm.page(slot)->v = data;
-    return call("StoatSpriteEngine.CharSpriteManager_Load", {slot}) == 1;
+    return call("StoatSpriteEngine.CharSpriteManager_Load", {{Arg::Int, slot}}) == 1;
 }
 
 int32_t savedCount(const std::vector<int32_t> &data) {
@@ -111,11 +85,11 @@ int main() {
 
     call("StoatSpriteEngine.CharSpriteManager_Clear", {});
     int32_t hidden = create();
-    call("StoatSpriteEngine.CharSprite_SetShow", {hidden, 0});
+    call("StoatSpriteEngine.CharSprite_SetShow", {{Arg::Int, hidden}, {Arg::Int, 0}});
     int32_t chSlot = g.vm->newString("A");
     int32_t propSlot = g.vm->newPage(PageKind::Struct, 0, 6);
     g.vm->page(propSlot)->v[1] = 16;
-    call("StoatSpriteEngine.CharSprite_SetChar", {hidden, chSlot, propSlot});
+    call("StoatSpriteEngine.CharSprite_SetChar", {{Arg::Int, hidden}, {Arg::Int, chSlot}, {Arg::Int, propSlot}});
     bool anyShown = false;
     for (const auto &[n, sp] : g.sprites.all()) anyShown = anyShown || sp.show;
     check(!anyShown, "CharSprite_SetShow(false) before SetChar keeps the character hidden");

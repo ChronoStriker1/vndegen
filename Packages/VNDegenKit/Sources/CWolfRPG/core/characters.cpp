@@ -265,7 +265,7 @@ void Game::gatherParty() {
     heroTrail_.fill(0);
 }
 
-void Game::runRoute(Actor &a, bool isHero) {
+void Game::runRoute(Actor &a) {
     if (!a.route || a.moving() || a.routeWait > 0) {
         if (a.routeWait > 0) a.routeWait--;
         return;
@@ -386,7 +386,6 @@ void Game::runRoute(Actor &a, bool isHero) {
             if (unsupported_[10000 + s.id]++ == 0) log(format("move route step %d is not supported yet", s.id));
             break;
     }
-    (void)isHero;
     if (done) a.routeStep++;
 }
 
@@ -399,7 +398,7 @@ void Game::updateActor(Actor &a, bool isHero) {
         a.chara.lift = a.jumpHeight ? int(std::sin(f * M_PI) * a.jumpHeight) : a.chara.lift;
         if (!a.moving()) {
             a.jumpHeight = 0;
-            if (isHero) checkTouch(a.tx(), a.ty(), true);
+            if (isHero) checkTouch(a.tx(), a.ty());
         }
     } else {
         a.chara.x = a.px / 2.0;
@@ -426,7 +425,7 @@ void Game::updateActor(Actor &a, bool isHero) {
         a.chara.shake.offset = a.chara.shake.frames ? std::sin(frame_ * 0.3 * a.chara.shake.speed) * a.chara.shake.power : 0;
     }
 
-    runRoute(a, isHero);
+    runRoute(a);
 }
 
 bool Game::eventAt(int x, int y, int trigger, bool startIt) {
@@ -445,8 +444,7 @@ bool Game::eventAt(int x, int y, int trigger, bool startIt) {
     return false;
 }
 
-void Game::checkTouch(int x, int y, bool heroMoved) {
-    if (!heroMoved) return;
+void Game::checkTouch(int x, int y) {
     if (halfSteps()) touchHalf(3, 0, 0, true, true);
     else eventAt(x, y, 3, true);
 }
