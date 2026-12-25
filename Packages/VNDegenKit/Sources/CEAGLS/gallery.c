@@ -40,7 +40,6 @@ static bool seen(EG *e, const char *flag) {
 }
 
 static bool slot_open(EG *e, Gallery *g, int i) {
-    if (i < 0 || i >= g->count) return false;
     const char *s = g->slots[i];
     if (g->kind == UI_SCENE) {
         char f[32];
@@ -134,7 +133,6 @@ static void start_view(EG *e, Gallery *g, const char *base) {
         snprintf(f, sizeof f, "%sr%d", base, r);
         if (seen(e, f)) snprintf(g->view[g->viewCount++], 16, "%s", f);
     }
-    if (!g->viewCount) snprintf(g->view[g->viewCount++], 16, "%s", base);
     g->viewIdx = 0;
     view_load(e, g);
 }

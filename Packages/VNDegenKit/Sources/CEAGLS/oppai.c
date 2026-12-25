@@ -199,7 +199,6 @@ static void page_draw(EG *e, Oppai *o, u32 *dst) {
 
 void oppai_draw(EG *e, u32 *dst) {
     Oppai *o = e->oppai;
-    if (!o) return;
     if (o->page) page_draw(e, o, dst);
     else carousel_draw(e, o, dst);
 }
@@ -212,7 +211,6 @@ static void close_gallery(EG *e) {
 
 void oppai_update(EG *e) {
     Oppai *o = e->oppai;
-    if (!o) return;
     int c = mask_color(o->page ? o->pageMask : o->mask, e->mx, e->my);
     if (o->page && c == P_FIGURE) c = 0;
     if (!o->page && c == O_FRAME) c = O_CENTRE;

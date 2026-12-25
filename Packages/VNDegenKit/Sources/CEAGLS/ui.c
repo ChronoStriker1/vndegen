@@ -226,7 +226,7 @@ static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, i
         if (y + size > y1) break;
         char ch[3] = {0};
         memcpy(ch, p, (size_t)len);
-        text_draw(e, dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, false);
+        text_draw(dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, false);
         fx += adv;
         p += len;
     }
@@ -390,7 +390,7 @@ static void log_draw(EG *e, u32 *dst) {
         if (l->name && ini_ints(&e->ini, key, nr, 4) == 4) {
             const Font *nf = msg_font(e, 1);
             int tw = text_width(l->name, nf->size, nf->spacing);
-            text_draw(e, dst, W, H, l->name, (nr[0] + nr[2] - tw) / 2, (nr[1] + nr[3] - nf->size) / 2, nf->size, nf->spacing, 0xffffffffu, false);
+            text_draw(dst, W, H, l->name, (nr[0] + nr[2] - tw) / 2, (nr[1] + nr[3] - nf->size) / 2, nf->size, nf->spacing, 0xffffffffu, false);
         }
         int fx = r[0] * 8, y = r[1];
         for (const u8 *p = (const u8 *)l->text; *p;) {
@@ -417,7 +417,7 @@ static void log_draw(EG *e, u32 *dst) {
             }
             char ch[3] = {0};
             memcpy(ch, p, (size_t)len);
-            text_draw(e, dst, W, H, ch, fx / 8, y, size, spacing, color, true);
+            text_draw(dst, W, H, ch, fx / 8, y, size, spacing, color, true);
             fx += adv;
             p += len;
         }
@@ -560,7 +560,7 @@ static void button(EG *e, u32 *dst, Rect r, const char *label, bool hot) {
     fill_rect(dst, W, H, r.x, r.y, r.w, r.h, hot ? 0xfff6e8d9u : 0xfff0f0f0u);
     frame(dst, W, H, r, 0xffffffffu, 0xff707070u);
     int tw = text_width(label, 14, 0);
-    text_draw(e, dst, W, H, label, r.x + (r.w - tw) / 2, r.y + (r.h - 14) / 2, 14, 0, 0xff000000u, false);
+    text_draw(dst, W, H, label, r.x + (r.w - tw) / 2, r.y + (r.h - 14) / 2, 14, 0, 0xff000000u, false);
 }
 
 static void config_draw(EG *e, u32 *dst) {
@@ -572,7 +572,7 @@ static void config_draw(EG *e, u32 *dst) {
         Rect t = tab_rect(i);
         fill_rect(dst, W, H, t.x, t.y, t.w, t.h, i == u->cfgTab ? 0xffffffffu : 0xffe0e0e0u);
         frame(dst, W, H, t, 0xffffffffu, 0xff909090u);
-        text_draw(e, dst, W, H, cfgTabs[i], t.x + 8, t.y + 3, 14, 0, 0xff000000u, false);
+        text_draw(dst, W, H, cfgTabs[i], t.x + 8, t.y + 3, 14, 0, 0xff000000u, false);
     }
     frame(dst, W, H, (Rect){DLG_X + 6, DLG_Y + 26, DLG_W - 12, DLG_H - 62}, 0xff909090u, 0xffffffffu);
     Ctl c[8];
@@ -584,18 +584,18 @@ static void config_draw(EG *e, u32 *dst) {
             continue;
         }
         if (c[i].kind == CTL_RADIO) {
-            text_draw(e, dst, W, H, c[i].label, r.x, r.y - 4, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x, r.y - 4, 14, 0, 0xff000000u, false);
             for (int k = 0; k <= c[i].max; k++) {
                 Rect o = radio_rect(i, k);
                 fill_rect(dst, W, H, o.x, o.y, 16, 16, 0xffffffffu);
                 frame(dst, W, H, (Rect){o.x, o.y, 16, 16}, 0xff606060u, 0xffd0d0d0u);
                 if (*c[i].value == k) fill_rect(dst, W, H, o.x + 5, o.y + 5, 6, 6, 0xff000000u);
-                text_draw(e, dst, W, H, c[i].opts[k], o.x + 24, o.y + 1, 14, 0, 0xff000000u, false);
+                text_draw(dst, W, H, c[i].opts[k], o.x + 24, o.y + 1, 14, 0, 0xff000000u, false);
             }
             continue;
         }
         if (c[i].kind == 0) {
-            text_draw(e, dst, W, H, c[i].label, r.x, r.y - 18, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x, r.y - 18, 14, 0, 0xff000000u, false);
             fill_rect(dst, W, H, r.x, r.y + 6, r.w, 4, 0xffc8c8c8u);
             frame(dst, W, H, (Rect){r.x, r.y + 6, r.w, 4}, 0xff808080u, 0xffffffffu);
             int kx = r.x + (r.w - 12) * *c[i].value / c[i].max;
@@ -603,12 +603,12 @@ static void config_draw(EG *e, u32 *dst) {
             frame(dst, W, H, (Rect){kx, r.y, 12, r.h}, 0xffffffffu, 0xff606060u);
             char val[16];
             snprintf(val, sizeof val, "%d", *c[i].value);
-            text_draw(e, dst, W, H, val, r.x + r.w - text_width(val, 14, 0), r.y - 18, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, val, r.x + r.w - text_width(val, 14, 0), r.y - 18, 14, 0, 0xff000000u, false);
         } else {
             fill_rect(dst, W, H, r.x, r.y, r.w, r.h, 0xffffffffu);
             frame(dst, W, H, r, 0xff606060u, 0xffd0d0d0u);
-            if (*c[i].value) text_draw(e, dst, W, H, "v", r.x + 4, r.y, 14, 0, 0xff000000u, false);
-            text_draw(e, dst, W, H, c[i].label, r.x + 24, r.y + 1, 14, 0, 0xff000000u, false);
+            if (*c[i].value) text_draw(dst, W, H, "v", r.x + 4, r.y, 14, 0, 0xff000000u, false);
+            text_draw(dst, W, H, c[i].label, r.x + 24, r.y + 1, 14, 0, 0xff000000u, false);
         }
     }
     button(e, dst, ok_rect(), "OK", u->cfgHover == 1);
@@ -685,7 +685,7 @@ static void mb_draw(EG *e, u32 *dst) {
     frame(dst, W, H, r, 0xffd0d0d0u, 0xff404040u);
     const char *q = u->mb == MB_TITLE ? "Return to title?" : "Exit game?";
     int tw = text_width(q, 14, 0);
-    text_draw(e, dst, W, H, q, r.x + (r.w - tw) / 2, r.y + 16, 14, 0, 0xff000000u, false);
+    text_draw(dst, W, H, q, r.x + (r.w - tw) / 2, r.y + 16, 14, 0, 0xff000000u, false);
     button(e, dst, mb_button(0), "OK", u->mbHover == 0);
     button(e, dst, mb_button(1), "Cancel", u->mbHover == 1);
 }
@@ -849,7 +849,7 @@ static void edit_draw(EG *e, u32 *dst) {
     int size = h > 44 ? 40 : h - 4;
     if (size < 12) size = 12;
     fill_rect(dst, e->W, e->H, r[0], r[1], r[2] - r[0], h, 0xff000000u);
-    int x = text_draw(e, dst, e->W, e->H, e->editBuf, r[0] + 8, r[1] + (h - size) / 2, size, 0, 0xffffffffu, false);
+    int x = text_draw(dst, e->W, e->H, e->editBuf, r[0] + 8, r[1] + (h - size) / 2, size, 0, 0xffffffffu, false);
     if ((e->now / 500) % 2 == 0) fill_rect(dst, e->W, e->H, x + 1, r[1] + (h - size) / 2, 2, size, 0xffffffffu);
 }
 
@@ -873,7 +873,7 @@ void ui_draw(EG *e, u32 *dst) {
     if (u->noticeUntil && (i32)(e->now - u->noticeUntil) < 0) {
         int tw = text_width(u->notice, 16, 0);
         fill_rect(dst, e->W, e->H, e->W - tw - 24, 8, tw + 16, 26, 0xc0000000u);
-        text_draw(e, dst, e->W, e->H, u->notice, e->W - tw - 16, 13, 16, 0, 0xffffffffu, false);
+        text_draw(dst, e->W, e->H, u->notice, e->W - tw - 16, 13, 16, 0, 0xffffffffu, false);
     }
 }
 

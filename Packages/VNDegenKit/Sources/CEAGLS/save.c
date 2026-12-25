@@ -127,34 +127,29 @@ void xor_stream(u8 *d, size_t n, u32 *seed) {
     for (size_t i = 0; i < n; i++) d[i] ^= (u8)xorKey[eg_rand(seed) % 46];
 }
 
-static int cmod(int a, int n) {
-    int r = (a < 0 ? -a : a) % n;
-    return a < 0 ? -r : r;
-}
-
 static int name_hash(const char *s, int n) {
     int h = 0;
-    for (const u8 *p = (const u8 *)s; *p; p++) h = cmod(h * 96 + (int)(int8_t)*p - 32, n);
+    for (const u8 *p = (const u8 *)s; *p; p++) h = (h * 96 + (int)(int8_t)*p - 32) % n;
     return h;
 }
 
 static int probe_slot(const u8 *table, int rec, int n, const char *name, int *maxProbe, bool find) {
     int h = name_hash(name, n), j = 0;
     for (int i = 1; i <= n; i++) {
-        int idx = cmod((h + j + i) * i, n);
+        int idx = ((h + j + i) * i) % n;
         const u8 *r = table + (size_t)idx * rec;
         if (find) {
             if (r[0] && !strcmp((const char *)r + 1, name)) return idx;
-            if (!r[0] && i > (maxProbe ? *maxProbe : n)) return -1;
+            if (!r[0] && i > *maxProbe) return -1;
         } else if (!r[0]) {
-            if (maxProbe && *maxProbe < i) *maxProbe = i;
+            if (*maxProbe < i) *maxProbe = i;
             return idx;
         }
         if (idx == 0) j = 1;
         else {
             j = 0;
-            for (const u8 *p = (const u8 *)name; *p; p++) j = cmod(j * 0x76 - 0x13 + (int)(int8_t)*p, n);
-            if (idx == j) j = cmod((int)(int8_t)name[0] + j, n);
+            for (const u8 *p = (const u8 *)name; *p; p++) j = (j * 0x76 - 0x13 + (int)(int8_t)*p) % n;
+            if (idx == j) j = ((int)(int8_t)name[0] + j) % n;
         }
     }
     return -1;
@@ -169,11 +164,6 @@ static void lower_name(char *dst, const char *src, size_t n) {
 static char *save_path(EG *e, int slot) {
     if (slot >= EG_SLOTS) return eg_fmt("%s/Save/VNDegenQuick.sav", e->saveDir);
     return eg_fmt("%s/Save/Save%d.sav", e->saveDir, slot);
-}
-
-static int msg_offset(Thread *t, const char **file) {
-    *file = t->sc ? t->sc->name : "";
-    return t->msgOff;
 }
 
 static void put_time(u8 *b) {
@@ -284,8 +274,8 @@ static void build_block(EG *e, u8 *b) {
             }
         }
     }
-    const char *file;
-    int off = msg_offset(&e->th[0], &file);
+    const char *file = e->th[0].sc ? e->th[0].sc->name : "";
+    int off = e->th[0].msgOff;
     wr32(b + THREAD_POS, (u32)off);
     snprintf((char *)b + THREAD_POS + 4, 32, "%s", file);
     wr32(b + THREAD_POS + 0x48, 1);
@@ -413,7 +403,7 @@ bool save_slot(EG *e, int slot) {
     return ok;
 }
 
-static u8 *read_save(EG *e, int slot, u8 **block2, u8 **trailer, size_t *trailerLen) {
+static u8 *read_save(EG *e, int slot, u8 **trailer, size_t *trailerLen) {
     char *path = save_path(e, slot);
     size_t n;
     u8 *d = eg_read_file(path, &n);
@@ -431,7 +421,6 @@ static u8 *read_save(EG *e, int slot, u8 **block2, u8 **trailer, size_t *trailer
     eg_rand_seed(&seed, (i32)(int8_t)d[136 + na + nb]);
     xor_stream(d + 136, (size_t)na + nb, &seed);
     u8 *b1 = lzss_unpack(d + 136, na, BLOCK);
-    if (block2) *block2 = lzss_unpack(d + 136 + na, nb, BLOCK);
     if (trailer) {
         size_t at = 137 + (size_t)na + nb;
         *trailerLen = n > at ? n - at : 0;
@@ -454,8 +443,7 @@ bool save_exists(EG *e, int slot) {
 
 bool save_info(EG *e, int slot, SlotInfo *info, Image **thumb) {
     memset(info, 0, sizeof *info);
-    if (!save_exists(e, slot)) return false;
-    u8 *b = read_save(e, slot, NULL, NULL, NULL);
+    u8 *b = read_save(e, slot, NULL, NULL);
     if (!b) return false;
     info->used = true;
     info->year = rd16(b);
@@ -631,7 +619,7 @@ static void restore_scene(EG *e, const u8 *b, const u8 *t, size_t tn) {
 bool load_slot(EG *e, int slot) {
     u8 *trailer = NULL;
     size_t tn = 0;
-    u8 *b = read_save(e, slot, NULL, &trailer, &tn);
+    u8 *b = read_save(e, slot, &trailer, &tn);
     if (!b) return false;
     char file[64];
     snprintf(file, sizeof file, "%s", (const char *)b + THREAD_POS + 4);

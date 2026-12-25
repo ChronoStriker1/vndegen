@@ -114,7 +114,7 @@ static void name_field(EG *e, const Ins *in) {
     int size = f->size > 0 ? f->size : 21;
     int tw = text_width(s, size, f->spacing);
     u32 color = (u32)clampi(I(e, in, 5), 0, 255) | (u32)clampi(I(e, in, 6), 0, 255) << 8 | (u32)clampi(I(e, in, 7), 0, 255) << 16;
-    text_draw(e, im->px, im->w, im->h, s, (x0 + x1 - tw) / 2, (y0 + y1 - size) / 2, size, f->spacing, color, true);
+    text_draw(im->px, im->w, im->h, s, (x0 + x1 - tw) / 2, (y0 + y1 - size) / 2, size, f->spacing, color, true);
 }
 
 static void wait_frames(Thread *t, int n) {

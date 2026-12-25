@@ -395,7 +395,7 @@ void fill_rect(u32 *dst, int dw, int dh, int x, int y, int w, int h, u32 rgba);
 
 void text_init(EG *e);
 int text_advance(u32 cp, int size, int spacing);
-int text_draw(EG *e, u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, int spacing, u32 color, bool outline);
+int text_draw(u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, int spacing, u32 color, bool outline);
 int text_width(const char *sjis, int size, int spacing);
 
 void msg_show(EG *e, int id, const char *text);

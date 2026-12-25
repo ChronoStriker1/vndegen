@@ -29,7 +29,6 @@ static int64_t read_movie(void *user, uint64_t offset, void *buffer, size_t leng
 }
 
 static void movie_free(Movie *m) {
-    if (!m) return;
     if (m->video) vnvideo_close(m->video);
     if (m->file) fclose(m->file);
     free(m->buf);
