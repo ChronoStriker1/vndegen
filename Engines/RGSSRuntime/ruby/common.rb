@@ -10,11 +10,6 @@ def rgss_tag_utf8(object)
   object
 end
 
-def rgss_marshal_load(data)
-  return Marshal.load(data) if $RGSS_VERSION == 3
-  Marshal.load(data, method(:rgss_tag_utf8).to_proc)
-end
-
 module Marshal
   class << self
     alias_method :rgss_load, :load unless method_defined?(:rgss_load)
