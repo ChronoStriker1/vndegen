@@ -273,6 +273,18 @@ S4_HLL(DrawGraph, BrightDestOnly) {
 
 enum class Filter { Nearest, Bilinear, Box };
 
+template <class Px>
+void bilinearSample(const Px &px, float fx, float fy, int cx0, int cy0, int cx1, int cy1, int v[4]) {
+    int x0 = std::clamp(int(std::floor(fx)), cx0, cx1 - 1), x1 = std::min(x0 + 1, cx1 - 1);
+    int y0 = std::clamp(int(std::floor(fy)), cy0, cy1 - 1), y1 = std::min(y0 + 1, cy1 - 1);
+    float wx = std::clamp(fx - x0, 0.0f, 1.0f), wy = std::clamp(fy - y0, 0.0f, 1.0f);
+    for (int ch = 0; ch < 4; ch++) {
+        float t = px(x0, y0, ch) * (1 - wx) + px(x1, y0, ch) * wx;
+        float b = px(x0, y1, ch) * (1 - wx) + px(x1, y1, ch) * wx;
+        v[ch] = int(t * (1 - wy) + b * wy + 0.5f);
+    }
+}
+
 // Writes f(dest pixel, value) for each pixel of the destination rectangle, the value being the source rectangle
 // scaled to its size: RGBA, with alpha 255 for a source without an alpha map. Samples stay inside the source
 // rectangle. Box averages the source pixels each destination pixel covers, for reducing.
@@ -307,15 +319,7 @@ template <class F> void stretchOp(HllCall &c, Filter filter, bool writesAlpha, F
                 int w = std::clamp(sy + int(int64_t(2 * y + 1) * sh / (2 * dh)), cy0, cy1 - 1);
                 for (int ch = 0; ch < 4; ch++) v[ch] = px(u, w, ch);
             } else {
-                float fx = sx + (x + 0.5f) * sw / dw - 0.5f, fy = sy + (y + 0.5f) * sh / dh - 0.5f;
-                int x0 = std::clamp(int(std::floor(fx)), cx0, cx1 - 1), x1 = std::min(x0 + 1, cx1 - 1);
-                int y0 = std::clamp(int(std::floor(fy)), cy0, cy1 - 1), y1 = std::min(y0 + 1, cy1 - 1);
-                float wx = std::clamp(fx - x0, 0.0f, 1.0f), wy = std::clamp(fy - y0, 0.0f, 1.0f);
-                for (int ch = 0; ch < 4; ch++) {
-                    float t = px(x0, y0, ch) * (1 - wx) + px(x1, y0, ch) * wx;
-                    float b = px(x0, y1, ch) * (1 - wx) + px(x1, y1, ch) * wx;
-                    v[ch] = int(t * (1 - wy) + b * wy + 0.5f);
-                }
+                bilinearSample(px, sx + (x + 0.5f) * sw / dw - 0.5f, sy + (y + 0.5f) * sh / dh - 0.5f, cx0, cy0, cx1, cy1, v);
             }
             f(d->at(dx + x, dy + y), v);
         }
@@ -380,15 +384,7 @@ void mapBack(Surface &d, const Src &s, int sx, int sy, int w, int h, bool biline
             if (!(u >= x0 && u < x1 && v >= y0 && v < y1)) continue;
             int val[4];
             if (bilinear) {
-                float fx = u - 0.5f, fy = v - 0.5f;
-                int ax = std::clamp(int(std::floor(fx)), x0, x1 - 1), bx = std::min(ax + 1, x1 - 1);
-                int ay = std::clamp(int(std::floor(fy)), y0, y1 - 1), by = std::min(ay + 1, y1 - 1);
-                float wx = std::clamp(fx - ax, 0.0f, 1.0f), wy = std::clamp(fy - ay, 0.0f, 1.0f);
-                for (int ch = 0; ch < 4; ch++) {
-                    float t = px(ax, ay, ch) * (1 - wx) + px(bx, ay, ch) * wx;
-                    float b = px(ax, by, ch) * (1 - wx) + px(bx, by, ch) * wx;
-                    val[ch] = int(t * (1 - wy) + b * wy + 0.5f);
-                }
+                bilinearSample(px, u - 0.5f, v - 0.5f, x0, y0, x1, y1, val);
             } else {
                 for (int ch = 0; ch < 4; ch++) val[ch] = px(int(u), int(v), ch);
             }
