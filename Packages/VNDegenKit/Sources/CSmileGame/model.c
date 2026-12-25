@@ -253,7 +253,6 @@ Model *model_load(SG *g, const char *path) {
                     base.tex = m->textures[k];
                     base.mode = info[k].mode;
                     base.flags = info[k].flags;
-                    base.modulate = info[k].mode == TRI_MODULATE;
                 }
             for (uint32_t t = 0; t < nt; t++) {
                 if (m->mesh.count >= ncap) {

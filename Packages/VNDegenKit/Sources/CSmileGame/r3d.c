@@ -496,10 +496,7 @@ void r3_tri_ex(R3 *r, const Cam *c, const Tri *t, u8 mode, u8 flags) {
     if (n == 4) submit(r, &s[0], &s[2], &s[3], t, mode, flags, na);
 }
 
-void r3_tri(R3 *r, const Cam *c, const Tri *t) {
-    if (t->mode || t->flags) r3_tri_ex(r, c, t, t->mode, t->flags);
-    else r3_tri_ex(r, c, t, t->modulate ? TRI_MODULATE : TRI_OPAQUE, t->modulate ? TF_NOZWRITE : 0);
-}
+void r3_tri(R3 *r, const Cam *c, const Tri *t) { r3_tri_ex(r, c, t, t->mode, t->flags); }
 
 bool r3_box_visible(const Cam *c, const float mn[3], const float mx[3]) {
     int out[5] = {0};

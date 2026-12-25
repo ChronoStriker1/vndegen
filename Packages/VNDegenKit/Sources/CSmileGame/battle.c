@@ -1522,7 +1522,6 @@ static void draw_model(SG *g, const Cam *cam, Model *m, float x, float y, float 
                 t.v[k].shade = d > 0 ? d : 0;
             }
         }
-        if (!t.mode && t.modulate) t.mode = TRI_MODULATE;
         r3_tri_ex(&g->r3, cam, &t, t.mode, t.mode == TRI_OPAQUE ? (u8)(t.flags | TF_LIT) : t.flags);
     }
 }
@@ -1546,8 +1545,8 @@ static void draw_fighter(Battle *b, const Fighter *f, bool active) {
         tile.px = &px;
         Vert a = {f->x - 0.7f, y + 0.02f, f->z - 0.7f, 0, 0, 1}, c = {f->x + 0.7f, y + 0.02f, f->z + 0.7f, 1, 1, 1};
         Vert bb = {c.x, a.y, a.z, 1, 0, 1}, d = {a.x, a.y, c.z, 0, 1, 1};
-        r3_tri(&g->r3, cam, &(Tri){{a, bb, c}, &tile, false, false});
-        r3_tri(&g->r3, cam, &(Tri){{a, c, d}, &tile, false, false});
+        r3_tri(&g->r3, cam, &(Tri){.v = {a, bb, c}, .tex = &tile});
+        r3_tri(&g->r3, cam, &(Tri){.v = {a, c, d}, .tex = &tile});
     }
     if (f->hitMs && (f->hitMs / 60) % 2) return;
     if (f->model) {

@@ -429,8 +429,7 @@ static void add_model(Build *b, Model *mdl, float bx, float by, float bz, int di
             }
             t.v[c].shade = sh[c];
         }
-        u8 mode = t.mode ? t.mode : t.modulate ? TRI_MODULATE : TRI_OPAQUE;
-        t.mode = mode;
+        u8 mode = t.mode;
         if (mode == TRI_OPAQUE) t.flags |= TF_LIT | TF_SHADOW | TF_CAST | TF_CULL;
         mesh_add(mode == TRI_OPAQUE && !(t.flags & TF_NOZWRITE) ? b->op : b->al, &t);
     }
@@ -821,7 +820,6 @@ static Tri *posed_actor(SG *g, Actor *a, float ang, int *count) {
                 t.v[k].shade = d > 0 ? d : 0;
             }
         }
-        if (!t.mode && t.modulate) t.mode = TRI_MODULATE;
         out[i] = t;
     }
     *count = m->count;

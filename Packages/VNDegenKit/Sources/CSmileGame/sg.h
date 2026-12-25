@@ -303,7 +303,6 @@ typedef struct Tri {
     Vert v[3];
     const Image *tex;
     u8 alphaTest;
-    u8 modulate;
     u8 mode;
     u8 flags;
     u8 model;
