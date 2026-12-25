@@ -243,10 +243,13 @@ bool uf_call(BR *e, int id, Node *call) {
     }
     case 4111: {
         int f = A(e, call, 0);
-        if (f >= 0 && f < BR_FLAGS && e->flag[f] != A(e, call, 1)) {
-            e->flag[f] = A(e, call, 1);
-            e->sysDirty = true;
-            if (f >= 256 && f < 400) cfg_apply(e);
+        if (f >= 0 && f < BR_FLAGS) {
+            i32 v = A(e, call, 1);
+            if (e->flag[f] != v) {
+                e->flag[f] = v;
+                e->sysDirty = true;
+                if (f >= 256 && f < 400) cfg_apply(e);
+            }
         }
         return true;
     }

@@ -264,6 +264,29 @@ static void test_trace_does_not_mutate_args(void) {
     rm_tree(save);
 }
 
+static void test_builtin_4111_single_eval(void) {
+    char game[256], save[256];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game);
+
+    VNBrunsConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNBruns *v = vnbruns_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BR *e = (BR *)v;
+    e->acc = 0;
+    e->flag[300] = 0;
+    const char *src = "(a3:call-user-func 4111 300 (a3:pre-incr-acc))";
+    Node *top = sx_parse(src, strlen(src));
+    uf_call(e, 4111, top->k[0]);
+    sx_free(top);
+    assert(e->acc == 1 && e->flag[300] == 1);
+    vnbruns_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     test_unreadable_save_preserved();
     test_menu_null_event();
@@ -271,6 +294,7 @@ int main(void) {
     test_obj_hidden_and_size_roundtrip();
     test_fade_out_from_zero_gain();
     test_trace_does_not_mutate_args();
+    test_builtin_4111_single_eval();
     printf("bruns_test ok\n");
     return 0;
 }
