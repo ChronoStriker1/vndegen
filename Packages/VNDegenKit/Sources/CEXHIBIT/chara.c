@@ -125,10 +125,11 @@ void chara_enter(EX *e, Op *op) {
         a->x = (float)(EX_W / 2 + (i16)(pos & 0xffff));
         a->mx.active = false;
     }
+    bool wasLeaving = a->leaving;
     a->y = 0;
     a->leaving = false;
-    if (fresh) {
-        a->order = ++e->actorOrder;
+    if (fresh || wasLeaving) {
+        if (fresh) a->order = ++e->actorOrder;
         if ((mode & 0xff) == 9 && !e->skipping && !e->ctrlHeld) {
             a->a = 0;
             anim_start(e, &a->fade, 0, 255, 300, 0);

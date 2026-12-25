@@ -438,6 +438,24 @@ static void test_entry10(void) {
     if (system(cmd) != 0) abort();
 }
 
+static void test_entry22(void) {
+    EX *e = make_ex();
+    i32 v[5] = {3, 10, 0, 0, 0};
+    Op op = {.op = 37, .nv = 5, .v = v};
+    chara_enter(e, &op);
+    Actor *a = chara_actor(e, 1003);
+    check(a && feq(a->a, 255.0f), "entry22 entered");
+    chara_leave(e, 3, 300);
+    e->now += 100;
+    gfx_frame(e);
+    check(a->leaving && a->fade.active, "entry22 mid fade-out");
+    chara_enter(e, &op);
+    step_to_end(e, 100);
+    a = chara_actor(e, 1003);
+    check(a && feq(a->a, 255.0f) && !a->fade.active, "entry22 visible after re-enter during fade-out");
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -446,6 +464,7 @@ int main(void) {
     test_entry8();
     test_entry9();
     test_entry10();
+    test_entry22();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
