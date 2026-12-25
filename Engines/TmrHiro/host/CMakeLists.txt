@@ -21,7 +21,7 @@ target_compile_options(vnvideo PRIVATE -O2 -w)
 target_link_libraries(vnvideo PUBLIC m pthread)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(tmrhiro STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c)
+add_library(tmrhiro STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c)
 target_include_directories(tmrhiro PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(tmrhiro PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 target_compile_definitions(tmrhiro PRIVATE _GNU_SOURCE)

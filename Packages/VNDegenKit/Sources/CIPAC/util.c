@@ -127,7 +127,7 @@ void ip_lower(char *s) {
 
 int ip_sjis_len(const u8 *p) { return sjis_lead(p[0]) && p[1] ? 2 : 1; }
 
-extern const uint16_t ip_sjis_table[11340];
+#include "vnsjis.h"
 
 int ip_sjis_decode(const u8 *p, u32 *cp) {
     u8 c = p[0];
@@ -141,7 +141,7 @@ int ip_sjis_decode(const u8 *p, u32 *cp) {
     }
     if (sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
         int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-        u16 v = ip_sjis_table[lead * 189 + (p[1] - 0x40)];
+        u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
         *cp = v ? v : 0xfffd;
         return 2;
     }
@@ -184,7 +184,7 @@ char *ip_utf8_to_sjis(const char *s) {
         u16 *r = ip_alloc(sizeof(u16) * 0x10000);
         for (int lead = 0; lead < 60; lead++)
             for (int k = 0; k < 189; k++) {
-                u16 cp = ip_sjis_table[lead * 189 + k];
+                u16 cp = vn_sjis_table[lead * 189 + k];
                 if (!cp || r[cp]) continue;
                 int b1 = lead < 31 ? 0x81 + lead : 0xe0 + lead - 31;
                 r[cp] = (u16)(b1 << 8 | (0x40 + k));

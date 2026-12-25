@@ -21,7 +21,7 @@ target_compile_options(vnvideo PRIVATE -O2 -w)
 target_link_libraries(vnvideo PUBLIC m pthread)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(age STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c)
+add_library(age STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c)
 target_include_directories(age PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(age PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 target_compile_definitions(age PRIVATE _GNU_SOURCE)

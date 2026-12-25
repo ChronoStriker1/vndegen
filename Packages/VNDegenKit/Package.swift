@@ -59,6 +59,7 @@ let package = Package(
         // Windows font substitutes. CVNFont's files are links to Engines/Shared/vnfont.[ch], which the native engines
         // compile too.
         .target(name: "CVNFont"),
+        .target(name: "CVNSjis"),
         .target(name: "FontPack", dependencies: ["CVNFont", "VNCore"]),
         // General MIDI music for the native engines. CVNMidi's files are links to Engines/Shared/vnmidi.[ch] and the
         // libraries vnmidi.c compiles into itself. FontPack's MIDISoundFont finds the SoundFont the app bundles.
@@ -148,7 +149,7 @@ let package = Package(
         // AliceSoft System 3.x and System 4 games, each on VNDegen's own clean-room runtime.
         // VNDegen's System 3 runtime, in C, with the shared font and MIDI code. Engines/System3/host builds the same
         // sources for the Linux test tools. It draws every frame on the CPU, so Debug builds are optimized too.
-        .target(name: "CSystem3", dependencies: ["CVNFont", "CVNMidi"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CSystem3", dependencies: ["CVNFont", "CVNMidi", "CVNSjis"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineAliceSoft", dependencies: ["VNCore", "CSystem3", "CSystem4", "FrameHost", "FontPack"], swiftSettings: mainActorByDefault),
         // NekoSDK's runtime, VNDegen's own clean-room work (docs/nekosdk-cleanroom.md). C++20 with a C interface,
         // include/vnneko.h. Engines/NekoSDK/host builds the same sources for the Linux test tools. It draws every frame on
@@ -162,24 +163,24 @@ let package = Package(
                              .linkedFramework("CoreGraphics", .when(platforms: [.iOS, .macOS]))]),
         .target(name: "EngineNekoSDK", dependencies: ["VNCore", "CNekoSDK", "FrameHost"], swiftSettings: mainActorByDefault),
         .target(
-            name: "CYuRIS", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"],
+            name: "CYuRIS", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"],
             cSettings: [.unsafeFlags(["-O2"])], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "EngineYuRIS", dependencies: ["VNCore", "CYuRIS", "FrameHost"], swiftSettings: mainActorByDefault),
         .target(
-            name: "CN2System", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"],
+            name: "CN2System", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"],
             cSettings: [.unsafeFlags(["-O2"])], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "EngineN2System", dependencies: ["VNCore", "CN2System", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CTmrHiro", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CTmrHiro", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineTmrHiro", dependencies: ["VNCore", "CTmrHiro", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CIPAC", dependencies: ["CVNFont"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CIPAC", dependencies: ["CVNFont", "CVNSjis"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineIPAC", dependencies: ["VNCore", "CIPAC", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CIkura", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CIkura", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineIkura", dependencies: ["VNCore", "CIkura", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CEAGLS", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CEAGLS", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineEAGLS", dependencies: ["VNCore", "CEAGLS", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CBSX", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CBSX", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineBSX", dependencies: ["VNCore", "CBSX", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CANIM", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])],
+        .target(name: "CANIM", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])],
                 linkerSettings: [.linkedLibrary("z")]),
         .target(name: "EngineANIM", dependencies: ["VNCore", "CANIM", "FrameHost"], swiftSettings: mainActorByDefault),
         .target(name: "CPJADV", dependencies: ["CVNFont"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
@@ -188,11 +189,11 @@ let package = Package(
         .target(name: "EngineSystemAoi", dependencies: ["VNCore", "CSystemAoi", "FrameHost"], swiftSettings: mainActorByDefault),
         .target(name: "CSmileGame", exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineSmileGame", dependencies: ["VNCore", "CSmileGame", "FrameHost", "FontPack"], swiftSettings: mainActorByDefault),
-        .target(name: "CEXHIBIT", exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CEXHIBIT", dependencies: ["CVNSjis"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineExHibit", dependencies: ["VNCore", "CEXHIBIT", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CBRUNS", exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])], linkerSettings: [.linkedLibrary("z")]),
+        .target(name: "CBRUNS", dependencies: ["CVNSjis"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "EngineBruns", dependencies: ["VNCore", "CBRUNS", "FrameHost"], swiftSettings: mainActorByDefault),
-        .target(name: "CAGE", dependencies: ["CVNFont", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
+        .target(name: "CAGE", dependencies: ["CVNFont", "CVNSjis", "CVNVideo"], exclude: ["third_party"], cSettings: [.unsafeFlags(["-O2"])]),
         .target(name: "EngineAGE", dependencies: ["VNCore", "CAGE", "FrameHost"], swiftSettings: mainActorByDefault),
         // Recognizes Unity games so their page can say why they can't run. It runs none (docs/unity.md).
         .target(name: "EngineUnity", dependencies: ["VNCore", "RegistryFile"], swiftSettings: mainActorByDefault),

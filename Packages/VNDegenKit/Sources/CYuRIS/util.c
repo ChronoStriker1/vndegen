@@ -167,7 +167,7 @@ void yr_log(YR *y, const char *fmt, ...) {
     fflush(y->log);
 }
 
-extern const uint16_t yr_sjis_table[11340];
+#include "vnsjis.h"
 
 static bool sjis_lead(u8 c) { return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc); }
 
@@ -177,7 +177,7 @@ int yr_sjis_decode(const u8 *p, u32 *cp) {
     if (c >= 0xa1 && c <= 0xdf) { *cp = 0xff61 + (c - 0xa1); return 1; }
     if (sjis_lead(c) && p[1] >= 0x40 && p[1] <= 0xfc) {
         int lead = c <= 0x9f ? c - 0x81 : c - 0xe0 + 31;
-        u16 v = yr_sjis_table[lead * 189 + (p[1] - 0x40)];
+        u16 v = vn_sjis_table[lead * 189 + (p[1] - 0x40)];
         *cp = v ? v : 0xfffd;
         return 2;
     }
@@ -214,7 +214,7 @@ static void build_sjis_reverse(void) {
     sjis_reverse = yr_alloc(sizeof(u16) * 0x10000);
     for (int lead = 0; lead < 60; lead++) {
         for (int t = 0; t < 189; t++) {
-            u16 cp = yr_sjis_table[lead * 189 + t];
+            u16 cp = vn_sjis_table[lead * 189 + t];
             if (!cp || sjis_reverse[cp]) continue;
             int b1 = lead < 31 ? 0x81 + lead : 0xe0 + lead - 31;
             sjis_reverse[cp] = (u16)(b1 << 8 | (0x40 + t));

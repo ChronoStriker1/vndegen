@@ -24,7 +24,7 @@ target_compile_options(vnvideo PRIVATE -O2 -w)
 target_link_libraries(vnvideo PUBLIC m pthread)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(n2system STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c)
+add_library(n2system STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c)
 target_include_directories(n2system PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(n2system PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 target_compile_definitions(n2system PRIVATE _GNU_SOURCE)

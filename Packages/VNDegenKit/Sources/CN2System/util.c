@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern const uint16_t n2_sjis_table[11340];
+#include "vnsjis.h"
 
 void *n2_alloc(size_t size) {
     void *p = calloc(1, size ? size : 1);
@@ -145,7 +145,7 @@ char *n2_sjis_to_utf8(const u8 *s, size_t n, size_t *outLen) {
             i++;
         } else if (i + 1 < n) {
             int idx = sjis_index(c, s[i + 1]);
-            u32 cp = idx >= 0 ? n2_sjis_table[idx] : 0;
+            u32 cp = idx >= 0 ? vn_sjis_table[idx] : 0;
             put_utf8(&b, cp ? cp : 0x30fb);
             i += 2;
         } else {
@@ -164,7 +164,7 @@ char *n2_utf8_to_sjis(const char *s, size_t *outLen) {
     if (!g_reverse) {
         u16 *r = n2_alloc(65536 * sizeof(u16));
         for (int i = 0; i < 11340; i++) {
-            u16 cp = n2_sjis_table[i];
+            u16 cp = vn_sjis_table[i];
             if (!cp || r[cp]) continue;
             int slot = i / 189, trail = i % 189 + 0x40;
             int lead = slot < 31 ? slot + 0x81 : slot - 31 + 0xe0;

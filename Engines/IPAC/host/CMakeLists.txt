@@ -11,7 +11,7 @@ set(RUNTIME ${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Sources/CIP
 set(SHARED ${CMAKE_CURRENT_SOURCE_DIR}/../../Shared)
 
 file(GLOB RUNTIME_SOURCES ${RUNTIME}/*.c)
-add_library(ipac STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c)
+add_library(ipac STATIC ${RUNTIME_SOURCES} ${SHARED}/vnfont.c ${SHARED}/vnsjis.c)
 target_include_directories(ipac PUBLIC ${RUNTIME} ${RUNTIME}/include ${SHARED})
 target_compile_options(ipac PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-unused-function)
 target_compile_definitions(ipac PRIVATE _GNU_SOURCE)
