@@ -52,7 +52,6 @@ struct Strip {
 
     Image *bgBase;
     MBtn barBase, bar;
-    int barInterval;
     MBtn pages[2][STRIP_PAGES];
     int pageCount[2];
     int thumbPos[STRIP_THUMBS][2], thumbCount;
@@ -71,7 +70,7 @@ struct Strip {
     u8 *mesgwnd, *freemsg, *wearTable;
     size_t mesgwndSize, freemsgSize, wearTableSize;
 
-    Image *dsBase, *komaban, *cmdBase;
+    Image *dsBase, *cmdBase;
     MBtn cmdSave, cmdLoad, cmdSlot, output, clear;
     int slotThumbPos[STRIP_SLOTS][2], slotCount;
     int outPos[STRIP_OUTPUTS][2], outCount;

@@ -12,18 +12,7 @@ struct Phase {
     Item items[16];
     int count;
     int hover;
-    u32 start;
 };
-
-static Image *own(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
 
 static bool button_spec(BX *b, const char *sec, const char *key, Item *it) {
     const char *v = bx_cfg_get(&b->cfg, sec, key);
@@ -32,7 +21,7 @@ static bool button_spec(BX *b, const char *sec, const char *key, Item *it) {
     bx_cfg_field(v, 0, name, sizeof name);
     memset(it, 0, sizeof *it);
     snprintf(it->key, sizeof it->key, "%s", key);
-    it->img = own(b, name);
+    it->img = bx_image_copy(b, name);
     it->frames = bx_cfg_field(v, 1, f, sizeof f) > 0 ? bx_eval(f, NULL) : 1;
     if (it->frames < 1) it->frames = 1;
     it->x = bx_cfg_field(v, 2, f, sizeof f) > 0 ? bx_eval(f, NULL) : 0;
@@ -98,7 +87,7 @@ void bx_open_data(BX *b, bool save) {
 
 static void title_start(BX *b) {
     Phase *p = b->ph;
-    p->base = own(b, bx_cfg_get(&b->cfg, "title phase", "base"));
+    p->base = bx_image_copy(b, bx_cfg_get(&b->cfg, "title phase", "base"));
     static const char *keys[] = {"op", "start", "load", "museum", "config", "quit"};
     for (int i = 0; i < 6; i++)
         if (button_spec(b, "title phase", keys[i], &p->items[p->count])) p->count++;
@@ -113,7 +102,6 @@ void bx_phase_start(BX *b, int phase) {
     phase_free(b);
     b->ph = bx_alloc(sizeof(Phase));
     b->ph->hover = -1;
-    b->ph->start = b->now;
     b->phase = phase;
     b->th.wait = W_PHASE;
     bx_msg_clear(b);
@@ -252,7 +240,7 @@ static int view_button(const char *key) { return !strcmp(key, "view up") ? 1 : !
 
 void bx_ui_init(BX *b) {
     const Cfg *c = &b->cfg;
-    b->menuBase = own(b, bx_cfg_get(c, "game menu", "base"));
+    b->menuBase = bx_image_copy(b, bx_cfg_get(c, "game menu", "base"));
     int pos[2] = {0, b->H - 104};
     bx_cfg_ints(c, "game menu", "base pos", pos, 2);
     b->menuX = pos[0];
@@ -260,7 +248,7 @@ void bx_ui_init(BX *b) {
     int show[4] = {0, b->menuY, b->W, b->H - b->menuY};
     bx_cfg_ints(c, "game menu", "show area", show, 4);
     memcpy(b->menuShow, show, sizeof show);
-    b->lamp = own(b, bx_cfg_get(c, "game menu", "hold icon"));
+    b->lamp = bx_image_copy(b, bx_cfg_get(c, "game menu", "hold icon"));
     b->menuVisible = true;
     b->winLayer = b->menuLayer = true;
     b->cutIn = true;
@@ -282,13 +270,7 @@ void bx_ui_init(BX *b) {
 }
 
 void bx_ui_free(BX *b) {
-    phase_free(b);
-    bx_config_free(b);
-    bx_status_free(b);
-    bx_dress_free(b);
-    bx_data_free(b);
-    bx_log_free(b);
-    bx_map_free(b);
+    bx_phase_reset(b);
     bx_image_free(b->menuBase);
     bx_image_free(b->lamp);
     for (int i = 0; i < b->buttonCount; i++) bx_image_free(b->buttons[i].img);

@@ -5,16 +5,6 @@
 static const char *tabKeys[TAB_COUNT] = {"bg_select", "setting_bgv", "edit_message", "data_store", "setting_bu"};
 static const char *noticeKeys[TAB_COUNT] = {"bg", "bgv", "msgwnd", "data", "bu"};
 
-static Image *copy_image(BX *b, const char *name) {
-    Image *im = name && *name ? bx_image_load(b, name) : NULL;
-    if (!im) return NULL;
-    Image *c = bx_image_new(im->w, im->h);
-    c->x = im->x;
-    c->y = im->y;
-    memcpy(c->px, im->px, sizeof(u32) * (size_t)im->w * (size_t)im->h);
-    return c;
-}
-
 static int ints(const LNode *n, int *out, int max) { return bx_layout_ints(n, NULL, out, max); }
 
 static int name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
@@ -68,13 +58,13 @@ Strip *bx_strip_open(BX *b) {
     const LNode *menu = bx_layout_get(root, "main_menu");
     for (int i = 0; i < TAB_COUNT; i++) {
         bx_mbtn_node(b, &s->tabs[i], bx_layout_get(menu, tabKeys[i]), 0, 0);
-        s->notice[i] = copy_image(b, bx_layout_str(bx_layout_get(root, "notice"), noticeKeys[i]));
+        s->notice[i] = bx_image_copy(b, bx_layout_str(bx_layout_get(root, "notice"), noticeKeys[i]));
     }
     bx_mbtn_node(b, &s->back, bx_layout_get(menu, "back_to_thumbs"), 0, 0);
     s->noticeOn = -1;
 
     const LNode *bu = bx_layout_get(root, "setting_bu");
-    s->buBase = copy_image(b, bx_layout_str(bu, "base"));
+    s->buBase = bx_image_copy(b, bx_layout_str(bu, "base"));
     const LNode *btn = bx_layout_get(bu, "buttons");
     bx_mbtn_node(b, &s->orderUp, bx_layout_get(btn, "order_up"), 0, 0);
     bx_mbtn_node(b, &s->orderDown, bx_layout_get(btn, "order_down"), 0, 0);
@@ -105,10 +95,9 @@ Strip *bx_strip_open(BX *b) {
     bx_cfg_ints(&b->cfg, fs, "meter region", s->meter, 4);
 
     const LNode *bg = bx_layout_get(root, "bg_select");
-    s->bgBase = copy_image(b, bx_layout_str(bg, "base"));
+    s->bgBase = bx_image_copy(b, bx_layout_str(bg, "base"));
     bx_mbtn_node(b, &s->barBase, bx_layout_get(bg, "bar_base"), 0, 0);
     bx_mbtn_node(b, &s->bar, bx_layout_get(bg, "scroll_bar"), 0, 0);
-    s->barInterval = bx_layout_int(bx_layout_get(bg, "scroll_bar"), "interval", 5);
     const LNode *groups = bx_layout_get(bg, "page_select");
     for (int g = 0; groups && g < groups->count && g < 2; g++)
         for (int i = 0; i < groups->kids[g].count && s->pageCount[g] < STRIP_PAGES; i++)
@@ -253,11 +242,10 @@ void bx_strip_defaults(BX *b, Strip *s) {
     s->dirty = true;
 }
 
-static bool switch_at(const Strip *s, int row, int i, int *x, int *y) {
+static void switch_at(const Strip *s, int row, int i, int *x, int *y) {
     int rep = s->rowRepeat[row] > 0 ? s->rowRepeat[row] : 6;
     *x = s->rowPos[row][0] + (i % rep) * s->rowSpace[row][0];
     *y = s->rowPos[row][1] + (i / rep) * s->rowSpace[row][1];
-    return true;
 }
 
 static int selected_index(const Strip *s) {
