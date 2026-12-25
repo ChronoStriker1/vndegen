@@ -313,7 +313,8 @@ struct InnoSetupInstaller {
                             continue
                         }
                         var consumed = 0
-                        while consumed < bytes.count {
+                        var filled = false
+                        while consumed < bytes.count || (filled && !outputsOfEntry[index].ended) {
                             guard !outputsOfEntry[index].ended else {
                                 throw RuntimeInstallError.corrupt("GOG Galaxy part of \(outputs[outputsOfEntry[index].target.output].path) is longer than its stream")
                             }
@@ -334,6 +335,7 @@ struct InnoSetupInstaller {
                                 output.hash?.update(data: data)
                                 try written(produced, false)
                             }
+                            filled = produced == inflated.count
                             if used == 0, produced == 0 { break }
                         }
                     }
@@ -350,26 +352,6 @@ struct InnoSetupInstaller {
                 position = entry.fileOffset + entry.fileSize
                 guard digest.matches(entry.checksum) else {
                     throw RuntimeInstallError.corrupt("checksum mismatch for \(outputs[targets[location]![0].output].path)")
-                }
-                for sink in outputsOfEntry {
-                    if let size = sink.target.inflatedSize {
-                        if !sink.ended, sink.produced < size {
-                            var flushed = 0
-                            repeat {
-                                let (_, produced, ended) = try [UInt8]().withUnsafeBytes { input in
-                                    try inflated.withUnsafeMutableBytes { try sink.inflater!.decode(input, into: $0) }
-                                }
-                                flushed = produced
-                                if produced > 0 {
-                                    let data = Data(inflated[0..<produced])
-                                    try sink.output.handle.write(contentsOf: data)
-                                    sink.output.hash?.update(data: data)
-                                    try written(produced, false)
-                                }
-                                if ended { break }
-                            } while flushed > 0
-                        }
-                    }
                 }
                 for sink in outputsOfEntry {
                     if let size = sink.target.inflatedSize, try sink.output.handle.offset() != sink.target.offset + size {
