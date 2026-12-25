@@ -404,13 +404,19 @@ static void define_room(Define *def, const u8 *d, size_t size) {
         while (q < end && !room_end(q, end)) {
             char *model;
             q = room_string(q, end, &model);
-            if (!q || q + 4 > end) break;
+            if (!q) break;
+            if (q + 4 > end) {
+                free(model);
+                q = NULL;
+                break;
+            }
             c->outfit = an_realloc(c->outfit, sizeof(char *) * (size_t)(c->outfitCount + 1));
             c->outfitIcon = an_realloc(c->outfitIcon, sizeof(int) * (size_t)(c->outfitCount + 1));
             c->outfit[c->outfitCount] = model;
             c->outfitIcon[c->outfitCount++] = (int)rd32(q);
             q += 4;
         }
+        if (!q || !room_end(q, end)) break;
         p = q + 2;
     }
 }

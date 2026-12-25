@@ -549,12 +549,56 @@ static void test_bgv_volume_and_mute_updates_playing_loop(void) {
     rm_tree(dir);
 }
 
+static void test_truncated_define_room_outfits(void) {
+    char tmpl[] = "/tmp/anim_def_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 raw[256];
+    memset(raw, 0, sizeof raw);
+    size_t p = 4;
+    raw[p++] = '}';
+    raw[p++] = 0;
+    p += 4;
+    memcpy(raw + p, "Risa", 5);
+    p += 5;
+    raw[p++] = '}';
+    raw[p++] = 0;
+    p += 4;
+    memcpy(raw + p, "spRoombg01", 11);
+    p += 11;
+    raw[p++] = '}';
+    raw[p++] = 0;
+    p += 4;
+    memcpy(raw + p, "Risa", 5);
+    p += 5;
+    memcpy(raw + p, "Risa01", 7);
+    p += 7;
+    wr32(raw + p, 1);
+    p += 4;
+    memcpy(raw + p, "Risa02_cut", 10);
+    p += 10;
+
+    u8 key[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    char *defPath = an_fmt("%s/trunc_define.dat", dir);
+    write_gax(defPath, raw, p, key);
+
+    Define def;
+    assert(an_define_load(&def, defPath));
+    assert(def.roomCount == 1);
+    assert(def.room[0].outfitCount == 1);
+    an_define_free(&def);
+    free(defPath);
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
     test_movie_sound_respects_master_volume_and_mute();
     test_truncated_or_unreadable_save_not_overwritten_and_roundtrip();
     test_bgv_volume_and_mute_updates_playing_loop();
+    test_truncated_define_room_outfits();
     printf("all anim tests passed\n");
     return 0;
 }
