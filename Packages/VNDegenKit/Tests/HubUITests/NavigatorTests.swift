@@ -526,3 +526,42 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
     nav.verticalBar = false
     #expect(nav.rows().map(\.id) == ["bar", "all-0"])
 }
+
+@MainActor
+@Test func runtimeLicensesQueueBehindAnImportOrAnotherLicense() async throws {
+    let (nav, _) = try await makeNavigator()
+    let url = try #require(URL(string: "https://example.com/rtp.zip"))
+    let pkg1 = RuntimePackage(id: "rtp1", name: "RTP 1", download: url, sha256: "0", size: 1,
+                              installer: .innoSetup(path: nil), licensePage: url)
+    let pkg2 = RuntimePackage(id: "rtp2", name: "RTP 2", download: url, sha256: "0", size: 1,
+                              installer: .innoSetup(path: nil), licensePage: url)
+    var answers: [String: Bool] = [:]
+    let first = LicenseRequest(package: pkg1, text: "License 1") { answers["rtp1"] = $0 }
+    let second = LicenseRequest(package: pkg2, text: "License 2") { answers["rtp2"] = $0 }
+
+    nav.openImport()
+    guard case .importGame = nav.sheet else { Issue.record("expected import sheet"); return }
+
+    nav.runtimes.onLicense?(first)
+    guard case .importGame = nav.sheet else { Issue.record("license replaced import sheet"); return }
+    #expect(answers.isEmpty)
+
+    nav.sheet = nil
+    guard case let .license(shownFirst)? = nav.sheet else { Issue.record("expected first license"); return }
+    #expect(shownFirst.id == "rtp1")
+    #expect(answers.isEmpty)
+
+    nav.runtimes.onLicense?(second)
+    guard case let .license(stillFirst)? = nav.sheet else { Issue.record("second license replaced first"); return }
+    #expect(stillFirst.id == "rtp1")
+    #expect(answers.isEmpty)
+
+    nav.activate(.licenseAccept)
+    #expect(answers["rtp1"] == true)
+    guard case let .license(shownSecond)? = nav.sheet else { Issue.record("expected second license"); return }
+    #expect(shownSecond.id == "rtp2")
+
+    nav.activate(.licenseDecline)
+    #expect(answers["rtp2"] == false)
+    #expect(nav.sheet == nil)
+}

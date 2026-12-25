@@ -173,7 +173,7 @@ final class Navigator {
         didSet {
             syncInputMode()
             // Swiping the import sheet away skips its Done button, so finish the import here too.
-            if case let .importGame(model, _)? = oldValue, sheet == nil { model.close() }
+            if case let .importGame(model, _)? = oldValue, sheet?.id != oldValue?.id { model.close() }
             // A license sheet closed by Done or a swipe declines it. Accept answers first, so this does nothing then.
             if case let .license(request)? = oldValue { request.respond(false) }
             if case let .video(playback)? = oldValue, sheet?.id != oldValue?.id { playback.stop() }
@@ -200,6 +200,9 @@ final class Navigator {
                 pager = ScrollPager()
                 // A swipe can close the Ludusavi page under its keyboard, which would otherwise be open next time.
                 if case .settingsPage(.saves)? = oldValue { saveSettings.keyboard?.close() }
+            }
+            if sheet == nil, !pendingLicenses.isEmpty {
+                sheet = .license(pendingLicenses.removeFirst())
             }
         }
     }
@@ -276,14 +279,20 @@ final class Navigator {
 
     /// Runtime packages games need, such as RPG Maker RTPs, and their installs.
     let runtimes: RuntimeInstalls
+    @ObservationIgnored private var pendingLicenses: [LicenseRequest] = []
 
     init(hub: Hub) {
         self.hub = hub
         runtimes = RuntimeInstalls(library: hub.library)
         runtimes.onLicense = { [weak self] request in
             guard let self else { return request.respond(false) }
-            // Another sheet the player opened meanwhile, such as the artwork editor, gives way to the license.
-            sheet = .license(request)
+            switch sheet {
+            case .importGame?, .license?:
+                pendingLicenses.append(request)
+            default:
+                // Another sheet the player opened meanwhile, such as the artwork editor, gives way to the license.
+                sheet = .license(request)
+            }
         }
     }
 
