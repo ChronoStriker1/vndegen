@@ -28,7 +28,7 @@ bool field(const std::string &s, const char *key, long &out) {
 
 struct Totals {
     long scripts = 0, nodes = 0, badParse = 0, trailing = 0, badNext = 0, compared = 0, differ = 0, duplicates = 0, known = 0;
-    long messages = 0, offScreen = 0, unnamed = 0, unnamedOffScreen = 0, knownLong = 0;
+    long messages = 0, offScreen = 0, unnamed = 0, unnamedOffScreen = 0, knownLong = 0, noArchives = 0;
 };
 
 // Two nodes sharing a number are a fault in the game's script, and each one needs checking against the PC game before it's
@@ -141,11 +141,16 @@ void checkMessages(const char *root, const Files &files, const std::string &key,
 }  // namespace
 
 int main(int argc, char **argv) {
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: nekocheck <game folder>...\n");
+        return 1;
+    }
     Totals all;
     for (int a = 1; a < argc; a++) {
         Files files;
         if (!files.open(argv[a])) {
             std::printf("%s: no archives\n", argv[a]);
+            all.noArchives++;
             continue;
         }
         Totals t;
@@ -221,5 +226,5 @@ int main(int argc, char **argv) {
         all.offScreen += t.offScreen;
         std::printf("%s: new duplicate node numbers %ld, known %ld\n", argv[a], t.duplicates, t.known);
     }
-    return all.badParse || all.trailing || all.badNext || all.differ || all.duplicates || all.offScreen ? 1 : 0;
+    return all.noArchives || all.badParse || all.trailing || all.badNext || all.differ || all.duplicates || all.offScreen ? 1 : 0;
 }
