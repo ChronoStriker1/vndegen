@@ -175,7 +175,8 @@ final class NekoSDKSession: EngineSession {
         guard slot > 0 else { return }
         askingForComment = true
         let comment = current.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-        askForComment(comment, over: view) { [weak self] text in
+        askForText(title: "Save Comment", message: "Up to 36 letters or 18 Japanese characters, as the PC game takes.",
+                   current: comment, over: view) { [weak self] text in
             guard let self else { return }
             askingForComment = false
             if let text, let engine = self.engine { vnneko_set_comment(engine, slot, text) }

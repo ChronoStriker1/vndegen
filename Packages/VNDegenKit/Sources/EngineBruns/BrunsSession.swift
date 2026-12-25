@@ -126,7 +126,7 @@ final class BrunsSession: EngineSession {
         if kind == VNBRUNS_DIALOG_LICENCE {
             askToAcceptLicence(title: heading, file: URL(fileURLWithPath: body), over: view) { answer($0, nil) }
         } else {
-            askForText(title: heading, message: "", current: body, over: view) { answer($0 != nil, $0) }
+            askForText(title: heading, message: "", current: body, cancelTitle: "キャンセル", over: view) { answer($0 != nil, $0) }
         }
     }
 

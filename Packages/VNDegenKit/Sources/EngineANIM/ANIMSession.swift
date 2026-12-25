@@ -148,7 +148,8 @@ final class ANIMSession: EngineSession {
         showingPage = true
         setPaused(true)
         let current = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        CommentPrompt.ask(current, over: view) { [weak self] text in
+        askForText(title: "Edit Comment", message: "Up to 100 letters or 50 Japanese characters, as the PC game keeps.",
+                   current: current, over: view) { [weak self] text in
             guard let self else { return }
             if let text, let engine = self.engine { vnanim_set_comment(engine, slot, text) }
             showingPage = false
