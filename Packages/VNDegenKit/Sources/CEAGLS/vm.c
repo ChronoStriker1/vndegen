@@ -235,6 +235,10 @@ Script *vm_script(EG *e, const char *file) {
     if (!text) return NULL;
     Script *s = script_parse(file, text, tn);
     free(text);
+    if (!s) {
+        eg_log(e, "can't parse script %s", file);
+        return NULL;
+    }
     e->scripts = eg_realloc(e->scripts, sizeof(Script *) * (size_t)(e->scriptCount + 1));
     e->scripts[e->scriptCount++] = s;
     return s;

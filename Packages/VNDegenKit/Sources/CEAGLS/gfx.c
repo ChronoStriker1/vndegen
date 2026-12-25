@@ -114,34 +114,29 @@ void gfx_set_layer(EG *e, int l, int plane, const int *r, int alpha) {
     ly->alpha = clampi(alpha, 0, 255);
 }
 
-void gfx_copy(EG *e, int dst, int dx, int dy, int w, int h, int src, int sx, int sy) {
+static void copy_plane(EG *e, int dst, int dx, int dy, int w, int h, int src, int sx, int sy, int maskPlane, int color) {
     if (dst < 0 || dst >= EG_PLANES || src < 0 || src >= EG_PLANES) return;
-    Image *d = e->plane[dst], *s = e->plane[src];
-    if (!d || !s) return;
+    if (maskPlane >= EG_PLANES) return;
+    Image *d = e->plane[dst], *s = e->plane[src], *m = maskPlane >= 0 ? e->plane[maskPlane] : NULL;
+    if (!d || !s || (maskPlane >= 0 && !m)) return;
     for (int j = 0; j < h; j++) {
         int y = dy + j, yy = sy + j;
-        if (y < 0 || y >= d->h || yy < 0 || yy >= s->h) continue;
+        if (y < 0 || y >= d->h || yy < 0 || yy >= s->h || (m && yy >= m->h)) continue;
         for (int i = 0; i < w; i++) {
             int x = dx + i, xx = sx + i;
-            if (x < 0 || x >= d->w || xx < 0 || xx >= s->w) continue;
-            d->px[(size_t)y * d->w + x] = s->px[(size_t)yy * s->w + xx];
+            if (x < 0 || x >= d->w || xx < 0 || xx >= s->w || (m && xx >= m->w)) continue;
+            if (!m || (int)(m->px[(size_t)yy * m->w + xx] & 0xff) == color) d->px[(size_t)y * d->w + x] = s->px[(size_t)yy * s->w + xx];
         }
     }
 }
 
+void gfx_copy(EG *e, int dst, int dx, int dy, int w, int h, int src, int sx, int sy) {
+    copy_plane(e, dst, dx, dy, w, h, src, sx, sy, -1, 0);
+}
+
 void gfx_copy_mask(EG *e, int dst, int dx, int dy, int w, int h, int src, int sx, int sy, int maskPlane, int color) {
-    if (dst < 0 || dst >= EG_PLANES || src < 0 || src >= EG_PLANES || maskPlane < 0 || maskPlane >= EG_PLANES) return;
-    Image *d = e->plane[dst], *s = e->plane[src], *m = e->plane[maskPlane];
-    if (!d || !s || !m) return;
-    for (int j = 0; j < h; j++) {
-        int y = dy + j, yy = sy + j;
-        if (y < 0 || y >= d->h || yy < 0 || yy >= s->h || yy >= m->h) continue;
-        for (int i = 0; i < w; i++) {
-            int x = dx + i, xx = sx + i;
-            if (x < 0 || x >= d->w || xx < 0 || xx >= s->w || xx >= m->w) continue;
-            if ((int)(m->px[(size_t)yy * m->w + xx] & 0xff) == color) d->px[(size_t)y * d->w + x] = s->px[(size_t)yy * s->w + xx];
-        }
-    }
+    if (maskPlane < 0) return;
+    copy_plane(e, dst, dx, dy, w, h, src, sx, sy, maskPlane, color);
 }
 
 int gfx_color_at(EG *e, int plane, int x, int y) {

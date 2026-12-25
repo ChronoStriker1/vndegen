@@ -46,7 +46,7 @@ static YVal var_value(YR *y, YTask *t, u32 vid, int n, const i64 *sub) {
     return yr_var_get(v, yr_var_index(v, n, sub));
 }
 
-static YVal binary(u8 op, YVal a, YVal b) {
+YVal yr_binary(u8 op, YVal a, YVal b) {
     YVal r;
     if (op == '+' && (a.t == YT_STR || b.t == YT_STR)) {
         char *x = yv_as_str(&a), *z = yv_as_str(&b);
@@ -187,7 +187,7 @@ static void run(YR *y, YTask *t, const u8 *p, u32 n, Stack *s) {
         case '+': case '-': case '*': case '/': case '%': case '=': case '!': case '<': case '>': case 'S': case 'Z':
         case '&': case '|': case 'A': case 'O': case '^': {
             YVal b = pop(s), a = pop(s);
-            push(s, binary(op, a, b));
+            push(s, yr_binary(op, a, b));
             break;
         }
         default:

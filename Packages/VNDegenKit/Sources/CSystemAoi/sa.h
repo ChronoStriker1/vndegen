@@ -77,6 +77,7 @@ typedef struct Vfs {
     int count, cap;
     int *hash;
     int hashSize;
+    char skipped[256];
 } Vfs;
 
 bool sa_vfs_open(Vfs *v, const char *dir);
@@ -795,7 +796,6 @@ typedef struct Town {
     Table build, mass, lvup;
     Facility cell[TOWN_CELLS];
     int stage;
-    int condition;
     Party *party;
     Image *bg[8];
     Image **tile;

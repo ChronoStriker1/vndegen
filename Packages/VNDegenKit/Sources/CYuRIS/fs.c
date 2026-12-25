@@ -122,14 +122,22 @@ static bool scan(YFS *fs, int enc, u16 arc, const u8 *dir, size_t dirSize, u32 c
     return p == end;
 }
 
-static bool add_archive(YR *y, const char *path) {
+static void add_archive(YR *y, const char *path) {
     FILE *f = fopen(path, "rb");
-    if (!f) return false;
+    if (!f) { yr_log(y, "archive %s: can't open\n", path); return; }
     u8 head[32];
-    if (fread(head, 1, 32, f) != 32 || memcmp(head, "YPF", 4)) { fclose(f); return false; }
+    if (fread(head, 1, 32, f) != 32 || memcmp(head, "YPF", 4)) {
+        yr_log(y, "archive %s: bad header\n", path);
+        fclose(f);
+        return;
+    }
     u32 count = yr_le32(head + 8), dirSize = yr_le32(head + 12);
-    if (count == 0) { fclose(f); return true; }
-    if (dirSize < 32 || dirSize > (64u << 20)) { fclose(f); return false; }
+    if (count == 0) { fclose(f); return; }
+    if (dirSize < 32 || dirSize > (64u << 20)) {
+        yr_log(y, "archive %s: bad directory size %u\n", path, dirSize);
+        fclose(f);
+        return;
+    }
     // The directory size counts either from the start of the file or from the directory; both are tried.
     u8 *dir = yr_alloc(dirSize);
     size_t got = fread(dir, 1, dirSize, f);
@@ -149,13 +157,12 @@ static bool add_archive(YR *y, const char *path) {
     if (!ok) {
         yr_log(y, "archive %s: directory not understood\n", path);
         fclose(f);
-        return false;
+        return;
     }
     fs->arcs = yr_realloc(fs->arcs, sizeof(YArchive) * (size_t)(fs->arcCount + 1));
     off_t end = fseeko(f, 0, SEEK_END) == 0 ? ftello(f) : -1;
     fs->arcs[fs->arcCount++] = (YArchive){ yr_strdup(path), f, end > 0 ? (u64)end : 0 };
     yr_log(y, "archive %s: %u entries\n", path, count);
-    return true;
 }
 
 static bool has_ext(const char *name, const char *ext) {

@@ -147,7 +147,7 @@ static bool write_sidecar(SA *s, int slot, int count) {
         put32(&w, (u32)s->town.cell[c].built);
     }
     put32(&w, (u32)s->town.stage);
-    put32(&w, (u32)s->town.condition);
+    put32(&w, 100);
     const Party *p = &s->party;
     put_ints(&w, p->unit, PARTY_SLOTS);
     put_ints(&w, p->hp, PARTY_SLOTS);
@@ -322,7 +322,7 @@ static bool read_sidecar(SA *s, int slot) {
         s->town.cell[c].built = (int)get32(&r);
     }
     s->town.stage = (int)get32(&r);
-    s->town.condition = (int)get32(&r);
+    (void)get32(&r);
     Party *p = &s->party;
     int unit[PARTY_SLOTS];
     get_ints(&r, unit, PARTY_SLOTS);

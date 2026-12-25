@@ -119,7 +119,10 @@ bool sa_vfs_open(Vfs *v, const char *dir) {
     closedir(d);
     qsort(files, (size_t)n, sizeof(char *), cmp_str);
     for (int i = 0; i < n; i++) {
-        sa_vfs_add_archive(v, real, files[i]);
+        if (!sa_vfs_add_archive(v, real, files[i])) {
+            size_t cur = strlen(v->skipped);
+            if (cur + 2 < sizeof v->skipped) snprintf(v->skipped + cur, sizeof v->skipped - cur, "%s%s", cur ? ", " : "", files[i]);
+        }
         free(files[i]);
     }
     free(files);

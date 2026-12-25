@@ -42,40 +42,7 @@ static int declare(YCall *c, u8 t) {
 static YVal apply_op(int op, YVal cur, YVal v) {
     static const u8 ops[] = { 0, '+', '-', '*', '/', '%', 'A', 'O', '^' };
     if (op <= 0 || op >= (int)sizeof ops) { yv_free(&cur); return v; }
-    YVal r;
-    if (ops[op] == '+' && (cur.t == YT_STR || v.t == YT_STR)) {
-        char *a = yv_as_str(&cur), *b = yv_as_str(&v);
-        size_t na = strlen(a), nb = strlen(b);
-        a = yr_realloc(a, na + nb + 1);
-        memcpy(a + na, b, nb + 1);
-        free(b);
-        r = yv_str_own(a);
-    } else if (cur.t == YT_FLT || v.t == YT_FLT) {
-        double x = yv_as_flt(&cur), z = yv_as_flt(&v);
-        switch (ops[op]) {
-        case '+': r = yv_flt(x + z); break;
-        case '-': r = yv_flt(x - z); break;
-        case '*': r = yv_flt(x * z); break;
-        case '/': r = yv_flt(z != 0 ? x / z : 0); break;
-        case '%': r = yv_flt(z != 0 ? fmod(x, z) : 0); break;
-        default: r = yv_flt(x);
-        }
-    } else {
-        i64 x = yv_as_int(&cur), z = yv_as_int(&v);
-        switch (ops[op]) {
-        case '+': r = yv_int(x + z); break;
-        case '-': r = yv_int(x - z); break;
-        case '*': r = yv_int(x * z); break;
-        case '/': r = yv_int(z ? x / z : 0); break;
-        case '%': r = yv_int(z ? x % z : 0); break;
-        case 'A': r = yv_int(x & z); break;
-        case 'O': r = yv_int(x | z); break;
-        default: r = yv_int(x ^ z); break;
-        }
-    }
-    yv_free(&cur);
-    yv_free(&v);
-    return r;
+    return yr_binary(ops[op], cur, v);
 }
 
 static int let(YCall *c) {

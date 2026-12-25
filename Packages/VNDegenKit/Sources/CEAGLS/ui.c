@@ -204,8 +204,7 @@ static void slot_text(EG *e, int slot, char *out, size_t n) {
     else snprintf(out, n, "No.%02d(e)%04d/%02d/%02d %02d:%02d(e)%s", slot + 1, in->year, in->month, in->day, in->hour, in->minute, in->text);
 }
 
-static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, int y1, int fontIndex, u32 color) {
-    const Font *f = &e->fonts[fontIndex];
+static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, int y1, const Font *f, u32 color, bool tags, bool shadow) {
     int size = f->size > 0 ? f->size : 13, spacing = f->size > 0 ? f->spacing : 2, line = size + (f->size > 0 ? f->lineGap : 3);
     int fx = x0 * 8, y = y0;
     for (const u8 *p = (const u8 *)s; *p;) {
@@ -215,6 +214,15 @@ static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, i
             p += 3;
             continue;
         }
+        if (tags) {
+            int tag = msg_tag(e, p, &f, &color);
+            if (tag) {
+                size = f->size;
+                spacing = f->spacing;
+                p += tag;
+                continue;
+            }
+        }
         int len = eg_sjis_len(p);
         u32 cp;
         eg_sjis_decode(p, &cp);
@@ -223,10 +231,10 @@ static void draw_lines(EG *e, u32 *dst, const char *s, int x0, int y0, int x1, i
             fx = x0 * 8;
             y += line;
         }
-        if (y + size > y1) break;
+        if (y1 > 0 && y + size > y1) break;
         char ch[3] = {0};
         memcpy(ch, p, (size_t)len);
-        text_draw(dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, false);
+        text_draw(dst, e->W, e->H, ch, fx / 8, y, size, spacing, color, shadow);
         fx += adv;
         p += len;
     }
@@ -255,7 +263,7 @@ static void draw_saveload(EG *e, u32 *dst) {
         if (ini_ints(&e->ini, key, d, 4) == 4) {
             char txt[512];
             slot_text(e, slot, txt, sizeof txt);
-            draw_lines(e, dst, txt, d[0], d[1] + 3, d[2], d[3], 9, 0xffffffffu);
+            draw_lines(e, dst, txt, d[0], d[1] + 3, d[2], d[3], &e->fonts[9], 0xffffffffu, false, false);
         }
         snprintf(key, sizeof key, "SaveNewDataMarkPut%d", i + 1);
         if (slot == u->newest && ini_ints(&e->ini, key, m, 2) == 2 && ini_rect(e, "SaveNewDataTip", r, 8) == 4)
@@ -280,7 +288,7 @@ static void draw_saveload(EG *e, u32 *dst) {
                 snprintf(txt, sizeof txt, "No.%02d(e)%04d/%02d/%02d %02d:%02d(e)%s", u->checkSlot + 1, tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
                          tmv.tm_hour, tmv.tm_min, e->text ? e->text : "");
             } else slot_text(e, u->checkSlot, txt, sizeof txt);
-            draw_lines(e, dst, txt, dp[0], dp[1], dp[2], dp[3], 9, 0xffffffffu);
+            draw_lines(e, dst, txt, dp[0], dp[1], dp[2], dp[3], &e->fonts[9], 0xffffffffu, false, false);
         }
     }
 }
@@ -381,9 +389,6 @@ static void log_draw(EG *e, u32 *dst) {
         int r[4];
         snprintf(key, sizeof key, "HistoryMesWnd%d", k + 1);
         if (ini_ints(&e->ini, key, r, 4) != 4) continue;
-        const Font *f = msg_font(e, 0);
-        int size = f->size, spacing = f->spacing, line = f->size + f->lineGap;
-        u32 color = 0xffc0c0c0u;
         LogEntry *l = &e->logs[idx];
         int nr[4];
         snprintf(key, sizeof key, "HistoryMesNameChar%d", k + 1);
@@ -392,35 +397,7 @@ static void log_draw(EG *e, u32 *dst) {
             int tw = text_width(l->name, nf->size, nf->spacing);
             text_draw(dst, W, H, l->name, (nr[0] + nr[2] - tw) / 2, (nr[1] + nr[3] - nf->size) / 2, nf->size, nf->spacing, 0xffffffffu, false);
         }
-        int fx = r[0] * 8, y = r[1];
-        for (const u8 *p = (const u8 *)l->text; *p;) {
-            if (*p == '(' && (p[1] == 'e' || p[1] == 'E') && p[2] == ')') {
-                fx = r[0] * 8;
-                y += line;
-                p += 3;
-                continue;
-            }
-            int tag = msg_tag(e, p, &f, &color);
-            if (tag) {
-                size = f->size;
-                spacing = f->spacing;
-                p += tag;
-                continue;
-            }
-            int len = eg_sjis_len(p);
-            u32 cp;
-            eg_sjis_decode(p, &cp);
-            int adv = text_advance(cp, size, spacing);
-            if (fx + adv > r[2] * 8 && fx > r[0] * 8) {
-                fx = r[0] * 8;
-                y += line;
-            }
-            char ch[3] = {0};
-            memcpy(ch, p, (size_t)len);
-            text_draw(dst, W, H, ch, fx / 8, y, size, spacing, color, true);
-            fx += adv;
-            p += len;
-        }
+        draw_lines(e, dst, l->text, r[0], r[1], r[2], 0, msg_font(e, 0), 0xffc0c0c0u, true, true);
         if (l->voice) {
             int b[4], src[4], over[4];
             snprintf(key, sizeof key, "HistorySndBtn%d", k + 1);

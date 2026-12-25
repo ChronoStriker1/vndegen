@@ -37,6 +37,7 @@ typedef struct Parser {
     int *chain;
     int chainCount;
     bool chainOpen;
+    bool failed;
 } Parser;
 
 enum { B_IF, B_LOOP };
@@ -230,7 +231,18 @@ static bool parse_block_head(Parser *ps, int kind, int cmd) {
     }
     skip_inline(ps);
     if (ps->p < ps->end && *ps->p == '{') ps->p++;
-    if (ps->depth >= 64) return false;
+    if (ps->depth >= 64) {
+        for (int i = 0; i < cn; i++) {
+            free(cond[i].s);
+            if (cond[i].index) {
+                free(cond[i].index->s);
+                free(cond[i].index);
+            }
+        }
+        free(cond);
+        ps->failed = true;
+        return false;
+    }
     struct Block *b = &ps->blocks[ps->depth++];
     memset(b, 0, sizeof *b);
     b->kind = kind;
@@ -299,7 +311,10 @@ static void parse_statement(Parser *ps) {
                 ps->chain = NULL;
                 ps->chainCount = 0;
                 ps->chainOpen = false;
-                parse_block_head(ps, B_IF, n);
+                if (!parse_block_head(ps, B_IF, n)) {
+                    free(chain);
+                    return;
+                }
                 ps->blocks[ps->depth - 1].chain = chain;
                 ps->blocks[ps->depth - 1].chainCount = count;
                 return;
@@ -413,13 +428,22 @@ Script *script_parse(const char *name, const u8 *data, size_t size) {
     ps.p = data;
     ps.end = data + size;
     ps.line = 1;
-    for (;;) {
+    while (!ps.failed) {
         skip_ws(&ps);
         if (ps.p >= ps.end) break;
         const u8 *before = ps.p;
         ps.stmt = ps.p;
         parse_statement(&ps);
         if (ps.p == before) ps.p++;
+    }
+    if (ps.failed) {
+        for (int i = 0; i < ps.depth; i++) {
+            free(ps.blocks[i].breaks);
+            free(ps.blocks[i].chain);
+        }
+        free(ps.chain);
+        script_free(s);
+        return NULL;
     }
     close_chain(&ps);
     ps.stmt = ps.p;
