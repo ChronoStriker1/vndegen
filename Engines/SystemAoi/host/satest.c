@@ -558,6 +558,44 @@ static void test_resume_preserves_counters(void) {
     rm_tree(dir);
 }
 
+static void test_speed_special_round_one_order(void) {
+    SA *s = sa_test_new();
+    table_init(&s->party.units, 2, 64);
+    add_unit_row(&s->party.units, 0, 1, "darkus", "Darkus", 170, 50, 10, 1);
+    add_unit_row(&s->party.units, 1, 200, "foe", "Foe", 80, 20, 0, 1);
+    table_set_int(&s->party.units, 0, 25 + STAT_SPEED, 5);
+    table_set_int(&s->party.units, 1, 25 + STAT_SPEED, 20);
+    sa_party_new_game(&s->party, &s->vfs);
+
+    table_init(&s->battle.groups, 1, 76);
+    add_group_row(&s->battle.groups, 0, 1, "FastFoe", "foe", "*", 0);
+
+    table_init(&s->exp.dungeons, 1, 4);
+    table_set_text(&s->exp.dungeons, 0, 1, "TestDungeon");
+    table_init(&s->exp.floors, 1, 40);
+    table_set_int(&s->exp.floors, 0, 0, 1);
+    table_set_int(&s->exp.floors, 0, 1, 1);
+    table_set_text(&s->exp.floors, 0, 4, "Floor1");
+    table_set_text(&s->exp.floors, 0, 30, "FastFoe");
+    table_set_int(&s->exp.floors, 0, 32, 100);
+
+    s->mode = MODE_DUNGEON;
+    s->exp.active = true;
+    s->exp.dungeon = 1;
+    s->exp.floor = 1;
+    s->exp.row = 0;
+    s->vm.rng = 12345;
+    sa_exp_add_group_at(s, "FastFoe", 0, 0);
+    assert(sa_exp_special(s, 10, 50, 0));
+    sa_exp_force_battle(s);
+    assert(s->battle.open);
+    assert(s->battle.orderCount == 2);
+    assert(!s->battle.f[s->battle.order[0]].enemy);
+    assert(s->battle.f[s->battle.order[0]].stat[STAT_SPEED] == 55);
+
+    sa_test_free(s);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -565,6 +603,7 @@ int main(int argc, char **argv) {
     test_chain_battle();
     test_pcsave_many_members_roundtrip();
     test_resume_preserves_counters();
+    test_speed_special_round_one_order();
     printf("satest: all passed\n");
     return 0;
 }

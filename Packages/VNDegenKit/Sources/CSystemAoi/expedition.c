@@ -947,6 +947,7 @@ static void begin_battle(SA *s, const char *group, const int *cells) {
             if (buffs[k][1] == STAT_DEFENCE) f->stat[STAT_RESIST] += amount;
         }
         s->exp.special[buffs[k][0] - 1]--;
+        if (buffs[k][0] == SPECIAL_SPEED) sa_battle_roll_order(&s->battle);
     }
     for (int i = 0; i < s->battle.count; i++) {
         Fighter *f = &s->battle.f[i];

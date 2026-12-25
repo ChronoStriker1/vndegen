@@ -911,6 +911,8 @@ static void roll_order(Battle *b) {
         }
 }
 
+void sa_battle_roll_order(Battle *b) { roll_order(b); }
+
 static const u32 lineMs[3] = {906, 520, 340}, firstMs[3] = {500, 370, 300};
 
 void sa_battle_set_speed(Battle *b, int speed) { b->speed = speed >= 0 && speed < 3 ? speed : 0; }
