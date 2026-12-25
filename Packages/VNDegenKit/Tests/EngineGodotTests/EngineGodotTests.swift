@@ -425,6 +425,12 @@ private func refusal(_ layout: GodotLayout, _ game: GameFolder) -> String? {
         let game = try GameFolder(["Game.exe": Data("MZ".utf8) + Data(count: 400), "data.xp3": Data("XP3".utf8)])
         #expect(GodotLayout(game.probe) == nil)
     }
+
+    @Test func shortEncryptedFileListDoesNotTrap() {
+        for count in 0..<4 {
+            #expect(!GodotPack.Plaintext.fileList.matches(Data(repeating: 1, count: count)))
+        }
+    }
 }
 
 @Suite struct InputTests {
