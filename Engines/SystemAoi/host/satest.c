@@ -500,12 +500,71 @@ static void test_pcsave_many_members_roundtrip(void) {
     rm_tree(dir);
 }
 
+static u8 *make_map_bytes(int w, int h, size_t *outSize) {
+    size_t n = 48 + (size_t)(w * h) * 104;
+    u8 *buf = sa_alloc(n);
+    wr32(buf + 4, (u32)w);
+    wr32(buf + 8, (u32)h);
+    *outSize = n;
+    return buf;
+}
+
+static void test_resume_preserves_counters(void) {
+    char dir[] = "/tmp/satest-resume-XXXXXX";
+    assert(mkdtemp(dir));
+    const char *pvm = "Layer(root) { }";
+    size_t mapSize = 0;
+    u8 *map = make_map_bytes(4, 4, &mapSize);
+    TestFile files[2] = {
+        {"m000set.pvm", (const u8 *)pvm, strlen(pvm)},
+        {"mp0101.amd", map, mapSize},
+    };
+    char *vfsPath = sa_fmt("%s/map.vfs", dir);
+    write_vfs(vfsPath, files, 2);
+    free(vfsPath);
+    free(map);
+
+    VNSystemAoiConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .seed = 12345};
+    VNSystemAoi *eng = vnsystemaoi_open(&cfg, NULL, 0);
+    assert(eng != NULL);
+    SA *s = (SA *)eng;
+    s->opt.value[OPT_AUTOSAVE] = 0;
+
+    sa_table_free(&s->exp.dungeons);
+    table_init(&s->exp.dungeons, 1, 4);
+    table_set_text(&s->exp.dungeons, 0, 1, "TestDungeon");
+    sa_table_free(&s->exp.floors);
+    table_init(&s->exp.floors, 1, 40);
+    table_set_int(&s->exp.floors, 0, 0, 1);
+    table_set_int(&s->exp.floors, 0, 1, 1);
+    table_set_text(&s->exp.floors, 0, 4, "Floor1");
+    table_set_text(&s->exp.floors, 0, 5, "mp0101.amd");
+    table_set_int(&s->exp.floors, 0, 6, 0);
+
+    s->vm.c[C_SINCE_BATTLE] = 40;
+    s->vm.c[0x3e] = 55;
+    s->vm.c[0x3f] = 22;
+    sa_exp_resume(s, 1, 1, 1, 1, DIR_N, true);
+    assert(s->vm.c[C_SINCE_BATTLE] == 40);
+    assert(s->vm.c[0x3e] == 55);
+    assert(s->vm.c[0x3f] == 22);
+
+    sa_exp_enter(s, 1, 1);
+    assert(s->vm.c[C_SINCE_BATTLE] == 1);
+    assert(s->vm.c[0x3e] == 1);
+    assert(s->vm.c[0x3f] == 1);
+
+    vnsystemaoi_close(eng);
+    rm_tree(dir);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
     test_unbench_sole_fielded_unit();
     test_chain_battle();
     test_pcsave_many_members_roundtrip();
+    test_resume_preserves_counters();
     printf("satest: all passed\n");
     return 0;
 }

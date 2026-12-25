@@ -775,9 +775,9 @@ static bool load_floor(SA *s, int dungeon, int floor, bool autosave) {
     sa_actions_enter(s);
     if (fresh) {
         e->steps = 0;
-        s->vm.c[C_SINCE_BATTLE] = 1;
-        s->vm.c[C_EXP_ACTIONS] = 1;
         if (!e->resuming) {
+            s->vm.c[C_SINCE_BATTLE] = 1;
+            s->vm.c[C_EXP_ACTIONS] = 1;
             int left = s->vm.c[C_RANK_MAX] - sa_party_rank(&s->party);
             s->vm.c[C_SGP] = left > 0 ? left : 0;
             memset(e->special, 0, sizeof e->special);
