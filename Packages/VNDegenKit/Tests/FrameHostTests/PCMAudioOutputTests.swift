@@ -4,7 +4,8 @@ import Testing
 @testable import FrameHost
 
 private var hasAudioOutputDevice: Bool {
-    AVAudioEngine().outputNode.outputFormat(forBus: 0).channelCount > 0
+    let engine = AVAudioEngine()
+    return withExtendedLifetime(engine) { engine.outputNode.outputFormat(forBus: 0).channelCount > 0 }
 }
 
 private func configurationChanged(_ output: PCMAudioOutput) async throws {
