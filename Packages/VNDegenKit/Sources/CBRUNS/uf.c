@@ -9,6 +9,14 @@ static const char *S(BR *e, Node *call, int i) {
     return str_get(e, vm_eval(e, a));
 }
 
+static bool expr_pure(const Node *n) {
+    if (!n || n->t != N_LIST) return true;
+    if ((n->op >= A_ASSIGN_WORD && n->op <= A_ASSIGN_REFLAG) || (n->op >= A_PRE_INCR_WORD && n->op <= A_PRE_DECR_ACC)) return false;
+    for (int i = 1; i < n->n; i++)
+        if (!expr_pure(n->k[i])) return false;
+    return true;
+}
+
 static void trace_call(BR *e, int id, Node *call) {
     if (!e->trace) return;
     char buf[1024];
@@ -19,7 +27,8 @@ static void trace_call(BR *e, int id, Node *call) {
             char *u = br_sjis_to_utf8(a->s);
             len += snprintf(buf + len, sizeof buf - (size_t)len, " \"%s\"", u);
             free(u);
-        } else len += snprintf(buf + len, sizeof buf - (size_t)len, " %d", vm_eval(e, a));
+        } else if (expr_pure(a)) len += snprintf(buf + len, sizeof buf - (size_t)len, " %d", vm_eval(e, a));
+        else len += snprintf(buf + len, sizeof buf - (size_t)len, " <expr>");
     }
     br_log(e, "%s", buf);
 }
