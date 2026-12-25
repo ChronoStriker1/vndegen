@@ -1,0 +1,225 @@
+#include "bsx.h"
+
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+typedef struct BsaItem {
+    const char *name;
+    const u8 *data;
+    size_t size;
+} BsaItem;
+
+static u8 *make_bsg(int w, int h, u32 bgra, size_t *outSize) {
+    size_t pxBytes = (size_t)w * (size_t)h * 4;
+    size_t total = 0x40 + pxBytes;
+    u8 *d = bx_alloc(total);
+    memcpy(d, "BSS-Graphics", 12);
+    wr32(d + 0x12, (u32)pxBytes);
+    d[0x16] = (u8)w;
+    d[0x17] = (u8)(w >> 8);
+    d[0x18] = (u8)h;
+    d[0x19] = (u8)(h >> 8);
+    d[0x30] = 0;
+    d[0x31] = 0;
+    wr32(d + 0x32, 0x40);
+    wr32(d + 0x36, (u32)pxBytes);
+    for (int i = 0; i < w * h; i++) wr32(d + 0x40 + 4 * (size_t)i, bgra);
+    *outSize = total;
+    return d;
+}
+
+static void write_bsa(const char *path, const BsaItem *items, int count) {
+    size_t dataSize = 0, nameSize = 0;
+    for (int i = 0; i < count; i++) {
+        dataSize += items[i].size;
+        nameSize += strlen(items[i].name) + 1;
+    }
+    u32 indexOff = (u32)(16 + dataSize);
+    size_t total = indexOff + (size_t)count * 12 + nameSize;
+    u8 *buf = bx_alloc(total);
+    memcpy(buf, "BSArc", 5);
+    buf[8] = 2;
+    buf[10] = (u8)count;
+    buf[11] = (u8)(count >> 8);
+    wr32(buf + 12, indexOff);
+    size_t dp = 16, np = 0;
+    u8 *rec = buf + indexOff;
+    u8 *names = rec + (size_t)count * 12;
+    for (int i = 0; i < count; i++) {
+        memcpy(buf + dp, items[i].data, items[i].size);
+        wr32(rec + 12 * (size_t)i, (u32)np);
+        wr32(rec + 12 * (size_t)i + 4, (u32)dp);
+        wr32(rec + 12 * (size_t)i + 8, (u32)items[i].size);
+        size_t len = strlen(items[i].name) + 1;
+        memcpy(names + np, items[i].name, len);
+        dp += items[i].size;
+        np += len;
+    }
+    assert(bx_write_file(path, buf, total));
+    free(buf);
+}
+
+typedef struct WPool {
+    u8 *offs;
+    size_t offLen;
+    u8 *text;
+    size_t textLen;
+} WPool;
+
+static void make_pool(const char *const *list, int count, WPool *p) {
+    memset(p, 0, sizeof *p);
+    size_t tcap = 16;
+    p->offs = bx_alloc((size_t)(count ? count : 1) * 4);
+    p->text = bx_alloc(tcap);
+    for (int i = 0; i < count; i++) {
+        wr32(p->offs + 4 * (size_t)i, (u32)(p->textLen / 2));
+        size_t len = strlen(list[i]);
+        while (p->textLen + (len + 1) * 2 > tcap) {
+            tcap *= 2;
+            p->text = bx_realloc(p->text, tcap);
+        }
+        for (size_t k = 0; k < len; k++) {
+            p->text[p->textLen++] = (u8)list[i][k];
+            p->text[p->textLen++] = 0;
+        }
+        p->text[p->textLen++] = 0;
+        p->text[p->textLen++] = 0;
+    }
+    p->offLen = (size_t)count * 4;
+}
+
+static void free_pool(WPool *p) {
+    free(p->offs);
+    free(p->text);
+}
+
+static void write_script(const char *path, const char *ver, const u8 *code, size_t codeLen,
+                         const char *const *labelNames, const u32 *labelOffs, int labelCount,
+                         const char *const *strs, int strCount, const char *const *vars, int varCount,
+                         const char *const *msgs, int msgCount) {
+    WPool lp, sp, vp, mp;
+    make_pool(labelNames, labelCount, &lp);
+    make_pool(strs, strCount, &sp);
+    make_pool(vars, varCount, &vp);
+    make_pool(msgs, msgCount, &mp);
+
+    u8 *labelTbl = bx_alloc((size_t)(labelCount ? labelCount : 1) * 8);
+    for (int i = 0; i < labelCount; i++) {
+        wr32(labelTbl + 8 * (size_t)i, labelOffs[i]);
+        wr32(labelTbl + 8 * (size_t)i + 4, rd32(lp.offs + 4 * (size_t)i));
+    }
+    const u8 *secData[14] = {labelTbl, lp.text, sp.offs, sp.text, NULL, NULL, vp.offs, vp.text, NULL, NULL, NULL, NULL, mp.offs, mp.text};
+    size_t secLen[14] = {(size_t)labelCount * 8, lp.textLen, sp.offLen, sp.textLen, 0, 0, vp.offLen, vp.textLen, 0, 0, 0, 0, mp.offLen, mp.textLen};
+
+    size_t bodyLen = codeLen;
+    for (int i = 0; i < 14; i++) bodyLen += secLen[i];
+    u8 *buf = bx_alloc(168 + bodyLen);
+    memcpy(buf, ver, strlen(ver));
+    wr32(buf + 16, 16);
+    wr32(buf + 20, 8);
+    wr32(buf + 24, 2);
+    wr32(buf + 28, 2);
+    wr32(buf + 40, 0);
+    wr32(buf + 44, 168);
+    wr32(buf + 48, (u32)codeLen);
+    wr32(buf + 52, (u32)msgCount);
+    memcpy(buf + 168, code, codeLen);
+    size_t off = 168 + codeLen;
+    for (int i = 0; i < 14; i++) {
+        wr32(buf + 56 + 8 * (size_t)i, (u32)off);
+        wr32(buf + 60 + 8 * (size_t)i, (u32)secLen[i]);
+        if (secLen[i]) memcpy(buf + off, secData[i], secLen[i]);
+        off += secLen[i];
+    }
+    assert(bx_write_file(path, buf, 168 + bodyLen));
+    free(buf);
+    free(labelTbl);
+    free_pool(&lp);
+    free_pool(&sp);
+    free_pool(&vp);
+    free_pool(&mp);
+}
+
+static void rm_tree(const char *dir) {
+    char *cmd = bx_fmt("rm -rf '%s'", dir);
+    int rc = system(cmd);
+    (void)rc;
+    free(cmd);
+}
+
+static void test_config_detail_drag_close_does_not_index_oob(void) {
+    char tmpl[] = "/tmp/bsx_cfg_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[6] = {0x1d, 0, 0, 0, 0, 0};
+    const char *labels[] = {"boot"};
+    const u32 labelOffs[] = {0};
+    const char *vars[] = {"#day"};
+    const char *msgs[] = {"Hello"};
+    char *datPath = bx_fmt("%s/bsxx.dat", dir);
+    write_script(datPath, "BSXScript 3.1", code, sizeof code, labels, labelOffs, 1, NULL, 0, vars, 1, msgs, 1);
+    free(datPath);
+
+    size_t imgSize = 0;
+    u8 *img = make_bsg(200, 20, 0xff224466u, &imgSize);
+    BsaItem items[] = {{"bar.bsg", img, imgSize}, {"btn.bsg", img, imgSize}};
+    char *bsaPath = bx_fmt("%s/Graphics.bsa", dir);
+    write_bsa(bsaPath, items, 2);
+    free(bsaPath);
+    free(img);
+
+    const char *cfgText =
+        "[main window]\nwidth = 800\nheight = 600\n"
+        "[config screen]\n"
+        "characters = 1\n"
+        "character0 = btn, 2, 10, 10\n"
+        "character0 detail = btn, 1, 10, 50\n"
+        "voice01 = 01\nvoice01 mask = 1\n"
+        "[detailed sound setting]\n"
+        "base = bar\n"
+        "volume0 bar = bar, 1, 100, 100\n"
+        "volume1 bar = bar, 1, 100, 150\n";
+    char *cfgPath = bx_fmt("%s/bsxx.cfg", dir);
+    assert(bx_write_file(cfgPath, cfgText, strlen(cfgText)));
+    free(cfgPath);
+
+    VNBSXConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNBSX *v = vnbsx_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    BX *b = (BX *)v;
+    int origAtten = b->set.attenuation;
+    assert(bx_config_open(b));
+
+    b->mx = 20;
+    b->my = 55;
+    b->click = true;
+    bx_config_update(b);
+
+    b->mx = 150;
+    b->my = 110;
+    b->lDown = true;
+    b->lPress = true;
+    bx_config_update(b);
+    b->lPress = false;
+
+    b->rclick = true;
+    bx_config_update(b);
+
+    b->mx = 10;
+    bx_config_update(b);
+    assert(b->set.attenuation == origAtten);
+
+    vnbsx_close(v);
+    rm_tree(dir);
+}
+
+int main(void) {
+    test_config_detail_drag_close_does_not_index_oob();
+    printf("all bsx tests passed\n");
+    return 0;
+}
