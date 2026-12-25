@@ -49,7 +49,7 @@ nonisolated public struct KiriKiriLayout: Equatable, Sendable {
             return fm.fileExists(atPath: probe.root.appendingPathComponent(path).path) ? path : nil
         }
         var entries = probe.entries
-        for folder in probe.entries.sorted() where folder.split(separator: "/").count == 3 {
+        for folder in probe.entries.sorted() where folder.split(separator: "/").count == 3 && probe.isDirectory(folder) {
             if FolderProbe.name(folder).lowercased() == "data" {
                 if let script = startup(in: folder) { entries.insert(script) }
                 continue

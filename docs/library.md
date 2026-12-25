@@ -14,6 +14,8 @@ Put each game in its own folder, named as you want it to appear. The folder name
 
 VNDegen rescans every library folder on launch, on pull to refresh, with Rescan in Settings, and when you return to the app from the background. Switching back to it otherwise, as after a Face ID prompt, Control Center, or another app on a Mac, rescans only when something was added to or removed from its own games folder meanwhile. During a rescan the library shows at once the games the last scan found whose folders are still there, with the engine that scan found, and games in an added folder as that folder last listed them until it answers. A game added since the last scan appears when the rescan has recognized its engine, so a library imported for the first time stays empty until then. A game with no confident metadata match is searched again only when its title changes or VNDegen restarts, or at the next rescan when a source didn't answer its search.
 
+A rescan lists each game folder three levels deep, with whether each entry is a folder, and detection answers from that listing where it can. It looks at four games at a time, so a slow share or an old phone isn't asked for much at once.
+
 ## Installers and disc images
 
 VNDegen adds a game from its GOG installer, from an ISO disc image, or from an RPG Maker game packed into one `.exe`, without running anything. It reads the installer like an archive and unpacks only the game's files into the library. Add game takes the installer the same ways it takes an archive: Choose Archive, a drop, Open in VNDegen, or Ready to import.

@@ -62,6 +62,64 @@ private func addGame(_ name: String, files: [String], to paths: LibraryPaths) th
     #expect(FolderProbe(scanning: root, maxDepth: 4).entries == ["a", "empty", "a/b", "a/dangling", "a/b/c", "a/b/file", "a/b/c/d"])
 }
 
+@Test func folderScanKnowsWhichEntriesAreFoldersWithoutAskingAgain() throws {
+    let root = TestFolders.root.appendingPathComponent(UUID().uuidString)
+    let outside = TestFolders.root.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: outside) }
+    let fm = FileManager.default
+    try fm.createDirectory(at: root.appendingPathComponent("Game Data/Sub Folder/Deep"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: root.appendingPathComponent("100% 日本語 Ünï#?/www"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: outside.appendingPathComponent("js"), withIntermediateDirectories: true)
+    try Data().write(to: outside.appendingPathComponent("js/rpg_core.js"))
+    try Data().write(to: root.appendingPathComponent("Game.exe"))
+    try Data().write(to: root.appendingPathComponent("Game Data/Sub Folder/file.dll"))
+    try Data().write(to: root.appendingPathComponent("100% 日本語 Ünï#?/www/index.html"))
+    try fm.createSymbolicLink(atPath: root.appendingPathComponent("Linked").path, withDestinationPath: outside.path)
+    try fm.createSymbolicLink(atPath: root.appendingPathComponent("Game Data/exe link").path, withDestinationPath: root.appendingPathComponent("Game.exe").path)
+    try fm.createSymbolicLink(atPath: root.appendingPathComponent("Game Data/Sub Folder/dangling").path, withDestinationPath: "/nonexistent")
+    try fm.createSymbolicLink(atPath: root.appendingPathComponent("Game Data/Sub Folder/up").path, withDestinationPath: outside.path)
+
+    let probe = FolderProbe(scanning: root)
+    #expect(probe.entries == [
+        "100% 日本語 Ünï#?", "100% 日本語 Ünï#?/www", "100% 日本語 Ünï#?/www/index.html", "Game Data", "Game Data/Sub Folder",
+        "Game Data/Sub Folder/Deep", "Game Data/Sub Folder/dangling", "Game Data/Sub Folder/file.dll", "Game Data/Sub Folder/up",
+        "Game Data/exe link", "Game.exe", "Linked", "Linked/js", "Linked/js/rpg_core.js",
+    ])
+    let folders = probe.entries.filter { probe.isDirectory($0) }
+    #expect(folders == [
+        "100% 日本語 Ünï#?", "100% 日本語 Ünï#?/www", "Game Data", "Game Data/Sub Folder", "Game Data/Sub Folder/Deep",
+        "Game Data/Sub Folder/up", "Linked", "Linked/js",
+    ])
+    #expect(probe.isDirectory("Game Data/Sub Folder/Deep/missing") == false)
+    #expect(probe.isDirectory("game data") == fm.fileExists(atPath: root.appendingPathComponent("game data").path))
+
+    try fm.removeItem(at: root.appendingPathComponent("Game Data/Sub Folder/Deep"))
+    #expect(probe.isDirectory("Game Data/Sub Folder/Deep"))
+    let listed = FolderProbe(root: root, entries: probe.entries)
+    #expect(listed.isDirectory("Game Data/Sub Folder/Deep") == false)
+    #expect(listed.isDirectory("Game Data/Sub Folder/up"))
+    #expect(listed.isDirectory("Game.exe") == false)
+}
+
+@Test @MainActor func eachGameKeepsItsOwnMatchWhenSeveralAreProbedAtOnce() async throws {
+    let paths = try makeTempLibrary()
+    let plugins: [any EnginePlugin] = [
+        FakePlugin(id: "mz", marker: "js/rmmz_core.js", confidence: .certain),
+        FakePlugin(id: "mv", marker: "www/js/rpg_core.js", confidence: .certain),
+    ]
+    for index in 0..<11 {
+        let files = switch index % 3 { case 0: ["js/rmmz_core.js"]; case 1: ["www/js/rpg_core.js"]; default: ["readme.txt"] }
+        try addGame("Game \(index)", files: files, to: paths)
+    }
+    let library = LibraryStore(paths: paths, engines: plugins)
+    await library.refresh()
+    let engines = Dictionary(uniqueKeysWithValues: library.games.map { ($0.id.rawValue, $0.engine?.rawValue ?? "none") })
+    #expect(engines == [
+        "Game 0": "mz", "Game 1": "mv", "Game 2": "none", "Game 3": "mz", "Game 4": "mv", "Game 5": "none",
+        "Game 6": "mz", "Game 7": "mv", "Game 8": "none", "Game 9": "mz", "Game 10": "mv",
+    ])
+}
+
 @Test @MainActor func libraryDetectsGamesAndKeepsUserChangesAcrossRestarts() async throws {
     let paths = try makeTempLibrary()
     let plugins: [any EnginePlugin] = [FakePlugin(id: "mz", marker: "js/rmmz_core.js", confidence: .certain)]

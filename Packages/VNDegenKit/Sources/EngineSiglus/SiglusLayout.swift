@@ -37,7 +37,7 @@ nonisolated public struct SiglusLayout: Equatable, Sendable {
     public init?(_ probe: FolderProbe) {
         // Copies made on a Mac can hold AppleDouble files such as `._Scene.pck` beside the real ones.
         let files = probe.entries.filter { !($0.split(separator: "/").last ?? "").hasPrefix("._") }
-            .sorted { ($0.depth, $0) < ($1.depth, $1) }
+            .map { ($0.depth, $0) }.sorted { $0 < $1 }.map(\.1)
         let siglus = files.first { $0.depth <= 1 && ["scene.pck", "gameexe.dat"].contains($0.name.lowercased()) }
         let realLive = files.lazy.filter { $0.depth <= 1 && $0.name.lowercased() == "gameexe.ini" }.compactMap { ini -> (String, String)? in
             let folder = ini.folder
