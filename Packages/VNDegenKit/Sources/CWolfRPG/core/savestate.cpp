@@ -285,7 +285,8 @@ fs::path Game::saveFilePath(const std::string &name) const {
 std::shared_ptr<SaveFile> Game::readSave(const fs::path &path, std::string *error) const {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-        if (error) *error = "no save at " + path.string();
+        int err = errno;
+        if (error) *error = err == ENOENT ? "no save at " + path.string() : path.string() + ": " + std::strerror(err);
         return nullptr;
     }
     std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
@@ -679,7 +680,7 @@ void Game::restorePictures(const SaveFile &s, Encoding enc) {
         auto &colour = v35 ? sp.v9fA : sp.b;
         int colourAt = v35 ? 0 : 3;
         p.generation = ++generation_;
-        p.anchor = sp.unknown3 <= 5 ? sp.unknown3 : 0;
+        p.anchor = sp.unknown3 <= 6 ? sp.unknown3 : 0;
         p.blend = blend >= 0 && blend <= 3 ? blend : 0;
         p.pattern = std::max(1, pattern);
         p.x.set(sp.a[0], 0);
@@ -712,6 +713,7 @@ void Game::applySave(const SaveFile &s) {
     // The generation keeps counting, so the renderer never takes a frozen frame from before the load.
     transition_ = {.generation = transition_.generation + 1};
     scrollX_ = scrollY_ = 0;
+    scrollLocked_ = false;
     pictures_.clear();
     autoKeys_ = autoMouse_ = 0;
     autoKeyCodes_.reset();
@@ -886,7 +888,11 @@ void Game::readSavedVariable(const SaveFile *s, int32_t address, int32_t target,
             auto &v = s->variables;
             if (address >= 3000000 && address < 4000000 && size_t(address - 3000000) < v.strings.size())
                 str = text(v.strings[address - 3000000], enc);
-            else if (address >= 1000000000) {
+            else if (address >= 15000000 && address < 16000000) {
+                size_t ce = (address - 15000000) / 100, slot = (address - 15000000) % 100;
+                if (slot >= 5 && slot < 10 && ce < v.commonSelfStrings.size() && slot - 5 < v.commonSelfStrings[ce].size())
+                    str = text(v.commonSelfStrings[ce][slot - 5], enc);
+            } else if (address >= 1000000000) {
                 int type = (address / 1000000) % 100, row = (address / 100) % 10000, field = address % 100;
                 if (address >= 1100000000 && address < 1200000000 && type < int(s->variableDb.types.size())) {
                     auto &st = s->variableDb.types[type];
@@ -946,6 +952,16 @@ void Game::writeSavedVariable(SaveFile &s, int32_t address, int32_t source, Thre
         if (v.strings.size() <= i) v.strings.resize(i + 1);
         v.strings[i] = saveString(isStringVar(source) ? readStr(source, t) : std::to_string(value(source, t)), enc);
         return;
+    }
+    if (address >= 15000000 && address < 16000000) {
+        size_t ce = (address - 15000000) / 100, slot = (address - 15000000) % 100;
+        if (slot >= 5 && slot < 10) {
+            if (v.commonSelfStrings.size() <= ce) v.commonSelfStrings.resize(ce + 1, std::vector<SaveString>(5));
+            if (v.commonSelfStrings[ce].size() <= slot - 5) v.commonSelfStrings[ce].resize(5);
+            v.commonSelfStrings[ce][slot - 5] =
+                saveString(isStringVar(source) ? readStr(source, t) : std::to_string(value(source, t)), enc);
+            return;
+        }
     }
     int32_t x = value(source, t);
     if (address >= 2000000 && address < 2100000) {
@@ -1008,11 +1024,21 @@ void Game::saveCommand(Thread &t, const Command &c) {
         case 222: {  // write a variable into a save: source, slot, address, address flag
             int32_t address = c.arg(3) & 1 ? value(c.arg(2), t) : c.arg(2);
             fs::path path = saveTarget(c.arg(1), t);
-            auto s = readSave(path, nullptr);
+            std::string error;
+            auto s = readSave(path, &error);
+            if (!s) {
+                std::error_code ec;
+                fs::file_status st = fs::symlink_status(path, ec);
+                bool missing = !path.empty() &&
+                               (ec == std::errc::no_such_file_or_directory || (!ec && st.type() == fs::file_type::not_found));
+                if (!missing) {
+                    log("save failed: " + (error.empty() ? ec.message() : error));
+                    return;
+                }
+            }
             // A save that doesn't exist yet starts as an empty game, as the PC engine writes one.
             SaveFile f = s ? *s : blankSave();
             writeSavedVariable(f, address, c.arg(0), t);
-            std::string error;
             if (!writeSave(path, f, &error)) log("save failed: " + error);
             return;
         }

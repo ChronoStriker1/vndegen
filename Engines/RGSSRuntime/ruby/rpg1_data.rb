@@ -70,7 +70,7 @@ module RPG
     attr_accessor :id, :name, :icon_name, :description, :kind, :auto_state_id, :price, :pdef, :mdef, :eva, :str_plus, :dex_plus, :agi_plus, :int_plus, :guard_element_set, :guard_state_set
   end
   class AudioFile
-    def initialize
+    def initialize(name = "", volume = 100, pitch = 100)
       @name = name
       @volume = volume
       @pitch = pitch
@@ -152,7 +152,7 @@ module RPG
     attr_accessor :kind, :basic, :skill_id, :condition_turn_a, :condition_turn_b, :condition_hp, :condition_level, :condition_switch_id, :rating
   end
   class Event
-    def initialize
+    def initialize(x, y)
       @id = 0
       @name = ""
       @x = x
@@ -206,7 +206,7 @@ module RPG
     attr_accessor :tile_id, :character_name, :character_hue, :direction, :pattern, :opacity, :blend_type
   end
   class EventCommand
-    def initialize
+    def initialize(code = 0, indent = 0, parameters = [])
       @code = code
       @indent = indent
       @parameters = parameters
@@ -244,7 +244,7 @@ module RPG
     attr_accessor :id, :name, :icon_name, :description, :scope, :occasion, :animation1_id, :animation2_id, :menu_se, :common_event_id, :price, :consumable, :parameter_type, :parameter_points, :recover_hp_rate, :recover_hp, :recover_sp_rate, :recover_sp, :hit, :pdef_f, :mdef_f, :variance, :element_set, :plus_state_set, :minus_state_set
   end
   class Map
-    def initialize
+    def initialize(width, height)
       @tileset_id = 1
       @width = width
       @height = height
@@ -271,7 +271,7 @@ module RPG
     attr_accessor :name, :parent_id, :order, :expanded, :scroll_x, :scroll_y
   end
   class MoveCommand
-    def initialize
+    def initialize(code = 0, parameters = [])
       @code = code
       @parameters = parameters
     end

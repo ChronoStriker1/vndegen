@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Darwin
 import OSLog
 import RegistryFile
 import VNCore
@@ -172,8 +173,6 @@ final class UnityCrossOverSession: UnityExternalSession {
         try Data().write(to: bottle.readyMarker)
     }
 
-    /// Moves everything in `source` into `target`, folder by folder, keeping what `target` already has where both hold
-    /// the same file, and removes `source` once it's empty. Links are moved as links, never followed.
     static func merge(_ source: URL, into target: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
@@ -185,9 +184,16 @@ final class UnityCrossOverSession: UnityExternalSession {
                 try fm.moveItem(at: from, to: to)
             } else if fromIsFolder, toIsFolder {
                 try merge(from, into: to)
+            } else if !fromIsFolder, !toIsFolder {
+                let fromDate = (try? fm.attributesOfItem(atPath: from.path)[.modificationDate] as? Date) ?? .distantPast
+                let toDate = (try? fm.attributesOfItem(atPath: to.path)[.modificationDate] as? Date) ?? .distantPast
+                if fromDate > toDate {
+                    guard Darwin.rename(from.path, to.path) == 0 else {
+                        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+                    }
+                }
             }
         }
-        // A file in both places stays in `source`, which then isn't empty and isn't removed.
         if try fm.contentsOfDirectory(atPath: source.path).isEmpty { try fm.removeItem(at: source) }
     }
 
@@ -196,12 +202,19 @@ final class UnityCrossOverSession: UnityExternalSession {
     /// any other key is not imported.
     private func importPrefs() async throws {
         guard let prefs, let data = try? Data(contentsOf: prefs.file) else { return }
+        if Self.shouldSkipImport(for: prefs) {
+            unityLog.error("skipping PlayerPrefs import for \(prefs.key, privacy: .public): previous export failed")
+            return
+        }
         let file = try RegistryData(reg: data)
         guard file.keys.count == 1, let values = file.values(of: prefs.key) else {
             unityLog.error("not importing \(prefs.file.path, privacy: .public): it holds another key")
             return
         }
-        let current = await bottleValues(prefs.key) ?? [:]
+        let current: [RegistryName: RegistryValue] = switch try? await readBottleValues(prefs.key) {
+        case let .values(existing)?: existing
+        default: [:]
+        }
         let text = Self.importText(key: prefs.key, values: RegistryData.writable(values), removing: Set(current.keys))
         let staged = launch.dataDirectory.appendingPathComponent("PlayerPrefs-import.reg")
         try RegistryData.utf16File(text).write(to: staged, options: .atomic)
@@ -224,25 +237,76 @@ final class UnityCrossOverSession: UnityExternalSession {
         return text
     }
 
-    /// The values the bottle holds under `key`, not its subkeys'. Nil when the key isn't there or regedit fails.
-    private func bottleValues(_ key: String) async -> [RegistryName: RegistryValue]? {
+    enum ExportResult: Equatable {
+        case values([RegistryName: RegistryValue])
+        case missing
+    }
+
+    static func prefsFailureMarker(for prefs: RegistrySave) -> URL {
+        prefs.file.deletingLastPathComponent().appendingPathComponent("PlayerPrefs-export-failed")
+    }
+
+    static func shouldSkipImport(for prefs: RegistrySave) -> Bool {
+        let fm = FileManager.default
+        let marker = prefsFailureMarker(for: prefs)
+        guard fm.fileExists(atPath: marker.path) else { return false }
+        let fileDate = (try? fm.attributesOfItem(atPath: prefs.file.path)[.modificationDate] as? Date) ?? .distantPast
+        let markerDate = (try? fm.attributesOfItem(atPath: marker.path)[.modificationDate] as? Date) ?? .distantFuture
+        if fileDate > markerDate {
+            try? fm.removeItem(at: marker)
+            return false
+        }
+        return true
+    }
+
+    static func parseExportedValues(at staged: URL, key: String) throws -> ExportResult {
+        let data = try Data(contentsOf: staged)
+        let parsed = try RegistryData(reg: data)
+        if let values = parsed.values(of: key) { return .values(values) }
+        return .missing
+    }
+
+    private func readBottleValues(_ key: String) async throws -> ExportResult {
         let staged = launch.dataDirectory.appendingPathComponent("PlayerPrefs-export.reg")
         defer { try? FileManager.default.removeItem(at: staged) }
         try? FileManager.default.removeItem(at: staged)
-        guard (try? await Self.run(bottle.exportRegistry(key, to: staged, environment: environment), "reading the game's settings")) != nil,
-              let data = try? Data(contentsOf: staged) else { return nil }
-        return (try? RegistryData(reg: data))?.values(of: key)
+        try await Self.run(bottle.exportRegistry(key, to: staged, environment: environment), "reading the game's settings")
+        return try Self.parseExportedValues(at: staged, key: key)
     }
 
-    /// Reads the game's key back out of the bottle after it quits and keeps its own values, not its subkeys', in the
-    /// file save sync backs up. Nothing changes when the game wrote none.
     private func exportPrefs() async throws {
-        // regedit fails when the key doesn't exist, which is a game that never saved its PlayerPrefs.
-        guard let prefs, let values = await bottleValues(prefs.key) else { return }
-        var file = RegistryData()
-        file.setValues(RegistryData.writable(values), of: prefs.key)
-        try FileManager.default.createDirectory(at: prefs.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(file.regText.utf8).write(to: prefs.file, options: .atomic)
+        guard let prefs else { return }
+        try await Self.exportPrefs(prefs) {
+            try await self.readBottleValues(prefs.key)
+        }
+    }
+
+    static func exportPrefs(_ prefs: RegistrySave, read: () async throws -> ExportResult) async throws {
+        let fm = FileManager.default
+        let marker = prefsFailureMarker(for: prefs)
+        let hadFile = fm.fileExists(atPath: prefs.file.path)
+        do {
+            switch try await read() {
+            case let .values(values):
+                var file = RegistryData()
+                file.setValues(RegistryData.writable(values), of: prefs.key)
+                try fm.createDirectory(at: prefs.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(file.regText.utf8).write(to: prefs.file, options: .atomic)
+                try? fm.removeItem(at: marker)
+            case .missing:
+                if !hadFile { try? fm.removeItem(at: marker) }
+            }
+        } catch let failure as Failure where !hadFile {
+            unityLog.info("no PlayerPrefs exported for \(prefs.key, privacy: .public): \(failure.localizedDescription, privacy: .public)")
+            return
+        } catch {
+            unityLog.error("exporting PlayerPrefs for \(prefs.key, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            if hadFile {
+                try? fm.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data().write(to: marker, options: .atomic)
+            }
+            throw error
+        }
     }
 
     /// macOS doesn't let a new app take the focus from VNDegen, so VNDegen hands it over once the game's window app is

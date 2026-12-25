@@ -381,7 +381,7 @@ bool Game::step(Thread &t) {
                 gatherParty();
                 if (mapId >= 0 && mapId != mapId_) {
                     loadMap(mapId);
-                    updateCamera();
+                    updateCamera(true);
                     // The event goes on running after the move, on the next frame.
                     return false;
                 }
@@ -460,8 +460,10 @@ bool Game::step(Thread &t) {
                 scrollY_ += value(cmd.arg(2), t) * tile;
             } else if (type == 1) {
                 scrollX_ = scrollY_ = 0;
-            } else {
+            } else if (type == 2 || type == 3) {
                 scrollLocked_ = type == 2;
+            } else {
+                unsupported(cmd);
             }
             return true;
         }

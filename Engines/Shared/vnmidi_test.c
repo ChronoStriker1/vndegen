@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 enum { RATE = 44100, BLOCK = 512 };
 
@@ -229,6 +230,71 @@ static void *player_thread(void *arg) {
     return NULL;
 }
 
+static unsigned char *read_file(const char *path, size_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    unsigned char *d = malloc(n > 0 ? (size_t)n : 1);
+    *size = fread(d, 1, (size_t)n, f);
+    fclose(f);
+    return d;
+}
+
+static void test_no_bank0_program0(const char *font_path) {
+    size_t size = 0;
+    unsigned char *data = read_file(font_path, &size);
+    CHECK(data && size > 12, "read soundfont");
+    if (!data) return;
+    int patched = 0;
+    for (size_t i = 12; i + 8 <= size; i++) {
+        if (memcmp(data + i, "phdr", 4) == 0) {
+            unsigned chunk = (unsigned)data[i + 4] | ((unsigned)data[i + 5] << 8) | ((unsigned)data[i + 6] << 16) |
+                             ((unsigned)data[i + 7] << 24);
+            if (i + 8 + chunk <= size && chunk >= 76 && chunk % 38 == 0) {
+                for (size_t off = i + 8; off + 76 <= i + 8 + chunk; off += 38) {
+                    unsigned preset = (unsigned)data[off + 20] | ((unsigned)data[off + 21] << 8);
+                    unsigned bank = (unsigned)data[off + 22] | ((unsigned)data[off + 23] << 8);
+                    if (preset == 0 && bank == 0) {
+                        data[off + 22] = 1;
+                        patched++;
+                    }
+                }
+                break;
+            }
+        }
+    }
+    CHECK(patched > 0, "patched bank 0 program 0 presets");
+    char tmp[] = "/tmp/vnmidi_nob0p0_XXXXXX";
+    int fd = mkstemp(tmp);
+    CHECK(fd >= 0, "mkstemp");
+    if (fd >= 0) {
+        FILE *f = fdopen(fd, "wb");
+        fwrite(data, 1, size, f);
+        fclose(f);
+        char error[200];
+        vnmidi_font *nf = vnmidi_font_load(tmp, error, sizeof error);
+        CHECK(nf, "load soundfont without bank 0 program 0: %s", error);
+        if (nf) {
+            bytes song = make_song(0);
+            vnmidi_player *p = vnmidi_player_open(nf, song.d, song.n, RATE, error, sizeof error);
+            CHECK(p, "open song without bank 0 program 0: %s", error);
+            if (p) {
+                audio a = {0};
+                render_all(p, &a, RATE * 2);
+                CHECK(peak(a.data, a.frames) > 0.01f, "silent without bank 0 program 0");
+                vnmidi_player_close(p);
+                free(a.data);
+            }
+            free(song.d);
+            vnmidi_font_free(nf);
+        }
+        remove(tmp);
+    }
+    free(data);
+}
+
 static void builtin(const char *font_path) {
     char error[200] = "";
     CHECK(!vnmidi_font_load("/nonexistent/x.sf2", error, sizeof error), "loaded a missing font");
@@ -422,18 +488,8 @@ static void builtin(const char *font_path) {
     CHECK(peak(a.data, a.frames) > 0.05f, "player after its font was freed");
     vnmidi_player_close(p);
     free(a.data), free(song.d);
-}
 
-static unsigned char *read_file(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    unsigned char *d = malloc(n > 0 ? (size_t)n : 1);
-    *size = fread(d, 1, (size_t)n, f);
-    fclose(f);
-    return d;
+    test_no_bank0_program0(font_path);
 }
 
 static void render_files(const char *font_path, const char *out_dir, int count, char **files) {

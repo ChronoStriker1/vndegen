@@ -71,7 +71,7 @@ void MapRenderer::drawTile(Canvas &canvas, const Tileset &ts, int32_t value, int
 void MapRenderer::drawCharacter(Canvas &canvas, const Tileset &ts, const Character &c, int camX, int camY) {
     if (c.opacity <= 0) return;
     int tile = game_.tileSize();
-    int tx = int(std::lround(c.x * tile)) - camX, ty = int(std::lround(c.y * tile)) - camY - c.lift;
+    int tx = int(std::lround(c.x * tile + c.shake.offset)) - camX, ty = int(std::lround(c.y * tile)) - camY - c.lift;
     DrawOptions o;
     o.opacity = float(std::min(c.opacity, 255)) / 255;
     o.blend = blendFor(c.blend);

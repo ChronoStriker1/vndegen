@@ -146,4 +146,15 @@ import VNCore
         var router = WolfRPGInputRouter()
         #expect(router.translate(.scroll(dy: -WolfRPGInputRouter.pointsPerNotch)) { $0 } == [.wheel(1)])
     }
+
+    @Test func remappedPageAndFunctionKeysTranslate() {
+        var router = WolfRPGInputRouter()
+        #expect(router.translate(.key(KeyboardKey(key: "PageUp", code: "PageUp", keyCode: 33), pressed: true)) { $0 } == [.key(260, down: true)])
+        #expect(router.translate(.key(KeyboardKey(key: "PageDown", code: "PageDown", keyCode: 34), pressed: true)) { $0 } == [.key(261, down: true)])
+        for n in 1...12 {
+            let key = KeyboardKey(key: "F\(n)", code: "F\(n)", keyCode: 111 + n)
+            #expect(router.translate(.key(key, pressed: true)) { $0 } == [.key(Int32(299 + n), down: true)])
+            #expect(router.translate(.key(key, pressed: false)) { $0 } == [.key(Int32(299 + n), down: false)])
+        }
+    }
 }
