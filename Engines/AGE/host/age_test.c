@@ -865,6 +865,30 @@ static void test_entry21(void) {
     rm_rf(dir);
 }
 
+static void test_entry11(void) {
+    char dir[128], saveDir[256], missing[256], outFile[256], cmd[1024];
+    make_temp_dir(dir, sizeof dir);
+    snprintf(saveDir, sizeof saveDir, "%s/saves", dir);
+    snprintf(missing, sizeof missing, "%s/no-such-out-dir", dir);
+    snprintf(outFile, sizeof outFile, "%s/stdout.txt", dir);
+    ag_mkdirs(saveDir);
+    u32 code[] = {0xc8, 0, 1000, 0x2};
+    size_t sn = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}};
+    write_game(dir, "Test AGE", items, 1, NULL, 0);
+    free(sc);
+
+    snprintf(cmd, sizeof cmd, "%s %s %s %s shot:title >%s 2>&1", AGRUN_BIN, dir, saveDir, missing, outFile);
+    int rc = system(cmd);
+    size_t n = 0;
+    u8 *out = ag_read_file(outFile, &n);
+    check(rc != 0, "entry11 agrun exits non-zero when shot write fails");
+    check(out && strstr((const char *)out, "wrote ") == NULL, "entry11 agrun does not print wrote on failure");
+    free(out);
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -882,6 +906,7 @@ int main(void) {
     test_entry19();
     test_entry20();
     test_entry21();
+    test_entry11();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -46,6 +46,7 @@ if(BUILD_TESTING)
   target_compile_definitions(age_test PRIVATE
     AG_FONTS_DIR="${SHARED}/fonts"
     AG_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/../../../Packages/VNDegenKit/Tests/EngineNScripterTests/Fixtures/audio/tone.ogg"
-    AG_TEST_MPG="${SHARED}/testdata/red-tone.mpg")
+    AG_TEST_MPG="${SHARED}/testdata/red-tone.mpg"
+    AGRUN_BIN="$<TARGET_FILE:agrun>")
   add_test(NAME age COMMAND age_test)
 endif()

@@ -724,6 +724,44 @@ static void test_entry33(void) {
     if (system(cmd) != 0) abort();
 }
 
+static void test_entry11(void) {
+    char dir[128], rldDir[256], saveDir[256], missing[256], outFile[256], p[300], cmd[1024];
+    make_temp_dir(dir, sizeof dir);
+    snprintf(rldDir, sizeof rldDir, "%s/rld", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/saves", dir);
+    snprintf(missing, sizeof missing, "%s/no-such-out-dir", dir);
+    snprintf(outFile, sizeof outFile, "%s/stdout.txt", dir);
+    ex_mkdirs(rldDir);
+    ex_mkdirs(saveDir);
+    snprintf(p, sizeof p, "%s/ExHIBIT.ini", dir);
+    const char *ini = "[release]\r\nentry=start\r\n[setting]\r\nTITLE=Test\r\nN_REG=2048\r\n";
+    ex_write_file(p, ini, strlen(ini));
+    snprintf(p, sizeof p, "%s/resident.dll", dir);
+    ex_write_file(p, "x", 1);
+
+    u8 *b = NULL;
+    size_t bn = 0, bcap = 0;
+    put_u32le(&b, &bn, &bcap, 0x524c4400u);
+    put_u32le(&b, &bn, &bcap, 2);
+    put_u32le(&b, &bn, &bcap, 16);
+    put_u32le(&b, &bn, &bcap, 1);
+    i32 wv[1] = {1000};
+    put_op(&b, &bn, &bcap, 13, wv, 1, NULL, 0);
+    snprintf(p, sizeof p, "%s/start.rld", rldDir);
+    ex_write_file(p, b, bn);
+    free(b);
+
+    snprintf(cmd, sizeof cmd, "%s %s %s %s shot:title >%s 2>&1", EXRUN_BIN, dir, saveDir, missing, outFile);
+    int rc = system(cmd);
+    size_t n = 0;
+    u8 *out = ex_read_file(outFile, &n);
+    check(rc != 0, "entry11 exrun exits non-zero when shot write fails");
+    check(out && strstr((const char *)out, "wrote ") == NULL, "entry11 exrun does not print wrote on failure");
+    free(out);
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+    if (system(cmd) != 0) abort();
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -744,6 +782,7 @@ int main(void) {
     test_entry31();
     test_entry32();
     test_entry33();
+    test_entry11();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
