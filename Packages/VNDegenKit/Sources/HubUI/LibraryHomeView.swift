@@ -296,7 +296,8 @@ private struct HeroStage: View {
                     playLabel = nil
                     let plugin = hub.library.plugin(for: game.engine)
                     let folder = hub.library.folder(for: game.id), data = hub.library.paths.dataDirectory(for: game.id)
-                    playLabel = await Task.detached { [game] in plugin?.playLabel(for: game, folder: folder, dataDirectory: data) }.value
+                    let label = await Task.detached { [game] in plugin?.playLabel(for: game, folder: folder, dataDirectory: data) }.value
+                    if !Task.isCancelled { playLabel = label }
                 }
                 .task(id: game.id) { await hub.metadata.fillLogo(game.id, in: hub.library) }
             }
