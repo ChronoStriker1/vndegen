@@ -242,7 +242,7 @@ let package = Package(
         .testTarget(name: "SaveSyncTests", dependencies: ["SaveSync", "Rclone", "RegistryFile", "EngineRPGMaker", "EngineRenPy", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "RcloneTests", dependencies: ["Rclone", "CRclone", "TestSupport"]),
         .testTarget(name: "ArchiveImportTests", dependencies: ["ArchiveImport", "RuntimePackages", "TestSupport"], exclude: ["Fixtures"]),
-        .testTarget(name: "RuntimePackagesTests", dependencies: ["RuntimePackages", "TestSupport"]),
+        .testTarget(name: "RuntimePackagesTests", dependencies: ["RuntimePackages", "EngineRGSS", "TestSupport"]),
         .testTarget(name: "EngineRGSSTests", dependencies: ["EngineRGSS", "TestSupport"]),
         .testTarget(name: "EngineArtemisTests", dependencies: ["EngineArtemis", "CArtemis", "FrameHost", "TestSupport"]),
         .testTarget(name: "EngineSiglusTests", dependencies: ["EngineSiglus", "CSiglus", "TestSupport"]),

@@ -1,6 +1,7 @@
 // The runtime package store. See RuntimePackage in VNCore.
 import CLzmaDec
 import CryptoKit
+@testable import EngineRGSS
 import Foundation
 import TestSupport
 import Synchronization
@@ -309,21 +310,10 @@ struct RealRTP: Sendable, CustomTestStringConvertible {
     static let reference = ProcessInfo.processInfo.environment["VNDEGEN_RTP_REFERENCE"].map { URL(filePath: $0) }
 
     static let all: [RealRTP] = [
-        RealRTP(package: RuntimePackage(
-            id: "RPGVXAce", name: "RPG Maker VX Ace RTP", download: URL(string: "https://assets.rpgmakerweb.com/RPGVXAce_RTP.zip")!,
-            sha256: "7e93d0ead93a686218b7c671bf099ef42f09f536083bd0b2f0fa6423a39fc19b", size: 194_690_591,
-            installer: .innoSetup(path: "RTP100/Setup.exe"), licensePage: licensePage), fileName: "RPGVXAce_RTP.zip"),
-        RealRTP(package: RuntimePackage(
-            id: "RPGVX", name: "RPG Maker VX RTP", download: URL(string: "https://assets.rpgmakerweb.com/vx_rtp102e.zip")!,
-            sha256: "8c82c02c876391d9585934454a629748d71b421c4957ada1dff8dc4b013ce403", size: 36_797_892,
-            installer: .innoSetup(path: "RPGVX_RTP/Setup.exe"), licensePage: licensePage), fileName: "vx_rtp102e.zip"),
-        RealRTP(package: RuntimePackage(
-            id: "Standard", name: "RPG Maker XP RTP", download: URL(string: "https://assets.rpgmakerweb.com/xp_rtp104e.exe")!,
-            sha256: "b3bd20ad7f413b40ac233aafd2e061de1dc429c2eadb59d0b3157ba3c47f16b2", size: 22_994_937,
-            installer: .innoSetup(path: nil), licensePage: licensePage), fileName: "xp_rtp104e.exe"),
+        RealRTP(package: RGSSRuntimes.vxAce, fileName: "RPGVXAce_RTP.zip"),
+        RealRTP(package: RGSSRuntimes.vx, fileName: "vx_rtp102e.zip"),
+        RealRTP(package: RGSSRuntimes.xp, fileName: "xp_rtp104e.exe"),
     ]
-
-    private static let licensePage = URL(string: "https://www.rpgmakerweb.com/run-time-package")!
 }
 
 // MARK: - Helpers
