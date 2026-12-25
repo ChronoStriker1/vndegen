@@ -38,10 +38,11 @@ indirect enum YAML: Equatable, Sendable {
     }
 }
 
-struct YAMLError: Error, CustomStringConvertible {
+struct YAMLError: LocalizedError, CustomStringConvertible {
     let line: Int
     let reason: String
     var description: String { "mapping.yaml line \(line): \(reason)" }
+    var errorDescription: String? { description }
 }
 
 // MARK: - Reading
