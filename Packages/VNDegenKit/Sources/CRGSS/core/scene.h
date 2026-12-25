@@ -1,5 +1,5 @@
 // The objects RGSS draws: sprites, planes, windows, tilemaps and viewports, and the compositor that draws them in z
-// order onto the screen. The Ruby classes in binding_*.c own these structs.
+// order onto the screen. The Ruby classes in rb_*.c own these structs.
 #ifndef RGSS_SCENE_H
 #define RGSS_SCENE_H
 
@@ -8,8 +8,6 @@
 typedef struct Bitmap {
     Image image;
     bool disposed;
-    // Bumped on every change, so tilemaps and windows know when to redraw what they cache.
-    uint64_t generation;
 } Bitmap;
 
 typedef struct Table {
@@ -52,7 +50,6 @@ typedef struct Viewport {
 
 typedef struct Sprite {
     Drawable d;
-    Viewport *viewport;
     Bitmap *bitmap;
     IRect *srcRect;
     bool visible, mirror, disposed;
@@ -68,7 +65,6 @@ typedef struct Sprite {
 
 typedef struct Plane {
     Drawable d;
-    Viewport *viewport;
     Bitmap *bitmap;
     bool visible, disposed;
     int z, ox, oy;
@@ -80,7 +76,6 @@ typedef struct Plane {
 
 typedef struct Window {
     Drawable d;
-    Viewport *viewport;
     Bitmap *windowskin, *contents;
     IRect *cursorRect;
     bool stretch, active, visible, pause, disposed, arrowsVisible;
@@ -92,7 +87,6 @@ typedef struct Window {
 
 typedef struct Tilemap {
     Drawable d;
-    Viewport *viewport;
     Bitmap *bitmaps[9]; // XP: [0..6] autotiles, tileset in `tileset`
     Bitmap *tileset;
     Table *mapData, *flashData, *flags; // flags: XP priorities, VX passages, Ace flags
@@ -121,6 +115,7 @@ typedef struct {
     int opacity, blendType;
 } Effects;
 
+IRect irect_intersect(IRect a, IRect b);
 void draw_image_rect(Image *target, IRect clip, const Image *src, IRect srcRect, int dx, int dy, const Effects *fx);
 void draw_image_scaled(Image *target, IRect clip, const Image *src, IRect srcRect, IRect dstRect, const Effects *fx);
 void window_draw(Window *window, Image *target, IRect clip, int offsetX, int offsetY);

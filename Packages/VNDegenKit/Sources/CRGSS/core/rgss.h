@@ -20,8 +20,9 @@ void rgss_fs_open(const char *saveDir, const char *gameDir, const char *archive,
 void rgss_fs_close(void);
 // Reads a game file by its path as the game writes it, any case and either slash. When `extensions` is given, each is
 // tried in turn after the path itself fails, as RGSS does for images and sounds ("Graphics/Titles/Title").
-// The buffer is the caller's to free. The resolved name's extension goes to `foundExtension` when given.
-bool rgss_fs_read(const char *path, const char *const *extensions, uint8_t **data, size_t *size, const char **foundExtension);
+// The buffer is the caller's to free.
+bool rgss_fs_read(const char *path, const char *const *extensions, uint8_t **data, size_t *size);
+bool rgss_fs_read_file(const char *path, uint8_t **data, size_t *size);
 // The real path of a file on disk for a game path, searching like rgss_fs_read but skipping the archive. Writes go to
 // the save folder. Returns false when no file exists, after filling `out` with the save folder path.
 bool rgss_fs_disk_path(const char *path, char *out, size_t length);
@@ -30,8 +31,6 @@ void rgss_fs_write_path(const char *path, char *out, size_t length);
 const char *rgss_fs_save_dir(void);
 const char *rgss_fs_game_dir(void);
 bool rgss_fs_in_save_dir(const char *path);
-// Whether a game path exists in any source.
-bool rgss_fs_exists(const char *path, const char *const *extensions);
 // Finds `relative` under `base` whatever the case of each component. Fills `out` and returns true when it exists.
 bool rgss_resolve_case(const char *base, const char *relative, char *out, size_t length);
 
@@ -50,6 +49,19 @@ static inline Pixel px_make(int r, int g, int b, int a) {
     return (Pixel)(uint8_t)r | (Pixel)(uint8_t)g << 8 | (Pixel)(uint8_t)b << 16 | (Pixel)(uint8_t)a << 24;
 }
 static inline int clamp255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+static inline Pixel blend_over(Pixel dst, Pixel src, int alpha) {
+    if (alpha <= 0) return dst;
+    int da = px_a(dst);
+    if (alpha >= 255) return src | 0xFF000000u;
+    if (da == 0) return (src & 0x00FFFFFFu) | (Pixel)alpha << 24;
+    int outA = alpha + da * (255 - alpha) / 255;
+    int dw = da * (255 - alpha) / 255;
+    int r = (px_r(src) * alpha + px_r(dst) * dw) / outA;
+    int g = (px_g(src) * alpha + px_g(dst) * dw) / outA;
+    int b = (px_b(src) * alpha + px_b(dst) * dw) / outA;
+    return px_make(r, g, b, outA);
+}
 
 typedef struct { int x, y, w, h; } IRect;
 
@@ -86,7 +98,6 @@ IRect irect_clip(IRect rect, int w, int h);
 // MARK: Text (text.c)
 
 typedef struct {
-    const char *name; // the first face name the game asked for that exists, or NULL for the default
     const char *const *names; // every name the game gave, in order
     int nameCount;
     int size;
@@ -95,8 +106,8 @@ typedef struct {
 
 // The width and height draw_text would use for a string.
 void text_size(const FontRequest *font, const char *utf8, int *w, int *h);
-// Draws a string's coverage into an 8-bit mask the caller frees. `ascent` is the baseline's distance from the top.
-bool text_render(const FontRequest *font, const char *utf8, uint8_t **mask, int *w, int *h, int *ascent);
+// Draws a string's coverage into an 8-bit mask the caller frees.
+bool text_render(const FontRequest *font, const char *utf8, uint8_t **mask, int *w, int *h);
 bool text_font_exists(const char *name);
 // Registers the font files in a folder (the game's Fonts/, the RTP's Fonts/) for lookups by family name.
 void text_add_font_folder(const char *path);

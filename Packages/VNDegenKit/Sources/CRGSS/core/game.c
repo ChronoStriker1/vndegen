@@ -24,8 +24,6 @@ static bool rubyReady;
 typedef struct {
     char scripts[512];
     char library[256];
-    char rtps[4][128];
-    int rtpCount;
 } GameIni;
 
 static void trim(char *s) {
@@ -36,7 +34,7 @@ static void trim(char *s) {
     if (start) memmove(s, s + start, n - start + 1);
 }
 
-// The [Game] section's keys RGSS reads. XP names its RTPs RTP1 to RTP3; VX and VX Ace have one RTP key.
+// The [Game] section's keys RGSS reads.
 static bool read_ini(const char *path, GameIni *ini) {
     memset(ini, 0, sizeof *ini);
     FILE *file = fopen(path, "rb");
@@ -57,9 +55,6 @@ static bool read_ini(const char *path, GameIni *ini) {
         trim(value);
         if (!strcasecmp(key, "Scripts")) snprintf(ini->scripts, sizeof ini->scripts, "%s", value);
         else if (!strcasecmp(key, "Library")) snprintf(ini->library, sizeof ini->library, "%s", value);
-        else if ((!strcasecmp(key, "RTP") || !strncasecmp(key, "RTP", 3)) && *value && ini->rtpCount < 4) {
-            snprintf(ini->rtps[ini->rtpCount++], sizeof ini->rtps[0], "%s", value);
-        }
     }
     fclose(file);
     return true;

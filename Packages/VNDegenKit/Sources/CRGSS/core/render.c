@@ -4,7 +4,6 @@
 
 #include <math.h>
 #include <stdlib.h>
-#include <string.h>
 
 Container rgss_screen;
 int rgss_screen_w = 640, rgss_screen_h = 480;
@@ -354,7 +353,7 @@ static void order_sprites_by_y(Item *items, size_t count) {
     }
 }
 
-static IRect intersect(IRect a, IRect b) {
+IRect irect_intersect(IRect a, IRect b) {
     int64_t x0 = a.x > b.x ? a.x : b.x, y0 = a.y > b.y ? a.y : b.y;
     int64_t ax1 = (int64_t)a.x + a.w, bx1 = (int64_t)b.x + b.w, ay1 = (int64_t)a.y + a.h, by1 = (int64_t)b.y + b.h;
     int64_t x1 = ax1 < bx1 ? ax1 : bx1, y1 = ay1 < by1 ? ay1 : by1;
@@ -366,7 +365,7 @@ static IRect intersect(IRect a, IRect b) {
 void draw_image_scaled(Image *target, IRect clip, const Image *src, IRect sr, IRect d, const Effects *fx) {
     if (fx->opacity <= 0 || (fx->flash && fx->flash->count > 0 && fx->flash->hide)) return;
     if (d.w <= 0 || d.h <= 0 || sr.w <= 0 || sr.h <= 0) return;
-    IRect c = intersect(d, clip);
+    IRect c = irect_intersect(d, clip);
     if (c.w <= 0 || c.h <= 0) return;
     int columns[c.w];
     for (int x = 0; x < c.w; x++) {
@@ -433,7 +432,7 @@ static void render_container(Container *c, Image *target, IRect clip, int offX, 
             Viewport *vp = (Viewport *)d;
             if (!vp->visible || vp->disposed) break;
             if (vp->flash.count > 0 && vp->flash.hide) break;
-            IRect area = intersect(clip, *vp->rect);
+            IRect area = irect_intersect(clip, *vp->rect);
             if (area.w <= 0 || area.h <= 0) break;
             render_container(&vp->children, target, area, vp->rect->x - vp->ox, vp->rect->y - vp->oy);
             viewport_effects(vp, target, area);
