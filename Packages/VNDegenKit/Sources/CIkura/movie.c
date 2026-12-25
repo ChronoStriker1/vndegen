@@ -12,7 +12,6 @@ struct Movie {
     vnvideo_info info;
     char name[32];
     double clock, opened, srcPos;
-    uint64_t played, consumed;
     float *buf;
     size_t bufCap, have;
     bool started, skippable;
@@ -126,18 +125,9 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
     memmove(m->buf, m->buf + used * (size_t)ch, sizeof(float) * (m->have - used) * (size_t)ch);
     m->have -= used;
     m->srcPos -= (double)used;
-    __atomic_add_fetch(&m->played, (uint64_t)i, __ATOMIC_RELAXED);
-    __atomic_add_fetch(&m->consumed, (uint64_t)used, __ATOMIC_RELAXED);
 }
 
-static double movie_time(IK *t, Movie *m) {
-    if (m->info.audio_rate > 0) {
-        double p = (double)__atomic_load_n(&m->played, __ATOMIC_RELAXED) / t->audioRate;
-        double c = (double)__atomic_load_n(&m->consumed, __ATOMIC_RELAXED) / m->info.audio_rate;
-        return c > p ? c : p;
-    }
-    return m->clock;
-}
+static double movie_time(Movie *m) { return m->info.audio_rate > 0 ? vnvideo_audio_time(m->video) : m->clock; }
 
 void movie_update(IK *t, double elapsedMs) {
     Movie *m = t->movie;
@@ -150,14 +140,14 @@ void movie_update(IK *t, double elapsedMs) {
     }
     m->clock += elapsedMs / 1000.0;
     bool stalled = !m->started && wall_seconds() - m->opened > 5;
-    if (vnvideo_ended(m->video, movie_time(t, m)) || stalled) {
+    if (vnvideo_ended(m->video, movie_time(m)) || stalled) {
         const char *e = vnvideo_error(m->video);
         ik_log(t, "movie %s ended%s%s", m->name, e || stalled ? ": " : "", e ? e : stalled ? "no frame in 5 seconds" : "");
         movie_stop(t);
         return;
     }
     int changed = 0;
-    const u8 *px = vnvideo_frame(m->video, movie_time(t, m), &changed);
+    const u8 *px = vnvideo_frame(m->video, movie_time(m), &changed);
     if (!px || (m->started && !changed)) return;
     if (changed) m->newFrames++;
     m->started = true;

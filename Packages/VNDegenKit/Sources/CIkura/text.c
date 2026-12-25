@@ -109,16 +109,7 @@ static void put(Image *dst, const Glyph *g, int x, int y, u32 argb, const int cl
             if (px < clip[0] || px >= clip[2] || px < 0 || px >= dst->w) continue;
             u32 a = g->bm[j * g->w + i] * ca / 255;
             if (!a) continue;
-            u32 d = row[px], da = d >> 24;
-            if (da == 255) {
-                u32 ia = 255 - a;
-                row[px] = ((cr * a + (d & 0xff) * ia) / 255) | (((cg * a + ((d >> 8) & 0xff) * ia) / 255) << 8) |
-                          (((cb * a + ((d >> 16) & 0xff) * ia) / 255) << 16) | 0xff000000u;
-            } else {
-                u32 w = da * (255 - a) / 255, oa = a + w;
-                row[px] = (cr * a + (d & 0xff) * w) / oa | ((cg * a + ((d >> 8) & 0xff) * w) / oa) << 8 |
-                          ((cb * a + ((d >> 16) & 0xff) * w) / oa) << 16 | oa << 24;
-            }
+            row[px] = over(row[px], cr, cg, cb, a);
         }
     }
 }

@@ -76,3 +76,6 @@
 #define msg_log_voice ik_msg_log_voice
 #define scrollbar_exec ik_scrollbar_exec
 #define equip_exec ik_equip_exec
+#define flag ik_flag
+#define set_flag ik_set_flag
+#define name_arg ik_name_arg

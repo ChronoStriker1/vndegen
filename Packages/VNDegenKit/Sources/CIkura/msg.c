@@ -3,8 +3,6 @@
 #define CURSOR_MS 200
 #define NAME_ALPHA 0xc0
 
-static int val(IK *t, const u8 *p) { return (int)ik_value(t, rd32(p)); }
-
 static bool skipping(IK *t) { return t->skipMode && !(t->msg.unread && t->settings[1]); }
 
 static u32 abgr(IK *t, const u8 *p) {
@@ -249,12 +247,6 @@ static void load_names(IK *t) {
     free(d);
 }
 
-static void flag_set(IK *t, int i, bool on) {
-    if (i < 0 || i >= t->flagCount * 8) return;
-    if (on) t->flags[i >> 3] |= (u8)(1 << (i & 7));
-    else t->flags[i >> 3] &= (u8)~(1 << (i & 7));
-}
-
 static void log_page(IK *t, int start, int count, int textBase, int varBase, int nameBase, int flagBase) {
     if (!t->namesLoaded) load_names(t);
     for (int i = 0; i < count; i++) {
@@ -267,7 +259,7 @@ static void log_page(IK *t, int start, int count, int textBase, int varBase, int
         if (varBase + i >= 0 && varBase + i < t->varCount) t->vars[varBase + i] = nameBase + i - 1;
         if (nameBase + i >= 0 && nameBase + i < IK_LOG_SLOTS)
             snprintf(t->logVoice[nameBase + i], sizeof t->logVoice[0], "%s", e ? e->voice : "");
-        flag_set(t, flagBase + i, e && e->voice[0]);
+        set_flag(t, (u32)(flagBase + i), e && e->voice[0]);
     }
 }
 

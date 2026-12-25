@@ -254,14 +254,6 @@ static void save_settings(IK *t) {
     free(d);
 }
 
-static bool flag_get(IK *t, int i) { return i >= 0 && i < t->flagCount * 8 && (t->flags[i >> 3] >> (i & 7) & 1); }
-
-static void flag_put(IK *t, int i, bool on) {
-    if (i < 0 || i >= t->flagCount * 8) return;
-    if (on) t->flags[i >> 3] |= (u8)(1 << (i & 7));
-    else t->flags[i >> 3] &= (u8)~(1 << (i & 7));
-}
-
 static bool global_span(const u8 *d, size_t n, u32 *at, u32 *len) {
     u32 a = rd32(d + 8), e = rd32(d + 12);
     if (a < TABLE || e <= a || e > n) return false;
@@ -286,7 +278,7 @@ static void save_global(IK *t, int f0, int fc, int v0, int vc) {
     wr32(g + 12, (u32)vc);
     u8 *bits = g + 16;
     for (int i = 0; i < fc; i++)
-        if (flag_get(t, f0 + i)) bits[i >> 3] |= (u8)(1 << (i & 7));
+        if (flag(t, (u32)(f0 + i))) bits[i >> 3] |= (u8)(1 << (i & 7));
     u8 *vars = bits + (fc + 7) / 8;
     for (int i = 0; i < vc; i++) wr32(vars + 4 * i, v0 + i < t->varCount ? (u32)t->vars[v0 + i] : 0);
     write_save(t, d, n);
@@ -305,7 +297,7 @@ static void load_global(IK *t) {
     int f0 = (int)rd32(g), fc = (int)rd32(g + 4), v0 = (int)rd32(g + 8), vc = (int)rd32(g + 12);
     if (fc >= 0 && vc >= 0 && 16 + (fc + 7) / 8 + vc * 4 <= (int)len) {
         const u8 *bits = g + 16;
-        for (int i = 0; i < fc; i++) flag_put(t, f0 + i, bits[i >> 3] >> (i & 7) & 1);
+        for (int i = 0; i < fc; i++) set_flag(t, (u32)(f0 + i), bits[i >> 3] >> (i & 7) & 1);
         const u8 *vars = bits + (fc + 7) / 8;
         for (int i = 0; i < vc; i++)
             if (v0 + i >= 0 && v0 + i < t->varCount) t->vars[v0 + i] = (i32)rd32(vars + 4 * i);
@@ -817,7 +809,7 @@ static void slot_info(IK *t, int first, int count, int img, int dateBase, int ms
             u32 size = rd32(d + at);
             if (size < STATE_AT || size > n - at) ok = false;
         }
-        flag_put(t, flagBase + i, ok);
+        set_flag(t, (u32)(flagBase + i), ok);
         if (!ok) {
             vm_set_text(t, dateBase + i, "", 0);
             vm_set_text(t, msgBase + i, "", 0);
@@ -840,30 +832,22 @@ static void slot_info(IK *t, int first, int count, int img, int dateBase, int ms
     free(d);
 }
 
-static int val(IK *t, const u8 *p) { return (int)ik_value(t, rd32(p)); }
-
 bool save_exec(IK *t, u16 op, const u8 *a, int n) {
     switch (op) {
     case 0x0a00: {
-        char name[16];
-        int k = 0;
-        while (k < n && k < NAME_LEN && a[k]) {
-            name[k] = (char)a[k];
-            k++;
-        }
-        name[k] = 0;
+        Name name = name_arg(a, n < NAME_LEN ? n : NAME_LEN);
         t->save.slots = 50;
         if (n >= NAME_LEN + 4) t->save.slots = (int)rd32(a + n - 4);
         free(t->save.path);
         t->save.blocked = false;
-        t->save.path = ik_fmt("%s/%s", t->saveDir, name);
+        t->save.path = ik_fmt("%s/%s", t->saveDir, name.s);
         char real[2048];
         if (ik_casepath_resolve(t->save.path, real, sizeof real) >= 0) {
             free(t->save.path);
             t->save.path = ik_strdup(real);
         }
         if (!ik_file_exists(t->save.path)) {
-            char *orig = ik_fmt("%s/%s", t->gameDir, name);
+            char *orig = ik_fmt("%s/%s", t->gameDir, name.s);
             if (ik_casepath_resolve(orig, real, sizeof real) >= 0) {
                 free(orig);
                 orig = ik_strdup(real);
