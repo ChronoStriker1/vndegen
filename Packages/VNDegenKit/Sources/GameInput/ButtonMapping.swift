@@ -445,20 +445,6 @@ nonisolated extension ControlMethod {
     /// Where Settings keeps the default method.
     public static let storageKey = "controlMethod"
 
-    /// Carries over the Touch controls setting from before control methods existed, then removes it.
-    public static func migrateTouchControlsSetting(in defaults: UserDefaults = .standard) {
-        let legacyKey = "touchControlsMode"
-        guard let legacy = defaults.string(forKey: legacyKey) else { return }
-        let migrated: ControlMethod? = switch legacy {
-        case "gamepad": .gamepad
-        case "mouse": .mouse(.cursor)
-        case "hidden": .controller(mouse: .touch)
-        default: nil
-        }
-        if let migrated, defaults.string(forKey: storageKey) == nil { defaults.set(migrated.rawValue, forKey: storageKey) }
-        defaults.removeObject(forKey: legacyKey)
-    }
-
     /// What touches do on a touch device under this method.
     public func touchControls(lastInput: InputKind, controllerConnected: Bool) -> TouchControlsMode {
         switch self {

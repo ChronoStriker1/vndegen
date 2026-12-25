@@ -51,7 +51,6 @@ public final class Hub {
         self.lock = lock
         self.saveSync = saveSync
         layouts = LayoutLibrary(paths: library.paths)
-        ControlMethod.migrateTouchControlsSetting()
         ButtonMapping.convertLegacyMappings(in: library)
         ButtonMapping.moveOldDpadOrder(in: library)
     }
