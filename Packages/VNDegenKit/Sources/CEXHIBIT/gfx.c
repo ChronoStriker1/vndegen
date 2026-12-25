@@ -584,7 +584,7 @@ static void draw_cg(EX *e, u32 *dst, Image *cg, u32 color, Camera *c, int alpha)
 
 static void compose(EX *e, u32 *dst, int below) {
     if (e->cgPrev || e->cgFade.active) {
-        draw_cg(e, dst, e->cgPrev, e->cgPrevColor, &e->cam, 255);
+        draw_cg(e, dst, e->cgPrev, e->cgPrevColor, &e->camPrev, 255);
         draw_cg(e, dst, e->cg, e->cgColor, &e->cam, (int)anim_value(e, &e->cgFade, 255));
     } else draw_cg(e, dst, e->cg, e->cgColor, &e->cam, 255);
     chara_draw(e, dst);

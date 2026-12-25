@@ -492,6 +492,21 @@ static void test_entry24(void) {
     free_ex(e);
 }
 
+static void test_entry25(void) {
+    EX *e = make_ex();
+    Image *im = image_new(EX_W, EX_H);
+    for (int y = 0; y < EX_H; y++)
+        for (int x = 0; x < EX_W; x++)
+            im->px[(size_t)y * EX_W + (size_t)x] = x < EX_W / 2 ? 0xff0000ffu : 0xffff0000u;
+    e->cg = im;
+    gfx_camera(e, (float)(EX_W / 2), 0, (float)(EX_W / 2), (float)EX_H, 0, 0);
+    gfx_draw_cg(e, -1, 300);
+    gfx_camera(e, 0, 0, EX_W, EX_H, 0, 0);
+    gfx_frame(e);
+    check((e->screen[10] & 0xffffff) == 0xff0000u, "entry25 crossfade draws cgPrev with camPrev");
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -503,6 +518,7 @@ int main(void) {
     test_entry22();
     test_entry23();
     test_entry24();
+    test_entry25();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
