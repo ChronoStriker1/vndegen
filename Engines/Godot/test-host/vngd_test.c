@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
 #endif
-    LOAD(vngd_start) LOAD(vngd_iterate) LOAD(vngd_stop) LOAD(vngd_problem) LOAD(vngd_key) LOAD(vngd_request_quit)
+    LOAD(vngd_start) LOAD(vngd_iterate) LOAD(vngd_stop) LOAD(vngd_problem) LOAD(vngd_request_quit)
     int frames = atoi(argv[3]);
     uint8_t key[32];
     const char *hex = getenv("VNGD_TEST_KEY");

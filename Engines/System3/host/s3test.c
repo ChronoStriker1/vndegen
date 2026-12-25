@@ -69,9 +69,9 @@ static void test_v_keeps_b3_save_flag(const char *root) {
     vns3_frame(g, 16);
     check(s->msgWin[2].save == 1, "B3 keep-background flag survives V command");
     s3_fill(s, 8, 10, 16, 16, 7);
-    s3_msg_select_window(s, 2, 0, 0, 0);
+    s3_msg_select_window(s, 2, 0, 0);
     check(s->dib.p8[10 * s->dib.w + 8] == 0, "B4 clears window area");
-    s3_msg_select_window(s, 2, 0, 0, 1);
+    s3_msg_select_window(s, 2, 0, 1);
     check(s->dib.p8[10 * s->dib.w + 8] == 7, "B4 restore puts back covered pixels after V command");
     vns3_close(g);
 }
@@ -268,8 +268,8 @@ static void test_empty_wav_no_leak(const char *root) {
     s.gameDir = (char *)root;
     s.cfg.audioRate = 44100;
     s3_audio_init(&s);
-    s3_wav_play(&s, 0, wav, sizeof wav, 1);
-    check(!s3_wav_playing(&s, 0), "empty WAV does not play");
+    s3_wav_play(&s, wav, sizeof wav, 1);
+    check(!s3_wav_playing(&s), "empty WAV does not play");
     s3_audio_free(&s);
 }
 

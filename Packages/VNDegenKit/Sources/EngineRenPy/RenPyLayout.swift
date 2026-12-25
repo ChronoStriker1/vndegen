@@ -138,15 +138,15 @@ nonisolated public struct RenPyLayout: Equatable, Sendable {
 
     /// Folders that may be the base directory, shallowest first and then by name: the game folder and any folder up to
     /// two levels down that holds a `renpy` entry. The probe already lists those levels, so this reads nothing from
-    /// disk. Each candidate can cost a walk of its `game/` folder, so only the first `limit` are tried.
-    static func candidates(_ probe: FolderProbe, limit: Int = 16) -> [String] {
+    /// disk. Each candidate can cost a walk of its `game/` folder, so only the first 16 are tried.
+    static func candidates(_ probe: FolderProbe) -> [String] {
         let bases = probe.entries.compactMap { entry -> String? in
             let parts = entry.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.count <= 3, parts.last?.lowercased() == "renpy" else { return nil }
             return parts.dropLast().joined(separator: "/")
         }
         let depth = { (base: String) in base.count { $0 == "/" } }
-        return Array(Set(bases).sorted { (depth($0), $0) < (depth($1), $1) }.prefix(limit))
+        return Array(Set(bases).sorted { (depth($0), $0) < (depth($1), $1) }.prefix(16))
     }
 
     /// The probe lists the scripts directly in `game/` for a base up to one folder down, so its walk looks only for

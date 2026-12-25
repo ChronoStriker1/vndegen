@@ -1,45 +1,10 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_OK = 0x0d, VK_ESC = 0x1b, VK_UP = 0x26, VK_DOWN = 0x28 };
-
-static SG *open_game(const char *dir, const char *saves) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = saves, .audioRate = 44100, .logPath = getenv("SGLOG")};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
-    return g;
-}
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 48);
-}
+#include "sgtest.h"
 
 static void presses(SG *g, int vk, int n) {
-    for (int i = 0; i < n; i++) press(g, vk);
+    for (int i = 0; i < n; i++) press48(g, vk);
 }
 
 static bool slot_file(const char *saves, int slot) {
@@ -73,13 +38,8 @@ static void test_save_cursor_after_load(const char *dir, const char *tmp) {
     char saves[512];
     snprintf(saves, sizeof saves, "%s/cursor", tmp);
     CHECK(mkdir(saves, 0700) == 0);
-    SG *g = open_game(dir, saves);
-    CHECK(g != NULL);
+    SG *g = new_game(dir, saves);
     if (!g) return;
-    run(g, 32);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
     CHECK(sg_debug_warp((VNSmileGame *)g, "魔王城B3F", 11, 7, 0));
     run(g, 500);
     CHECK(vnsmilegame_save((VNSmileGame *)g, 3));
@@ -129,24 +89,13 @@ static void test_save_cursor_after_load(const char *dir, const char *tmp) {
     rmdir(saves);
 }
 
-static const HeroDef *hero_named(Tables *t, const char *name) {
-    for (int i = 0; i < t->heroCount; i++)
-        if (strcmp(t->heroes[i].name, name) == 0) return &t->heroes[i];
-    return NULL;
-}
-
 static void wait_command(SG *g) {
     for (int k = 0; k < 2000 && sg_battle_active(g) && strcmp(battle_phase(g), "command") != 0; k++) run(g, 16);
 }
 
 static void test_back_command(const char *dir) {
-    SG *g = open_game(dir, "/nonexistent-sgtest-r");
-    CHECK(g != NULL);
+    SG *g = new_game(dir, "/nonexistent-sgtest-r");
     if (!g) return;
-    run(g, 32);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
     Tables *t = &g->b.tables;
     const HeroDef *aria = hero_named(t, "アリア"), *fafnir = hero_named(t, "ファフニール");
     CHECK(aria && fafnir);
@@ -176,16 +125,6 @@ static void test_back_command(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
-static Member *member_named(SG *g, const char *name) {
-    Party *p = &g->b.party;
-    for (int i = 0; i < p->count + p->reserveCount; i++) {
-        Member *m = i < p->count ? &p->members[i] : &p->reserve[i - p->count];
-        const HeroDef *h = hero_def(&g->b.tables, m->hero);
-        if (h && strcmp(h->name, name) == 0) return m;
-    }
-    return NULL;
-}
-
 static bool page_has(SG *g, const char *text) {
     Interp *ip = &g->interp;
     return ip->active && ip->page < ip->pageCount && strstr(ip->pages[ip->page], text);
@@ -199,13 +138,8 @@ static bool pages_have(SG *g, const char *text) {
 }
 
 static void test_ending_commands(const char *dir) {
-    SG *g = open_game(dir, "/nonexistent-sgtest-r");
-    CHECK(g != NULL);
+    SG *g = new_game(dir, "/nonexistent-sgtest-r");
     if (!g) return;
-    run(g, 32);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
     Tables *t = &g->b.tables;
     const char *names[] = {"アリア", "マオー", "ファフニール"};
     for (int i = 0; i < 3; i++) {
@@ -225,8 +159,7 @@ static void test_ending_commands(const char *dir) {
     g->b.party.playMs = (u64)(3 * 3600 + 25 * 60) * 1000;
     CHECK(sg_debug_warp((VNSmileGame *)g, "エンディング", 2, 3, 0));
     for (int i = 0; i < 400 && !page_has(g, "THANK YOU"); i++) {
-        if (g->interp.active && g->interp.state == 4) press(g, VK_OK);
-        else press(g, VK_OK);
+        press48(g, VK_OK);
         run(g, 100);
     }
     CHECK(page_has(g, "THANK YOU"));
@@ -242,13 +175,8 @@ static void test_ending_commands(const char *dir) {
 }
 
 static void test_revive_fallen_ally(const char *dir) {
-    SG *g = open_game(dir, "/nonexistent-sgtest-r");
-    CHECK(g != NULL);
+    SG *g = new_game(dir, "/nonexistent-sgtest-r");
     if (!g) return;
-    run(g, 32);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
     Tables *t = &g->b.tables;
     const HeroDef *aria = hero_named(t, "アリア"), *mao = hero_named(t, "マオー");
     CHECK(aria && mao);
@@ -296,6 +224,5 @@ int main(void) {
         rmdir(tmp);
     } else
         printf("SG_SACRED not set: Sacred checks skipped\n");
-    printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    return sgtest_done();
 }

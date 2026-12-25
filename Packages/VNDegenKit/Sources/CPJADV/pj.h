@@ -13,7 +13,6 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
-typedef uint64_t u64;
 typedef int32_t i32;
 typedef int64_t i64;
 
@@ -38,6 +37,13 @@ static inline u16 rd16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
 static inline u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline u32 pj_blend(u32 d, u32 s, u32 a) {
+    if (a >= 255) return s | 0xff000000u;
+    u32 ia = 255 - a;
+    u32 rb = ((s & 0xff00ff) * a + (d & 0xff00ff) * ia) >> 8 & 0xff00ff;
+    u32 g = ((s & 0x00ff00) * a + (d & 0x00ff00) * ia) >> 8 & 0x00ff00;
+    return rb | g | 0xff000000u;
+}
 
 typedef struct PacEntry {
     char name[33];
@@ -82,23 +88,18 @@ const char *pj_ini_get(const Ini *c, const char *sec, const char *key);
 int pj_ini_ints(const char *v, int *out, int max);
 
 typedef struct Def {
-    char name[40];
-    char type[24];
     char src[3][40];
     int x, y;
     bool hasRect;
     int rx, ry, rw, rh;
     char anime[4][40];
     int animeCount;
-    char child[4][40];
-    int childCount;
     int alpha, scale, cx, cy;
     bool show;
     int xsize, ysize;
-    bool filter;
 } Def;
 
-bool pj_def_parse(Def *d, const char *name, const u8 *data, size_t size);
+bool pj_def_parse(Def *d, const u8 *data, size_t size);
 
 enum { ANM_NONE, ANM_ONE, ANM_TWO };
 
@@ -162,13 +163,10 @@ typedef struct Layer {
     Track tr[PJ_TRACKS];
     bool animating;
     int btnState;
-    int children[4];
-    int childCount;
-    bool isChild;
     u32 z;
 } Layer;
 
-enum { TW_ALPHA, TW_MOVE, TW_SCALE };
+enum { TW_ALPHA, TW_MOVE };
 
 typedef struct Tween {
     int layer, kind;
@@ -184,7 +182,6 @@ typedef struct Button {
     int x1, y1, x2, y2;
     Layer spr;
     u32 handler;
-    bool hovered, pressed;
 } Button;
 
 #define PJ_BUTTONS 48
@@ -203,9 +200,9 @@ typedef struct Slider {
 
 typedef struct MsgWin {
     int x, y, w, h;
-    int cw, ch, pitch;
+    int ch, pitch;
     u32 color, edge;
-    int font, indent;
+    int indent;
 } MsgWin;
 
 enum { W_NONE, W_TIME, W_GROUP, W_TRANS, W_TEXT, W_FRAME };
@@ -241,7 +238,6 @@ struct PJ {
     u32 zNext;
     Tween tween[PJ_TWEENS];
     int tweenCount;
-    bool grouping;
     int groupMs, groupT;
 
     u32 *screen;
@@ -266,13 +262,9 @@ struct PJ {
     int activeGroup;
     bool halted;
     u32 keyHandler[16];
-    u32 cancelHandler;
 
     Button btn[PJ_BUTTONS];
-    int hover;
     int pressBtn;
-    u32 pendingHandler;
-    int callDepthAtHandler;
     Slider slider[PJ_SLIDERS];
     int dragSlider;
 
@@ -284,12 +276,9 @@ struct PJ {
     char *msgName, *msgText;
     int msgShownChars, msgTotalChars;
     int msgT;
-    int textSpeed;
 
     int mx, my;
-    bool mdown, rdown;
-    bool click, rclick;
-    int wheel;
+    bool mdown;
 
     Mixer *mix;
     Game *game;
@@ -300,7 +289,6 @@ struct PJ {
     bool paused;
 };
 
-void pj_log(PJ *p, const char *fmt, ...);
 void pj_fail(PJ *p, const char *fmt, ...);
 u32 pj_rand(PJ *p);
 
@@ -322,6 +310,7 @@ void pj_freeze(PJ *p);
 void pj_commit(PJ *p, int ms);
 void pj_frame_tick(PJ *p, int ms);
 void pj_blit(u32 *dst, int dw, int dh, const Image *im, int sx, int sy, int sw, int sh, int dx, int dy, int alpha, int scale, int cx, int cy);
+void pj_draw_sprite(u32 *dst, const Layer *l, int px, int py);
 
 void pj_vm_run(PJ *p, int ms);
 void pj_call_handler(PJ *p, u32 target);
@@ -330,7 +319,6 @@ i32 *pj_var(PJ *p, u32 operand);
 void pj_msg_init(PJ *p);
 void pj_msg_draw(PJ *p, u32 *dst);
 int pj_text_draw(u32 *dst, int dw, int dh, const char *s, int n, int x, int y, int size, u32 color, u32 edge);
-int pj_text_width(const char *s, int n, int size);
 int pj_char_width(u32 cp, int size);
 void pj_font_init(PJ *p);
 void pj_msg_tick(PJ *p, int ms);

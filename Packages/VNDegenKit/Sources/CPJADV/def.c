@@ -1,8 +1,7 @@
 #include "pj.h"
 
-bool pj_def_parse(Def *d, const char *name, const u8 *data, size_t size) {
+bool pj_def_parse(Def *d, const u8 *data, size_t size) {
     memset(d, 0, sizeof *d);
-    snprintf(d->name, sizeof d->name, "%s", name);
     d->alpha = 255;
     d->scale = 100;
     d->show = true;
@@ -11,8 +10,7 @@ bool pj_def_parse(Def *d, const char *name, const u8 *data, size_t size) {
     for (int i = 0; i < c.count; i++) {
         const char *k = c.key[i], *v = c.val[i];
         int n[8];
-        if (pj_ieq(k, "type")) snprintf(d->type, sizeof d->type, "%s", v);
-        else if (pj_ieq(k, "srce")) snprintf(d->src[0], sizeof d->src[0], "%s", v);
+        if (pj_ieq(k, "srce")) snprintf(d->src[0], sizeof d->src[0], "%s", v);
         else if (pj_ieq(k, "srcj")) snprintf(d->src[1], sizeof d->src[1], "%s", v);
         else if (pj_ieq(k, "srcc")) snprintf(d->src[2], sizeof d->src[2], "%s", v);
         else if (pj_ieq(k, "xpos")) d->x = atoi(v);
@@ -25,19 +23,13 @@ bool pj_def_parse(Def *d, const char *name, const u8 *data, size_t size) {
             d->rh = n[3];
         } else if (pj_ieq(k, "anime") && d->animeCount < 4)
             snprintf(d->anime[d->animeCount++], sizeof d->anime[0], "%s", v);
-        else if (pj_ieq(k, "child") && d->childCount < 4) {
-            snprintf(d->child[d->childCount], sizeof d->child[0], "%s", v);
-            char *cm = strchr(d->child[d->childCount], ',');
-            if (cm) *cm = 0;
-            d->childCount++;
-        } else if (pj_ieq(k, "alpha")) d->alpha = atoi(v);
+        else if (pj_ieq(k, "alpha")) d->alpha = atoi(v);
         else if (pj_ieq(k, "scale")) d->scale = atoi(v);
         else if (pj_ieq(k, "xcenter")) d->cx = atoi(v);
         else if (pj_ieq(k, "ycenter")) d->cy = atoi(v);
         else if (pj_ieq(k, "show")) d->show = atoi(v) != 0;
         else if (pj_ieq(k, "xsize")) d->xsize = atoi(v);
         else if (pj_ieq(k, "ysize")) d->ysize = atoi(v);
-        else if (pj_ieq(k, "layer")) d->filter = true;
     }
     pj_ini_free(&c);
     return d->src[0][0] || d->src[1][0] || d->xsize > 0;
@@ -63,7 +55,6 @@ bool pj_anm_parse(Anm *a, u8 *data, size_t size) {
             memcpy(a->sound, data + 0x20, 32);
             a->sound[32] = 0;
         }
-        a->end = (u32)size;
     } else
         return false;
     a->data = data;

@@ -229,7 +229,6 @@ MovieDecoder::~MovieDecoder()
         av_freep(&io->buffer);
         avio_context_free(&io);
     }
-    delete stream;
 }
 
 void MovieDecoder::Start(MovieAudioSink *audioSink)
@@ -356,12 +355,12 @@ void MovieDecoder::Run()
             AVPacket *packet = audioPackets.front();
             audioPackets.pop_front();
             audioPacketBytes -= packet->size;
-            DecodeAudio(packet, lock);
+            DecodeAudio(packet);
             av_packet_free(&packet);
             continue;
         }
         if (demuxEnded && audioPackets.empty() && !audioEnded) {
-            DecodeAudio(nullptr, lock);
+            DecodeAudio(nullptr);
             continue;
         }
         bool wantVideo = !demuxEnded && videoPackets.size() < minVideoPackets;
@@ -569,11 +568,11 @@ void MovieDecoder::DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &l
         videoEnded = true;
 }
 
-void MovieDecoder::DecodeAudio(AVPacket *packet, std::unique_lock<std::mutex> &lock)
+void MovieDecoder::DecodeAudio(AVPacket *packet)
 {
     // Audio decodes in well under a millisecond per packet, so it stays under the lock, which
     // keeps a seek from slipping between decoding and writing.
-    int result = decode(audio, packet, decoded, [&](AVFrame *frame) { WriteAudio(frame, lock); });
+    int result = decode(audio, packet, decoded, [&](AVFrame *frame) { WriteAudio(frame); });
     // A seek in a program stream can start inside an audio frame, which the decoder drops.
     if (result < 0 && result != AVERROR_INVALIDDATA)
         Fail("audio: " + describe(result));
@@ -583,7 +582,7 @@ void MovieDecoder::DecodeAudio(AVPacket *packet, std::unique_lock<std::mutex> &l
     }
 }
 
-void MovieDecoder::WriteAudio(AVFrame *frame, std::unique_lock<std::mutex> &lock)
+void MovieDecoder::WriteAudio(AVFrame *frame)
 {
     int channels = info.audioChannels;
     pcm.resize((size_t)frame->nb_samples * channels);

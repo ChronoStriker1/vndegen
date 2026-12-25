@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "parts.h"
+#include "ui.h"
 
 namespace neko {
 namespace {
@@ -36,13 +37,6 @@ const PanelButton kButtons[] = {
     {"obj\\g003_000.bmp", 3, 2, 1206, 672, 5, 1098}, // back to the cards
 };
 enum { kFull, kAuto, kNextCard, kPrev, kNext, kReturn };
-
-std::vector<std::string> fieldsOf(const std::string &line) {
-    std::vector<std::string> out;
-    std::istringstream in(line);
-    for (std::string w; in >> w;) out.push_back(w);
-    return out;
-}
 
 class CharGalleryPart : public GamePart {
 public:
@@ -139,7 +133,7 @@ private:
         std::istringstream in(std::string(data->begin(), data->end()));
         for (std::string line; std::getline(in, line);) {
             if (auto c = line.find("//"); c != std::string::npos) line.erase(c);
-            auto f = fieldsOf(line);
+            auto f = words(line);
             if (f.empty()) continue;
             if (f[0] == "#p" && f.size() >= 5) cards_.push_back({f[2], f[3], f[4], {}});
             else if (f[0] != "##" && f.size() >= 3 && !cards_.empty()) cards_.back().sprites.push_back(f[2]);

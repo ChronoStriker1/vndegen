@@ -58,7 +58,6 @@ static void begin_group(PJ *p) {
     p->tweenCount = 0;
     p->groupMs = -1;
     p->groupT = 0;
-    p->grouping = true;
 }
 
 static void add_tween(PJ *p, int layer, int kind, int d0, int d1) {
@@ -90,20 +89,16 @@ static void play_bgm(PJ *p, const char *name, bool loop) {
         snprintf(file, sizeof file, "%s.ogg", name);
         body = file;
     }
-    pj_stop(p, CH_BGM, 1, 0);
     if (intro) pj_play_intro(p, CH_BGM, 0, intro, body);
     else pj_play(p, CH_BGM, 0, body, loop);
 }
 
-static void play_se(PJ *p, int slot, const char *name, bool loop) {
+static void play_se(PJ *p, int slot, const char *name) {
     char file[64];
-    static const char *const exts[] = {".ogg", ".wav", ".WAV", "", NULL};
-    for (int i = 0; exts[i]; i++) {
-        snprintf(file, sizeof file, "%s%s", name, exts[i]);
-        if (pj_pac_find(&p->pac, file)) {
-            pj_play(p, CH_SE, slot, file, loop);
-            return;
-        }
+    static const char *const exts[] = {".ogg", ".wav", "", NULL};
+    if (pj_pac_find_ext(&p->pac, name, exts, file, sizeof file)) {
+        pj_play(p, CH_SE, slot, file, false);
+        return;
     }
     pj_log(p, "missing sound %s", name);
 }
@@ -258,7 +253,6 @@ static bool step(PJ *p) {
                 pj_sprite_free(&p->btn[i].spr);
                 p->btn[i].used = false;
             }
-        p->hover = -1;
         p->pressBtn = -1;
         p->dirty = true;
         break;
@@ -376,7 +370,6 @@ static bool step(PJ *p) {
         unfreeze(p);
         message(p, val(p, a[0]), (u32)val(p, a[1]), (u32)val(p, a[2]));
         p->wait = W_TEXT;
-        p->click = false;
         return false;
 
     case 0x040000:
@@ -445,7 +438,6 @@ static bool step(PJ *p) {
     case 0x040201: add_tween(p, val(p, a[1]), TW_MOVE, val(p, a[2]), val(p, a[3])); break;
     case 0x040101:
         unfreeze(p);
-        p->grouping = false;
         p->groupMs = val(p, a[0]);
         p->groupT = 0;
         if (p->groupMs <= 0) {
@@ -460,10 +452,9 @@ static bool step(PJ *p) {
         break;
     case 0x050100:
         pj_stop(p, CH_BGM, 0, val(p, a[0]));
-        pj_stop(p, CH_BGM, 1, val(p, a[0]));
         break;
     case 0x050001:
-        play_se(p, clampi(val(p, a[1]), 0, 7), fname(p, val(p, a[0])), false);
+        play_se(p, clampi(val(p, a[1]), 0, 7), fname(p, val(p, a[0])));
         break;
     case 0x050101:
         for (int i = 0; i < 8; i++) pj_stop(p, CH_SE, i, val(p, a[1]));
@@ -485,11 +476,9 @@ static bool step(PJ *p) {
         m->y = val(p, a[2]);
         m->w = val(p, a[3]);
         m->h = val(p, a[4]);
-        m->cw = val(p, a[5]);
         m->ch = val(p, a[6]);
         m->pitch = val(p, a[7]);
         m->color = (u32)val(p, a[8]);
-        m->font = val(p, a[9]);
         break;
     }
     case 0x031500: {

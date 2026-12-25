@@ -13,7 +13,6 @@
 #include "third_party/dr_mp3.h"
 #pragma GCC diagnostic pop
 
-#define WAV_CHANNELS 8
 #define CHUNK 1024
 
 typedef struct Wav {
@@ -38,7 +37,7 @@ typedef struct S3Audio {
     pthread_mutex_t lock;
     int rate;
     bool paused;
-    Wav wav[WAV_CHANNELS];
+    Wav wav;
     Music music;
     vnmidi_font *font;
     vnmidi_player *midi;
@@ -87,7 +86,7 @@ static void music_close(Music *m) {
 void s3_audio_free(S3 *s) {
     S3Audio *a = s->audio;
     if (!a) return;
-    for (int i = 0; i < WAV_CHANNELS; i++) wav_free(&a->wav[i]);
+    wav_free(&a->wav);
     music_close(&a->music);
     if (a->midi) vnmidi_player_close(a->midi);
     if (a->font) vnmidi_font_free(a->font);
@@ -131,34 +130,31 @@ static bool decode_wav(const u8 *d, size_t n, Wav *w, int outRate) {
     return true;
 }
 
-void s3_wav_play(S3 *s, int channel, const u8 *data, size_t size, int loops) {
+void s3_wav_play(S3 *s, const u8 *data, size_t size, int loops) {
     S3Audio *a = s->audio;
-    if (!a || channel < 0 || channel >= WAV_CHANNELS) return;
     Wav w = {0};
     if (!decode_wav(data, size, &w, a->rate)) { s3_log(s, "unplayable WAV"); return; }
     w.loops = loops;
     w.on = true;
-    if (s->trace) s3_log(s, "WAV ch %d at %llu ms, %zu frames", channel, (unsigned long long)s->clockMs, w.frames);
+    if (s->trace) s3_log(s, "WAV at %llu ms, %zu frames", (unsigned long long)s->clockMs, w.frames);
     pthread_mutex_lock(&a->lock);
-    Wav old = a->wav[channel];
-    a->wav[channel] = w;
+    Wav old = a->wav;
+    a->wav = w;
     pthread_mutex_unlock(&a->lock);
     free(old.pcm);
 }
 
-void s3_wav_stop(S3 *s, int channel) {
+void s3_wav_stop(S3 *s) {
     S3Audio *a = s->audio;
-    if (!a || channel < 0 || channel >= WAV_CHANNELS) return;
     pthread_mutex_lock(&a->lock);
-    a->wav[channel].on = false;
+    a->wav.on = false;
     pthread_mutex_unlock(&a->lock);
 }
 
-bool s3_wav_playing(S3 *s, int channel) {
+bool s3_wav_playing(S3 *s) {
     S3Audio *a = s->audio;
-    if (!a || channel < 0 || channel >= WAV_CHANNELS) return false;
     pthread_mutex_lock(&a->lock);
-    bool on = a->wav[channel].on;
+    bool on = a->wav.on;
     pthread_mutex_unlock(&a->lock);
     return on;
 }
@@ -167,7 +163,6 @@ bool s3_wav_playing(S3 *s, int channel) {
 
 void s3_music_play(S3 *s, int track, int loops) {
     S3Audio *a = s->audio;
-    if (!a) return;
     s3_music_stop(s);
     s->cdTrack = track;
     if (track < 2 || track - 2 >= a->trackCount) { s3_log(s, "CD track %d has no file", track); return; }
@@ -192,7 +187,6 @@ void s3_music_play(S3 *s, int track, int loops) {
 
 void s3_music_stop(S3 *s) {
     S3Audio *a = s->audio;
-    if (!a) return;
     pthread_mutex_lock(&a->lock);
     Music old = a->music;
     memset(&a->music, 0, sizeof a->music);
@@ -202,7 +196,6 @@ void s3_music_stop(S3 *s) {
 
 int s3_music_position(S3 *s) {
     S3Audio *a = s->audio;
-    if (!a) return -1;
     pthread_mutex_lock(&a->lock);
     int ms = a->music.on ? (int)(a->music.played * 1000 / (u64)a->rate) : -1;
     pthread_mutex_unlock(&a->lock);
@@ -229,7 +222,6 @@ static bool music_frame(Music *m, float out[2]) {
 
 void s3_midi_play(S3 *s, int n, int loops) {
     S3Audio *a = s->audio;
-    if (!a) return;
     s3_midi_stop(s);
     S3Blob b;
     if (!s3_archive_get(&s->ma, (u32)n, &b, NULL)) { s3_log(s, "MIDI %d missing", n); return; }
@@ -255,7 +247,6 @@ int s3_midi_playing(S3 *s) {
 
 void s3_midi_stop(S3 *s) {
     S3Audio *a = s->audio;
-    if (!a) return;
     pthread_mutex_lock(&a->lock);
     vnmidi_player *p = a->midi;
     a->midi = NULL;
@@ -268,9 +259,8 @@ void s3_midi_stop(S3 *s) {
 
 static void mix(S3Audio *a, float *out, int frames) {
     memset(out, 0, sizeof(float) * 2 * (size_t)frames);
-    for (int c = 0; c < WAV_CHANNELS; c++) {
-        Wav *w = &a->wav[c];
-        if (!w->on) continue;
+    Wav *w = &a->wav;
+    if (w->on) {
         for (int i = 0; i < frames; i++) {
             size_t k = (size_t)w->pos;
             if (k + 1 >= w->frames) {
@@ -329,7 +319,6 @@ void vns3_audio(VNS3 *s3, float *out, int frames) {
 
 void s3_audio_pause(S3 *s, bool paused) {
     S3Audio *a = s->audio;
-    if (!a) return;
     pthread_mutex_lock(&a->lock);
     a->paused = paused;
     pthread_mutex_unlock(&a->lock);

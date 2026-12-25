@@ -61,24 +61,7 @@ nonisolated enum VirtualKey {
 }
 
 nonisolated extension KeyboardKey {
-    /// The virtual-key code for the key's `code`, such as `KeyA` or `ArrowUp`. Nil for a key the engines don't read.
-    var virtualKey: Int32? {
-        if code.hasPrefix("Key"), code.count == 4, let letter = code.unicodeScalars.last, ("A"..."Z").contains(letter) {
-            return Int32(letter.value)
-        }
-        if code.hasPrefix("Digit"), code.count == 6, let digit = Int32(code.suffix(1)) { return 48 + digit }
-        if code.hasPrefix("F"), let number = Int32(code.dropFirst()), (1...12).contains(number) { return 111 + number }
-        return Self.namedVirtualKeys[code]
-    }
-
-    private static let namedVirtualKeys: [String: Int32] = [
-        "Enter": VirtualKey.return, "Escape": VirtualKey.escape, "Backspace": VirtualKey.backspace, "Tab": VirtualKey.tab,
-        "Space": VirtualKey.space, "Home": VirtualKey.home, "PageUp": VirtualKey.pageUp, "End": VirtualKey.end,
-        "PageDown": VirtualKey.pageDown, "Delete": VirtualKey.delete, "ArrowRight": VirtualKey.right,
-        "ArrowLeft": VirtualKey.left, "ArrowDown": VirtualKey.down, "ArrowUp": VirtualKey.up,
-        "ControlLeft": VirtualKey.control, "ControlRight": VirtualKey.control, "ShiftLeft": VirtualKey.shift,
-        "ShiftRight": VirtualKey.shift, "AltLeft": VirtualKey.alt, "AltRight": VirtualKey.alt,
-    ]
+    var virtualKey: Int32? { (1...255).contains(keyCode) ? Int32(keyCode) : nil }
 }
 
 /// What each of VNDegen's buttons does in these games, as their PC versions bind the keyboard and mouse: Return reads on

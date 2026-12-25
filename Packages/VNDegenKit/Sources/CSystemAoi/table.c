@@ -53,6 +53,11 @@ i32 sa_table_int(const Table *t, int row, int col) {
 
 const char *sa_table_text(const Table *t, int row, int col) {
     if (row < 0 || row >= t->rows || col < 0 || col >= t->cols || !t->isText[col]) return "";
-    const char *s = t->text[row * t->cols + col];
-    return s ? s : "";
+    return t->text[row * t->cols + col];
+}
+
+int sa_row_by_text(const Table *t, int col, const char *s) {
+    for (int r = 0; r < t->rows; r++)
+        if (!strcmp(sa_table_text(t, r, col), s)) return r;
+    return -1;
 }

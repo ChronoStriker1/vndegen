@@ -1,6 +1,6 @@
 // AliceSoft ".fnl" font libraries (header "FNA\0"). A library holds faces, each face holds pixel sizes, and each
 // size holds a glyph table indexed by character. Glyphs are 1-bit bitmaps, zlib-compressed, drawn at large sizes
-// (64 to 272 rows); the runtime box-filters them down (`downscale`) to get anti-aliased coverage. The format is
+// (64 to 272 rows); font.cpp scales the bitmaps and `downscale` serves the s4fnl tool. The format is
 // described in prose in the clean-room notes (docs/system4-cleanroom.md).
 #pragma once
 #include <cstdint>
@@ -12,7 +12,6 @@ namespace s4 {
 
 struct FnlGlyph {
     int w = 0, h = 0;
-    int left = 0;     // from the pen position to the coverage's left edge (always 0: bitmaps start at the pen)
     int top = 0;      // from the baseline up to the coverage's top row (the cell top, so equal to ascent())
     int advance = 0;  // pen advance, rounded to output pixels
     std::vector<uint8_t> coverage;  // w * h, 0..255
@@ -40,7 +39,6 @@ private:
     struct Record { uint16_t advance; uint32_t offset, length; };
     struct Size {
         int size;
-        uint32_t unknown;  // second size field; tracks the descent in some faces, 0 in others
         std::vector<Record> glyphs;
         mutable int ascent = -1;  // measured on first use
     };

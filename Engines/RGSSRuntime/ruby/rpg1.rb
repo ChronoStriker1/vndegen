@@ -1,14 +1,6 @@
 # The RPG module's built-in classes and methods for RPG Maker XP (RGSS1), written from the behavior the help's RPG
 # pages describe: RPG::Cache, RPG::Sprite and RPG::Weather. rpg1_data.rb, loaded first, defines the data classes.
 module RPG
-  class AudioFile
-    def initialize(name = '', volume = 100, pitch = 100)
-      @name = name
-      @volume = volume
-      @pitch = pitch
-    end
-  end
-
   # Loads each kind of graphic once and hands out the same Bitmap after that. An empty name gives a 32x32 bitmap, as
   # XP's "(None)" needs. A disposed bitmap is loaded again.
   module Cache

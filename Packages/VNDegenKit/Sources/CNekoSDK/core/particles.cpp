@@ -14,7 +14,6 @@
 // there, which matches the PC's count of dots in its frames); the PC's own rule isn't known.
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <map>
 

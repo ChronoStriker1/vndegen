@@ -30,13 +30,7 @@ static void enclosing_ifs(YR *y, u16 script, u32 ip, u32 *ifs, u32 *ends, int *n
     if (!s) return;
     for (u32 i = 0; i < s->count && i < ip && *n < max; i++) {
         if (y->cmds[s->ins[i].cmd].id != C_IF) continue;
-        u32 end = i;
-        for (int guard = 0; guard < 100000; guard++) {
-            u32 next = s->ins[end].jump;
-            if (!next || next >= s->count) break;
-            end = next;
-            if (y->cmds[s->ins[end].cmd].id == C_IFEND) break;
-        }
+        u32 end = yr_chain_end(y, s, i);
         if (y->cmds[s->ins[end].cmd].id != C_IFEND || end < ip) continue;
         ifs[*n] = i;
         ends[*n] = end;

@@ -2,22 +2,11 @@
 // lists the help topics and the comparisons against RGSS under Wine that fixed the layout.
 #include "scene.h"
 
-#include <stdlib.h>
-
-static IRect clip_to(IRect r, IRect clip) {
-    int64_t x0 = r.x > clip.x ? r.x : clip.x, y0 = r.y > clip.y ? r.y : clip.y;
-    int64_t rx1 = (int64_t)r.x + r.w, cx1 = (int64_t)clip.x + clip.w, ry1 = (int64_t)r.y + r.h, cy1 = (int64_t)clip.y + clip.h;
-    int64_t x1 = rx1 < cx1 ? rx1 : cx1, y1 = ry1 < cy1 ? ry1 : cy1;
-    if (x1 < x0) x1 = x0;
-    if (y1 < y0) y1 = y0;
-    return (IRect){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
-}
-
 // Draws part of the skin into a screen rectangle, stretched to fill it.
 static void stretch(Image *target, IRect clip, const Image *skin, IRect s, IRect d, const Effects *fx) {
     if (d.w <= 0 || d.h <= 0 || s.w <= 0 || s.h <= 0) return;
     if (d.w == s.w && d.h == s.h) {
-        draw_image_rect(target, clip_to(d, clip), skin, s, d.x, d.y, fx);
+        draw_image_rect(target, irect_intersect(d, clip), skin, s, d.x, d.y, fx);
         return;
     }
     draw_image_scaled(target, clip, skin, s, d, fx);
@@ -26,7 +15,7 @@ static void stretch(Image *target, IRect clip, const Image *skin, IRect s, IRect
 // Draws part of the skin repeated across a screen rectangle, from its top left corner.
 static void tile(Image *target, IRect clip, const Image *skin, IRect s, IRect d, const Effects *fx) {
     if (s.w <= 0 || s.h <= 0) return;
-    IRect area = clip_to(d, clip);
+    IRect area = irect_intersect(d, clip);
     if (area.w <= 0 || area.h <= 0) return;
     for (int y = d.y; y < d.y + d.h; y += s.h) {
         for (int x = d.x; x < d.x + d.w; x += s.w) {
@@ -102,13 +91,11 @@ void window_draw(Window *w, Image *target, IRect clip, int offX, int offY) {
         Effects back = {NULL, xp ? NULL : w->tone, NULL, opacity * w->backOpacity / 255, 0};
         IRect inner = {x + 2, y + 2, w->width - 4, height - 4};
         if (xp) {
-            IRect area = clip_to(inner, clip);
-            if (w->stretch) stretch(target, area, skin, (IRect){0, 0, 128, 128}, inner, &back);
-            else tile(target, area, skin, (IRect){0, 0, 128, 128}, inner, &back);
+            if (w->stretch) stretch(target, clip, skin, (IRect){0, 0, 128, 128}, inner, &back);
+            else tile(target, clip, skin, (IRect){0, 0, 128, 128}, inner, &back);
         } else {
-            IRect area = clip_to(inner, clip);
-            stretch(target, area, skin, (IRect){0, 0, 64, 64}, inner, &back);
-            tile(target, area, skin, (IRect){0, 64, 64, 64}, inner, &back);
+            stretch(target, clip, skin, (IRect){0, 0, 64, 64}, inner, &back);
+            tile(target, clip, skin, (IRect){0, 64, 64, 64}, inner, &back);
         }
         Effects edge = {NULL, NULL, NULL, opacity, 0};
         frame(target, clip, skin, xp ? (IRect){128, 0, 64, 64} : (IRect){64, 0, 64, 64}, box, 16, xp, &edge);
@@ -117,15 +104,13 @@ void window_draw(Window *w, Image *target, IRect clip, int offX, int offY) {
 
     int padding = xp ? 16 : w->padding, paddingBottom = xp ? 16 : w->paddingBottom;
     IRect inner = {x + padding, y + padding, w->width - 2 * padding, height - padding - paddingBottom};
-    IRect innerClip = clip_to(inner, clip);
+    IRect innerClip = irect_intersect(inner, clip);
 
     if (skin && w->cursorRect->w > 0 && w->cursorRect->h > 0) {
         Effects fx = {NULL, NULL, NULL, cursor_opacity(w) * w->contentsOpacity / 255, 0};
         IRect d = {inner.x + w->cursorRect->x - (xp ? 0 : w->ox), inner.y + w->cursorRect->y - (xp ? 0 : w->oy),
                    w->cursorRect->w, w->cursorRect->h};
-        // XP draws the cursor inside the frame; VX and VX Ace clip it to the contents area.
-        IRect cursorClip = xp ? clip_to((IRect){x + 16, y + 16, w->width - 32, height - 32}, clip) : innerClip;
-        cursor(target, cursorClip, skin, xp ? (IRect){128, 64, 32, 32} : (IRect){64, 64, 32, 32}, d, xp ? 2 : 8, &fx);
+        cursor(target, innerClip, skin, xp ? (IRect){128, 64, 32, 32} : (IRect){64, 64, 32, 32}, d, xp ? 2 : 8, &fx);
     }
 
     if (w->contents && !w->contents->disposed) {
@@ -135,8 +120,7 @@ void window_draw(Window *w, Image *target, IRect clip, int offX, int offY) {
     }
 
     if (!skin) return;
-    Effects deco = {NULL, NULL, NULL, opacity > 0 ? 255 : 0, 0};
-    if (opacity <= 0) deco.opacity = 255;
+    Effects deco = {NULL, NULL, NULL, 255, 0};
     // Scroll arrows where the contents run past the visible area.
     if (w->contents && !w->contents->disposed && (xp || w->arrowsVisible)) {
         int cw = w->contents->image.w, ch = w->contents->image.h;

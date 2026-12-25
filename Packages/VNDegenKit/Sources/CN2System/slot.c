@@ -4,10 +4,7 @@
 #include <string.h>
 #include <strings.h>
 
-#define NPS_TAG 0xf1f2b5c5u
 #define REC_ROOM 0x200
-
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 typedef struct Proc {
     int first, last;
@@ -17,20 +14,12 @@ typedef struct Proc {
     int recCount;
 } Proc;
 
-static int stmt_at_ip(const Chunk *c, int ip) {
-    int best = -1;
-    for (int i = 0; i < c->stmtCount; i++) {
-        const Stmt *s = &c->stmts[i];
-        if (s->ip <= ip && ip < s->ipEnd && (best < 0 || s->ip >= c->stmts[best].ip)) best = i;
-    }
-    return best;
-}
-
 static int enclosing(const Chunk *c, int ip, int kind) {
     int best = -1;
     for (int i = 0; i < c->stmtCount; i++) {
         const Stmt *s = &c->stmts[i];
-        if (s->kind == kind && s->ip <= ip && ip < s->ipEnd && (best < 0 || s->ip >= c->stmts[best].ip)) best = i;
+        if ((kind < 0 || s->kind == kind) && s->ip <= ip && ip < s->ipEnd && (best < 0 || s->ip >= c->stmts[best].ip))
+            best = i;
     }
     return best;
 }
@@ -119,11 +108,11 @@ static char *pc_file_name(const Script *s) {
     return name;
 }
 
-static Obj *text_shown(N2 *n, Obj *o, const char *name) {
+static Obj *text_shown(Obj *o, const char *name) {
     for (int i = 0; i < o->childCount; i++) {
         Obj *c = o->children[i];
         if (c->kind == OBJ_TEXT && c->text && !c->erased && n2_streq_ci(c->name, name)) return c;
-        Obj *found = text_shown(n, c, name);
+        Obj *found = text_shown(c, name);
         if (found) return found;
     }
     return NULL;
@@ -141,7 +130,7 @@ Buf slot_script_write(N2 *n, int *procCount, bool *dropLastLog) {
     *dropLastLog = false;
     if (!t || t->fp == 0) return b;
     int top = t->fp - 1, runSrc = -1;
-    Obj *shown = n->activeBlock && n->activeBlockScript ? text_shown(n, &n->root, n->activeBlock->name) : NULL;
+    Obj *shown = n->activeBlock && n->activeBlockScript ? text_shown(&n->root, n->activeBlock->name) : NULL;
     if (shown) {
         for (int f = t->fp - 1; f >= 0; f--) {
             Chunk *c = t->frames[f].chunk;
@@ -235,7 +224,7 @@ Buf slot_script_write(N2 *n, int *procCount, bool *dropLastLog) {
                 state = f == top ? 1 : 2;
                 f2 = sr->kind == SCAN_FUNCTION ? 0 : 1;
                 int ip = fr->pc > 0 ? fr->pc - 1 : 0;
-                int si = stmt_at_ip(c, ip);
+                int si = enclosing(c, ip, -1);
                 if (f == top && runSrc >= 0) {
                     si = stmt_starting(c, runSrc);
                     pos = (u32)(runSrc - c->body);
@@ -304,9 +293,8 @@ typedef struct SavedRec {
 } SavedRec;
 
 typedef struct SavedProc {
-    u32 id, serial, running, cur, child, parent;
+    u32 id, cur, child, parent;
     Proc p;
-    u8 **texts;
     SavedRec *recs;
 } SavedProc;
 
@@ -382,8 +370,6 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
             break;
         }
         P->id = rd32(d + o);
-        P->serial = rd32(d + o + 4);
-        P->running = rd32(d + o + 12);
         P->cur = rd32(d + o + 16);
         P->child = rd32(d + o + 20);
         P->parent = rd32(d + o + 24);
@@ -501,7 +487,7 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
     }
     if (ok && nw > 0) {
         Thread *t = n->main;
-        thread_kill(n, t);
+        thread_kill(t);
         for (int k = 0; k < nw; k++) {
             Chunk *c = want[k].chunk;
             Value *args = n2_alloc(sizeof(Value) * (size_t)(c->paramCount ? c->paramCount : 1));
@@ -519,7 +505,6 @@ bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText) {
             n2_log(n, "load: %s %s resumes at line %d", c->script->path, c->name, line);
         }
         t->wait = WAIT_NONE;
-        n->mainScript = want[nw - 1].chunk->script;
     }
     for (u32 i = 0; i < np; i++) {
         free(sp[i].p.files);

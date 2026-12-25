@@ -65,7 +65,6 @@ private:
     void seekFile(long pos);
     bool fill(size_t need);
     bool nextPacket(Packet &p);
-    bool probe();
     void scanDuration(long fileSize);
     void pump(plm_buffer_t *wanted);
     void endStreams();

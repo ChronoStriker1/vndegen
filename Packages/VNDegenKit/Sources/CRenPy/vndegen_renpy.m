@@ -133,19 +133,4 @@ EXPORTED void vndegen_renpy_picture(int width, int height) {
     if (picture_handler && width > 0 && height > 0) picture_handler(width, height);
 }
 
-#else
-
-int vndegen_renpy_run(const char *home, const char *code) { return -1; }
-void vndegen_renpy_request(int request) {}
-void vndegen_renpy_set_paused(int paused) {}
-void vndegen_renpy_set_window_handler(void (*handler)(void *window)) {}
-void vndegen_renpy_app_state(int state) {}
-int vndegen_renpy_take_requests(void) { return 0; }
-int vndegen_renpy_is_paused(void) { return 0; }
-void vndegen_renpy_wait_while_paused(void) {}
-void vndegen_renpy_pump(void) {}
-void vndegen_renpy_window_ready(void) {}
-void vndegen_renpy_set_picture_handler(void (*handler)(int width, int height)) {}
-void vndegen_renpy_picture(int width, int height) {}
-
 #endif

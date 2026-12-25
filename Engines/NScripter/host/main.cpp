@@ -60,8 +60,7 @@ static int glyph(void *, uint32_t cp, int cellW, int cellH, int bold, uint8_t *c
     if (bold) FT_Outline_Embolden(&face->glyph->outline, 1 << 5);
     if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL)) return 0;
     FT_GlyphSlot g = face->glyph;
-    int natural = half ? cellW : cellW;
-    int ox = (natural - int(g->advance.x >> 6)) / 2 + g->bitmap_left;
+    int ox = (cellW - int(g->advance.x >> 6)) / 2 + g->bitmap_left;
     int baseline = cellH * 86 / 100;
     int oy = baseline - g->bitmap_top;
     for (unsigned y = 0; y < g->bitmap.rows; y++)

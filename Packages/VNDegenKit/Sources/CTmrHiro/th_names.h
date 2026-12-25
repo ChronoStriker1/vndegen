@@ -29,7 +29,6 @@
 #define gfx_transition_done th_gfx_transition_done
 #define grd_decode th_grd_decode
 #define image_cache_trim th_image_cache_trim
-#define image_copy th_image_copy
 #define image_free th_image_free
 #define image_get th_image_get
 #define image_load th_image_load
@@ -79,6 +78,7 @@
 #define text_count th_text_count
 #define text_draw th_text_draw
 #define text_init th_text_init
+#define text_speed_ms th_text_speed_ms
 #define text_width th_text_width
 #define ui_bar_draw th_ui_bar_draw
 #define ui_bar_update th_ui_bar_update

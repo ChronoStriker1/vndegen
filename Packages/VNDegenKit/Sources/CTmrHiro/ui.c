@@ -32,7 +32,6 @@ struct UI {
     BarItem mapBars[BAR_COUNT];
     int barShown;
     int barHover;
-    int pressed;
     int under;
     int msg;
     int msgHover;
@@ -51,8 +50,6 @@ struct UI {
     char slotText[10][3][96];
     int newestSlot;
 };
-
-static bool inside(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
 
 static const char *map_menu(TH *t) { return ini_section(&t->sys, "MAPMENU03") ? "MAPMENU03" : "MAPMENU"; }
 
@@ -177,7 +174,6 @@ static void open_msg(TH *t, int msg, int slot) {
 }
 
 static void go_title(TH *t) {
-    snd_stop(t, CH_BGM, 0);
     for (int c = 0; c < CH_COUNT; c++) snd_stop(t, c, 0);
     t->uiMode = UI_NONE;
     t->wait = W_NONE;
@@ -223,7 +219,6 @@ static void end_replay(TH *t) {
 }
 
 static void bar_action(TH *t, int item) {
-    UI *u = ui_get(t);
     switch (item) {
     case BAR_CLOSE: t->winHidden = true; break;
     case BAR_AUTO: t->autoMode = !t->autoMode; t->skipMode = false; t->autoAt = 0; break;
@@ -244,7 +239,6 @@ static void bar_action(TH *t, int item) {
     case BAR_SCENE_BACK: end_replay(t); break;
     default: break;
     }
-    (void)u;
 }
 
 static bool bars_allowed(TH *t) {
@@ -406,7 +400,7 @@ static void slot_geom(TH *t, const char *sec, int i, int *x, int *y, int *w, int
     *h = v[5];
 }
 
-static void refresh_slots(TH *t, const char *sec) {
+static void refresh_slots(TH *t) {
     UI *u = ui_get(t);
     if (u->thumbPage == u->page) return;
     for (int i = 0; i < 10; i++) {
@@ -460,7 +454,20 @@ static void refresh_slots(TH *t, const char *sec) {
         }
         free(path);
     }
-    (void)sec;
+}
+
+static void saveload_pos(TH *t, const char *sec, int pp[17], int ap[6], int dp[6], int rp[6]) {
+    char key[32];
+    snprintf(key, sizeof key, "%s_PAGE_POS", sec);
+    ini_ints(&t->sys, sec, key, pp, 17);
+    snprintf(key, sizeof key, "%s_AUTO_POS", sec);
+    ini_ints(&t->sys, sec, key, ap, 6);
+    if (dp) {
+        snprintf(key, sizeof key, "%s_DEL_POS", sec);
+        ini_ints(&t->sys, sec, key, dp, 6);
+    }
+    snprintf(key, sizeof key, "%s_RETURN_POS", sec);
+    ini_ints(&t->sys, sec, key, rp, 6);
 }
 
 static void draw_saveload(TH *t, bool save) {
@@ -470,7 +477,7 @@ static void draw_saveload(TH *t, bool save) {
     Image *sheet = image_get(t, save ? "sys_save_button" : "sys_load_button");
     if (base) blit(t->screen, t->W, t->H, base, 0, 0, 255);
     if (!sheet) return;
-    refresh_slots(t, sec);
+    refresh_slots(t);
     char key[32];
     int v[17] = {0};
     snprintf(key, sizeof key, "%s_BASE_POS", sec);
@@ -493,20 +500,13 @@ static void draw_saveload(TH *t, bool save) {
         int size = tp[2] > 0 ? tp[2] / 2 + 2 : 12;
         char label[32];
         snprintf(label, sizeof label, "No.%03d", save_number(u, i));
-        text_draw(t, t->screen, t->W, t->H, label, x + tp[0], y + tp[1] + 4, size, 0xffe0e0e0u, false, -1);
-        text_draw(t, t->screen, t->W, t->H, u->slotText[i][0][0] ? u->slotText[i][0] : "----/--/-- --:--", x + tp[0] + 10,
-                  y + tp[1] + 24, size, 0xffe0e0e0u, false, -1);
-        if (u->slotText[i][1][0]) text_draw(t, t->screen, t->W, t->H, u->slotText[i][1], x + tp[0] + 10, y + tp[1] + 44, size, 0xffe0e0e0u, false, -1);
+        text_draw(t->screen, t->W, t->H, label, x + tp[0], y + tp[1] + 4, size, 0xffe0e0e0u, false);
+        text_draw(t->screen, t->W, t->H, u->slotText[i][0][0] ? u->slotText[i][0] : "----/--/-- --:--", x + tp[0] + 10,
+                  y + tp[1] + 24, size, 0xffe0e0e0u, false);
+        if (u->slotText[i][1][0]) text_draw(t->screen, t->W, t->H, u->slotText[i][1], x + tp[0] + 10, y + tp[1] + 44, size, 0xffe0e0e0u, false);
     }
     int pp[17] = {0}, ap[6] = {0}, dp[6] = {0}, rp[6] = {0};
-    snprintf(key, sizeof key, "%s_PAGE_POS", sec);
-    ini_ints(&t->sys, sec, key, pp, 17);
-    snprintf(key, sizeof key, "%s_AUTO_POS", sec);
-    ini_ints(&t->sys, sec, key, ap, 6);
-    snprintf(key, sizeof key, "%s_DEL_POS", sec);
-    ini_ints(&t->sys, sec, key, dp, 6);
-    snprintf(key, sizeof key, "%s_RETURN_POS", sec);
-    ini_ints(&t->sys, sec, key, rp, 6);
+    saveload_pos(t, sec, pp, ap, dp, rp);
     for (int p = 0; p < pp[6]; p++) {
         int row = u->page == p ? 1 : u->hover == 20 + p ? 1 : 0;
         blit_part(t->screen, t->W, t->H, sheet, pp[2] + p * (pp[11] ? pp[11] : pp[9]), pp[3] + row * pp[5], pp[4], pp[5], pp[0] + p * pp[9], pp[1], 255);
@@ -519,14 +519,8 @@ static void draw_saveload(TH *t, bool save) {
 static void update_saveload(TH *t, bool save) {
     UI *u = ui_get(t);
     const char *sec = save ? "SAVE" : "LOAD";
-    char key[32];
     int pp[17] = {0}, ap[6] = {0}, rp[6] = {0};
-    snprintf(key, sizeof key, "%s_PAGE_POS", sec);
-    ini_ints(&t->sys, sec, key, pp, 17);
-    snprintf(key, sizeof key, "%s_AUTO_POS", sec);
-    ini_ints(&t->sys, sec, key, ap, 6);
-    snprintf(key, sizeof key, "%s_RETURN_POS", sec);
-    ini_ints(&t->sys, sec, key, rp, 6);
+    saveload_pos(t, sec, pp, ap, NULL, rp);
     int hover = -1;
     for (int i = 0; i < 10; i++) {
         int x, y, w, h;
@@ -642,7 +636,7 @@ static void draw_backlog(TH *t) {
     for (int k = 0; k < max && u->backTop + k < t->backlogCount; k++) {
         BacklogEntry *e = &t->backlog[u->backTop + k];
         int ey = y + k * next + (nameDy < 0 ? -nameDy : 0);
-        if (e->name) text_draw(t, t->screen, t->W, t->H, e->name, x, ey + nameDy, size, 0xffffffffu, true, -1);
+        if (e->name) text_draw(t->screen, t->W, t->H, e->name, x, ey + nameDy, size, 0xffffffffu, true);
         int front = ini_int(&t->sys, "MESSAGEWINDOW", "TEXT_FRONT_H", 0), brackets = ini_int(&t->sys, "MESSAGEWINDOW", "TEXT_BRACKETS_H", 1);
         int right = t->W - 40;
         int x0 = e->name ? x : x + front * size, xc = e->name ? x + brackets * size : x0;
@@ -658,12 +652,12 @@ static void draw_backlog(TH *t) {
             int len = th_sjis_decode(p, &cp);
             char ch[3] = {0};
             memcpy(ch, p, (size_t)len);
-            int w = text_width(t, ch, size);
+            int w = text_width(ch, size);
             if (lx + w > right) {
                 lx = xc;
                 ly += line;
             }
-            lx = text_draw(t, t->screen, t->W, t->H, ch, lx, ly, size, 0xffffffffu, true, -1);
+            lx = text_draw(t->screen, t->W, t->H, ch, lx, ly, size, 0xffffffffu, true);
             p += len;
         }
         if (e->voice[0] && sheet && vb[4])
@@ -770,7 +764,7 @@ static void draw_system(TH *t) {
         if (!src) continue;
         if (p->type == SW_SLIDE) {
             for (int i = 0; i < p->count; i++) {
-                int x = p->x + p->ex[0] * 0 + i * p->dx, y = p->y + i * p->dy;
+                int x = p->x + i * p->dx, y = p->y + i * p->dy;
                 int range = p->ex[2] ? p->ex[2] : 336;
                 int val = (u->values[pi] >> (i * 8)) & 0xff;
                 int kx = x + range * val / 255;
@@ -942,7 +936,6 @@ void ui_update(TH *t) {
     case UI_CONFIRM: update_msg(t); break;
     case UI_BACKLOG: update_backlog(t); break;
     case UI_SYSTEM: update_system(t); break;
-    default: if (t->rclick) ui_close(t); break;
     }
 }
 

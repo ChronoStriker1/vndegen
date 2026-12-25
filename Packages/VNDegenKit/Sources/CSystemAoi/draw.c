@@ -20,17 +20,7 @@ static bool clip_span(int pos, int len, int limit, int *from, int *to) {
 }
 
 void sa_blit(u32 *dst, const Image *im, int x, int y) {
-    int i0, i1, j0, j1;
-    if (!im || !clip_span(x, im->w, SA_W, &i0, &i1) || !clip_span(y, im->h, SA_H, &j0, &j1)) return;
-    for (int j = j0; j < j1; j++) {
-        const u32 *src = im->px + (size_t)j * im->w;
-        u32 *d = dst + (size_t)(y + j) * SA_W;
-        for (int i = i0; i < i1; i++) {
-            u32 p = src[i], a = p >> 24;
-            if (!a) continue;
-            d[x + i] = a == 255 ? p : mix(p, d[x + i], a);
-        }
-    }
+    if (im) sa_blit_rect(dst, im, 0, 0, im->w, im->h, x, y);
 }
 
 void sa_blit_alpha(u32 *dst, const Image *im, int x, int y, u32 alpha) {

@@ -290,7 +290,7 @@ struct SaveFile {
 
 // Throws FormatError (reader.h) on malformed input.
 SaveFile parseSave(std::span<const uint8_t> fileBytes);
-// Writes the file: fixes the checksum in header[2], then encrypts with the header's seeds.
+// Writes the file: fills in the container's checksum bytes, then packs or encrypts the body.
 std::vector<uint8_t> serializeSave(const SaveFile &save);
 
 std::optional<std::string> pictureTextBytes(const std::string &utf8, Encoding enc);

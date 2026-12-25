@@ -19,9 +19,7 @@
 
 #include <chrono>
 #include <cstdio>
-#include <climits>
 #include <cstdlib>
-#include <cstring>
 #include <map>
 #include <set>
 #include <string>
@@ -120,7 +118,9 @@ int main(int argc, char **argv) {
         int mouseX = 0, mouseY = 0;
         bool wasTyping = false, wasChoosing = false;
         double drawSeconds = 0, updateSeconds = 0;
-        for (int f = 1; f <= frames; f++) {
+        int ran = 0;
+        for (int f = 1; f <= frames && !game.quitRequested(); f++) {
+            ran = f;
             Input in;
             // A scripted click holds the button for this frame only.
             for (auto [it, end] = mouse.equal_range(f); it != end; ++it) {
@@ -210,6 +210,11 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        std::printf("after %d frames: map %d, %zu pictures, message %s\n", ran, game.mapId(), game.pictures().size(),
+                    game.message().active ? game.message().text.c_str() : "(none)");
+        if (Audio *a = game.audio())
+            std::printf("bgm %s at %d ms, bgs %s\n", a->musicPath(SoundKind::BGM).c_str(),
+                        a->musicPositionMs(SoundKind::BGM), a->musicPath(SoundKind::BGS).c_str());
     }
     for (auto [code, n] : game.unsupported()) std::printf("unsupported command %d x%d\n", code, n);
     return 0;

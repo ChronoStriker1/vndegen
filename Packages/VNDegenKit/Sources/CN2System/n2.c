@@ -3,7 +3,6 @@
 #include "n2.h"
 
 #include <ctype.h>
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -128,6 +127,16 @@ Value *var_get(N2 *n, const char *name) {
     return v ? &v->v : NULL;
 }
 
+bool var_flag(N2 *n, const char *name) {
+    Value *v = var_get(n, name);
+    return v && v_truthy(v);
+}
+
+double var_num(N2 *n, const char *name, double def) {
+    Value *v = var_get(n, name);
+    return v ? v_tonum(v) : def;
+}
+
 void var_set(N2 *n, const char *name, const Value *val) {
     Var *v = map_get(&n->vars, name);
     if (!v) {
@@ -200,7 +209,7 @@ Chunk *n2_find_function(N2 *n, const char *name) {
 
 // ---- opening ----
 
-static void mkdirs(const char *path) {
+void n2_mkdirs(const char *path) {
     char *p = n2_strdup(path);
     for (char *q = p + 1; *q; q++) {
         if (*q == '/') {
@@ -250,7 +259,6 @@ VNN2 *vnn2_open(const VNN2Config *config, char *err, size_t errSize) {
         errSize = sizeof tmp;
     }
     N2 *n = n2_alloc(sizeof *n);
-    n->cfg = *config;
     if (config->logPath) n->log = fopen(config->logPath, "a");
     if (!fs_init(&n->fs, config->gameDir, err, errSize)) {
         vnn2_close(n);
@@ -264,7 +272,7 @@ VNN2 *vnn2_open(const VNN2Config *config, char *err, size_t errSize) {
     const char *title = n2_ini(n, "ウィンドウ", "title");
     n->title = n2_strdup(title ? title : "N2System");
     n->saveDir = n2_strdup(config->saveDir ? config->saveDir : ".");
-    mkdirs(n->saveDir);
+    n2_mkdirs(n->saveDir);
     n->startTime = config->startTime ? config->startTime : (long long)time(NULL);
     n->rngState = (int)(n->startTime & 0x7fffffff) | 1;
     n->screen = n2_alloc(sizeof(u32) * N2_W * N2_H);
@@ -286,7 +294,6 @@ VNN2 *vnn2_open(const VNN2Config *config, char *err, size_t errSize) {
     n->fontSize = size ? atoi(size) : 18;
     n->fontColor = 0xffffff;
     n->fontOutline = 0x000000;
-    n->fontWeight = 500;
     n->font = config->fontPath ? font_open(config->fontPath, config->fontIndex) : font_open_named(n->fontFace);
     if (!n->font) {
         snprintf(err, errSize, "no font for %s", n->fontFace);
@@ -296,7 +303,6 @@ VNN2 *vnn2_open(const VNN2Config *config, char *err, size_t errSize) {
 
     load_globals(n);
     set_defaults(n);
-    set_str(n, "#SYSTEM_save_path", n->saveDir);
 
     const char *start = n2_ini(n, "スクリプト", "start");
     Script *s = n2_load_script(n, start ? start : "nss/boot.nss");
@@ -306,8 +312,7 @@ VNN2 *vnn2_open(const VNN2Config *config, char *err, size_t errSize) {
         vnn2_close(n);
         return NULL;
     }
-    n->main = thread_new(n, "main");
-    n->main->isMain = true;
+    n->main = thread_new(n);
     thread_call(n, n->main, mainChunk, NULL, 0);
     n->dirty = true;
     n2_log(n, "opened %s, save folder %s", n->title, n->saveDir);
@@ -426,18 +431,13 @@ bool n2_skip_active(N2 *n) {
     return n->keyDown[0x11] && !(lock && v_truthy(lock));
 }
 
-static bool flag(N2 *n, const char *name) {
-    Value *v = var_get(n, name);
-    return v && v_truthy(v);
-}
-
 static void start_system_script(N2 *n, const char *path) {
     if (n->system && n->system->wait != WAIT_DONE) return;
     Script *s = n2_load_script(n, path);
     Chunk *c = s ? script_find(s, CHUNK_CHAPTER, "main") : NULL;
     if (!c) return;
-    if (!n->system) n->system = thread_new(n, "system");
-    thread_kill(n, n->system);
+    if (!n->system) n->system = thread_new(n);
+    thread_kill(n->system);
     n->system->ctx = &n->sysRoot;
     thread_call(n, n->system, c, NULL, 0);
     n2_log(n, "system script %s", path);
@@ -471,7 +471,7 @@ static bool main_waits_for_player(N2 *n) {
 static void handle_system_keys(N2 *n) {
     if (n->system && n->system->wait != WAIT_DONE) return;
     if (!main_waits_for_player(n)) return;
-    bool menuLocked = flag(n, "$SYSTEM_menu_lock");
+    bool menuLocked = var_flag(n, "$SYSTEM_menu_lock");
     if (n->mousePressed[VNN2_MOUSE_RIGHT] && !menuLocked) {
         const char *menu = n2_ini(n, "スクリプト", "menu");
         if (menu) {
@@ -480,7 +480,7 @@ static void handle_system_keys(N2 *n) {
             return;
         }
     }
-    if (n->wheel > 0 && !flag(n, "$SYSTEM_backlog_lock") && !menuLocked) {
+    if (n->wheel > 0 && !var_flag(n, "$SYSTEM_backlog_lock") && !menuLocked) {
         const char *bl = n2_ini(n, "バックログ", "script");
         if (bl) {
             start_system_script(n, bl);
@@ -496,8 +496,8 @@ static void handle_system_keys(N2 *n) {
             return;
         }
     }
-    if (n->keyPressed[0x20] && !flag(n, "$SYSTEM_text_erase_lock")) {
-        set_num(n, "$SYSTEM_text_erase", flag(n, "$SYSTEM_text_erase") ? 0 : 1);
+    if (n->keyPressed[0x20] && !var_flag(n, "$SYSTEM_text_erase_lock")) {
+        set_num(n, "$SYSTEM_text_erase", var_flag(n, "$SYSTEM_text_erase") ? 0 : 1);
         n->keyPressed[0x20] = false;
         n->dirty = true;
     }
@@ -600,8 +600,8 @@ void n2_reset(N2 *n, bool restartMain) {
         }
     }
     movie_stop(n);
-    thread_kill(n, n->main);
-    if (n->system) thread_kill(n, n->system);
+    thread_kill(n->main);
+    if (n->system) thread_kill(n->system);
     voice_stop(n);
     map_free(&n->images, (void (*)(void *))img_unref);
     map_free(&n->pressedButtons, NULL);
@@ -628,17 +628,16 @@ bool vnn2_frame(VNN2 *n, uint32_t elapsedMs) {
 
     // A click, Enter, or the wheel turning down advances text. Down arrow too, as on the PC.
     bool advance = n->mousePressed[VNN2_MOUSE_LEFT] || n->keyPressed[0x0d] || n->keyPressed[0x28] || n->wheel < 0;
-    n->anyPress = advance;
-    if (advance && flag(n, "$SYSTEM_text_erase")) {
+    if (advance && var_flag(n, "$SYSTEM_text_erase")) {
         // The first click after hiding the text box shows it again.
         set_num(n, "$SYSTEM_text_erase", 0);
-        advance = n->anyPress = false;
+        advance = false;
         n->dirty = true;
     }
 
     if (movie_active(n)) {
         movie_update(n, elapsedMs, advance || n->keyPressed[0x1b] || n->mousePressed[VNN2_MOUSE_RIGHT]);
-        advance = n->anyPress = false;
+        advance = false;
     }
     update_objs(n, &n->root);
     update_objs(n, &n->sysRoot);

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -20,6 +21,7 @@ class VNGDFrames {
 	Clock::time_point window_start;
 	int window_frames = 0;
 	double window_worst = 0;
+	uint64_t next_frame = 0;
 	std::vector<double> intervals;
 
 	void write_summary(const char *p_label) {
@@ -50,7 +52,20 @@ public:
 		seconds = 0;
 		window_frames = 0;
 		window_worst = 0;
+		next_frame = 0;
 		last = window_start = Clock::now();
+	}
+
+	bool due(int p_max_fps, uint64_t p_now) {
+		if (p_max_fps <= 0) {
+			return true;
+		}
+		const uint64_t period = 1000000 / p_max_fps;
+		if (p_now + period / 4 < next_frame) {
+			return false;
+		}
+		next_frame = std::max(next_frame + period, p_now);
+		return true;
 	}
 
 	// After each frame the engine ran. Time spent paused goes uncounted, through `skip`.

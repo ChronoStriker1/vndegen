@@ -61,7 +61,6 @@ typedef struct S3Dat {
     u8 *vol[4];
     size_t volSize[4];
     const u8 *map;             // file 1 of the first volume: (volume, index) per link number
-    u8 *mapData;
     u32 count;
 } S3Dat;
 bool s3_dat_open(S3Dat *a, const char *dir, const char *const *names, int count);
@@ -76,7 +75,6 @@ typedef struct S3Ain {
     char **varNames;
     u32 msgCount;
     const char **msgs;          // CP932, NUL-terminated, point into data
-    u32 funcCount;
 } S3Ain;
 bool s3_ain_open(S3Ain *ain, const char *path);
 void s3_ain_close(S3Ain *ain);
@@ -93,7 +91,6 @@ typedef struct S3Image {
     int palBank;              // VSP: the 16-entry bank the palette belongs to
     bool vsp;
     bool hasPal;
-    int transparent;          // colour key from the file, or -1
 } S3Image;
 bool s3_cg_decode(const u8 *data, size_t size, S3Image *img);
 void s3_image_free(S3Image *img);
@@ -114,10 +111,10 @@ typedef struct S3LV { u16 var; int offset; bool element; } S3LV;
 // ---- the runtime ----
 typedef enum {
     S3_WAIT_NONE, S3_WAIT_KEY, S3_WAIT_MENU, S3_WAIT_TIME, S3_WAIT_FADE, S3_WAIT_INPUT_POLL,
-    S3_WAIT_EFFECT, S3_WAIT_NUMBER, S3_WAIT_QUIT,
+    S3_WAIT_EFFECT, S3_WAIT_NUMBER,
 } S3WaitKind;
 
-typedef enum { S3_FRAME_LABEL, S3_FRAME_PAGE, S3_FRAME_PUSH, S3_FRAME_TEXT } S3FrameKind;
+typedef enum { S3_FRAME_LABEL, S3_FRAME_PAGE, S3_FRAME_PUSH } S3FrameKind;
 typedef struct S3Frame {
     u8 kind;
     u16 page;                 // return page (LABEL/PAGE)
@@ -168,25 +165,24 @@ struct S3 {
     int sp;
     u16 retValue;
     char *str[S3_MAX_STRINGS];
-    int strLen;                // maximum string length (MZ)
-    int strCount;
+    int strLen;                // maximum string length
+    int strCount;              // string count (MZ)
     // data tables (# and F commands)
     u16 dataPage; u32 dataPtr;
 
     // text and windows
     int zh;                    // 0 full width, 1 half width, 2 no conversion
-    int fontSize, menuFontSize, lineSpace, fontWeight, decoration, decorationColor;
-    int msgColor, menuColor, menuFrame, menuBg, msgFrame, msgBg, hitColor, menuCursor, menuSelColor;
+    int fontSize, menuFontSize, lineSpace;
+    int msgColor, menuColor, menuFrame, menuBg, msgFrame, msgBg, menuCursor;
     int msgBgAlpha, menuBgAlpha, menuDefault;
     int palBank;
     S3Win msgWin[128], selWin[128];  // the PC save keeps 128 of each
-    struct S3Under { u8 *px; int x, y, w, h, depth; } msgUnder[101]; // what B4 covered with a message window whose
+    struct S3Under { u8 *px; int x, y, w, h, depth; } msgUnder[101], menuUnder; // what B4 covered with a message window whose
                             // B3 asked to keep it, and where, for B4 ... ,1
     int curMsg, curSel;
-    int msgFrameOn, selFrameOn;
+    int selFrameOn;
     int tx, ty;                // next text position
     bool msgClearOnSelect;
-    int keyMode[8];
     bool msgSkip;              // passing message waits until a choice
     S3LV numberLv; int numberValue, numberMin, numberMax; // the number box NI is waiting at
     char numberTitle[512];     // NT, in UTF-8; it stays until set again
@@ -194,7 +190,6 @@ struct S3 {
     int menuCount;
     int menuBuild;             // index of the menu item being built, or -1
     int menuCursorPos;
-    u8 *menuSave; int menuSaveX, menuSaveY, menuSaveW, menuSaveH;
     int textStack[16][3]; int textSp; // TPC/TPP/TPS
 
     // graphics
@@ -213,7 +208,7 @@ struct S3 {
     int fadeLevel;             // 0..255 black (or white) amount on presentation
     bool fadeWhite;
     S3Win clr[101]; int clrColor[101];
-    int lastCg, noPalCg;
+    int noPalCg;
     S3Bind cgCountVar;          // ZG: on, pointer = the array variable
 
     // input
@@ -270,7 +265,7 @@ void s3_var_set(S3 *s, u16 v, u16 value);
 // gfx.c
 void s3_gfx_init(S3 *s, int w, int h, int depth);
 void s3_gfx_present(S3 *s);
-u32 s3_rgb(S3 *s, int color);                   // palette index or 24-bit value to 0xRRGGBB
+u32 s3_rgb(S3 *s, int color);                   // palette index to 0xRRGGBB
 void s3_fill(S3 *s, int x, int y, int w, int h, int color);
 void s3_paint(S3 *s, int x, int y, int color);
 void s3_copy(S3 *s, int sx, int sy, int w, int h, int dx, int dy);
@@ -303,16 +298,15 @@ void s3_msg_clear(S3 *s);
 // CP932 text as the window shows it (hiragana for half-width kana, full-width ASCII under ZH 0), in UTF-8.
 char *s3_display_utf8(S3 *s, const char *sjis);
 void s3_menu_item_center(S3 *s, int i, int *x, int *y);
-void s3_msg_select_window(S3 *s, int n, int frame, int noClear, int restore);
+void s3_msg_select_window(S3 *s, int n, int noClear, int restore);
 void s3_menu_open(S3 *s);
 bool s3_menu_update(S3 *s);   // true when a choice was made or cancelled
-void s3_menu_close(S3 *s, int choice);
+void s3_menu_close(S3 *s);
 
 // save.c: save files in the PC engine's format
 bool s3_save_write(S3 *s, int slot);
 bool s3_save_load(S3 *s, int slot);
 bool s3_save_copy(S3 *s, int to, int from);
-struct S3LV;
 bool s3_save_write_part(S3 *s, int slot, const struct S3LV *from, int count);
 bool s3_save_load_part(S3 *s, int slot, const struct S3LV *to, int count);
 bool s3_save_time(S3 *s, int slot, u16 out[7]);
@@ -320,9 +314,9 @@ bool s3_save_time(S3 *s, int slot, u16 out[7]);
 // snd.c
 void s3_audio_init(S3 *s);
 void s3_audio_free(S3 *s);
-void s3_wav_play(S3 *s, int channel, const u8 *data, size_t size, int loops);
-void s3_wav_stop(S3 *s, int channel);
-bool s3_wav_playing(S3 *s, int channel);
+void s3_wav_play(S3 *s, const u8 *data, size_t size, int loops);
+void s3_wav_stop(S3 *s);
+bool s3_wav_playing(S3 *s);
 void s3_music_play(S3 *s, int track, int loops);
 void s3_music_stop(S3 *s);
 int s3_music_position(S3 *s);

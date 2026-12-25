@@ -127,7 +127,6 @@ bool Game::startNewGame(std::string *error) {
         if (error) *error = format("cannot load start map %d", startMap);
         return false;
     }
-    playMapMusic();
     tintR_.set(100, 0);
     tintG_.set(100, 0);
     tintB_.set(100, 0);
@@ -161,7 +160,7 @@ void Game::returnToTitle() {
     hero_ = {};
     party_ = {};
     cameraX_ = cameraY_ = scrollX_ = scrollY_ = 0;
-    moveDuringEvents_ = haltNonPicture_ = scrollLocked_ = false;
+    moveDuringEvents_ = scrollLocked_ = false;
     autoKeys_ = autoMouse_ = 0;
     autoKeyCodes_.reset();
     autoWheel_ = 0;
@@ -207,8 +206,6 @@ std::string Game::dbString(const Database &db, int type, int row, int field) con
     size_t slot = t.slot(field);
     return slot < strs.size() ? strs[slot] : std::string();
 }
-
-std::string Game::systemString(int i) const { return dbString(sdb_, SysSystemStrings, i, 0); }
 
 void Game::setFogSpeeds() {
     if (system_.size() < 64) system_.resize(64);
@@ -331,11 +328,7 @@ int32_t Game::systemNumber(int i) const {
     if (i >= 77 && i <= 82) {
         std::time_t now = std::time(nullptr);
         std::tm tm{};
-#ifdef _WIN32
-        localtime_s(&tm, &now);
-#else
         localtime_r(&now, &tm);
-#endif
         const int parts[] = {tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec};
         return parts[i - 77];
     }
@@ -381,12 +374,8 @@ int32_t Game::readVar(int32_t id, const Thread &t) {
     }
     if (id >= 9000000 && id < 9100000) return systemNumber(id - 9000000);
     if (id >= 1000000000) {
-        const Database &db = id >= 1300000000 ? sdb_ : id >= 1100000000 ? cdb_ : udb_;
-        // 1 X TT DDDD FF: X picks the database, then type, row and field.
-        int type = (id / 1000000) % 100;
-        int row = (id / 100) % 10000;
-        int field = id % 100;
-        return dbNumber(db, type, row, field);
+        int32_t *cell = dbNumberCell(id);
+        return cell ? *cell : 0;
     }
     if (int32_t *s = selfSlot(id, t)) return *s;
     if (Actor *a = actorAtAddress(id, t)) {
@@ -549,9 +538,8 @@ std::string Game::expandText(const std::string &text, const Thread *t) const {
             i = close;
         } else if (code("self")) {
             int n = number(i + 5);
-            Thread copy = t ? *t : Thread{};
-            if (t && !copy.stack.empty())
-                out += std::to_string(const_cast<Game *>(this)->readVar(1100000 + n, copy));
+            if (t && !t->stack.empty())
+                out += std::to_string(const_cast<Game *>(this)->readVar(1100000 + n, *t));
             i = close;
         } else if (code("cself")) {
             int n = number(i + 6);
@@ -565,9 +553,10 @@ std::string Game::expandText(const std::string &text, const Thread *t) const {
             i = close;
         } else if (i + 3 < text.size() && text[i + 1] == 'v' && text[i + 2] >= '1' && text[i + 2] <= '9' && text[i + 3] == '[') {
             int n = number(i + 3);
-            Thread copy = t ? *t : Thread{};
-            if (n >= 0 && n < 100000)
-                out += std::to_string(const_cast<Game *>(this)->readVar(2100000 + (text[i + 2] - '1') * 100000 + n, copy));
+            if (n >= 0 && n < 100000) {
+                int bank = text[i + 2] - '1';
+                out += std::to_string(n < int(spare_[bank].size()) ? spare_[bank][n] : 0);
+            }
             i = close;
         } else if (code("s")) {
             int n = number(i + 2);

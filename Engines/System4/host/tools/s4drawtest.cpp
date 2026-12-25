@@ -7,15 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "game.h"
+#include "s4check.h"
 
 using namespace s4;
 
 namespace {
-
-int g_checks = 0, g_failed = 0;
-VM *g_vm = nullptr;
-int32_t g_refs = -1;  // a page whose words stand in for ref int variables
 
 void check(bool ok, const char *what, int got, int want) {
     g_checks++;
@@ -30,41 +26,11 @@ int mulF(int a, int b) { return int(std::lround(a * b / 255.0)); }
 int blendF(int d, int s, int a) { return int(std::lround((d * (255 - a) + s * a) / 255.0)); }
 int satF(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
-struct Arg {
-    enum Kind { Int, Float, Ref, Str } kind;
-    int32_t i = 0;
-    float f = 0;
-    std::string s;
-};
 Arg I(int v) { return {Arg::Int, v}; }
-Arg F(float v) { return {Arg::Float, 0, v}; }
-Arg R(int k) { return {Arg::Ref, k}; }
-Arg S(const std::string &v) { return {Arg::Str, 0, 0, v}; }
-int &ref(int k) { return g_vm->page(g_refs)->v[size_t(k)]; }
-
-int32_t call(const std::string &name, const std::vector<Arg> &args) {
-    auto it = HllRegistry::table().find(name);
-    if (it == HllRegistry::table().end()) {
-        g_checks++;
-        g_failed++;
-        std::printf("FAIL %s isn't registered\n", name.c_str());
-        return 0;
-    }
-    HllFunction decl;
-    decl.name = name;
-    HllCall c{*g_vm, decl};
-    for (const Arg &a : args) {
-        c.argWord.push_back(int(c.words.size()));
-        switch (a.kind) {
-            case Arg::Int: c.words.push_back(a.i); break;
-            case Arg::Float: { int32_t w; std::memcpy(&w, &a.f, 4); c.words.push_back(w); break; }
-            case Arg::Ref: c.words.push_back(g_refs); c.words.push_back(a.i); break;
-            case Arg::Str: c.words.push_back(g_vm->newString(a.s)); break;
-        }
-    }
-    it->second(c);
-    return c.ret;
-}
+Arg F(float v) { return {Arg::Float, 0, {}, v}; }
+Arg R(int k) { return {Arg::RefInt, k}; }
+Arg S(const std::string &v) { return {Arg::Str, 0, v}; }
+int &ref(int k) { return game().vm->page(g_refs)->v[size_t(k)]; }
 
 // A sprite of its own pixels, filled with one RGBA value, or without an alpha map.
 void sprite(int n, int w, int h, int r, int g, int b, int a, bool alpha = true) {
@@ -411,7 +377,7 @@ void testReadsAndShapes() {
 
 void testFont() {
     call("DrawGraph.SetFontName", {S("\x96\xbe\x92\xa9")});
-    expect("GetFontName", g_vm->str(call("DrawGraph.GetFontName", {})) == "\x96\xbe\x92\xa9", 1);
+    expect("GetFontName", game().vm->str(call("DrawGraph.GetFontName", {})) == "\x96\xbe\x92\xa9", 1);
     call("DrawGraph.SetFontColor", {I(1), I(2), I(3)});
     call("DrawGraph.GetFontColor", {R(0), R(1), R(2)});
     expect("GetFontColor G", ref(1), 2);
@@ -434,9 +400,8 @@ void testFont() {
 
 int main() {
     Game g(GameConfig{});
-    VM vm{Ain{}};
-    g_vm = &vm;
-    g_refs = vm.newPage(PageKind::Local, -1, 8);
+    g.vm = std::make_unique<VM>(Ain{});
+    g_refs = g.vm->newPage(PageKind::Local, -1, 8);
     testBlends();
     testAlphaMaps();
     testCopies();

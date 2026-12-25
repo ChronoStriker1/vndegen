@@ -338,7 +338,7 @@ bool yr_script_open(YR *y) {
     load_config(y);
     if (!find_key(y)) { snprintf(y->problem, sizeof y->problem, "no readable script in ysbin"); return false; }
     YFile v;
-    if (!read_ysbin(y, "ysv.ybn", &v) || !yr_vars_open(y, v.data, v.size, y->scriptVersion)) {
+    if (!read_ysbin(y, "ysv.ybn", &v) || !yr_vars_open(y, v.data, v.size)) {
         yr_file_free(&v);
         snprintf(y->problem, sizeof y->problem, "ysbin/ysv.ybn is missing or unreadable");
         return false;

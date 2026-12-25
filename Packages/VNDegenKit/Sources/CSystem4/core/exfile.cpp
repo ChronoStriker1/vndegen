@@ -5,6 +5,7 @@
 #include <zlib.h>
 
 namespace s4 {
+namespace {
 
 void exUnscramble(uint8_t *d, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -15,8 +16,6 @@ void exUnscramble(uint8_t *d, size_t n) {
         d[i] = uint8_t(ones % 2 == 0 ? (b << k) | (b >> (8 - k)) : (b >> k) | (b << (8 - k)));
     }
 }
-
-namespace {
 
 constexpr int kMaxDepth = 64;  // nested tables and tree levels
 

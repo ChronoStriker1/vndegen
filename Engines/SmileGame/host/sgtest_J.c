@@ -1,41 +1,16 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "sg.h"
+#include "sgtest.h"
 
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-static SG *open_game(const char *dir, const char *saves, const char *font) {
+static SG *open_font_game(const char *dir, const char *saves, const char *font) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = saves, .audioRate = 44100, .fallbackFont = font};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
     CHECK(g != NULL);
     if (!g) fprintf(stderr, "open %s: %s\n", dir, err);
     return g;
-}
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 48);
 }
 
 static int drawn(Font *f, const char *text, u32 *fb) {
@@ -70,7 +45,7 @@ static void test_glyph_cache(const char *fontPath) {
 static void test_fallback(const char *colette, const char *fontPath) {
     static u32 with[64 * 64], alone[64 * 64], without[64 * 64];
     const char *glyph = "\xe5\x9a\x99";
-    SG *g = open_game(colette, "/nonexistent-sgtest-j", fontPath);
+    SG *g = open_font_game(colette, "/nonexistent-sgtest-j", fontPath);
     CHECK(g != NULL);
     if (!g) return;
     size_t n = 0;
@@ -83,7 +58,7 @@ static void test_fallback(const char *colette, const char *fontPath) {
     CHECK(font_width(g->font, 32, glyph) == font_width(ume, 32, glyph));
     font_free(ume);
     vnsmilegame_close((VNSmileGame *)g);
-    g = open_game(colette, "/nonexistent-sgtest-j", NULL);
+    g = open_font_game(colette, "/nonexistent-sgtest-j", NULL);
     CHECK(g != NULL);
     if (!g) return;
     drawn(g->font, glyph, without);
@@ -108,7 +83,7 @@ static void test_exe_case(const char *colette, const char *tmp) {
         CHECK(symlink(from, to) == 0);
     }
     closedir(d);
-    SG *g = open_game(dir, tmp, NULL);
+    SG *g = open_font_game(dir, tmp, NULL);
     CHECK(g != NULL);
     if (!g) return;
     CHECK(sg_player_at_least(g, 1, 8));
@@ -117,14 +92,14 @@ static void test_exe_case(const char *colette, const char *tmp) {
 }
 
 static void test_load_closes_menu(const char *colette, const char *tmp) {
-    SG *g = open_game(colette, tmp, NULL);
+    SG *g = open_font_game(colette, tmp, NULL);
     CHECK(g != NULL);
     if (!g) return;
-    press(g, 0x0d);
-    for (int i = 0; i < 400 && g->interp.active; i++) press(g, 0x0d);
+    press48(g, 0x0d);
+    for (int i = 0; i < 400 && g->interp.active; i++) press48(g, 0x0d);
     CHECK(g->scene == SCENE_FIELD && !g->interp.active);
     CHECK(vnsmilegame_save((VNSmileGame *)g, 3));
-    press(g, 0x1b);
+    press48(g, 0x1b);
     run(g, 500);
     CHECK(menu_page(g) && strcmp(menu_page(g), "menu") == 0);
     CHECK(vnsmilegame_load((VNSmileGame *)g, 3));
@@ -141,53 +116,53 @@ static void test_title_continue(const char *colette, const char *tmp) {
     char dir[512];
     snprintf(dir, sizeof dir, "%s/title", tmp);
     CHECK(mkdir(dir, 0700) == 0);
-    SG *g = open_game(colette, dir, NULL);
+    SG *g = open_font_game(colette, dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     run(g, 32);
     CHECK(g->titleCursor == 0 && g->titleSaves == 0);
     CHECK(!vnsmilegame_save((VNSmileGame *)g, 0));
-    press(g, 0x28);
-    press(g, 0x0d);
+    press48(g, 0x28);
+    press48(g, 0x0d);
     CHECK(g->scene == SCENE_TITLE && !menu_active(g));
-    press(g, 0x26);
-    press(g, 0x0d);
-    for (int i = 0; i < 400 && g->interp.active; i++) press(g, 0x0d);
+    press48(g, 0x26);
+    press48(g, 0x0d);
+    for (int i = 0; i < 400 && g->interp.active; i++) press48(g, 0x0d);
     CHECK(g->scene == SCENE_FIELD);
     int x = (int)g->field.player.x, z = (int)g->field.player.z;
     CHECK(vnsmilegame_save((VNSmileGame *)g, 9));
     vnsmilegame_close((VNSmileGame *)g);
 
-    g = open_game(colette, dir, NULL);
+    g = open_font_game(colette, dir, NULL);
     CHECK(g != NULL);
     if (!g) return;
     run(g, 32);
     CHECK(g->titleCursor == 1 && g->titleSaves == 1);
-    press(g, 0x28);
-    press(g, 0x0d);
+    press48(g, 0x28);
+    press48(g, 0x0d);
     CHECK(menu_page(g) && strcmp(menu_page(g), "config") == 0);
-    press(g, 0x1b);
+    press48(g, 0x1b);
     run(g, 32);
     CHECK(g->scene == SCENE_TITLE && !menu_active(g));
-    press(g, 0x26);
-    press(g, 0x0d);
+    press48(g, 0x26);
+    press48(g, 0x0d);
     CHECK(menu_page(g) && strcmp(menu_page(g), "save") == 0);
-    press(g, 0x0d);
+    press48(g, 0x0d);
     CHECK(g->scene == SCENE_TITLE && menu_active(g));
-    press(g, 0x27);
-    press(g, 0x28);
-    press(g, 0x0d);
+    press48(g, 0x27);
+    press48(g, 0x28);
+    press48(g, 0x0d);
     CHECK(g->scene == SCENE_FIELD && !menu_active(g));
     CHECK((int)g->field.player.x == x && (int)g->field.player.z == z);
     vnsmilegame_close((VNSmileGame *)g);
 }
 
 static void test_pointer(const char *colette, const char *tmp) {
-    SG *g = open_game(colette, tmp, NULL);
+    SG *g = open_font_game(colette, tmp, NULL);
     CHECK(g != NULL);
     if (!g) return;
     run(g, 32);
-    if (g->titleCursor == 1) press(g, 0x26);
+    if (g->titleCursor == 1) press48(g, 0x26);
     vnsmilegame_pointer((VNSmileGame *)g, VNSMILEGAME_POINTER_DOWN);
     run(g, 100);
     vnsmilegame_pointer((VNSmileGame *)g, VNSMILEGAME_POINTER_UP);

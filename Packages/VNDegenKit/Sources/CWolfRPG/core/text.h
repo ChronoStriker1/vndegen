@@ -22,7 +22,6 @@ struct TextStyle {
     int size = 18;
     std::array<uint8_t, 3> color{255, 255, 255};
     int lineSpacing = 4;    // extra pixels between lines
-    int letterSpacing = 0;  // extra pixels between characters
     int shadow = 1;
     // The game's text pixels per screen pixel. Wolf draws 320 by 240 games at twice the size, and the pixel counts in
     // \ax, \ay, \mx, \my and \- are in those doubled pixels.
@@ -34,14 +33,13 @@ TextStyle baseTextStyle(const Game &game);
 
 struct TextBlock {
     Bitmap bitmap;
-    size_t chars = 0;  // characters laid out, for typing
     int origin = 1;    // the text starts this many pixels right of and below the bitmap's top left
 };
 
 // One piece of text after its codes are read.
 struct TextToken {
     enum Kind {
-        Char, Newline, Color, Size, Icon, AbsX, AbsY, MoveX, MoveY, Ruby, Speed, Wait, Instant, AutoClose,
+        Char, Newline, Color, Size, Icon, AbsX, AbsY, MoveX, MoveY, Ruby, Instant, AutoClose,
         Align,      // <L>, <C>, <R>: 0 left, 1 centre, 2 right, for the rest of the text
         LineSpace,  // \space[n]: the gap between lines from here on
         Tighten,    // \-[n]: pixels taken off each character's advance from here on

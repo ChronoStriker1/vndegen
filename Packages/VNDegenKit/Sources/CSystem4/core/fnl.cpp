@@ -74,7 +74,6 @@ bool FnlFont::open(const std::string &path) {
             if (!read(sh, sizeof sh)) return false;
             const uint32_t height = u32(sh), glyphs = u32(sh + 8);
             s.size = int(height);
-            s.unknown = u32(sh + 4);
             if (height == 0 || height > 4096 || uint64_t(glyphs) * 10 > fileSize - pos) return false;
             std::vector<uint8_t> raw(size_t(glyphs) * 10);
             if (!read(raw.data(), raw.size())) return false;

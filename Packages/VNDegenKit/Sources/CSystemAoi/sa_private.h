@@ -28,15 +28,12 @@ typedef struct Equip {
 
 #define SHOP_ICONS 100
 #define SHOP_ROWS 256
-#define SHOP_ROWS_MAX 256
 
 typedef struct Shop {
     Image *art[22], *icon[SHOP_ICONS], *bigIcon[SHOP_ICONS];
-    int trade[SHOP_ROWS_MAX];
+    int trade[SHOP_ROWS];
     int hover, focus, scroll;
 } Shop;
-
-#define CARD_ICONS 13
 
 #define MISSION_LOG 64
 
@@ -66,7 +63,7 @@ typedef struct MazeView {
     int hover;
     bool hideRecent;
     Image *holder[11];
-    int holderX[11], holderFloor[11], holderCols[11], holderRows[11], holderFrames[11];
+    int holderX[11], holderFloor[11], holderFrames[11];
     u32 ms;
 } MazeView;
 
@@ -78,7 +75,7 @@ typedef struct Camp {
 } Camp;
 
 typedef struct Card {
-    Image *frame, *digits, *label[22], *desc, *detail, *toggle, *icon[CARD_ICONS], *portrait;
+    Image *frame, *digits, *label[22], *desc, *detail, *toggle, *icons, *portrait;
     int portraitNumber;
     bool showDetail, toggleHover;
 } Card;
@@ -166,7 +163,6 @@ typedef struct OptionScreen {
 #define EXTRA_CG 384
 #define EXTRA_SCENES 256
 #define EXTRA_SCENARIOS 64
-#define EXTRA_TRACKS 64
 #define EXTRA_ART 128
 
 typedef struct SampleEntry {
@@ -286,7 +282,6 @@ struct SA {
     bool gameOver;
     char joined[DIALOG_UNITS][48];
     int joinedCount;
-    VNSystemAoiConfig cfg;
     char *gameDir, *saveDir;
     FILE *logFile;
     Vfs vfs;
@@ -296,8 +291,6 @@ struct SA {
     u32 *fb;
     u32 serial;
     bool dirty, quit, paused;
-    char title[128];
-    char problem[256];
     Picture bg;
     int bgX, bgY, panFromX, panFromY, panToX, panToY;
     u32 panMs, panDur;
@@ -384,10 +377,16 @@ void sa_shop_free(Shop *p);
 void sa_shop_open(SA *s);
 bool sa_shop_frame(SA *s);
 void sa_shop_wheel(SA *s, int notches);
+Image *sa_item_icon(Vfs *vfs, Image **cache, int cap, int n, int size);
 void sa_card_init(Card *c, Vfs *vfs);
 void sa_card_free(Card *c);
 void sa_card_draw(SA *s, u32 *fb, const Member *m, int x, int y);
 void sa_card_input(SA *s);
+void sa_card_value(const Card *c, u32 *fb, int v, int right, int y);
+void sa_card_pair(const Card *c, u32 *fb, int a, int b, int right, int y);
+int sa_card_wrap(u32 *fb, const char *d, int x, int y, int width, int size, int pitch, int lines);
+const char *sa_card_ability_text(const SA *s, const char *name);
+void sa_card_draw_skills(SA *s, u32 *fb, int r, int x, int y, const char *item);
 void sa_train_init(Train *t, Vfs *vfs);
 void sa_train_free(Train *t);
 void sa_train_open(SA *s);
@@ -412,11 +411,11 @@ bool sa_pcsave_read(SA *s, const char *path);
 bool sa_pcsave_write(SA *s, const char *path);
 bool sa_pcsave_summary(SA *s, const char *path, SaveSummary *out);
 char *sa_pcsave_path(const SA *s, int slot);
+u8 *sa_unpack_sized(const char *path, size_t wanted, bool *wrongSize);
 void sa_savescreen_init(SaveScreen *v, Vfs *vfs);
 void sa_savescreen_free(SaveScreen *v);
 void sa_savescreen_open(SA *s, bool saving);
 bool sa_savescreen_frame(SA *s);
-void sa_autosave(SA *s);
 void sa_save_comment_put(const SA *s, u8 *img);
 void sa_save_comment_get(const u8 *img, SaveSummary *out);
 void sa_savescreen_text(SA *s, const char *utf8);
@@ -515,7 +514,6 @@ void sa_exp_add_group_at(SA *s, const char *name, int x, int y);
 int sa_exp_area_registered(SA *s);
 int sa_exp_place_code(SA *s);
 void sa_exp_place_names(SA *s, const char **dungeon, const char **floor);
-const char *sa_exp_floor_map(SA *s, int dungeon, int floor);
 void sa_exp_names(SA *s, int dungeon, int floor, const char **dungeonName, const char **floorName);
 void sa_exp_force_battle(SA *s);
 int sa_exp_floors_reached(const SA *s, int dungeon);

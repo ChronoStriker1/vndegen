@@ -3,17 +3,6 @@
 static const int kFxFps = 30;
 static const float kFxScale = 0.6f;
 
-static const SgrRec *effect_resource(SG *g, Guid id) {
-    Game *d = &g->data;
-    for (int k = -1; k < d->packCount; k++) {
-        Sgr *s = k < 0 ? &d->resFile : &d->packRes[k];
-        for (int i = 0; i < s->count; i++)
-            if (s->recs[i].type == SGR_RESOURCE && s->recs[i].sub == RES_EFFECT && s->recs[i].size >= 16 && memcmp(s->recs[i].body, id.b, 16) == 0)
-                return &s->recs[i];
-    }
-    return NULL;
-}
-
 static bool cell_drawn(const Image *im, int x0, int y0, int w, int h) {
     bool any = false, clear = false;
     for (int y = y0; y < y0 + h; y += 4)
@@ -50,7 +39,7 @@ bool battle_fx_def(SG *g, Guid effect, BattleFxDef *out) {
             break;
         }
     }
-    const SgrRec *rec = effect_resource(g, image);
+    const SgrRec *rec = resource_record(g, RES_EFFECT, image);
     if (!rec) return false;
     Rd q = rd_make(rec->body, rec->size);
     rd_guid(&q);

@@ -85,8 +85,7 @@ int text_count(const char *sjis) {
     return n;
 }
 
-int text_width(TH *t, const char *sjis, int size) {
-    (void)t;
+int text_width(const char *sjis, int size) {
     int w = 0;
     for (const u8 *p = (const u8 *)sjis; *p;) {
         u32 cp;
@@ -106,22 +105,15 @@ static void put_glyph(u32 *dst, int dw, int dh, Glyph *g, int ox, int oy, u32 co
             u32 a = g->bm[(size_t)j * g->w + i];
             if (!a) continue;
             u32 *d = &dst[(size_t)y * dw + x];
-            u32 ia = 255 - a;
-            u32 r = ((color & 0xff) * a + (*d & 0xff) * ia) / 255;
-            u32 gg = (((color >> 8) & 0xff) * a + ((*d >> 8) & 0xff) * ia) / 255;
-            u32 b = (((color >> 16) & 0xff) * a + ((*d >> 16) & 0xff) * ia) / 255;
-            u32 da = *d >> 24, oa = a + da * ia / 255;
-            *d = r | gg << 8 | b << 16 | oa << 24;
+            *d = over(*d, (color & 0xffffff) | a << 24, 255);
         }
     }
 }
 
-int text_draw(TH *t, u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, u32 color, bool shadow, int maxChars) {
-    if (!font.ok) text_init(t);
+int text_draw(u32 *dst, int dw, int dh, const char *sjis, int x, int y, int size, u32 color, bool shadow) {
     if (!font.ok) return x;
     int baseline = y + (int)lroundf(size * 0.86f);
-    int n = 0;
-    for (const u8 *p = (const u8 *)sjis; *p && (maxChars < 0 || n < maxChars); n++) {
+    for (const u8 *p = (const u8 *)sjis; *p;) {
         u32 cp;
         p += th_sjis_decode(p, &cp);
         int cell = half_width(cp) ? size / 2 : size;

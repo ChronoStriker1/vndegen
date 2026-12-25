@@ -43,7 +43,6 @@ bool s3_ain_open(S3Ain *ain, const char *path) {
                 }
             }
         } else if (!memcmp(tag, "FUNC", 4)) {
-            ain->funcCount = count;
             for (u32 i = 0; i < count; i++) {
                 if (!take_str(d, n, &p, NULL)) return true;
                 p += 6;

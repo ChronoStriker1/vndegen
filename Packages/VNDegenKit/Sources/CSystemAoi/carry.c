@@ -60,7 +60,6 @@ void sa_carry_load_flags(SA *s) {
 
 void sa_carry_register(SA *s) {
     u8 *b = sa_alloc(BLOCK_BYTES);
-    memset(b, 0, BLOCK_BYTES);
     sa_pcsave_carry_units(s, b, UNITS, UNIT_BYTES);
     const Party *p = &s->party;
     for (int i = 0, n = 0; i < p->items && n < ITEM_PAIRS; i++) {

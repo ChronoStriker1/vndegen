@@ -113,7 +113,6 @@ int yr_cmd_text(YCall *c, int id) {
             free(y->textFlag);
             y->text = y->textFlag = NULL;
         }
-        if (yc_int(c, "WAIT", &v)) y->txt->wait = (int)v;
         return YR_NEXT;
     }
     case C_TEXTINFO: {

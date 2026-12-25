@@ -5,19 +5,12 @@
 #include "NativeEventQueue.h"
 #include "TVPApplication.h"
 
+#include "test_check.h"
+
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
-
-static int failures;
-
-static void check(bool ok, const std::string &what)
-{
-    printf("%s: %s\n", ok ? "pass" : "FAIL", what.c_str());
-    if (!ok)
-        failures++;
-}
 
 // Logs each event it gets, then runs its next action, if any.
 struct Owner {

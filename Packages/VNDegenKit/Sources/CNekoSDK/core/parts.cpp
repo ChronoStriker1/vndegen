@@ -199,11 +199,7 @@ std::vector<std::vector<std::string>> PartHost::setting(const std::string &scree
     return out;
 }
 
-int PartHost::variable(int scope, int number) {
-    const auto &table = scope == 1 ? e_.scenario_ : e_.globals_;
-    auto it = table.find(number);
-    return it == table.end() ? 0 : it->second;
-}
+int PartHost::variable(int scope, int number) { return e_.variable(scope, number); }
 
 void PartHost::setVariable(int scope, int number, int value) {
     (scope == 1 ? e_.scenario_ : e_.globals_)[number] = value;
@@ -216,8 +212,6 @@ int PartHost::width() { return e_.width_; }
 int PartHost::height() { return e_.height_; }
 int PartHost::page() { return e_.page_; }
 void PartHost::redraw() { e_.dirty_ = true; }
-
-void PartHost::waitClick() { e_.waiting_ = Engine::Waiting::Click; }
 
 void PartHost::waitMs(int ms) {
     e_.waiting_ = Engine::Waiting::Time;

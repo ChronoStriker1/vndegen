@@ -158,16 +158,7 @@ void sgi_pictures_draw(SG *g) {
     }
 }
 
-static void put32(u8 *b, i32 v) {
-    b[0] = (u8)v;
-    b[1] = (u8)(v >> 8);
-    b[2] = (u8)(v >> 16);
-    b[3] = (u8)(v >> 24);
-}
-
 static u32 bswap(u32 v) { return v >> 24 | (v >> 8 & 0xff00u) | (v << 8 & 0xff0000u) | v << 24; }
-
-static i32 get32(const u8 *b) { return (i32)((u32)b[0] | (u32)b[1] << 8 | (u32)b[2] << 16 | (u32)b[3] << 24); }
 
 enum { PIC_BODY = 46 };
 
@@ -180,15 +171,15 @@ void sgi_pictures_save(SG *g, SaveData *s) {
         const SgaPicture *p = &g->interp.a.pics[i];
         if (!p->kept) continue;
         u8 *b = sg_alloc(PIC_BODY);
-        put32(b, i);
+        put_i32(b, i);
         memcpy(b + 8, p->id.b, 16);
         bool fading = p->fadeTotal && p->eraseAfter;
-        put32(b + 24, (i32)lroundf((p->total ? p->zoomTo : p->zoom) * 100.0f));
-        put32(b + 28, (i32)bswap(fading ? 0 : p->total ? p->colorTo : p->color));
-        put32(b + 33, (i32)(p->total ? p->xTo : p->x));
-        put32(b + 37, (i32)(p->total ? p->yTo : p->y));
+        put_i32(b + 24, (i32)lroundf((p->total ? p->zoomTo : p->zoom) * 100.0f));
+        put_i32(b + 28, (i32)bswap(fading ? 0 : p->total ? p->colorTo : p->color));
+        put_i32(b + 33, (i32)(p->total ? p->xTo : p->x));
+        put_i32(b + 37, (i32)(p->total ? p->yTo : p->y));
         b[41] = p->used && !fading;
-        put32(b + 42, -1);
+        put_i32(b + 42, -1);
         s->pictures[s->pictureCount++] = (SavePicture){b, PIC_BODY};
     }
 }
@@ -200,12 +191,12 @@ void sgi_pictures_load(SG *g, const SaveData *s) {
         const SavePicture *sp = &s->pictures[i];
         if (sp->size < PIC_BODY) continue;
         const u8 *b = sp->body;
-        SgaPicture *p = picture(g, get32(b));
+        SgaPicture *p = picture(g, get_i32(b));
         if (!p) continue;
         Guid id;
         memcpy(id.b, b + 8, 16);
-        show(g, p, id, (float)get32(b + 24) / 100.0f, bswap((u32)get32(b + 28)), (float)get32(b + 33), (float)get32(b + 37));
+        show(g, p, id, (float)get_i32(b + 24) / 100.0f, bswap((u32)get_i32(b + 28)), (float)get_i32(b + 33), (float)get_i32(b + 37));
         if (!b[41]) p->used = false;
-        sg_log(g, "picture %d restored%s", get32(b), p->used ? "" : " hidden");
+        sg_log(g, "picture %d restored%s", get_i32(b), p->used ? "" : " hidden");
     }
 }

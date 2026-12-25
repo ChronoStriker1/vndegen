@@ -84,7 +84,25 @@ inline void withMode(Blend blend, bool wide, Loop loop) {
 
 struct Mix {
     int opacity, r, g, b;
+    bool plainColour() const { return r == 256 && g == 256 && b == 256; }
 };
+
+bool clipSource(RectI &from, const Bitmap &src) {
+    from.x = std::clamp(from.x, 0, src.w);
+    from.y = std::clamp(from.y, 0, src.h);
+    from.w = std::clamp(from.w, 0, src.w - from.x);
+    from.h = std::clamp(from.h, 0, src.h - from.y);
+    return from.w > 0 && from.h > 0;
+}
+
+Mix mixOf(const DrawOptions &o) {
+    return {
+        int(std::lround(std::clamp(o.opacity, 0.0f, 1.0f) * 255)),
+        int(std::lround(std::clamp(o.r, 0.0f, 2.0f) * 256)),
+        int(std::lround(std::clamp(o.g, 0.0f, 2.0f) * 256)),
+        int(std::lround(std::clamp(o.b, 0.0f, 2.0f) * 256)),
+    };
+}
 
 template <class M>
 inline void putTinted(M, uint8_t *d, const uint8_t *p, const Mix &t) {
@@ -149,22 +167,12 @@ void Canvas::clear(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 }
 
 void Canvas::draw(const Bitmap &src, RectI from, RectF to, const DrawOptions &o) {
-    if (src.empty() || to.w <= 0 || to.h <= 0 || o.opacity <= 0) return;
-    from.x = std::clamp(from.x, 0, src.w);
-    from.y = std::clamp(from.y, 0, src.h);
-    from.w = std::clamp(from.w, 0, src.w - from.x);
-    from.h = std::clamp(from.h, 0, src.h - from.y);
-    if (from.w <= 0 || from.h <= 0) return;
+    if (src.empty() || to.w <= 0 || to.h <= 0 || o.opacity <= 0 || !clipSource(from, src)) return;
 
-    const int opacity = int(std::lround(std::clamp(o.opacity, 0.0f, 1.0f) * 255));
-    const int mr = int(std::lround(std::clamp(o.r, 0.0f, 2.0f) * 256));
-    const int mg = int(std::lround(std::clamp(o.g, 0.0f, 2.0f) * 256));
-    const int mb = int(std::lround(std::clamp(o.b, 0.0f, 2.0f) * 256));
-    const bool plainColour = mr == 256 && mg == 256 && mb == 256;
+    const Mix mix = mixOf(o);
+    const bool plainColour = mix.plainColour();
     const double sx = from.w / double(to.w), sy = from.h / double(to.h);
-
     const bool wide = !plainColour;
-    const Mix mix{opacity, mr, mg, mb};
 
     // Most drawing is unrotated and nearest-neighbour: tiles, characters, pictures. That path maps each destination
     // column and row to a source one once, and copies opaque pixels without blending.
@@ -173,7 +181,7 @@ void Canvas::draw(const Bitmap &src, RectI from, RectF to, const DrawOptions &o)
         int y0 = std::max(0, int(std::ceil(to.y - 0.5f))), y1 = std::min(t_.h, int(std::ceil(to.y + to.h - 0.5f)));
         if (x0 >= x1 || y0 >= y1) return;
         const int n = x1 - x0;
-        const bool plain = opacity == 255 && plainColour && o.blend == Blend::Normal;
+        const bool plain = mix.opacity == 255 && plainColour && o.blend == Blend::Normal;
         auto column = [&](int x) { return int((x + 0.5 - to.x) * sx); };
         auto line = [&](int y) { return int((y + 0.5 - to.y) * sy); };
 
@@ -294,17 +302,8 @@ void Canvas::draw(const Bitmap &src, RectI from, RectF to, const DrawOptions &o)
 }
 
 void Canvas::drawQuad(const Bitmap &src, RectI from, const std::array<float, 8> &c, const DrawOptions &o) {
-    if (src.empty() || o.opacity <= 0) return;
-    from.x = std::clamp(from.x, 0, src.w);
-    from.y = std::clamp(from.y, 0, src.h);
-    from.w = std::clamp(from.w, 0, src.w - from.x);
-    from.h = std::clamp(from.h, 0, src.h - from.y);
-    if (from.w <= 0 || from.h <= 0) return;
-    const int opacity = int(std::lround(std::clamp(o.opacity, 0.0f, 1.0f) * 255));
-    const int mr = int(std::lround(std::clamp(o.r, 0.0f, 2.0f) * 256));
-    const int mg = int(std::lround(std::clamp(o.g, 0.0f, 2.0f) * 256));
-    const int mb = int(std::lround(std::clamp(o.b, 0.0f, 2.0f) * 256));
-    const Mix mix{opacity, mr, mg, mb};
+    if (src.empty() || o.opacity <= 0 || !clipSource(from, src)) return;
+    const Mix mix = mixOf(o);
     struct Point { double x, y, u, v; };
     const Point tl{c[0], c[1], 0, 0}, tr{c[2], c[3], 1, 0}, bl{c[4], c[5], 0, 1}, br{c[6], c[7], 1, 1};
     auto triangle = [&](auto mode, const Point &a, const Point &b, const Point &d) {
@@ -330,21 +329,19 @@ void Canvas::drawQuad(const Bitmap &src, RectI from, const std::array<float, 8> 
             }
         }
     };
-    withMode(o.blend, mr != 256 || mg != 256 || mb != 256, [&](auto mode) {
+    withMode(o.blend, !mix.plainColour(), [&](auto mode) {
         triangle(mode, tl, tr, bl);
         triangle(mode, tr, br, bl);
     });
 }
 
-void Canvas::fill(RectF to, uint8_t r, uint8_t g, uint8_t b, uint8_t a, Blend blend) {
+void Canvas::fill(RectF to, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
     int x0 = std::max(0, int(std::floor(to.x))), x1 = std::min(t_.w, int(std::ceil(to.x + to.w)));
     int y0 = std::max(0, int(std::floor(to.y))), y1 = std::min(t_.h, int(std::ceil(to.y + to.h)));
-    withMode(blend, false, [&](auto mode) {
-        for (int y = y0; y < y1; y++) {
-            uint8_t *d = t_.row(y) + x0 * 4;
-            for (int x = x0; x < x1; x++, d += 4) decltype(mode)::put(d, r, g, b, a);
-        }
-    });
+    for (int y = y0; y < y1; y++) {
+        uint8_t *d = t_.row(y) + x0 * 4;
+        for (int x = x0; x < x1; x++, d += 4) Mode<Blend::Normal, false>::put(d, r, g, b, a);
+    }
 }
 
 void Canvas::tint(float r, float g, float b) {

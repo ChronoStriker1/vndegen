@@ -21,7 +21,6 @@ struct YText {
     YFont **fonts;
     int fontCount;
     bool outputManual;    // TEXT[OUTPUTMODE=0]
-    int wait;
 };
 
 void yr_text_open(YR *y);

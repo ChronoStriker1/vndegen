@@ -34,7 +34,6 @@ struct Variable {
 struct Function {
     uint32_t address = 0;  // first instruction after the FUNC marker
     std::string name;
-    int32_t isLabel = 0;
     VarType ret;
     int32_t argc = 0;      // argument slots; a ref int argument takes two
     std::vector<Variable> vars;  // arguments first, then locals
@@ -74,7 +73,6 @@ struct HllLibrary {
 
 struct SwitchCase { int32_t value; int32_t address; };
 struct Switch {
-    int32_t caseType = 0;  // 2 int, 4 string
     int32_t defaultAddress = -1;
     std::vector<SwitchCase> cases;
 };
@@ -88,7 +86,6 @@ struct FuncType {  // functype and delegate declarations
 
 struct Ain {
     int32_t version = 0;
-    int32_t keycode = 0;
     std::vector<uint8_t> code;
     std::vector<Function> functions;
     std::vector<Global> globals;
@@ -101,9 +98,6 @@ struct Ain {
     std::vector<Switch> switches;
     int32_t gameVersion = 0;
     std::vector<std::string> strings;
-    std::vector<std::string> fileNames;
-    int32_t onJump = -1;
-    std::vector<FuncType> functypes;
     std::vector<FuncType> delegates;
     std::vector<std::string> objGroups;
 
@@ -113,7 +107,6 @@ struct Ain {
 
     int findFunction(const std::string &name) const;
     int findStruct(const std::string &name) const;
-    int findLibrary(const std::string &name) const;
 };
 
 }  // namespace s4

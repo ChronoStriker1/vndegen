@@ -22,7 +22,6 @@ class Archive {
 public:
     virtual ~Archive();
     bool read(const ArchiveEntry &e, std::vector<uint8_t> &out);
-    const std::vector<std::string> &paths() const { return paths_; }
 
 protected:
     bool readAt(size_t file, uint64_t offset, size_t size, std::vector<uint8_t> &out);

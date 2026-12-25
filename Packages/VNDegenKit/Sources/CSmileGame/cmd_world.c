@@ -6,25 +6,9 @@ static const u32 kBalloonMs = 1000;
 
 static SgaState *st(SG *g) { return &g->interp.a; }
 
-i32 sga_item_count(SG *g, Guid id) { return party_item_count(&g->b.party, id); }
-
-void sga_item_add(SG *g, Guid id, i32 n) { party_give_item(&g->b.party, id, n); }
-
-bool sga_in_party(SG *g, Guid hero) { return party_has_hero(&g->b.party, hero); }
-
 static void update_leader_graphic(SG *g) {
     if (g->b.party.count) sga_actor_graphic(g, &g->field.player, party_leader_graphic(g));
 }
-
-void sga_new_game(SG *g) {
-    SgaState *a = st(g);
-    memset(a->pics, 0, sizeof a->pics);
-    a->tint = 0;
-    a->tintTotal = 0;
-    a->started = true;
-}
-
-void sga_free(SG *g) { interp_free(&g->interp); }
 
 Image *sga_path_image(SG *g, const char *path) {
     SgaState *a = st(g);
@@ -145,7 +129,7 @@ static void cmd_hero_graphic(SG *g, const Cmd *c) {
     party_set_look(p, hero, cmd_guid(c, 1), cmd_guid(c, 2));
     if (p->count && guid_eq(p->members[0].hero, hero)) {
         update_leader_graphic(g);
-        sg_actor_motion(g, &g->field.player, cmd_str(c, 3));
+        sg_actor_motion(&g->field.player, cmd_str(c, 3));
     }
     sg_log(g, "hero graphic %s motion %s", g->field.player.graphic ? g->field.player.graphic->name : "default", cmd_str(c, 3));
 }
@@ -162,7 +146,7 @@ static void cmd_event_graphic(SG *g, const Cmd *c) {
     Actor *ac = &g->field.npcs[i];
     sga_actor_graphic(g, ac, ev->graphic);
     ac->visible = ac->graphic != NULL;
-    sg_actor_motion(g, ac, ev->motion);
+    sg_actor_motion(ac, ev->motion);
     sg_log(g, "event graphic %s motion %s", ac->graphic ? ac->graphic->name : "none", ev->motion);
 }
 
@@ -173,7 +157,7 @@ static void cmd_transfer(SG *g, const Cmd *c) {
     g->pendingX = cmd_int(c, 1);
     g->pendingZ = cmd_int(c, 2);
     int code = cmd_int(c, 3);
-    g->pendingDir = code == 0 ? g->field.player.dir : code == 1 ? 0 : code == 2 ? 2 : code == 3 ? 3 : 1;
+    g->pendingDir = code == 0 ? g->field.player.dir : sga_dir_from_code(code - 1);
     a->playerMoveLeft = 0;
     if (guid_zero(map) && g->field.loaded) {
         Actor *p = &g->field.player;
@@ -187,7 +171,6 @@ static void cmd_transfer(SG *g, const Cmd *c) {
     }
     g->pendingTransfer = true;
     a->mapPending = true;
-    a->playerMoveLeft = 0;
     sg_log(g, "transfer %d,%d dir code %d", g->pendingX, g->pendingZ, code);
 }
 
@@ -220,9 +203,9 @@ bool sga_exec(SG *g, const Cmd *c) {
     }
     case CMD_ITEM: {
         i32 n = cmd_int(c, 2) * (cmd_int(c, 3) == 2 ? -1 : 1);
-        sga_item_add(g, cmd_guid(c, 0), n);
+        party_give_item(&g->b.party, cmd_guid(c, 0), n);
         a->dirty = true;
-        sg_log(g, "item %+d, now %d", n, sga_item_count(g, cmd_guid(c, 0)));
+        sg_log(g, "item %+d, now %d", n, party_item_count(&g->b.party, cmd_guid(c, 0)));
         return false;
     }
     case CMD_MONEY: {
@@ -256,7 +239,6 @@ bool sga_exec(SG *g, const Cmd *c) {
         return a->tintWait;
     }
     case CMD_FLASH:
-        a->flashColor = 0xffffffffu;
         a->flashMs = 0;
         a->flashTotal = (u32)cmd_int(c, 0);
         return false;
@@ -293,7 +275,6 @@ bool sga_exec(SG *g, const Cmd *c) {
         return false;
     }
     case CMD_BALLOON:
-        a->balloonTarget = cmd_int(c, 0);
         a->balloonMs = 0;
         a->balloonTotal = sgi_fx_start(g, cmd_guid(c, 1), cmd_int(c, 0) ? -1 : a->eventIndex, true);
         if (!a->balloonTotal) a->balloonTotal = kBalloonMs;
@@ -319,12 +300,9 @@ bool sga_exec(SG *g, const Cmd *c) {
         party_recover(g);
         sg_log(g, "party recovered");
         return false;
-    default: {
-        bool busy = false;
-        if (sgi_exec(g, c, &busy)) return busy;
-        sg_log(g, "command %d not handled (%d args)", c->type, c->argCount);
+    default:
+        if (!sgi_exec(g, c)) sg_log(g, "command %d not handled (%d args)", c->type, c->argCount);
         return false;
-    }
     }
 }
 
@@ -344,9 +322,6 @@ static u32 lerp_color(u32 a, u32 b, float t) {
 void sga_frame(SG *g, u32 ms) {
     SgaState *a = st(g);
     Field *f = &g->field;
-    if (!a->started) sga_new_game(g);
-    g->fadeLevel = 0;
-    g->fadeTotal = 0;
     if (f->loaded && (a->mapPending || !guid_eq(a->mapId, f->map.id)) && !g->pendingTransfer) {
         bool fromScript = a->mapPending, sameMap = guid_eq(a->mapId, f->map.id);
         sga_map_loaded(g);
@@ -381,8 +356,6 @@ void sga_frame(SG *g, u32 ms) {
         sgi_spins(g, ms);
     }
 }
-
-void sga_draw_under(SG *g) { (void)g; }
 
 void sga_shake_offset(SG *g, float *ox, float *oy) {
     const SgaState *a = st(g);

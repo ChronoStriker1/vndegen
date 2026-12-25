@@ -23,7 +23,7 @@ static struct {
     int hashSize;
 } font;
 
-static void font_reset(void) {
+void sa_font_free(void) {
     for (int i = 0; i < font.count; i++) {
         free(font.glyphs[i].bm);
         free(font.glyphs[i].edge[0]);
@@ -36,7 +36,7 @@ static void font_reset(void) {
 }
 
 bool sa_font_init(const char *const *names, char *used, size_t usedSize) {
-    font_reset();
+    sa_font_free();
     vnfont_match m;
     bool found = false;
     for (int i = 0; names[i] && !found; i++) found = vnfont_resolve(names[i], 1, 0, &m) != 0;
@@ -49,8 +49,6 @@ bool sa_font_init(const char *const *names, char *used, size_t usedSize) {
     if (used) snprintf(used, usedSize, "%s", m.path);
     return font.ok;
 }
-
-void sa_font_free(void) { font_reset(); }
 
 static u32 gkey(u32 cp, int size) { return cp * 31u + (u32)size * 7919u; }
 

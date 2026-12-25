@@ -10,15 +10,21 @@
 #include <string>
 #include <vector>
 
-#define private public
 #include "game.h"
-#undef private
-
 #include "audio.h"
 #include "canvas.h"
 #include "files.h"
 
 #include <unistd.h>
+
+namespace wolf {
+struct TestAccess {
+    static std::string readStr(const Game &g, int32_t id, const Thread &t) { return g.readStr(id, t); }
+    static void writeStr(Game &g, int32_t id, const std::string &s, const Thread &t) { g.writeStr(id, s, t); }
+    static auto &cself(Game &g) { return g.cself_; }
+    static auto &cselfStr(Game &g) { return g.cselfStr_; }
+};
+}  // namespace wolf
 
 using namespace wolf;
 
@@ -155,9 +161,6 @@ void referenceFrames() {
     });
     frame("fill", Soft, [&](Canvas &c) {
         c.fill({2.5f, 3, 30, 20}, 200, 90, 30, 140);
-        c.fill({20, 10, 40, 30}, 60, 220, 110, 200, Blend::Add);
-        c.fill({0, 30, 64, 10}, 90, 40, 250, 120, Blend::Subtract);
-        c.fill({40, 0, 20, 48}, 128, 255, 16, 255, Blend::Multiply);
     });
     {
         Bitmap ramp(256, 256);
@@ -191,7 +194,7 @@ void referenceFrames() {
         {"direct opaque", 0x815ac1a4a863ac01ull},
         {"direct subtract", 0x758058d9d99862e4ull},
         {"every alpha", 0x4d95274a3999911dull},
-        {"fill", 0x5ec92550dfaeea61ull},
+        {"fill", 0x068358570c013df2ull},
         {"quad", 0x334d01aa5d1f03abull},
         {"rotated", 0xdd7b6c24453a2b03ull},
         {"scaled", 0x883fd446313388c9ull},
@@ -230,32 +233,32 @@ void equalPaths() {
 void stringGuards(const std::filesystem::path &root) {
     Game game(root);
     Thread none;
-    assert(game.readStr(1600005, none).empty());
-    game.writeStr(1600005, "lost", none);
+    assert(TestAccess::readStr(game, 1600005, none).empty());
+    TestAccess::writeStr(game, 1600005, "lost", none);
     assert(game.debugVariable(1600005) == 0);
     game.debugVariable(1600000);
     assert(game.expandText("[\\cself[5]]", &none) == "[]");
 
     Thread outside;
     outside.stack.push_back({nullptr, 0, 3, -1});
-    assert(game.readStr(1600006, outside).empty());
-    game.writeStr(1600006, "lost", outside);
+    assert(TestAccess::readStr(game, 1600006, outside).empty());
+    TestAccess::writeStr(game, 1600006, "lost", outside);
     assert(game.expandText("[\\cself[6]][\\cself[0]]", &outside) == "[][]");
 
-    game.cself_.assign(2, {});
-    game.cselfStr_.assign(2, {});
+    TestAccess::cself(game).assign(2, {});
+    TestAccess::cselfStr(game).assign(2, {});
     Thread inside;
     inside.stack.push_back({nullptr, 0, 1, -1});
-    game.writeStr(1600006, "kept", inside);
-    game.cself_[1][0] = 42;
-    assert(game.readStr(1600006, inside) == "kept");
+    TestAccess::writeStr(game, 1600006, "kept", inside);
+    TestAccess::cself(game)[1][0] = 42;
+    assert(TestAccess::readStr(game, 1600006, inside) == "kept");
     assert(game.expandText("[\\cself[6]][\\cself[0]]", &inside) == "[kept][42]");
     Thread edge;
     edge.stack.push_back({nullptr, 0, 2, -1});
-    assert(game.readStr(1600006, edge).empty());
-    game.writeStr(1600006, "lost", edge);
+    assert(TestAccess::readStr(game, 1600006, edge).empty());
+    TestAccess::writeStr(game, 1600006, "lost", edge);
     assert(game.expandText("[\\cself[6]]", &edge) == "[]");
-    assert(game.readStr(1600006, inside) == "kept");
+    assert(TestAccess::readStr(game, 1600006, inside) == "kept");
 }
 
 void pictureSteps() {

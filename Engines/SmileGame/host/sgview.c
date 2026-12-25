@@ -1,10 +1,14 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 
 #include "hostpng.h"
 #include "sg.h"
+
+static int cmp_double(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
 
 static double now_ms(void) {
     struct timespec ts;
@@ -72,15 +76,10 @@ int main(int argc, char **argv) {
     }
     double total = 0;
     for (int i = 0; i < n; i++) total += times[i];
-    for (int i = 1; i < n; i++)
-        for (int j = i; j > 0 && times[j] < times[j - 1]; j--) {
-            double t = times[j];
-            times[j] = times[j - 1];
-            times[j - 1] = t;
-        }
+    qsort(times, (size_t)n, sizeof(double), cmp_double);
     int p99 = n > 0 ? (n * 99) / 100 : 0;
     if (frames > 0) printf("still frames: draw %.2f ms of which transform and submit %.2f ms\n", sumDraw / frames, sumSubmit / frames);
-    printf("frames %d avg %.2f ms p99 %.2f ms worst %.2f ms max draw %.2f ms max tris %d last tris %d chunks %d/%d\n", n, n ? total / n : 0, n ? times[p99 < n ? p99 : n - 1] : 0,
+    printf("frames %d avg %.2f ms p99 %.2f ms worst %.2f ms max draw %.2f ms max tris %d last tris %d chunks %d/%d\n", n, n ? total / n : 0, n ? times[p99] : 0,
            n ? times[n - 1] : 0, maxDraw, maxTris, st->tris, st->chunksDrawn, st->chunksTotal);
     free(times);
     int w, h;

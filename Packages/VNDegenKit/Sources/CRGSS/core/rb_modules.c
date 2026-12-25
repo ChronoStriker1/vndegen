@@ -2,7 +2,6 @@
 #include "binding.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -28,7 +27,7 @@ VALUE rgss_read_file(VALUE path, const char *const *extensions) {
     const char *name = StringValueCStr(path);
     uint8_t *data;
     size_t size;
-    if (!rgss_fs_read(name, extensions, &data, &size, NULL)) {
+    if (!rgss_fs_read(name, extensions, &data, &size)) {
         rb_raise(rb_const_get(rb_mErrno, rb_intern("ENOENT")), "No such file or directory - %s", name);
     }
     VALUE s = rb_str_new((const char *)data, (long)size);
@@ -277,10 +276,13 @@ static VALUE graphics_transition(int argc, VALUE *argv, VALUE self) {
     scene_render(&screen);
     Image mask = {0};
     if (!NIL_P(file) && RSTRING_LEN(StringValue(file)) > 0) {
+        const char *name = StringValueCStr(file);
         uint8_t *data;
         size_t size;
-        if (rgss_fs_read(StringValueCStr(file), rgss_image_extensions, &data, &size, NULL)) {
-            image_decode(data, size, &mask);
+        if (!rgss_fs_read(name, rgss_image_extensions, &data, &size)) {
+            rgss_log("Graphics.transition(%s): no such graphic", name);
+        } else {
+            if (!image_decode(data, size, &mask)) rgss_log("Graphics.transition(%s): could not decode graphic", name);
             free(data);
         }
     }
@@ -455,7 +457,7 @@ static VALUE graphics_play_movie(VALUE self, VALUE name) {
     static const char *const extensions[] = {".ogv", ".ogg", NULL};
     const char *path = StringValueCStr(name);
     Movie movie = {0};
-    if (!rgss_fs_read(path, extensions, &movie.data, &movie.size, NULL)) {
+    if (!rgss_fs_read(path, extensions, &movie.data, &movie.size)) {
         rgss_log("Graphics.play_movie(%s): no such movie", path);
         return Qnil;
     }
@@ -503,14 +505,18 @@ static VALUE input_update(VALUE self) {
     return Qnil;
 }
 
+static const struct { const char *name; int number; } buttonConstants[] = {
+    {"DOWN", B_DOWN}, {"LEFT", B_LEFT}, {"RIGHT", B_RIGHT}, {"UP", B_UP}, {"A", B_A}, {"B", B_B}, {"C", B_C},
+    {"X", B_X}, {"Y", B_Y}, {"Z", B_Z}, {"L", B_L}, {"R", B_R}, {"SHIFT", B_SHIFT}, {"CTRL", B_CTRL},
+    {"ALT", B_ALT}, {"F5", B_F5}, {"F6", B_F6}, {"F7", B_F7}, {"F8", B_F8}, {"F9", B_F9},
+};
+
 static int button_of(VALUE v) {
     if (SYMBOL_P(v)) {
-        static const char *names[] = {"DOWN", "LEFT", "RIGHT", "UP", "A", "B", "C", "X", "Y", "Z", "L", "R", "SHIFT",
-                                      "CTRL", "ALT", "F5", "F6", "F7", "F8", "F9"};
-        static const int numbers[] = {B_DOWN, B_LEFT, B_RIGHT, B_UP, B_A, B_B, B_C, B_X, B_Y, B_Z, B_L, B_R, B_SHIFT,
-                                      B_CTRL, B_ALT, B_F5, B_F6, B_F7, B_F8, B_F9};
         const char *name = rb_id2name(SYM2ID(v));
-        for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) if (!strcmp(names[i], name)) return numbers[i];
+        for (size_t i = 0; i < sizeof buttonConstants / sizeof buttonConstants[0]; i++) {
+            if (!strcmp(buttonConstants[i].name, name)) return buttonConstants[i].number;
+        }
         return 0;
     }
     if (!RB_INTEGER_TYPE_P(v)) return 0;
@@ -599,7 +605,7 @@ static void play_track(AudioTrack track, int argc, VALUE *argv, bool positional)
     }
     uint8_t *data;
     size_t size;
-    if (!rgss_fs_read(path, rgss_audio_extensions, &data, &size, NULL)) {
+    if (!rgss_fs_read(path, rgss_audio_extensions, &data, &size)) {
         rgss_log("audio: no file %s", path);
         return;
     }
@@ -626,7 +632,7 @@ static VALUE audio_se_play(int argc, VALUE *argv, VALUE self) {
     if (!*path) return Qnil;
     uint8_t *data;
     size_t size;
-    if (!rgss_fs_read(path, rgss_audio_extensions, &data, &size, NULL)) {
+    if (!rgss_fs_read(path, rgss_audio_extensions, &data, &size)) {
         rgss_log("audio: no file %s", path);
         return Qnil;
     }
@@ -670,15 +676,10 @@ static VALUE f_rgss_read_game_file(VALUE self, VALUE path) {
     return rgss_read_file(path, NULL);
 }
 
-static VALUE run_block(VALUE unused) {
-    (void)unused;
-    return rb_yield(Qnil);
-}
-
 // VX Ace's main loop. F12's reset doesn't exist on VNDegen's devices, so the block runs once.
 static VALUE f_rgss_main(VALUE self) {
     (void)self;
-    return run_block(Qnil);
+    return rb_yield(Qnil);
 }
 
 static VALUE f_rgss_stop(VALUE self) {
@@ -773,13 +774,9 @@ void rgss_define_modules(void) {
     rb_define_module_function(in, "rgss_key_down?", input_key_down, 1);
     rb_define_module_function(in, "rgss_mouse_down?", input_mouse_down, 1);
     rb_define_module_function(in, "rgss_mouse_pos", input_mouse_pos, 0);
-    static const struct { const char *name; int number; } constants[] = {
-        {"DOWN", B_DOWN}, {"LEFT", B_LEFT}, {"RIGHT", B_RIGHT}, {"UP", B_UP}, {"A", B_A}, {"B", B_B}, {"C", B_C},
-        {"X", B_X}, {"Y", B_Y}, {"Z", B_Z}, {"L", B_L}, {"R", B_R}, {"SHIFT", B_SHIFT}, {"CTRL", B_CTRL},
-        {"ALT", B_ALT}, {"F5", B_F5}, {"F6", B_F6}, {"F7", B_F7}, {"F8", B_F8}, {"F9", B_F9}};
-    for (size_t i = 0; i < sizeof constants / sizeof constants[0]; i++) {
-        VALUE value = rgss_version == RGSS3 ? ID2SYM(rb_intern(constants[i].name)) : INT2FIX(constants[i].number);
-        rb_define_const(in, constants[i].name, value);
+    for (size_t i = 0; i < sizeof buttonConstants / sizeof buttonConstants[0]; i++) {
+        VALUE value = rgss_version == RGSS3 ? ID2SYM(rb_intern(buttonConstants[i].name)) : INT2FIX(buttonConstants[i].number);
+        rb_define_const(in, buttonConstants[i].name, value);
     }
 
     VALUE a = rb_define_module("Audio");

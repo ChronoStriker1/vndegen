@@ -32,7 +32,7 @@ dest=$(cd "$dest" && pwd)
 outputs=("$dest/ios" "$dest/mac" "$dest/licenses")
 if [ -z "$harness" ]; then
   if artifact_ready "$dest/.vndegen-engine" "${outputs[@]}"; then exit 0; fi
-  key=$( (cat "$0" "$root/Packages/VNDegenKit/Sources/CKiriKiri/include/vnkk.h"; cd "$root/Engines" && { find KiriKiri -path KiriKiri/test-host -prune -o -type f -print0; printf '%s\0' Shared/casepath.c Shared/casepath.h Shared/vnfont.c Shared/vnfont.h Shared/vnffmovie.cpp Shared/vnffmovie.h; } | LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
+  key=$( (cat "$0" "$root/Packages/VNDegenKit/Sources/CKiriKiri/include/vnkk.h"; cd "$root/Engines" && { find KiriKiri -type f -print0; printf '%s\0' Shared/casepath.c Shared/casepath.h Shared/vnfont.c Shared/vnfont.h Shared/vnffmovie.cpp Shared/vnffmovie.h; } | LC_ALL=C sort -z | xargs -0 shasum -a 256) | artifact_key)
   if artifact_current "$dest/.vndegen-engine" "$key" "${outputs[@]}"; then
     echo "KiriKiri engine is up to date in $dest"
     exit 0

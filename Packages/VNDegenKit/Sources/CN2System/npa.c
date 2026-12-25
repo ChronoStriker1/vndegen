@@ -35,8 +35,6 @@ static const NpaScheme schemes[] = {
     {33, hanachirasuTable},
 };
 
-static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
-
 static u8 name_key(int index, int file, i32 arcKey) {
     int key = 0xfc * index;
     key -= arcKey >> 24;
@@ -105,7 +103,6 @@ Npa *npa_open(const char *path, char *err, size_t errSize) {
     // Signed multiplication wraps as on the PC; do it unsigned to keep C defined.
     i32 arcKey = (i32)((u32)key1 * (u32)key2);
     Npa *a = n2_alloc(sizeof *a);
-    a->path = n2_strdup(path);
     a->file = f;
     a->compressed = compressed;
     a->arcKey = arcKey;
@@ -169,7 +166,6 @@ void npa_close(Npa *a) {
     for (int i = 0; i < a->count; i++) free(a->entries[i].name);
     free(a->entries);
     map_free(&a->index, NULL);
-    free(a->path);
     free(a);
 }
 

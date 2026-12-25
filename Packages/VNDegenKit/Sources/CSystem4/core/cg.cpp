@@ -1,7 +1,6 @@
 #include "cg.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <zlib.h>
 

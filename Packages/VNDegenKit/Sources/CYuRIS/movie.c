@@ -32,7 +32,6 @@ static int64_t read_movie(void *user, uint64_t offset, void *buffer, size_t leng
 }
 
 static void movie_free(YMovie *m) {
-    if (!m) return;
     if (m->video) vnvideo_close(m->video);
     if (m->file) fclose(m->file);
     yr_file_free(&m->mem);
@@ -55,7 +54,6 @@ void yr_movie_close(YR *y) {
 
 static bool open_source(YR *y, const char *name, FILE **file, YFile *mem, uint64_t *size) {
     char *u = yr_to_utf8(y->enc, name);
-    for (char *p = u; *p; p++) if (*p == '\\') *p = '/';
     char *path = yr_find_file(y->gameDir, u);
     free(u);
     if (path) {

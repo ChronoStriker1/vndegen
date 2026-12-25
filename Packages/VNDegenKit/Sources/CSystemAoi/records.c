@@ -95,15 +95,8 @@ static char *own_path(const SA *s) { return sa_fmt("%s/vndegen/records.dat", s->
 
 u8 *sa_records_opt_read(const SA *s) {
     char *path = opt_path(s);
-    size_t n, size = 0;
-    u8 *file = sa_read_file(path, &n);
+    u8 *img = sa_unpack_sized(path, OPT_SIZE, NULL);
     free(path);
-    u8 *img = file ? vnsystemaoi_unpack(file, n, &size) : NULL;
-    free(file);
-    if (img && size != OPT_SIZE) {
-        free(img);
-        img = NULL;
-    }
     return img;
 }
 

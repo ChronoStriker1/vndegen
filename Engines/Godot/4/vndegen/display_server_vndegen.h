@@ -27,7 +27,6 @@ class DisplayServerVNDegen : public DisplayServer {
 	DisplayServerEnums::VSyncMode vsync_mode = DisplayServerEnums::VSYNC_ENABLED;
 	DisplayServerEnums::MouseMode mouse_mode = DisplayServerEnums::MOUSE_MODE_VISIBLE;
 	DisplayServerEnums::MouseMode mouse_mode_override = DisplayServerEnums::MOUSE_MODE_VISIBLE;
-	bool mouse_mode_override_enabled = false;
 	DisplayServerEnums::CursorShape cursor_shape = DisplayServerEnums::CURSOR_ARROW;
 
 #if defined(VNDEGEN_ANGLE)
@@ -75,7 +74,7 @@ public:
 	DisplayServerEnums::MouseMode mouse_get_mode() const override { return mouse_mode; }
 	void mouse_set_mode_override(DisplayServerEnums::MouseMode p_mode) override { mouse_mode_override = p_mode; }
 	DisplayServerEnums::MouseMode mouse_get_mode_override() const override { return mouse_mode_override; }
-	void mouse_set_mode_override_enabled(bool p_enabled) override { mouse_mode_override_enabled = p_enabled; }
+	void mouse_set_mode_override_enabled(bool p_enabled) override {}
 	void warp_mouse(const Point2i &p_position) override {}
 	Point2i mouse_get_position() const override;
 	BitField<MouseButtonMask> mouse_get_button_state() const override;

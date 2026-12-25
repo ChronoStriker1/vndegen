@@ -4,21 +4,14 @@
 //                                          Wolf RPG Editor 3.5 save)
 //   wolfsave decrypt <in.sav> <out.bin>   writes the file with the XOR layer removed
 #include "data.h"
+#include "../host_io.h"
 #include "reader.h"
 #include "savefile.h"
 
 #include <cstdio>
-#include <fstream>
-#include <iostream>
 #include <string>
 
 using namespace wolf;
-
-static std::vector<uint8_t> readFile(const char *path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error(std::string("cannot open ") + path);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
 
 namespace {
 
@@ -287,7 +280,7 @@ int main(int argc, char **argv) {
         } else if (cmd == "decrypt" && argc >= 4) {
             auto bytes = readFile(argv[2]);
             cryptSave(bytes);
-            std::ofstream(argv[3], std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            writeFile(argv[3], bytes);
         } else {
             std::fprintf(stderr, "unknown command %s\n", cmd.c_str());
             return 2;

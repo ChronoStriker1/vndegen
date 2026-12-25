@@ -1,94 +1,4 @@
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "sg.h"
-
-static int failures, checks;
-
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        checks++;                                                                                                      \
-        if (!(cond)) {                                                                                                 \
-            failures++;                                                                                                \
-            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
-        }                                                                                                              \
-    } while (0)
-
-enum { VK_UP = 0x26, VK_OK = 0x0d };
-
-static void run(SG *g, int ms) {
-    for (int t = 0; t < ms; t += 16) vnsmilegame_frame((VNSmileGame *)g, 16);
-}
-
-static void press(SG *g, int vk) {
-    vnsmilegame_key((VNSmileGame *)g, vk, true);
-    run(g, 48);
-    vnsmilegame_key((VNSmileGame *)g, vk, false);
-    run(g, 32);
-}
-
-static SG *new_game(const char *dir) {
-    VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-v", .audioRate = 44100};
-    char err[512];
-    SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
-    CHECK(g != NULL);
-    if (!g) {
-        fprintf(stderr, "open %s: %s\n", dir, err);
-        return NULL;
-    }
-    run(g, 16);
-    if (g->titleCursor == 1) press(g, VK_UP);
-    press(g, VK_OK);
-    run(g, 200);
-    interp_free(&g->interp);
-    return g;
-}
-
-static const HeroDef *hero_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->heroCount; i++)
-        if (!strcmp(t->heroes[i].name, name)) return &t->heroes[i];
-    return NULL;
-}
-
-static const MonsterDef *monster_named(SG *g, const char *name) {
-    Tables *t = &sgb(g)->tables;
-    for (int i = 0; i < t->monsterCount; i++)
-        if (!strcmp(t->monsters[i].name, name)) return &t->monsters[i];
-    return NULL;
-}
-
-static Member *join(SG *g, const char *name, int level) {
-    Party *p = &sgb(g)->party;
-    const HeroDef *h = hero_named(g, name);
-    CHECK(h != NULL);
-    if (!h) return NULL;
-    if (!party_has_hero(p, h->id)) party_add_hero(g, h->id);
-    for (int i = 0; i < p->count; i++)
-        if (guid_eq(p->members[i].hero, h->id)) {
-            member_set_level(&sgb(g)->tables, &p->members[i], level);
-            p->members[i].hp = member_max_hp(&sgb(g)->tables, &p->members[i]);
-            return &p->members[i];
-        }
-    return NULL;
-}
-
-static Guid map_named(SG *g, const char *name) {
-    for (int f = 0; f < g->data.mapCount; f++)
-        for (int i = 0; i < g->data.maps[f].count; i++) {
-            const SgrRec *r = &g->data.maps[f].recs[i];
-            if (r->type != SGR_MAP) continue;
-            Map m;
-            memset(&m, 0, sizeof m);
-            bool ok = map_parse(&m, r) && !strcmp(m.name, name);
-            Guid id = m.id;
-            map_free(&m);
-            if (ok) return id;
-        }
-    return (Guid){{0}};
-}
+#include "sgtest.h"
 
 static bool battle_with(SG *g, Guid monster, BattleSetup *out) {
     for (int f = 0; f < g->data.mapCount; f++)
@@ -115,18 +25,6 @@ static bool battle_with(SG *g, Guid monster, BattleSetup *out) {
 
 static void wait_command(SG *g) {
     for (int t = 0; t < 20000 && strcmp(battle_phase(g), "command") != 0; t += 16) run(g, 16);
-}
-
-static void box_mean(SG *g, int x0, int y0, int w, int h, float out[3]) {
-    double s[3] = {0};
-    for (int y = y0; y < y0 + h; y++)
-        for (int x = x0; x < x0 + w; x++) {
-            u32 p = g->fb[(size_t)y * (size_t)g->w + (size_t)x];
-            s[0] += p & 255;
-            s[1] += (p >> 8) & 255;
-            s[2] += (p >> 16) & 255;
-        }
-    for (int i = 0; i < 3; i++) out[i] = (float)(s[i] / (w * h));
 }
 
 static int dark_pixels(SG *g, int x0, int y0, int w, int h) {
@@ -156,12 +54,12 @@ static void test_skill_formula(void) {
 }
 
 static void test_dragon_thunder(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     Party *p = &sgb(g)->party;
     p->count = 0;
-    Member *aria = join(g, "アリア", 25), *roi = join(g, "ロイ", 26);
-    const MonsterDef *dragon = monster_named(g, "竜王（予定）");
+    Member *aria = join_hero(g, "アリア", 25), *roi = join_hero(g, "ロイ", 26);
+    const MonsterDef *dragon = monster_named(&sgb(g)->tables, "竜王（予定）");
     CHECK(dragon && aria && roi);
     int casts = 0, exact = 0;
     for (int seed = 1; seed <= 8 && dragon && aria && roi; seed++) {
@@ -199,13 +97,13 @@ static void test_dragon_thunder(const char *dir) {
 }
 
 static void test_campfire(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     Party *p = &sgb(g)->party;
     p->count = 0;
-    join(g, "アリア", 25);
-    Member *roi = join(g, "ロイ", 26);
-    const HeroDef *rh = hero_named(g, "ロイ");
+    join_hero(g, "アリア", 25);
+    Member *roi = join_hero(g, "ロイ", 26);
+    const HeroDef *rh = hero_named(&sgb(g)->tables, "ロイ");
     CHECK(rh && !res_find(&g->res, rh->graphic));
     const Res *knight = NULL;
     for (int i = 0; i < g->res.count && !knight; i++)
@@ -214,7 +112,7 @@ static void test_campfire(const char *dir) {
     if (roi && rh && knight) party_set_look(p, rh->id, (Guid){{0}}, knight->id);
     CHECK(sg_debug_warp((VNSmileGame *)g, "フィールドマップ", 72, 25, 1));
     run(g, 300);
-    const MonsterDef *dragon = monster_named(g, "竜王（予定）");
+    const MonsterDef *dragon = monster_named(&sgb(g)->tables, "竜王（予定）");
     BattleSetup bs;
     CHECK(dragon && battle_with(g, dragon->id, &bs));
     CHECK(guid_eq(bs.background, map_named(g, "Snowfield")));
@@ -233,16 +131,16 @@ static void test_campfire(const char *dir) {
 }
 
 static void test_cave(const char *dir) {
-    SG *g = new_game(dir);
+    SG *g = new_game(dir, NULL);
     if (!g) return;
     Party *p = &sgb(g)->party;
     p->count = 0;
-    join(g, "アリア", 25);
+    join_hero(g, "アリア", 25);
     CHECK(sg_debug_warp((VNSmileGame *)g, "王家の洞窟", 26, 5, 3));
     run(g, 300);
     interp_free(&g->interp);
     BattleSetup bs = {0};
-    bs.monsters[0] = monster_named(g, "ミニゴーレム")->id;
+    bs.monsters[0] = monster_named(&sgb(g)->tables, "ミニゴーレム")->id;
     bs.count = 1;
     CHECK(guid_eq(battle_background_for(g, &bs, g->field.map.id), map_named(g, "Cave")));
     battle_seed(g, 5);

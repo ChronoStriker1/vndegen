@@ -21,7 +21,7 @@ static bool threadMade;
 
 static struct {
     HostLaunch launch;
-    bool startPending, running, ended, stopRequested, paused, waiting;
+    bool startPending, running, stopRequested, paused, waiting;
     int granted;   // frames the game may still draw
     double carry;  // the part of a frame not yet granted
     int frameRate;
@@ -74,9 +74,6 @@ static char *copy_string(const char *s) { return s ? strdup(s) : NULL; }
 static void free_launch(HostLaunch *l) {
     free(l->gameIni);
     free(l->saveDir);
-    free(l->logPath);
-    free(l->soundFont);
-    free(l->fallbackSoundFont);
     for (int i = 0; i < l->rtpCount; i++) free(l->rtps[i]);
     free(l->rtps);
     memset(l, 0, sizeof *l);
@@ -102,7 +99,6 @@ static void *game_thread(void *unused) {
             r->failed = r->done = true;
         }
         S.running = false;
-        S.ended = true;
         pthread_cond_broadcast(&cond);
         pthread_mutex_unlock(&lock);
     }
@@ -189,13 +185,6 @@ bool host_wait_frame(void) {
     return go;
 }
 
-bool host_stop_requested(void) {
-    pthread_mutex_lock(&lock);
-    bool stop = S.stopRequested;
-    pthread_mutex_unlock(&lock);
-    return stop;
-}
-
 void host_set_frame_rate(int rate) {
     pthread_mutex_lock(&lock);
     S.frameRate = rate;
@@ -228,7 +217,6 @@ void host_input(HostInput *out) {
         if (S.mouseLatched[i]) out->mouse[i] = true;
         S.mouseLatched[i] = false;
     }
-    S.input.wheel = 0;
     pthread_mutex_unlock(&lock);
 }
 
@@ -272,15 +260,12 @@ int vnrgss_start(const VNRGSSLaunch *l) {
     free_launch(&S.launch);
     S.launch.gameIni = copy_string(l->gameIni);
     S.launch.saveDir = copy_string(l->saveDir);
-    S.launch.logPath = copy_string(l->logPath);
-    S.launch.soundFont = copy_string(l->soundFont);
-    S.launch.fallbackSoundFont = copy_string(l->fallbackSoundFont);
     S.launch.rtpCount = l->rtpCount > 0 ? l->rtpCount : 0;
     S.launch.rtps = calloc((size_t)S.launch.rtpCount + 1, sizeof(char *));
     for (int i = 0; i < S.launch.rtpCount; i++) S.launch.rtps[i] = copy_string(l->rtps[i]);
     S.hasProblem = false;
     S.problem[0] = 0;
-    S.ended = S.stopRequested = S.paused = false;
+    S.stopRequested = S.paused = false;
     S.granted = 1;
     S.carry = 0;
     S.frameRate = 60;
@@ -301,7 +286,6 @@ int vnrgss_start(const VNRGSSLaunch *l) {
     pthread_mutex_unlock(&lock);
 
     pthread_mutex_lock(&logLock);
-    if (logFile) fclose(logFile);
     logFile = l->logPath ? fopen(l->logPath, "w") : NULL;
     pthread_mutex_unlock(&logLock);
 
@@ -335,7 +319,7 @@ int vnrgss_start(const VNRGSSLaunch *l) {
 
 int vnrgss_step(double seconds) {
     pthread_mutex_lock(&lock);
-    if (S.ended || !S.running) {
+    if (!S.running) {
         pthread_mutex_unlock(&lock);
         return 1;
     }
@@ -408,12 +392,6 @@ void vnrgss_mouse_button(int button, bool down) {
     pthread_mutex_unlock(&lock);
 }
 
-void vnrgss_wheel(float notches) {
-    pthread_mutex_lock(&lock);
-    S.input.wheel += notches;
-    pthread_mutex_unlock(&lock);
-}
-
 void vnrgss_set_paused(bool paused) {
     pthread_mutex_lock(&lock);
     S.paused = paused;
@@ -431,7 +409,7 @@ void vnrgss_set_speed(int speed) {
 
 long vnrgss_run_ruby(const char *ruby) {
     pthread_mutex_lock(&lock);
-    if (!S.running || S.ended || !ruby) {
+    if (!S.running || !ruby) {
         pthread_mutex_unlock(&lock);
         return 0;
     }
@@ -541,7 +519,7 @@ char *host_take_eval(void) {
 
 bool host_test_step(int timeoutMs) {
     pthread_mutex_lock(&lock);
-    if (S.ended || !S.running) {
+    if (!S.running) {
         pthread_mutex_unlock(&lock);
         return false;
     }
@@ -556,10 +534,10 @@ bool host_test_step(int timeoutMs) {
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000L;
     }
-    while ((S.serial == before || !S.waiting) && S.running && !S.ended && !S.message) {
+    while ((S.serial == before || !S.waiting) && S.running && !S.message) {
         if (pthread_cond_timedwait(&cond, &lock, &deadline) == ETIMEDOUT) break;
     }
-    bool alive = S.running && !S.ended;
+    bool alive = S.running;
     pthread_mutex_unlock(&lock);
     return alive;
 }

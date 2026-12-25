@@ -1,5 +1,5 @@
-//! The types of siglus_rs's WMV and WMA decoder that siglus_scene_vm uses, with no decoder behind them. Opening any
-//! file fails, so the engine treats every `.wmv` movie as one it can't play.
+//! The types of siglus_rs's WMV and WMA decoder that siglus_scene_vm uses, as a fallback when the host provides no
+//! movie decoder. Opening any file fails.
 
 use std::io::{Read, Seek};
 use std::marker::PhantomData;
@@ -21,21 +21,16 @@ pub type Result<T> = std::result::Result<T, DecoderError>;
 pub struct YuvFrame {
     pub width: u32,
     pub height: u32,
-    pub y: Vec<u8>,
-    pub cb: Vec<u8>,
-    pub cr: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
 pub struct DecodedFrame {
     pub pts_ms: u32,
-    pub is_key_frame: bool,
     pub frame: YuvFrame,
 }
 
 #[derive(Clone, Debug)]
 pub struct PcmFrameF32 {
-    pub pts_ms: u32,
     pub sample_rate: u32,
     pub channels: u16,
     pub samples: Vec<f32>,
@@ -57,30 +52,18 @@ pub mod asf {
 
     #[derive(Clone, Debug)]
     pub struct VideoStreamInfo {
-        pub stream_number: u8,
         pub width: u32,
         pub height: u32,
-        pub codec_four_cc: [u8; 4],
-        pub extra_data: Vec<u8>,
     }
 
     #[derive(Clone, Debug)]
     pub struct AudioStreamInfo {
-        pub stream_number: u8,
         pub format_tag: u16,
-        pub channels: u16,
-        pub sample_rate: u32,
-        pub bit_rate: u32,
-        pub block_align: u16,
-        pub bits_per_sample: u16,
-        pub extra_data: Vec<u8>,
     }
 
     #[derive(Clone, Debug)]
     pub struct AsfFile {
-        pub video_streams: Vec<VideoStreamInfo>,
         pub audio_streams: Vec<AudioStreamInfo>,
-        pub play_duration_ms: Option<u64>,
     }
 
     impl AsfFile {

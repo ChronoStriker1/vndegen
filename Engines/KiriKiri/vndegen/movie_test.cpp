@@ -13,6 +13,7 @@
 #include "tjsCommHead.h"
 #include "TVPStorage.h"
 #include "XP3Archive.h"
+#include "test_check.h"
 #include "movie_decoder.h"
 
 #include <algorithm>
@@ -80,15 +81,6 @@ public:
 private:
     std::atomic<bool> full{true};
 };
-
-static int failures;
-
-static void check(bool ok, const std::string &what)
-{
-    printf("%s: %s\n", ok ? "pass" : "FAIL", what.c_str());
-    if (!ok)
-        failures++;
-}
 
 static tTJSBinaryStream *openEntry(const char *archivePath, const char *entry)
 {

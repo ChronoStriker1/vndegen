@@ -1,5 +1,6 @@
 import CNScripter
 import CoreGraphics
+import FrameHost
 import VNCore
 
 /// Input for the runtime, in vnns.h's terms. Points are normalized over the frame.
@@ -91,7 +92,8 @@ nonisolated struct NScripterInputRouter {
     /// The keyboard repeats a held key's down event, so a down for a key already down is ignored here, and each
     /// physical key counts once toward the key it holds.
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [NScripterInput] {
-        guard let code = Self.vnnsKey(hidUsage: hidUsage) else { return [] }
+        guard let vk = WindowsInputRouter.virtualKey(hidUsage: hidUsage, navigationKeys: .full),
+              let code = Self.vnnsKey(windowsKeyCode: Int(vk)) else { return [] }
         if pressed {
             guard hostKeysDown.insert(hidUsage).inserted else { return [] }
         } else {
@@ -147,31 +149,6 @@ nonisolated struct NScripterInputRouter {
         case 17: Int32(VNNS_KEY_CTRL)
         case 48...57, 65...90: Int32(vk)
         case 112...123: Int32(VNNS_KEY_F1) + Int32(vk - 112)
-        default: nil
-        }
-    }
-
-    /// vnns.h key codes from USB HID usages.
-    static func vnnsKey(hidUsage u: Int) -> Int32? {
-        switch u {
-        case 4...29: Int32(65 + u - 4)  // A to Z
-        case 30...38: Int32(49 + u - 30)  // 1 to 9
-        case 39: 48  // 0
-        case 40, 88: Int32(VNNS_KEY_RETURN)
-        case 41: Int32(VNNS_KEY_ESCAPE)
-        case 42: Int32(VNNS_KEY_BACKSPACE)
-        case 43: Int32(VNNS_KEY_TAB)
-        case 44: Int32(VNNS_KEY_SPACE)
-        case 58...69: Int32(VNNS_KEY_F1) + Int32(u - 58)
-        case 73: Int32(VNNS_KEY_INSERT)
-        case 75: Int32(VNNS_KEY_PAGEUP)
-        case 78: Int32(VNNS_KEY_PAGEDOWN)
-        case 79: Int32(VNNS_KEY_RIGHT)
-        case 80: Int32(VNNS_KEY_LEFT)
-        case 81: Int32(VNNS_KEY_DOWN)
-        case 82: Int32(VNNS_KEY_UP)
-        case 224, 228: Int32(VNNS_KEY_CTRL)
-        case 225, 229: Int32(VNNS_KEY_SHIFT)
         default: nil
         }
     }

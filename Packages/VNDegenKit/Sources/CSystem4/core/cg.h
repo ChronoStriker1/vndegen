@@ -1,7 +1,6 @@
 // Pictures: AliceSoft's QNT and AJP formats, and PNG, decoded to 8-bit RGBA.
 #pragma once
 #include <cstdint>
-#include <string>
 #include <vector>
 
 namespace s4 {

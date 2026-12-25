@@ -24,11 +24,7 @@ static void dialog(YCall *c) {
     }
     yr_log(y, "\n");
     // Yes-or-no and OK-or-cancel dialogs answer as if the first button were pressed.
-    YRef out;
-    if (yc_ref(c, "LET", &out)) {
-        YVal r = yv_int(1);
-        yr_ref_set(y, c->t, &out, &r);
-    }
+    yc_set_result(c, yv_int(1));
 }
 
 static const char *const anyExt[] = { ".png", ".jpg", ".bmp", ".ogg", ".wav", ".ybn", ".txt", ".csv", NULL };
@@ -102,12 +98,6 @@ static void fileact(YCall *c) {
     }
 }
 
-static void set_result(YCall *c, YVal v) {
-    YRef out;
-    if (yc_ref(c, "LET", &out)) yr_ref_set(c->y, c->t, &out, &v);
-    yv_free(&v);
-}
-
 static void set_argv(YR *y, char **list, int n) {
     for (int i = 0; i < y->argc; i++) free(y->argv[i]);
     free(y->argv);
@@ -134,12 +124,12 @@ static int product(YCall *c) {
         free(folder);
         return YR_NEXT;
     }
-    if (com == 22) set_result(c, yv_int(yr_product_lex(c)));
-    else if (com == 23) set_result(c, yv_int(yr_product_lines(c)));
+    if (com == 22) yc_set_result(c, yv_int(yr_product_lex(c)));
+    else if (com == 23) yc_set_result(c, yv_int(yr_product_lines(c)));
     else {
         YRef out;
         bool text = yc_ref(c, "LET", &out) && out.var && out.var->t == YT_STR;
-        set_result(c, text ? yv_str("") : yv_int(com == 29 ? 1 : 0));
+        yc_set_result(c, text ? yv_str("") : yv_int(com == 29 ? 1 : 0));
     }
     return YR_NEXT;
 }
@@ -163,18 +153,14 @@ int yr_cmd_system(YCall *c, int id) {
         return YR_NEXT;
     case C_PRODUCT: return product(c);
     case C_SYSTEMINFO: case C_EMOTEINFO: case C_MENUINFO: case C_REGINFO:
-        set_result(c, yv_int(0));
+        yc_set_result(c, yv_int(0));
         return YR_NEXT;
     case C_END:
         yr_log(y, "END\n");
         y->quit = true;
         return YR_STOP;
-    default: {
-        if (id >= 0 && id < C_COUNT && !y->unknownSeen[id]) {
-            y->unknownSeen[id] = true;
-            yc_unknown(c, "command");
-        }
+    default:
+        yc_unknown_once(c, id);
         return YR_NEXT;
-    }
     }
 }

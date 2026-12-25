@@ -35,7 +35,6 @@ struct State {
 	bool setup = false;
 	bool started = false;
 	bool paused = false;
-	uint64_t next_frame = 0;
 	std::string problem;
 	Vector2 mouse = Vector2(-1, -1);
 	BitField<MouseButtonMask> buttons = MouseButtonMask::NONE;
@@ -71,12 +70,10 @@ void mouse_button(MouseButton p_button, bool p_down, double p_factor = 1.0) {
 		Size2i size = DisplayServer::get_singleton()->window_get_size();
 		state.mouse = Vector2(size.width / 2.0, size.height / 2.0);
 	}
-	if (p_button <= MouseButton::MB_XBUTTON2 && p_button != MouseButton::NONE) {
-		if (p_down) {
-			state.buttons.set_flag(mouse_button_to_mask(p_button));
-		} else {
-			state.buttons.clear_flag(mouse_button_to_mask(p_button));
-		}
+	if (p_down) {
+		state.buttons.set_flag(mouse_button_to_mask(p_button));
+	} else {
+		state.buttons.clear_flag(mouse_button_to_mask(p_button));
 	}
 	Ref<InputEventMouseButton> event;
 	event.instantiate();
@@ -91,19 +88,6 @@ void mouse_button(MouseButton p_button, bool p_down, double p_factor = 1.0) {
 
 void set_problem(const String &p_problem) {
 	state.problem = p_problem.utf8().get_data();
-}
-
-bool frame_due(int p_max_fps) {
-	if (p_max_fps <= 0) {
-		return true;
-	}
-	const uint64_t now = OS::get_singleton()->get_ticks_usec();
-	const uint64_t period = 1000000 / p_max_fps;
-	if (now + period / 4 < state.next_frame) {
-		return false;
-	}
-	state.next_frame = MAX(state.next_frame + period, now);
-	return true;
 }
 
 } // namespace
@@ -201,7 +185,7 @@ int vngd_iterate(void) {
 	if (!state.started) {
 		return 1;
 	}
-	if (state.paused || !frame_due(Engine::get_singleton()->get_max_fps())) {
+	if (state.paused || !frames.due(Engine::get_singleton()->get_max_fps(), OS::get_singleton()->get_ticks_usec())) {
 		return 0;
 	}
 	DisplayServer::get_singleton()->process_events();

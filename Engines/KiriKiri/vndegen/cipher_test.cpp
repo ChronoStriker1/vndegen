@@ -17,6 +17,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include "test_check.h"
+
 #include <functional>
 #include <map>
 #include <new>
@@ -27,8 +29,6 @@
 
 using Bytes = std::vector<uint8_t>;
 using Encrypt = std::function<void(uint32_t hash, Bytes &data)>;
-
-static int failures;
 
 // Every operator new in the process goes through these, so a test can see the most memory held at once.
 static std::atomic<int64_t> liveBytes{0}, peakBytes{0};
@@ -71,13 +71,6 @@ template <typename Run> static int64_t peakDuring(Run run)
     peakBytes = before;
     run();
     return peakBytes - before;
-}
-
-static void check(bool ok, const std::string &what)
-{
-    printf("%s: %s\n", ok ? "pass" : "FAIL", what.c_str());
-    if (!ok)
-        failures++;
 }
 
 static uint32_t adler(const Bytes &data)

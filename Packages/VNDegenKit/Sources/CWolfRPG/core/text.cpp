@@ -24,7 +24,8 @@ uint32_t decodeUtf8(const std::string &s, size_t &i) {
     return cp;
 }
 
-// Reads "name[...]" at i (just after the backslash). Returns the bracket's contents, or nullopt.
+// Reads "name[...]" at i (just after the backslash). Returns true and writes the bracket's contents to arg and the
+// position after ']' to next when it matches.
 bool codeWithArg(const std::string &s, size_t i, const char *name, std::string &arg, size_t &next) {
     size_t n = std::strlen(name);
     if (s.compare(i, n, name) != 0 || i + n >= s.size() || s[i + n] != '[') return false;
@@ -67,7 +68,7 @@ std::vector<TextToken> parseText(const std::string &s) {
             TextToken::Kind kind;
         };
         static const Code numeric[] = {
-            {"sp", TextToken::Speed},  {"ax", TextToken::AbsX},      {"ay", TextToken::AbsY},
+            {"ax", TextToken::AbsX},      {"ay", TextToken::AbsY},
             {"mx", TextToken::MoveX},  {"my", TextToken::MoveY},     {"c", TextToken::Color},
             {"f", TextToken::Size},    {"i", TextToken::Icon},       {"space", TextToken::LineSpace},
             {"-", TextToken::Tighten}, {"cE", TextToken::EdgeColor}, {"font", TextToken::Face},
@@ -108,8 +109,7 @@ std::vector<TextToken> parseText(const std::string &s) {
         if (matched) continue;
         switch (s[at]) {
             case '\\': out.push_back({TextToken::Char, '\\'}); i = at + 1; continue;
-            case '.': out.push_back({TextToken::Wait, 0, 15}); i = at + 1; continue;
-            case '|': out.push_back({TextToken::Wait, 0, 60}); i = at + 1; continue;
+            case '.': case '|': i = at + 1; continue;
             case '^': out.push_back({TextToken::AutoClose}); i = at + 1; continue;
             case '>': out.push_back({TextToken::Instant, 0, 1}); i = at + 1; continue;
             case '<': out.push_back({TextToken::Instant, 0, 0}); i = at + 1; continue;
@@ -147,7 +147,6 @@ TextStyle baseTextStyle(const Game &game) {
     s.size = std::max(12, int(std::lround(game.screenHeight() * 18.0 / 480)));
     const auto &settings = game.gameDat().settings;
     if (settings.size() > 11) s.lineSpacing = settings[11];
-    if (settings.size() > 10) s.letterSpacing = 0;
     s.shadow = std::max(0, game.systemNumber(21));
     if (game.screenWidth() == 320 && game.screenHeight() == 240) s.unit = 2;
     return s;
@@ -194,13 +193,12 @@ struct TextRenderer::Layout {
     std::vector<Item> items;
     std::vector<Segment> segments;
     int w = 0, h = 0;
-    size_t chars = 0;
 };
 
 TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextStyle &style, size_t visible) {
     Layout out;
     const float unit = float(std::max(1, style.unit));
-    float x = 0, spacing = float(style.letterSpacing), width = 0;
+    float x = 0, spacing = 0, width = 0;
     int lineTop = 0, size = style.size, lineSize = 0, lineSpacing = style.lineSpacing, height = 0, face = 0;
     auto color = style.color;
     std::array<uint8_t, 3> edgeColor{0, 0, 0};
@@ -243,7 +241,7 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
                 lineSize = std::max(lineSize, size);
                 break;
             case TextToken::LineSpace: lineSpacing = t.value; break;
-            case TextToken::Tighten: spacing = float(style.letterSpacing) - t.value / unit; break;
+            case TextToken::Tighten: spacing = -t.value / unit; break;
             case TextToken::Edge: edge = t.value ? 1 : 0; break;
             case TextToken::EdgeWidth: edge = std::clamp(t.value, 1, 5); break;
             case TextToken::EdgeColor: edgeColor = game_.textColor(t.value); break;
@@ -317,7 +315,6 @@ TextRenderer::Layout TextRenderer::layout(const std::string &text, const TextSty
     }
     out.w = int(std::min<double>(std::ceil(width), kMaxTextSide));
     out.h = height;
-    out.chars = shown;
     return out;
 }
 
@@ -329,7 +326,6 @@ std::array<int, 2> TextRenderer::measure(const std::string &text, const TextStyl
 TextBlock TextRenderer::render(const std::string &text, const TextStyle &style, size_t visible) {
     Layout l = layout(text, style, visible);
     TextBlock block;
-    block.chars = l.chars;
     // Shadows and outlines reach a pixel past the text; ruby may sit above the first line.
     int pad = block.origin;
     // A font whose ascent fills its size puts descenders below the last line's box, so the bitmap reaches the lowest
@@ -356,7 +352,6 @@ TextBlock TextRenderer::render(const std::string &text, const TextStyle &style, 
                 if (!a) continue;
                 uint8_t *d = row + tx * 4;
                 int da = d[3], outA = a + da * (255 - a) / 255;
-                if (!outA) continue;
                 for (int ch = 0; ch < 3; ch++) d[ch] = uint8_t((c[ch] * a + d[ch] * da * (255 - a) / 255) / outA);
                 d[3] = uint8_t(outA);
             }

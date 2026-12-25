@@ -7,10 +7,6 @@
 
 namespace vnns {
 
-namespace {
-std::string sjis(const char *utf8) { return fromUtf8(utf8); }
-}  // namespace
-
 void Engine::openUi(SystemUi ui) {
     ui.prevWait = wait_;
     ui.prevDone = std::move(onWaitDone_);
@@ -67,11 +63,11 @@ void Engine::runSystemFunction(const std::string &fn) {
     else if (fn == "skip") skipMode_ = true;
     else if (fn == "automode") autoMode_ = true;
     else if (fn == "reset" || fn == "resetdlg") {
-        yesNo(sjis("リセットしますか？"), [this](bool yes) {
+        yesNo(fromUtf8("リセットしますか？"), [this](bool yes) {
             if (yes) resetGame(false);
         });
     } else if (fn == "end") {
-        yesNo(sjis("終了しますか？"), [this](bool yes) {
+        yesNo(fromUtf8("終了しますか？"), [this](bool yes) {
             if (yes) {
                 saveSystemData();
                 ended_ = true;
@@ -206,7 +202,7 @@ void Engine::yesNo(const std::string &message, std::function<void(bool)> done, b
     // from a translated game, so its buttons are labelled in English.
     bool english = std::all_of(message.begin(), message.end(), [](char c) { return uint8_t(c) < 0x80; });
     if (english) ui.items = {okCancel ? "OK" : "Yes", okCancel ? "Cancel" : "No"};
-    else ui.items = {okCancel ? "OK" : sjis("はい"), okCancel ? sjis("キャンセル") : sjis("いいえ")};
+    else ui.items = {okCancel ? "OK" : fromUtf8("はい"), okCancel ? fromUtf8("キャンセル") : fromUtf8("いいえ")};
     ui.onChoose = [done](int i) { done(i == 0); };
     openUi(std::move(ui));
     // As in a Windows message box, the first button has the focus, so Return answers it.
@@ -217,9 +213,9 @@ void Engine::yesNo(const std::string &message, std::function<void(bool)> done, b
 void Engine::openSaveLoad(bool save) {
     SystemUi ui;
     ui.kind = SystemUi::Menu;
-    ui.title = save ? (saveNames_[0].empty() ? sjis("＜セーブ＞") : saveNames_[0])
-                    : (saveNames_[1].empty() ? sjis("＜ロード＞") : saveNames_[1]);
-    std::string name = saveNames_[2].empty() ? sjis("しおり") : saveNames_[2];
+    ui.title = save ? (saveNames_[0].empty() ? fromUtf8("＜セーブ＞") : saveNames_[0])
+                    : (saveNames_[1].empty() ? fromUtf8("＜ロード＞") : saveNames_[1]);
+    std::string name = saveNames_[2].empty() ? fromUtf8("しおり") : saveNames_[2];
     for (int i = 1; i <= saveNumber_; i++) {
         std::string line = name + std::to_string(i) + "  ";
         SaveInfo info;
@@ -254,23 +250,36 @@ void Engine::openLookback() {
     openUi(std::move(ui));
 }
 
-// Draws the open built-in screen over the frame.
+static int uiTextWidth(const std::string &str, int fw) {
+    int w = 0;
+    for (size_t i = 0; i < str.size(); i += charLen(str, i)) w += isHalfWidth(str, i) ? fw / 2 : fw;
+    return w;
+}
+
+static std::string uiFitText(std::string str, int fw, int width, bool keepEnd) {
+    while (!str.empty() && uiTextWidth(str, fw) > width) {
+        if (keepEnd) {
+            str.erase(0, charLen(str, 0));
+        } else {
+            size_t last = 0;
+            for (size_t i = 0; i < str.size(); i += charLen(str, i)) last = i;
+            str.erase(last);
+        }
+    }
+    return str;
+}
+
 // yesnobox, okcancelbox, mesbox and input, laid out as the PC engine's Windows dialogs are: light grey, black text,
 // buttons side by side, over the game without dimming it. A message box is centred; input's window sits at the top
 // left of the screen, sized by its arguments (docs/nscripter-cleanroom.md has the measurements).
 void Engine::drawDialog(Image &out, SystemUi &ui) {
     const int fh = 14, fw = 14;  // the dialog font, a little larger than Windows' for small screens
     const uint32_t face = rgba(0xF5, 0xF5, 0xF5), ink = rgba(0, 0, 0);
-    auto textWidth = [&](const std::string &str) {
-        int w = 0;
-        for (size_t i = 0; i < str.size(); i += charLen(str, i)) w += isHalfWidth(str, i) ? fw / 2 : fw;
-        return w;
-    };
     auto button = [&](int x, int y, int w, int h, const std::string &label, bool focused) {
         fillRect(out, x, y, w, h, focused ? rgba(0, 0, 0) : rgba(0x70, 0x70, 0x70));
         fillRect(out, x + 1, y + 1, w - 2, h - 2, rgba(0xF0, 0xF0, 0xF0));
         if (focused) fillRect(out, x + 1, y + h - 2, w - 2, 1, rgba(0xA0, 0xA0, 0xA0));
-        drawGlyphs(out, label, x + (w - textWidth(label)) / 2, y + (h - fh) / 2, fw, fh, 0, ink, false, false, 0, 0);
+        drawGlyphs(out, label, x + (w - uiTextWidth(label, fw)) / 2, y + (h - fh) / 2, fw, fh, 0, ink, false, false);
     };
     ui.buttons.clear();
     if (ui.kind == SystemUi::TextInput) {
@@ -281,25 +290,13 @@ void Engine::drawDialog(Image &out, SystemUi &ui) {
         h = std::clamp(h, 60, out.h);
         fillRect(out, 0, 0, w, h, face);
         // Long prompts and typed text lose their end, or their start for typed text, so the cursor stays in view.
-        auto fit = [&](std::string str, int width, bool keepEnd) {
-            while (!str.empty() && textWidth(str) > width) {
-                if (keepEnd) {
-                    str.erase(0, charLen(str, 0));
-                } else {
-                    size_t last = 0;
-                    for (size_t i = 0; i < str.size(); i += charLen(str, i)) last = i;
-                    str.erase(last);
-                }
-            }
-            return str;
-        };
-        drawGlyphs(out, fit(ui.message, w - 24, false), 12, 12, fw, fh, 0, ink, false, false, 0, 0);
+        drawGlyphs(out, uiFitText(ui.message, fw, w - 24, false), 12, 12, fw, fh, 0, ink, false, false);
         int fy = 46, bw = 70, bx = w - 21 - bw;
         fieldW = std::min(fieldW, std::max(bx - 12 - 8, 40));
         fillRect(out, 12, fy, fieldW, fieldH, rgba(0x80, 0x80, 0x80));
         fillRect(out, 13, fy + 1, fieldW - 1, fieldH - 1, rgba(0xFF, 0xFF, 0xFF));
-        drawGlyphs(out, fit(ui.items.empty() ? std::string() : ui.items[0], fieldW - 10, true), 17, fy + 4, fw, fh, 0,
-                   ink, false, false, 0, 0);
+        drawGlyphs(out, uiFitText(ui.items.empty() ? std::string() : ui.items[0], fw, fieldW - 10, true), 17, fy + 4, fw, fh, 0,
+                   ink, false, false);
         int bh = std::min(fieldH, h - fy - 4);
         button(bx, fy, bw, bh, "OK", false);
         ui.buttons.push_back({bx, fy, bw, bh});
@@ -308,11 +305,11 @@ void Engine::drawDialog(Image &out, SystemUi &ui) {
     // A message box: the message, then its buttons in a row, centred on the screen.
     const int bw = 64, bh = 26, gap = 16;
     int rowW = int(ui.items.size()) * bw + (int(ui.items.size()) - 1) * gap;
-    int w = std::min(std::max(textWidth(ui.message), rowW) + 48, out.w);
+    int w = std::min(std::max(uiTextWidth(ui.message, fw), rowW) + 48, out.w);
     int h = 12 + fh + 14 + bh + 12;
     int x = (out.w - w) / 2, y = (out.h - h) / 2;
     fillRect(out, x, y, w, h, face);
-    drawGlyphs(out, ui.message, x + 24, y + 12, fw, fh, 0, ink, false, false, 0, 0);
+    drawGlyphs(out, ui.message, x + 24, y + 12, fw, fh, 0, ink, false, false);
     int bx = x + (w - rowW) / 2, by = y + 12 + fh + 14;
     for (size_t i = 0; i < ui.items.size(); i++) {
         button(bx, by, bw, bh, ui.items[i], int(i) == ui.hover);
@@ -321,6 +318,7 @@ void Engine::drawDialog(Image &out, SystemUi &ui) {
     }
 }
 
+// Draws the open built-in screen over the frame.
 void Engine::drawSystemUi(Image &out) {
     if (!ui_) return;
     SystemUi &ui = *ui_;
@@ -339,7 +337,7 @@ void Engine::drawSystemUi(Image &out) {
                 if (close == std::string::npos) break;
                 line.erase(open, close - open + 1);
             }
-            drawGlyphs(out, line, x, y, win_.fw, win_.fh, win_.px, rgba(0xFF, 0xFF, 0x88), win_.bold, true, 0, 0);
+            drawGlyphs(out, line, x, y, win_.fw, win_.fh, win_.px, rgba(0xFF, 0xFF, 0x88), win_.bold, true);
             y += win_.fh + win_.py;
             if (nl == std::string::npos) break;
             start = nl + 1;
@@ -352,7 +350,7 @@ void Engine::drawSystemUi(Image &out) {
     }
     multiplyRect(out, 0, 0, out.w, out.h, rgba(0x80, 0x80, 0x80));
     int fw = 24, fh = 24, rowH = fh + 8;
-    int headerRows = (ui.title.empty() ? 0 : 1) + (ui.message.empty() ? 0 : 2);
+    int headerRows = ui.title.empty() ? 0 : 1;
     int totalItems = int(ui.items.size());
     int maxRows = std::max(1, (out.h - 32 - headerRows * rowH) / rowH);
     bool scrollable = totalItems > maxRows;
@@ -362,44 +360,22 @@ void Engine::drawSystemUi(Image &out) {
     ui.visibleRows = visible;
     int rows = headerRows + visible + (scrollable ? 1 : 0);
     int boxW = 0;
-    auto textWidth = [&](const std::string &s) {
-        int w = 0;
-        for (size_t i = 0; i < s.size(); i += charLen(s, i)) w += isHalfWidth(s, i) ? fw / 2 : fw;
-        return w;
-    };
-    for (auto &s : ui.items) boxW = std::max(boxW, textWidth(s));
+    for (auto &s : ui.items) boxW = std::max(boxW, uiTextWidth(s, fw));
     std::string pageText;
     if (scrollable) {
         pageText = std::to_string(ui.scroll + 1) + "-" + std::to_string(ui.scroll + visible) + "/" +
                    std::to_string(totalItems);
-        boxW = std::max(boxW, textWidth("<  " + pageText + "  >"));
+        boxW = std::max(boxW, uiTextWidth("<  " + pageText + "  >", fw));
     }
-    boxW = std::min(std::max({boxW, textWidth(ui.title), textWidth(ui.message)}) + 48, out.w - 32);
-    // Lines too long for the screen lose their end, or their start for typed text, so its cursor stays in view.
-    auto fit = [&](std::string s, bool keepEnd) {
-        while (textWidth(s) > boxW - 48) {
-            if (keepEnd) {
-                s.erase(0, charLen(s, 0));
-            } else {
-                size_t last = 0;
-                for (size_t i = 0; i < s.size(); i += charLen(s, i)) last = i;
-                s.erase(last);
-            }
-        }
-        return s;
-    };
+    boxW = std::min(std::max(boxW, uiTextWidth(ui.title, fw)) + 48, out.w - 32);
     int boxH = rows * rowH + 32;
     int bx = (out.w - boxW) / 2, by = std::max(0, (out.h - boxH) / 2);
     fillRect(out, bx, by, boxW, boxH, rgba(0x20, 0x20, 0x30));
     int y = by + 16;
     ui.rowTop = 0;
     if (!ui.title.empty()) {
-        drawGlyphs(out, fit(ui.title, false), bx + 24, y, fw, fh, 0, rgba(0xFF, 0xFF, 0xFF), true, false, 0, 0);
+        drawGlyphs(out, uiFitText(ui.title, fw, boxW - 48, false), bx + 24, y, fw, fh, 0, rgba(0xFF, 0xFF, 0xFF), true, false);
         y += rowH;
-    }
-    if (!ui.message.empty()) {
-        drawGlyphs(out, fit(ui.message, false), bx + 24, y, fw, fh, 0, rgba(0xFF, 0xFF, 0xFF), true, false, 0, 0);
-        y += rowH * 2;
     }
     ui.rowTop = y;
     ui.rowH = rowH;
@@ -409,7 +385,7 @@ void Engine::drawSystemUi(Image &out) {
         size_t i = size_t(ui.scroll + r);
         bool enabled = i >= ui.enabled.size() || ui.enabled[i];
         uint32_t color = !enabled ? rgba(0x70, 0x70, 0x70) : int(i) == ui.hover ? rgba(0xFF, 0xFF, 0x60) : rgba(0xE0, 0xE0, 0xE0);
-        drawGlyphs(out, fit(ui.items[i], ui.kind == SystemUi::TextInput), bx + 24, y, fw, fh, 0, color, true, false, 0, 0);
+        drawGlyphs(out, uiFitText(ui.items[i], fw, boxW - 48, false), bx + 24, y, fw, fh, 0, color, true, false);
         y += rowH;
     }
     if (scrollable) {
@@ -418,9 +394,9 @@ void Engine::drawSystemUi(Image &out) {
         ui.nextRect = {bx + halfW, y, boxW - halfW, rowH};
         uint32_t prevCol = ui.scroll > 0 ? rgba(0xE0, 0xE0, 0xE0) : rgba(0x70, 0x70, 0x70);
         uint32_t nextCol = ui.scroll < maxScroll ? rgba(0xE0, 0xE0, 0xE0) : rgba(0x70, 0x70, 0x70);
-        drawGlyphs(out, "<", bx + 24, y, fw, fh, 0, prevCol, true, false, 0, 0);
-        drawGlyphs(out, fit(pageText, false), bx + (boxW - textWidth(pageText)) / 2, y, fw, fh, 0, rgba(0xB0, 0xB0, 0xC0), false, false, 0, 0);
-        drawGlyphs(out, ">", bx + boxW - 24 - fw / 2, y, fw, fh, 0, nextCol, true, false, 0, 0);
+        drawGlyphs(out, "<", bx + 24, y, fw, fh, 0, prevCol, true, false);
+        drawGlyphs(out, uiFitText(pageText, fw, boxW - 48, false), bx + (boxW - uiTextWidth(pageText, fw)) / 2, y, fw, fh, 0, rgba(0xB0, 0xB0, 0xC0), false, false);
+        drawGlyphs(out, ">", bx + boxW - 24 - fw / 2, y, fw, fh, 0, nextCol, true, false);
     } else {
         ui.prevRect = {0, 0, 0, 0};
         ui.nextRect = {0, 0, 0, 0};

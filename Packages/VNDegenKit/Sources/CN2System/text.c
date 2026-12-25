@@ -6,7 +6,6 @@
 // as the PC engine does.
 #include "n2.h"
 
-#include <ctype.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +52,6 @@ static u8 *read_all(const char *path, size_t *size) {
 }
 
 static bool font_add(struct Font *f, const char *path, int index) {
-    if (f->count >= 2) return false;
     size_t size;
     u8 *d = read_all(path, &size);
     if (!d) return false;
@@ -129,7 +127,6 @@ static Glyph *glyph(struct Font *f, u32 cp, int size) {
     g->adv = (int)lroundf(adv * scale);
     int x0, y0, x1, y1;
     stbtt_GetCodepointBitmapBox(info, (int)cp, scale, scale, &x0, &y0, &x1, &y1);
-    // Center the font's ascent and descent in the em box so mixed fonts share a baseline.
     int asc, desc, gap;
     stbtt_GetFontVMetrics(info, &asc, &desc, &gap);
     int base = (int)lroundf(asc * scale);
@@ -205,7 +202,7 @@ struct TextObj {
     double acc;
     int state;
     bool block;
-    int w, h, lineSpacing, letterSpacing;
+    int w, lineSpacing, letterSpacing;
     bool autoW;
     int penX, penY;
     bool lineHasGlyph;
@@ -289,7 +286,6 @@ static void put_char(N2 *n, TextObj *t, u32 cp, Style *st) {
             int shift = t->items[start].x;
             new_line(t);
             for (int i = start; i < t->count; i++) {
-                if (t->items[i].kind != IT_CHAR) continue;
                 t->items[i].x -= shift;
                 t->items[i].y = t->penY;
             }
@@ -310,12 +306,7 @@ static void put_char(N2 *n, TextObj *t, u32 cp, Style *st) {
     t->penX += adv;
     if (t->penX > t->maxX) t->maxX = t->penX;
     if (cp != ' ') t->lineHasGlyph = true;
-    char u[8];
-    int k = 0;
-    if (cp < 0x80) u[k++] = (char)cp;
-    else if (cp < 0x800) { u[k++] = (char)(0xc0 | cp >> 6); u[k++] = (char)(0x80 | (cp & 0x3f)); }
-    else { u[k++] = (char)(0xe0 | cp >> 12); u[k++] = (char)(0x80 | ((cp >> 6) & 0x3f)); u[k++] = (char)(0x80 | (cp & 0x3f)); }
-    buf_put(&t->log, u, (size_t)k);
+    put_utf8(&t->log, cp);
 }
 
 static void put_text(N2 *n, TextObj *t, const char *s, Style *st) {
@@ -347,7 +338,7 @@ void text_append(N2 *n, TextObj *t, const char *markup) {
             char name[32] = {0};
             sscanf(tag, "%31[^ \t>]", name);
             char val[512];
-            if (n2_streq_ci(name, "K") || n2_streq_ci(name, "k")) {
+            if (n2_streq_ci(name, "K")) {
                 add_item(t, IT_WAIT);
             } else if (n2_streq_ci(name, "voice")) {
                 if (tag_attr(tag, "src", val, sizeof val)) {
@@ -412,11 +403,10 @@ void text_append(N2 *n, TextObj *t, const char *markup) {
     }
 }
 
-TextObj *text_new(N2 *n, Obj *o, const char *markup, int w, int h, bool autoW) {
+TextObj *text_new(N2 *n, Obj *o, const char *markup, int w, bool autoW) {
     TextObj *t = n2_alloc(sizeof *t);
     t->obj = o;
     t->w = w;
-    t->h = h;
     t->autoW = autoW || w <= 0;
     t->lineSpacing = font_size(n) + 6;
     text_append(n, t, markup);
@@ -424,7 +414,6 @@ TextObj *text_new(N2 *n, Obj *o, const char *markup, int w, int h, bool autoW) {
     t->state = TS_DONE;
     o->w = t->maxX;
     o->h = t->penY + t->lineSpacing;
-    // CreateText with "inherit" or Center x centers the text on the screen.
     return t;
 }
 
@@ -442,7 +431,6 @@ void text_start_block(N2 *n, Obj *o, TextBlock *b, Script *s, int w, int h, int 
     t->obj = o;
     t->block = true;
     t->w = w;
-    t->h = h;
     t->letterSpacing = letterSpacing;
     t->lineSpacing = lineSpacing > 0 ? lineSpacing : font_size(n) + 12;
     t->state = TS_IDLE;
@@ -450,7 +438,7 @@ void text_start_block(N2 *n, Obj *o, TextBlock *b, Script *s, int w, int h, int 
     o->w = w;
     o->h = h;
     o->erased = true;
-    o->thread = thread_new(n, b->name);
+    o->thread = thread_new(n);
     o->thread->owner = o;
     o->thread->textOwner = t;
     o->thread->wait = WAIT_DONE;
@@ -478,16 +466,6 @@ bool text_finished(TextObj *t) {
     return t->state == TS_DONE;
 }
 
-static bool flag(N2 *n, const char *name) {
-    Value *v = var_get(n, name);
-    return v && v_truthy(v);
-}
-
-static double num(N2 *n, const char *name, double def) {
-    Value *v = var_get(n, name);
-    return v ? v_tonum(v) : def;
-}
-
 static void log_block(N2 *n, TextObj *t) {
     if (t->logged || t->obj->noLog) return;
     t->logged = true;
@@ -507,7 +485,7 @@ static void log_block(N2 *n, TextObj *t) {
 }
 
 // Reveals items up to `limit`, playing the last voice and any sound effects passed.
-static void reveal_to(N2 *n, TextObj *t, int limit, bool clicking) {
+static void reveal_to(N2 *n, TextObj *t, int limit) {
     const char *voice = NULL;
     while (t->visible < limit) {
         Item *it = &t->items[t->visible];
@@ -521,7 +499,6 @@ static void reveal_to(N2 *n, TextObj *t, int limit, bool clicking) {
         t->visible++;
     }
     if (voice && !n2_skip_active(n)) voice_play(n, voice);
-    (void)clicking;
 }
 
 static int next_stop(TextObj *t) {
@@ -537,17 +514,17 @@ void text_update(N2 *n, Obj *o) {
     bool threadDone = !o->thread || o->thread->wait == WAIT_DONE;
     if (t->state == TS_TYPING) {
         int stop = next_stop(t);
-        double speed = num(n, "#SYSTEM_text_speed", 500);
+        double speed = var_num(n, "#SYSTEM_text_speed", 500);
         double msPerChar = speed / 20.0;
         if (skip || o->pushText || msPerChar <= 0.5) {
-            reveal_to(n, t, stop, false);
+            reveal_to(n, t, stop);
         } else {
             t->acc += (double)(n->now - t->lastTick) / msPerChar;
             int k = (int)t->acc;
             t->acc -= k;
             int limit = t->visible + k;
             if (limit > stop) limit = stop;
-            reveal_to(n, t, limit, false);
+            reveal_to(n, t, limit);
         }
         t->lastTick = n->now;
         n->dirty = true;
@@ -556,18 +533,18 @@ void text_update(N2 *n, Obj *o) {
             t->waitStart = n->now;
         } else if (t->visible >= t->count && threadDone) {
             log_block(n, t);
-            t->state = flag(n, "$SYSTEM_text_waitkey") || !var_get(n, "$SYSTEM_text_waitkey") ? TS_WAIT_END : TS_DONE;
+            t->state = var_flag(n, "$SYSTEM_text_waitkey") || !var_get(n, "$SYSTEM_text_waitkey") ? TS_WAIT_END : TS_DONE;
             t->waitStart = n->now;
         }
     }
     if (t->state == TS_WAIT_MID || t->state == TS_WAIT_END) {
         n->dirty = true;  // the icon animates
         bool go = skip;
-        if (!go && flag(n, "$SYSTEM_text_auto")) {
+        if (!go && var_flag(n, "$SYSTEM_text_auto")) {
             // Auto mode: the voice has finished and a delay per character has passed.
             int chars = 0;
             for (int i = 0; i < t->visible; i++) chars += t->items[i].kind == IT_CHAR;
-            double per = num(n, "#SYSTEM_auto_wait_per_character", 50);
+            double per = var_num(n, "#SYSTEM_auto_wait_per_character", 50);
             go = !voice_playing(n) && n->now - t->waitStart >= (u32)(500 + per * (chars > 60 ? 60 : chars));
         }
         if (go) {
@@ -600,19 +577,18 @@ void text_deliver_input(N2 *n, bool advance) {
     if (!t) find_active(n, &n->sysRoot, &t);
     if (!t) return;
     switch (t->state) {
-    case TS_TYPING: reveal_to(n, t, next_stop(t), true); break;
+    case TS_TYPING: reveal_to(n, t, next_stop(t)); break;
     case TS_WAIT_MID:
-        if (flag(n, "#SYSTEM_click_break_voice")) voice_stop(n);
+        if (var_flag(n, "#SYSTEM_click_break_voice")) voice_stop(n);
         t->visible++;
         t->state = TS_TYPING;
         t->lastTick = n->now;
         break;
     case TS_WAIT_END:
-        if (flag(n, "#SYSTEM_click_break_voice")) voice_stop(n);
+        if (var_flag(n, "#SYSTEM_click_break_voice")) voice_stop(n);
         t->state = TS_DONE;
         break;
     }
-    n->anyPress = false;
     n->dirty = true;
 }
 
@@ -645,7 +621,6 @@ static inline void put_cov(u32 *dst, int x, int y, u8 cov, u32 rgb, u32 alpha) {
 
 static void draw_glyph(N2 *n, u32 *dst, Item *it, int ox, int oy, u32 alpha) {
     Glyph *g = glyph(n->font, it->cp, it->size);
-    // Line tops leave room above the glyphs: center the em box in the line.
     int baseY = oy + it->y;
     int baseX = ox + it->x;
     if (it->outlined && g->outl) {
@@ -660,7 +635,7 @@ static void draw_glyph(N2 *n, u32 *dst, Item *it, int ox, int oy, u32 alpha) {
     }
 }
 
-static Image *icon_frame(N2 *n, const char *var, int *frames) {
+static Image *icon_frame(N2 *n, const char *var) {
     // "$SYSTEM_text_icon_line" is "cg/sys/icon/line/cur00_00_%02d.png#7": a pattern and a frame count.
     Value *v = var_get(n, var);
     if (!v || v->t != V_STR) return NULL;
@@ -673,7 +648,6 @@ static Image *icon_frame(N2 *n, const char *var, int *frames) {
         *hash = 0;
     }
     if (count < 1) count = 1;
-    *frames = count;
     int frame = (int)(n->now / 100) % count;
     char path[300];
     n2_format_frame(path, sizeof path, pat, frame);
@@ -696,11 +670,10 @@ void text_draw(N2 *n, Obj *o, u32 *dst, int dx, int dy, double opacity) {
         lastX = it->x + glyph(n->font, it->cp, it->size)->adv;
         lastY = it->y;
     }
-    if (t->block && (t->state == TS_WAIT_MID || t->state == TS_WAIT_END) && !flag(n, "$SYSTEM_text_icon_disable")) {
-        int frames;
-        Image *icon = icon_frame(n, t->state == TS_WAIT_END ? "$SYSTEM_text_icon_page" : "$SYSTEM_text_icon_line", &frames);
-        if (flag(n, "$SYSTEM_text_auto")) {
-            Image *a = icon_frame(n, "$SYSTEM_text_icon_auto", &frames);
+    if (t->block && (t->state == TS_WAIT_MID || t->state == TS_WAIT_END) && !var_flag(n, "$SYSTEM_text_icon_disable")) {
+        Image *icon = icon_frame(n, t->state == TS_WAIT_END ? "$SYSTEM_text_icon_page" : "$SYSTEM_text_icon_line");
+        if (var_flag(n, "$SYSTEM_text_auto")) {
+            Image *a = icon_frame(n, "$SYSTEM_text_icon_auto");
             if (a) {
                 img_unref(icon);
                 icon = a;

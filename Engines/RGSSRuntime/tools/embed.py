@@ -15,8 +15,8 @@ preludes = {
     'common': ['common.rb'],
     'win32api': ['win32api.rb'],
     'rpg1': ['rpg1_data.rb', 'rpg1.rb'],
-    'rpg2': ['rpg2_data.rb', 'rpg2.rb'],
-    'rpg3': ['rpg3_data.rb', 'rpg3.rb'],
+    'rpg2': ['rpg2_data.rb', 'rpg_audio.rb', 'rpg2.rb'],
+    'rpg3': ['rpg3_data.rb', 'rpg_audio.rb', 'rpg3.rb'],
 }
 
 

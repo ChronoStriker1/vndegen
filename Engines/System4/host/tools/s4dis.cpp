@@ -107,7 +107,6 @@ int main(int argc, char **argv) {
         }
         for (uint32_t t : targets)
             if (!insn.count(t)) { std::printf("%s: jump to %u is not an instruction\n", sjis::toUtf8(f.name).c_str(), t); bad++; }
-        if (onlyOp >= 0 && hasOp && std::getenv("S4DIS_MAXLEN") && lines.size() > size_t(std::atoi(std::getenv("S4DIS_MAXLEN")))) hasOp = false;
         if (show || (onlyOp >= 0 && hasOp)) {
             std::printf("\n== %s (args %d) ret %d/%d\n", sjis::toUtf8(f.name).c_str(), f.argc, f.ret.type, f.ret.structType);
             for (size_t k = 0; k < f.vars.size(); k++)

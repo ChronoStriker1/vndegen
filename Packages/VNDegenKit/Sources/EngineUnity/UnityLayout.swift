@@ -33,7 +33,7 @@ nonisolated struct UnityLayout: Equatable, Sendable {
     }
 
     /// `list` names what a folder of the game holds, for folders deeper than the probe lists. The default reads the
-    /// disk, and the detection comparison replaces it with a listing taken elsewhere.
+    /// disk, and tests replace it.
     init?(_ probe: FolderProbe, list: ((String) -> [String])? = nil) {
         let fallback = list ?? { path in
             let names = (try? FileManager.default.contentsOfDirectory(atPath: probe.root.appendingPathComponent(path).path)) ?? []

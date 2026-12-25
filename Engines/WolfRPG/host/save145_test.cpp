@@ -1,18 +1,11 @@
+#include "host_io.h"
 #include "reader.h"
 #include "savefile.h"
 
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <string>
-
-static std::vector<uint8_t> load(const std::string &dir, const char *name) {
-    std::ifstream f(dir + "/" + name, std::ios::binary);
-    assert(f);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
 
 static void sameAfterWriting(const wolf::SaveFile &pc) {
     auto written = wolf::serializeSave(pc);
@@ -31,7 +24,7 @@ int main() {
         return 77;
     }
 
-    wolf::SaveFile menu = wolf::parseSave(load(dir, "play1-SaveData02.sav"));
+    wolf::SaveFile menu = wolf::parseSave(readFile(std::filesystem::path(dir) / "play1-SaveData02.sav"));
     assert(menu.header[8] == 2 && menu.utf8());
     assert(menu.version == 145);
     assert(menu.title.bytes == "FalseMyth2");
@@ -46,14 +39,14 @@ int main() {
     for (auto &p : menu.pictures.pictures) assert((p.v9fC == std::array<int32_t, 2>{0, 1}));
     sameAfterWriting(menu);
 
-    wolf::SaveFile boot = wolf::parseSave(load(dir, "boot1-101.sav"));
+    wolf::SaveFile boot = wolf::parseSave(readFile(std::filesystem::path(dir) / "boot1-101.sav"));
     assert(boot.version == 145 && boot.map.mapId == 110);
     assert(boot.map.width == 25 && boot.map.height == 19 && boot.map.layers == 3);
     assert(boot.party.hero.x == 26 && boot.party.hero.y == 12);
     assert(boot.system.frameCount == 1 && boot.pictures.count == 0);
     sameAfterWriting(boot);
 
-    wolf::SaveFile afterVn = wolf::parseSave(load(dir, "pc-after-vn04-SaveData05.sav"));
+    wolf::SaveFile afterVn = wolf::parseSave(readFile(std::filesystem::path(dir) / "pc-after-vn04-SaveData05.sav"));
     assert(afterVn.version == 145 && afterVn.system.b[0] == 7314);
 
     for (uint16_t unseen : {143, 144, 146, 158}) {

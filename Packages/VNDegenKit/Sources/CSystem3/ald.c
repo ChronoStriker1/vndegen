@@ -87,7 +87,6 @@ bool s3_dat_open(S3Dat *a, const char *dir, const char *const *names, int count)
     }
     if (!a->vol[0]) return false;
     S3Blob map;
-    a->mapData = NULL;
     if (!s3_dat_file(a, 0, 1, &map)) return false;
     a->map = map.data;
     a->count = (u32)(map.size / 2);

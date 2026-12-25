@@ -33,7 +33,7 @@ extension GodotEngine {
 
 /// USB HID keyboard usages for the keys VNDegen sends.
 nonisolated enum HIDKey {
-    static let `return` = 40, escape = 41, backspace = 42, tab = 43, space = 44
+    static let `return` = 40, escape = 41, backspace = 42
     static let right = 79, left = 80, down = 81, up = 82
     static let pageUp = 75, pageDown = 78, leftShift = 225
 

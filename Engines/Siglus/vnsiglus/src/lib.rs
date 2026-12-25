@@ -6,7 +6,7 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::ptr::{NonNull, null, null_mut};
+use std::ptr::{NonNull, null_mut};
 use std::sync::Mutex;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -335,20 +335,14 @@ impl SiglusGame {
 
 /// The largest rectangle with the screen's aspect ratio that fits the surface, centered: x, y, width, height.
 fn fit(width: u32, height: u32, screen_width: u32, screen_height: u32) -> (u32, u32, u32, u32) {
-    let (width, height) = (width.max(1), height.max(1));
-    let (screen_width, screen_height) = (screen_width.max(1), screen_height.max(1));
     let scale = (f64::from(width) / f64::from(screen_width)).min(f64::from(height) / f64::from(screen_height));
     let fit_width = ((f64::from(screen_width) * scale).round() as u32).clamp(1, width);
     let fit_height = ((f64::from(screen_height) * scale).round() as u32).clamp(1, height);
     ((width - fit_width) / 2, (height - fit_height) / 2, fit_width, fit_height)
 }
 
-unsafe fn siglus<'a>(game: *mut SiglusGame) -> Option<&'a mut SiglusGame> {
-    unsafe { game.as_mut() }
-}
-
 unsafe extern "C" fn siglus_step(game: *mut SiglusGame, elapsed_ms: u32) -> i32 {
-    let Some(game) = (unsafe { siglus(game) }) else { return FAILED };
+    let Some(game) = (unsafe { game.as_mut() }) else { return FAILED };
     match game.host.step(elapsed_ms.max(1)) {
         Ok(false) => RUNNING,
         Ok(true) => ENDED,
@@ -360,7 +354,7 @@ unsafe extern "C" fn siglus_step(game: *mut SiglusGame, elapsed_ms: u32) -> i32 
 }
 
 unsafe extern "C" fn siglus_resize(game: *mut SiglusGame, width: u32, height: u32, scale: f64) {
-    let Some(game) = (unsafe { siglus(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { game.surface.2 };
     game.surface = (width.max(1), height.max(1), scale);
     game.fit();
@@ -378,13 +372,13 @@ unsafe extern "C" fn siglus_screen_size(game: *const SiglusGame, width: *mut u32
 }
 
 unsafe extern "C" fn siglus_pointer(game: *mut SiglusGame, x: f64, y: f64) {
-    if let Some(game) = unsafe { siglus(game) } {
+    if let Some(game) = unsafe { game.as_mut() } {
         game.host.mouse_move(x, y);
     }
 }
 
 unsafe extern "C" fn siglus_button(game: *mut SiglusGame, button: i32, down: i32) {
-    let Some(game) = (unsafe { siglus(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let button = match button {
         0 => VmMouseButton::Left,
         1 => VmMouseButton::Right,
@@ -396,13 +390,13 @@ unsafe extern "C" fn siglus_button(game: *mut SiglusGame, button: i32, down: i32
 
 /// Windows reports 120 a notch.
 unsafe extern "C" fn siglus_wheel(game: *mut SiglusGame, notches: i32) {
-    if let Some(game) = unsafe { siglus(game) } {
+    if let Some(game) = unsafe { game.as_mut() } {
         game.host.mouse_wheel(notches.saturating_mul(120));
     }
 }
 
 unsafe extern "C" fn siglus_key(game: *mut SiglusGame, virtual_key: i32, down: i32, repeat: i32) {
-    let Some(game) = (unsafe { siglus(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     let Some(key) = keys::siglus(virtual_key) else { return };
     match (down != 0, repeat != 0) {
         // A held Return, Space, or Escape doesn't repeat, as in upstream's hosts, so it can't run through menus.
@@ -413,7 +407,7 @@ unsafe extern "C" fn siglus_key(game: *mut SiglusGame, virtual_key: i32, down: i
 }
 
 unsafe extern "C" fn siglus_text(game: *mut SiglusGame, typed: *const c_char) {
-    if let (Some(game), Some(typed)) = (unsafe { siglus(game) }, unsafe { text(typed) }) {
+    if let (Some(game), Some(typed)) = (unsafe { game.as_mut() }, unsafe { text(typed) }) {
         game.host.text_input(&typed);
     }
 }
@@ -423,7 +417,7 @@ unsafe extern "C" fn siglus_wants_text(game: *const SiglusGame) -> i32 {
 }
 
 unsafe extern "C" fn siglus_set_paused(game: *mut SiglusGame, paused: i32) {
-    let Some(game) = (unsafe { siglus(game) }) else { return };
+    let Some(game) = (unsafe { game.as_mut() }) else { return };
     // iOS may end a paused app without warning, so its global data is saved now.
     if paused != 0 {
         game.save_global();
@@ -432,13 +426,13 @@ unsafe extern "C" fn siglus_set_paused(game: *mut SiglusGame, paused: i32) {
 }
 
 unsafe extern "C" fn siglus_set_message_box(game: *mut SiglusGame, show: Option<MessageBoxFn>, context: *mut c_void) {
-    if let Some(game) = unsafe { siglus(game) } {
+    if let Some(game) = unsafe { game.as_mut() } {
         game.host.set_native_messagebox_callback(show, context);
     }
 }
 
 unsafe extern "C" fn siglus_answer(game: *mut SiglusGame, request: u64, button: i64) {
-    if let Some(game) = unsafe { siglus(game) } {
+    if let Some(game) = unsafe { game.as_mut() } {
         game.host.submit_native_messagebox_result(request, button);
     }
 }
@@ -466,8 +460,7 @@ mod tests {
     #[test]
     fn table_has_every_function() {
         let api = unsafe { &*vnsiglus_get_api_v1() };
-        assert_eq!(api.struct_size as usize, size_of::<ApiV1>());
-        assert_eq!(size_of::<ApiV1>(), 8 + 30 * size_of::<usize>());
+        assert_eq!(api.struct_size as usize, 8 + 30 * size_of::<usize>());
     }
 
     #[test]

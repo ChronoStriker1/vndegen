@@ -24,6 +24,7 @@ void s3_return(S3 *s, bool page);
 void s3_push_lv(S3 *s, const S3LV *lv, int k);
 void s3_pop_push(S3 *s, const S3Frame *f);
 void s3_message(S3 *s, u32 index);
+void s3_read_inline_text(S3 *s, char *buf, size_t size);
 
 // unitmap.c: the V commands, with their arguments' values and, for VR and VW, the variable argument
 void s3_unitmap_command(S3 *s, int k, const u16 *args, const S3LV *lv);
@@ -46,5 +47,6 @@ void s3_command(S3 *s);
 void s3_cmd_wait_key(S3 *s);
 void s3_cmd_open_menu(S3 *s);
 void s3_service_wait(S3 *s);
+u32 s3_keymask_now(S3 *s);
 
 #endif

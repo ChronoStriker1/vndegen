@@ -210,7 +210,6 @@ YVal yr_eval(YR *y, YTask *t, const u8 *p, u32 n) {
 
 bool yr_lvalue(YR *y, YTask *t, const u8 *p, u32 n, YRef *out) {
     memset(out, 0, sizeof *out);
-    out->index = 0;
     if (n < 6) return false;
     u8 op = p[0];
     u32 vid = yr_le16(p + 4);

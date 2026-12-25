@@ -106,9 +106,8 @@ private:
     bool AudioWanted();
     void FreePackets();
     void DecodeVideo(AVPacket *packet, std::unique_lock<std::mutex> &lock);
-    void DecodeAudio(AVPacket *packet, std::unique_lock<std::mutex> &lock);
-    void QueueFrame(AVFrame *frame, std::unique_lock<std::mutex> &lock);
-    void WriteAudio(AVFrame *frame, std::unique_lock<std::mutex> &lock);
+    void DecodeAudio(AVPacket *packet);
+    void WriteAudio(AVFrame *frame);
     double Seconds(int64_t pts, int streamIndex) const;
     void Fail(const std::string &message);
 

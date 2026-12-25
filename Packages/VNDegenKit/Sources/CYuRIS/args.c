@@ -56,10 +56,23 @@ bool yc_ref(const YCall *c, const char *key, YRef *out) {
     return yr_lvalue(c->y, c->t, a->data, a->size, out);
 }
 
+void yc_set_result(YCall *c, YVal v) {
+    YRef out;
+    if (yc_ref(c, "LET", &out)) yr_ref_set(c->y, c->t, &out, &v);
+    yv_free(&v);
+}
+
 void yc_unknown(const YCall *c, const char *what) {
     YR *y = c->y;
     if (!y->log) return;
     yr_log(y, "unsupported %s in %s (script %u ip %u):", what, y->cmds[c->in->cmd].name, c->t->script, c->t->ip);
     for (int k = 0; k < c->in->argc; k++) yr_log(y, " %s", yr_arg_key(y, c->in, &c->s->args[c->in->arg + k]));
     yr_log(y, "\n");
+}
+
+void yc_unknown_once(const YCall *c, int id) {
+    if (id >= 0 && id < C_COUNT && !c->y->unknownSeen[id]) {
+        c->y->unknownSeen[id] = true;
+        yc_unknown(c, "command");
+    }
 }

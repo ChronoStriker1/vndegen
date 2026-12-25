@@ -20,7 +20,6 @@ namespace fs = std::filesystem;
 namespace s4 {
 namespace {
 
-Game &G() { return game(); }
 constexpr float kDeg = 3.14159265358979f / 180.0f;
 
 // ---- Math ----
@@ -62,16 +61,17 @@ struct MsgSkipState {
 // n/8, an assumption: the PC file had no bit set).
 void skipSave() {
     if (g_skip.file.empty()) return;
-    uint32_t n = uint32_t(G().vm->ain.messages.size());
+    uint32_t n = uint32_t(game().vm->ain.messages.size());
     std::vector<uint8_t> d(4 + g_skip.flags.size());
     std::memcpy(d.data(), &n, 4);
     std::copy(g_skip.flags.begin(), g_skip.flags.end(), d.begin() + 4);
-    save::writeFile(save::hostPath(*G().vm, g_skip.file, true), d.data(), d.size());
+    if (!save::writeFile(save::hostPath(*game().vm, g_skip.file, true), d.data(), d.size()))
+        game().log("MsgSkip: can't write the file");
 }
 S4_HLL(MsgSkip, Init) {
     g_skip.file = c.s(0);
-    g_skip.flags.assign((G().vm->ain.messages.size() + 7) / 8, 0);
-    std::ifstream f(save::hostPath(*G().vm, g_skip.file, true), std::ios::binary);
+    g_skip.flags.assign((game().vm->ain.messages.size() + 7) / 8, 0);
+    std::ifstream f(save::hostPath(*game().vm, g_skip.file, true), std::ios::binary);
     std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {});
     if (d.size() >= 4) {
         size_t bits = d.size() - 4;
@@ -95,7 +95,7 @@ S4_HLL(MsgSkip, GetFlag) {
     size_t n = size_t(c.i(0));
     c.retInt(n / 8 < g_skip.flags.size() && (g_skip.flags[n / 8] & (1 << (n % 8))) ? 1 : 0);
 }
-S4_HLL(MsgSkip, GetNumofMsg) { c.retInt(int32_t(G().vm->ain.messages.size())); }
+S4_HLL(MsgSkip, GetNumofMsg) { c.retInt(int32_t(game().vm->ain.messages.size())); }
 S4_HLL(MsgSkip, GetNumofFlag) {
     int n = 0;
     for (uint8_t b : g_skip.flags) n += __builtin_popcount(b);
@@ -124,7 +124,7 @@ S4_HLL(SystemService, SetMixerVolume) {
     int n = c.i(0);
     if (n >= 0 && n < 8) {
         g_mixerVolume[n] = c.i(1);
-        G().audio.setGroupVolume(n, g_mixerMute[n] ? 0 : c.i(1));
+        game().audio.setGroupVolume(n, g_mixerMute[n] ? 0 : c.i(1));
     }
     c.retBool(true);
 }
@@ -132,23 +132,23 @@ S4_HLL(SystemService, SetMixerMute) {
     int n = c.i(0);
     if (n >= 0 && n < 8) {
         g_mixerMute[n] = c.b(1);
-        G().audio.setGroupVolume(n, g_mixerMute[n] ? 0 : g_mixerVolume[n]);
+        game().audio.setGroupVolume(n, g_mixerMute[n] ? 0 : g_mixerVolume[n]);
     }
     c.retBool(true);
 }
-S4_HLL(SystemService, GetGameVersion) { c.retInt(G().vm->ain.gameVersion); }
-S4_HLL(SystemService, GetGameName) { c.refS(0) = G().vm->gameName; }
+S4_HLL(SystemService, GetGameVersion) { c.retInt(game().vm->ain.gameVersion); }
+S4_HLL(SystemService, GetGameName) { c.refS(0) = game().vm->gameName; }
 // Test Game 56's main loops until this fills its string so that characters 0 and 16 are '=', character 8 is '/',
 // and the two-digit numbers at 6 and 14 match. Its meaning is unknown; this is the plainest string of that shape.
 S4_HLL(SystemService, Rance96161988) { c.refS(0) = "=0000000/0000000="; }
 S4_HLL(SystemService, GetSystemName) { c.refS(0) = "828pg55b349"; }
-S4_HLL(SystemService, GetViewWidth) { c.retInt(G().screenW); }
-S4_HLL(SystemService, GetViewHeight) { c.retInt(G().screenH); }
+S4_HLL(SystemService, GetViewWidth) { c.retInt(game().screenW); }
+S4_HLL(SystemService, GetViewHeight) { c.retInt(game().screenH); }
 S4_HLL(SystemService, IsFullScreen) { c.retBool(true); }
 S4_HLL(SystemService, ChangeNormalScreen) { c.retBool(true); }
 S4_HLL(SystemService, ChangeFullScreen) { c.retBool(true); }
 S4_HLL(SystemService, InitMainWindowPosAndSize) { c.retBool(true); }
-S4_HLL(SystemService, MoveMouseCursorPosImmediately) { G().mouseMove(c.i(0), c.i(1)); c.retBool(true); }
+S4_HLL(SystemService, MoveMouseCursorPosImmediately) { game().mouseMove(c.i(0), c.i(1)); c.retBool(true); }
 S4_HLL(SystemService, SetHideMouseCursorByGame) { c.retBool(true); }
 S4_HLL(SystemService, GetHideMouseCursorByGame) { c.retBool(false); }
 S4_HLL(SystemService, SetUsePower2Texture) { c.retBool(true); }
@@ -160,12 +160,12 @@ S4_HLL(SystemService, SetMouseCursorConfig) { g_cursorConfig[c.i(0)] = c.i(1); c
 S4_HLL(SystemService, GetMouseCursorConfig) { c.ref(1) = g_cursorConfig[c.i(0)]; c.retBool(true); }
 S4_HLL(SystemService, RunProgram) { c.retBool(false); }
 S4_HLL(SystemService, IsOpenedMutex) { c.retBool(false); }
-S4_HLL(SystemService, GetGameFolderPath) { c.refS(0) = save::gameFolderPath(*G().vm); }
+S4_HLL(SystemService, GetGameFolderPath) { c.refS(0) = save::gameFolderPath(*game().vm); }
 S4_HLL(SystemService, RestrainScreensaver) {}
 
 // ---- OutputLog: debug logs ----
 S4_HLL(OutputLog, Create) { c.retInt(1); }
-S4_HLL(OutputLog, Output) { G().log("game log: " + sjis::toUtf8(c.s(1))); }
+S4_HLL(OutputLog, Output) { game().log("game log: " + sjis::toUtf8(c.s(1))); }
 S4_HLL(OutputLog, Clear) {}
 S4_HLL(OutputLog, Save) { c.retInt(1); }
 S4_HLL(OutputLog, EnableAutoSave) { c.retBool(true); }
@@ -176,12 +176,12 @@ S4_HLL(MusicSystem, SetErrorOutput) {}
 std::string g_inputResult;
 S4_HLL(InputString, SetFont) {}
 S4_HLL(InputString, SetPos) {}
-S4_HLL(InputString, Begin) { G().takeTyped(); G().textEntry = true; }
-S4_HLL(InputString, End) { G().textEntry = false; }
+S4_HLL(InputString, Begin) { game().takeTyped(); game().textEntry = true; }
+S4_HLL(InputString, End) { game().textEntry = false; }
 S4_HLL(InputString, OpenIME) {}
 S4_HLL(InputString, CloseIME) {}
-S4_HLL(InputString, GetResultString) { c.retString(g_inputResult + G().takeTyped()); g_inputResult.clear(); }
-S4_HLL(InputString, ClearResultString) { g_inputResult.clear(); G().takeTyped(); }
+S4_HLL(InputString, GetResultString) { c.retString(g_inputResult + game().takeTyped()); g_inputResult.clear(); }
+S4_HLL(InputString, ClearResultString) { g_inputResult.clear(); game().takeTyped(); }
 S4_HLL(InputString, SetResultString) { g_inputResult = c.s(0); }
 
 // ---- PassRegister: sets of numbers and texts kept in a file per handle ----
@@ -192,12 +192,12 @@ void passWrite(PassSet &p) {
     std::string d;
     for (int32_t n : p.numbers) d += "N" + std::to_string(n) + "\n";
     for (auto &t : p.texts) d += "T" + t + "\n";
-    save::writeFile(save::hostPath(*G().vm, p.file, true), d.data(), d.size());
+    save::writeFile(save::hostPath(*game().vm, p.file, true), d.data(), d.size());
 }
 S4_HLL(PassRegister, SetFileName) {
     PassSet &p = g_pass[c.i(0)];
     p.file = c.s(1);
-    std::ifstream f(save::hostPath(*G().vm, p.file, true), std::ios::binary);
+    std::ifstream f(save::hostPath(*game().vm, p.file, true), std::ios::binary);
     std::string line;
     while (std::getline(f, line)) {
         if (line.size() > 1 && line[0] == 'N') p.numbers.insert(std::atoi(line.c_str() + 1));
@@ -241,13 +241,13 @@ bool vsCommit() {
 S4_HLL(VSFile, OpenForWrite) {
     vsCommit();
     g_vs.close();
-    std::string path = save::hostPath(*G().vm, c.s(0), false);
+    std::string path = save::hostPath(*game().vm, c.s(0), false);
     if (!path.empty()) g_vsOut = {true, path, std::string(kVsHeader, sizeof kVsHeader)};
     c.retBool(g_vsOut.open);
 }
 S4_HLL(VSFile, OpenForRead) {
     vsCommit();
-    g_vs = std::fstream(save::hostPath(*G().vm, c.s(0), false), std::ios::in | std::ios::binary);
+    g_vs = std::fstream(save::hostPath(*game().vm, c.s(0), false), std::ios::in | std::ios::binary);
     char h[sizeof kVsHeader] = {};
     bool ok = g_vs.is_open() && g_vs.read(h, sizeof h) && std::memcmp(h, kVsHeader, 4) == 0;
     if (!ok) g_vs.close();
@@ -301,7 +301,7 @@ S4_HLL(VSFile, ReadString) {
 }
 
 // ---- FileOperation: paths relative to the game folder ----
-std::string gamePath(const std::string &name) { return save::hostPath(*G().vm, name, false); }
+std::string gamePath(const std::string &name) { return save::hostPath(*game().vm, name, false); }
 S4_HLL(FileOperation, ExistFile) { std::error_code ec; c.retBool(fs::is_regular_file(gamePath(c.s(0)), ec)); }
 S4_HLL(FileOperation, DeleteFile) { std::error_code ec; c.retBool(fs::remove(gamePath(c.s(0)), ec)); }
 S4_HLL(FileOperation, CopyFile) {
@@ -336,11 +336,7 @@ S4_HLL(File, GetTime) {
         t - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
     std::time_t tt = std::chrono::system_clock::to_time_t(sys);
     std::tm lt{};
-#if defined(_WIN32)
-    localtime_s(&lt, &tt);
-#else
     localtime_r(&tt, &lt);
-#endif
     int32_t vals[7] = {lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec, lt.tm_wday};
     for (int k = 0; k < 7; k++) p->v[size_t(k)] = vals[k];
     c.retInt(1);
@@ -374,21 +370,21 @@ S4_HLL(IbisInputEngine, Joystick_ClearCaptureFlag) {}
 S4_HLL(IbisInputEngine, Joystick_GetNumofDevice) { c.retInt(0); }
 S4_HLL(IbisInputEngine, Joystick_IsKeyDown) { c.retBool(false); }
 S4_HLL(IbisInputEngine, Joystick_GetAxis) { c.retFloat(0); }
-S4_HLL(IbisInputEngine, Key_IsDown) { c.retBool(G().keyDown(c.i(0))); }
+S4_HLL(IbisInputEngine, Key_IsDown) { c.retBool(game().keyDown(c.i(0))); }
 bool g_hideCursor = false;  // the game's wish; VNDegen's host shows its own pointer
 S4_HLL(IbisInputEngine, Mouse_HideCursorByGame) { g_hideCursor = c.b(0); c.retBool(true); }
 S4_HLL(IbisInputEngine, Mouse_IsHideCursorByGame) { c.retBool(g_hideCursor); }
 S4_HLL(IbisInputEngine, Mouse_GetPos) {
-    c.ref(0) = G().mouseX();
-    c.ref(1) = G().mouseY();
+    c.ref(0) = game().mouseX();
+    c.ref(1) = game().mouseY();
     c.retBool(true);
 }
-S4_HLL(IbisInputEngine, Mouse_MovePosImmediately) { G().mouseMove(c.i(0), c.i(1)); c.retBool(true); }
+S4_HLL(IbisInputEngine, Mouse_MovePosImmediately) { game().mouseMove(c.i(0), c.i(1)); c.retBool(true); }
 S4_HLL(IbisInputEngine, Mouse_HideByStepMessage) {}
 int g_ibisWheelForward = 0, g_ibisWheelBack = 0;
-S4_HLL(IbisInputEngine, MouseWheel_ClearCount) { G().takeWheel(); g_ibisWheelForward = g_ibisWheelBack = 0; }
+S4_HLL(IbisInputEngine, MouseWheel_ClearCount) { game().takeWheel(); g_ibisWheelForward = g_ibisWheelBack = 0; }
 S4_HLL(IbisInputEngine, MouseWheel_GetCount) {
-    int d = G().takeWheel();
+    int d = game().takeWheel();
     if (d > 0) g_ibisWheelForward += d; else g_ibisWheelBack -= d;
     c.ref(0) = g_ibisWheelForward;
     c.ref(1) = g_ibisWheelBack;
@@ -398,11 +394,7 @@ S4_HLL(IbisInputEngine, MouseWheel_GetCount) {
 std::tm localNow() {
     std::time_t t = std::time(nullptr);
     std::tm lt{};
-#if defined(_WIN32)
-    localtime_s(&lt, &t);
-#else
     localtime_r(&t, &lt);
-#endif
     return lt;
 }
 S4_HLL(SystemService, GetDate) {
@@ -458,7 +450,7 @@ namespace s4 {
 // LoadArchive's Type is the kind of data (Test Game 56 loads its Flat archives as 2 and 3); every archive it opens
 // is searched for pictures after the game's CG archive.
 S4_HLL(AFAFactory, LoadArchive) {
-    Game &g = G();
+    Game &g = game();
     std::string name = sjis::toUtf8(c.s(1));
     std::string path = findCaseless(g.cfg.root, name);
     if (path.empty() && name.find('.') == std::string::npos) path = findCaseless(g.cfg.root, name + ".afa");
@@ -470,11 +462,11 @@ S4_HLL(AFAFactory, LoadArchive) {
 }
 S4_HLL(AFAFactory, IsExistArchive) {
     std::string name = sjis::toUtf8(c.s(0));
-    c.retBool(!findCaseless(G().cfg.root, name).empty() || !findCaseless(G().cfg.root, name + ".afa").empty());
+    c.retBool(!findCaseless(game().cfg.root, name).empty() || !findCaseless(game().cfg.root, name + ".afa").empty());
 }
-S4_HLL(CGManager, IsExist) { c.retBool(G().cgFind(c.s(0)) != nullptr); }
+S4_HLL(CGManager, IsExist) { c.retBool(game().cgFind(c.s(0)) != nullptr); }
 S4_HLL(CGManager, GetInfo) {
-    auto img = G().cgCachedNamed(c.s(0));
+    auto img = game().cgCachedNamed(c.s(0));
     if (img) {
         c.ref(1) = img->w;
         c.ref(2) = img->h;

@@ -20,7 +20,7 @@ public:
             comments_.load(host, n.s[1]);
             return true;
         case 111:
-            comments_.end(host, n.p[0]);
+            comments_.end(host);
             return true;
         case 112:
             comments_.play(host, n.p[0]);

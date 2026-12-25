@@ -46,21 +46,21 @@ public:
     // the bundled font behind one the player chose. Without one, MIDI files play silently. Defaults to the
     // WOLF_SOUNDFONT environment variable. The font loads on the first MIDI file.
     void setSoundFontPath(std::string path, std::string fallback = {});
-    // Game frames per second, which fade and delay times count in. Wolf games run at 60 or 30.
+    // Game frames per second, which fade times count in. Wolf games run at 60 or 30.
     void setFrameRate(int fps);
 
     // BGM or BGS. `path` is relative to Data, as GameFiles takes it. When the same file is already playing on that
-    // channel and `restart` is false, it keeps playing and takes the new volume and frequency. A different file
+    // channel, it keeps playing and takes the new volume and frequency. A different file
     // replaces the current one at once. Returns false when the file can't be played; the channel is then silent.
-    bool playMusic(SoundKind channel, const std::string &path, const MusicParams &params, bool restart = false);
+    bool playMusic(SoundKind channel, const std::string &path, const MusicParams &params);
     void stopMusic(SoundKind channel, int fadeFrames = 0);
     // The playing file's path as passed to playMusic. Empty after stopMusic, even while the old track fades out.
     std::string musicPath(SoundKind channel) const;
     // Playback position in ms within the file, following loops; 0 when nothing plays.
     int musicPositionMs(SoundKind channel) const;
 
-    // Sound effects play once, side by side. `delayFrames` is Wolf's SE delay.
-    bool playSE(const std::string &path, int volume = 100, int frequency = 100, int delayFrames = 0);
+    // Sound effects play once, side by side.
+    bool playSE(const std::string &path, int volume = 100, int frequency = 100);
     void stopAllSE();
 
     // The host's volume for each kind, 0 to 1, on top of the game's own volumes.
@@ -70,10 +70,9 @@ public:
     void pause();
     void resume();
 
-    // Writes the next `frames` frames of interleaved stereo float at sampleRate() into `out`, silence while paused.
+    // Writes the next `frames` frames of interleaved stereo float at the output sample rate into `out`, silence while paused.
     // Call it from one thread at a time, normally the host's real-time audio thread.
     void render(float *out, int frames);
-    int sampleRate() const;
 
 private:
     struct Impl;

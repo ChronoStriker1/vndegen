@@ -35,6 +35,7 @@ void sa_log(SA *s, const char *fmt, ...);
 bool sa_ieq(const char *a, const char *b);
 int sa_utf8_put(char *out, u32 cp);
 int sa_utf8_decode(const char *s, u32 *cp);
+int sa_utf8_len(const char *s);
 char *sa_utf16_to_utf8(const u8 *p, int chars);
 
 static inline u16 rd16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
@@ -43,6 +44,22 @@ static inline u16 rd16be(const u8 *p) { return (u16)(p[0] << 8 | p[1]); }
 static inline u32 rd32be(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | (u32)p[3]; }
 static inline void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline bool sa_in(int x, int y, int rx, int ry, int w, int h) { return x >= rx && x < rx + w && y >= ry && y < ry + h; }
+static inline u32 sa_rng_next(u32 *rng) {
+    *rng ^= *rng << 13;
+    *rng ^= *rng >> 17;
+    *rng ^= *rng << 5;
+    return *rng;
+}
+static inline int sa_rng_range(u32 *rng, int lo, int hi) { return hi <= lo ? lo : lo + (int)(sa_rng_next(rng) % (u32)(hi - lo + 1)); }
+static inline void sa_blend_fb(u32 *fb, const u32 *from, size_t n, u32 a) {
+    for (size_t i = 0; i < n; i++) {
+        u32 p = fb[i], q = from[i];
+        u32 rb = (((p & 0xff00ff) * a + (q & 0xff00ff) * (256 - a)) >> 8) & 0xff00ff;
+        u32 g = (((p & 0xff00) * a + (q & 0xff00) * (256 - a)) >> 8) & 0xff00;
+        fb[i] = 0xff000000u | rb | g;
+    }
+}
 
 typedef struct VfsEntry {
     char *name;
@@ -89,6 +106,7 @@ typedef struct Image {
 
 Image *sa_image_new(int w, int h);
 Image *sa_image_scale(const Image *im, int w, int h);
+Image *sa_image_scale2(Image *im);
 void sa_image_free(Image *im);
 Image *sa_agf_decode(const u8 *data, size_t size);
 
@@ -117,7 +135,6 @@ typedef struct Operand {
     i32 value;
     u32 strOffset;
     u16 strLen;
-    u8 condKind;
 } Operand;
 
 typedef struct Insn {
@@ -176,13 +193,12 @@ typedef struct VM {
     int choiceCount;
     int state;
     u32 waitMs;
-    u32 unknownSeen[8];
     u32 rng;
 } VM;
 
 typedef struct VMHost {
     void *ctx;
-    void (*text)(void *ctx, const char *utf8, bool newLine);
+    void (*text)(void *ctx, const char *utf8);
     void (*speaker)(void *ctx, const char *name, const char *voice, const char *face);
     void (*page)(void *ctx);
     void (*command)(void *ctx, const u8 *code, const Insn *in, VM *vm);
@@ -194,7 +210,7 @@ int sa_vm_run(VM *vm, Vfs *vfs, const VMHost *host, int budget);
 void sa_vm_choose(VM *vm, int index);
 void sa_vm_click(VM *vm);
 void sa_vm_free(VM *vm);
-i32 sa_vm_get(VM *vm, const u8 *code, const Operand *o);
+i32 sa_vm_get(VM *vm, const Operand *o);
 void sa_vm_set(VM *vm, const Operand *o, i32 v);
 bool sa_vm_cond(VM *vm, const char *expr);
 u32 sa_vm_random(VM *vm);
@@ -209,13 +225,11 @@ typedef struct PvmLayer {
     char name[48];
     int parent;
     int sw;
-    u32 diffuse, ambient, specular, emissive;
-    float power;
+    u32 emissive;
     char texture[48];
     int blend;
     float translate[3];
-    int range[3];
-    bool hasTranslate, hasRange;
+    bool hasTranslate;
     PvmVertex *v;
     int vcount, vcap;
     u16 *tri;
@@ -225,7 +239,6 @@ typedef struct PvmLayer {
 typedef struct Pvm {
     PvmLayer *layer;
     int count;
-    bool backFace;
 } Pvm;
 
 bool sa_pvm_parse(Pvm *m, const u8 *data, size_t size);
@@ -252,8 +265,7 @@ void r3_init(R3 *r, int w, int h);
 void r3_free(R3 *r);
 void r3_begin(R3 *r, u32 *fb, float fovDeg);
 void r3_tri(R3 *r, const R3Vert *v, const Image *tex);
-Image *sa_bmp_decode(const u8 *d, size_t n);
-Image *sa_bmp_decode_alpha(const u8 *d, size_t n);
+Image *sa_bmp_decode(const u8 *d, size_t n, bool alpha);
 
 #define FX_PARTICLES 160
 
@@ -402,10 +414,9 @@ int sa_dungeon_get(const Dungeon *d, const char *name, int x, int y, int dir);
 void sa_dungeon_edit(Dungeon *d, const char *name, int value, int x, int y, int mode, int dir);
 void sa_dungeon_end_expedition(Dungeon *d);
 void sa_dungeon_options(Dungeon *d, int brightness, int camera, bool effects);
-void sa_dungeon_set(Dungeon *d, const char *name, int value, int x, int y, int mode, int dir);
+void sa_dungeon_set(Dungeon *d, const char *name, int value, int x, int y, int dir);
 bool sa_dungeon_read_map(Dungeon *d, Vfs *vfs, const char *map);
 void sa_dungeon_open_doors(Dungeon *d);
-bool sa_dungeon_find_mark(const Dungeon *d, int mark, int *x, int *y);
 void sa_dungeon_sense(bool on);
 void sa_dungeon_debug_variant(int variant, int mode);
 int sa_dungeon_neighbour(const Dungeon *d, int x, int y, int side);
@@ -418,7 +429,6 @@ bool sa_dungeon_arrive(Dungeon *d, int side, int along);
 int sa_dungeon_action(const Dungeon *d);
 int sa_dungeon_object(const Dungeon *d);
 int sa_dungeon_crystal_index(const Dungeon *d);
-void sa_dungeon_clear_object(Dungeon *d);
 void sa_debug_dungeon(VNSystemAoi *sa, const char *map, int x, int y, int dir);
 
 typedef struct Mixer Mixer;
@@ -427,11 +437,11 @@ Mixer *sa_mixer_new(int rate, Vfs *vfs);
 void sa_mixer_free(Mixer *m);
 void sa_mixer_mix(Mixer *m, float *out, int frames, bool paused);
 void sa_mixer_set_log(Mixer *m, void (*log)(void *ctx, const char *msg), void *ctx);
-void sa_play(Mixer *m, int ch, int slot, const char *name, bool loop);
-void sa_play_loop(Mixer *m, int ch, int slot, const char *name, double loopTo, double loopFrom);
-void sa_stop(Mixer *m, int ch, int slot, int fadeMs);
+void sa_play(Mixer *m, int ch, const char *name);
+void sa_play_loop(Mixer *m, int ch, const char *name, double loopTo, double loopFrom);
+void sa_stop(Mixer *m, int ch, int fadeMs);
 void sa_set_volume(Mixer *m, int ch, float v);
-bool sa_playing(Mixer *m, int ch, int slot);
+bool sa_playing(Mixer *m, int ch);
 
 bool sa_font_init(const char *const *names, char *used, size_t usedSize);
 void sa_font_free(void);
@@ -439,6 +449,7 @@ void sa_font_set_spacing(int px);
 void sa_font_set_plain(bool on);
 int sa_char_width(u32 cp, int size);
 int sa_text_width(const char *s, int n, int size);
+#define NO_EDGE 0xffffffffu
 int sa_text_draw(u32 *dst, int dw, int dh, const char *s, int n, int x, int y, int size, u32 color, u32 edge);
 
 #define LOG_ENTRIES 300
@@ -483,6 +494,11 @@ bool sa_table_load(Table *t, Vfs *vfs, const char *name);
 void sa_table_free(Table *t);
 i32 sa_table_int(const Table *t, int row, int col);
 const char *sa_table_text(const Table *t, int row, int col);
+int sa_row_by_text(const Table *t, int col, const char *s);
+static inline int sa_ability_col(const Table *abilities, const char *name, int col) {
+    return sa_table_int(abilities, sa_row_by_text(abilities, 1, name), col);
+}
+int sa_card_icon(const char *attribute);
 
 #define TOWN_W 10
 #define TOWN_H 9
@@ -651,7 +667,6 @@ bool sa_party_unbench(Party *p, Vfs *vfs, int index, int slot);
 int sa_party_members(const Party *p);
 int sa_party_max_hp(const Party *p, int slot);
 int sa_party_max_mp(const Party *p, int slot);
-int sa_party_stat(const Party *p, int slot, int stat);
 bool sa_party_tick(Party *p, u32 ms);
 void sa_party_draw_diorama(Party *p, u32 *fb, int rankLimit, const Image *platform);
 void sa_party_tile_center(int slot, int boardX, int boardY, int *x, int *y);
@@ -727,7 +742,6 @@ bool sa_battle_init(Battle *b, Vfs *vfs, Party *party);
 void sa_battle_set_speed(Battle *b, int speed);
 void sa_battle_set_ranks(Battle *b, int keep);
 void sa_battle_free(Battle *b);
-bool sa_battle_start(Battle *b, Vfs *vfs, const char *group, const char *backdrop, u32 seed);
 bool sa_battle_begin(Battle *b, Vfs *vfs, const char *group, const int *cells, Image *backdrop, int boardSet, u32 seed);
 void sa_battle_roll_order(Battle *b);
 bool sa_battle_roll(Battle *b, const char *group, u32 seed, int *cells);
