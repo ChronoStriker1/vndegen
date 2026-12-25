@@ -99,10 +99,14 @@ static bool load_catalog(Store *s, const char *path, bool append, char *err, siz
     if (size < off + 4) { free(d); snprintf(err, errSize, "%s is too short", path); return false; }
     u32 unpacked = rd32(d + off - 4), packed = rd32(d + off);
     if (packed > size - (off + 4) || unpacked > (64u << 20)) { free(d); snprintf(err, errSize, "%s is cut short", path); return false; }
+    int sel = append ? (int)rd32(d + 0x108) : 0;
+    if (append && (sel < 1 || sel > 255)) {
+        free(d);
+        snprintf(err, errSize, "%s has bad append selector %d", path, sel);
+        return false;
+    }
     u8 *idx = ag_alloc((size_t)unpacked + 1);
     size_t got = ag_lzss(d + off + 4, packed, idx, unpacked);
-    int sel = append ? (int)rd32(d + 0x108) : 0;
-    if (sel < 0 || sel > 255) sel = 0;
     Catalog *c = &s->cat[sel];
     size_t end = 0;
     bool ok = parse_directory(c, idx, got, &end);
