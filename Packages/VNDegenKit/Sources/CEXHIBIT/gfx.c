@@ -331,7 +331,12 @@ static void track_add(EX *e, int id, char *spec) {
     if (nt < 3) return;
     Track *t = NULL;
     for (int i = 0; i < EX_TRACKS; i++)
-        if (!e->tracks[i].used || e->tracks[i].id == id) {
+        if (e->tracks[i].used && e->tracks[i].id == id) {
+            t = &e->tracks[i];
+            break;
+        }
+    for (int i = 0; !t && i < EX_TRACKS; i++)
+        if (!e->tracks[i].used) {
             t = &e->tracks[i];
             break;
         }

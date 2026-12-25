@@ -456,6 +456,32 @@ static void test_entry22(void) {
     free_ex(e);
 }
 
+static void test_entry23(void) {
+    EX *e = make_ex();
+    char b1[] = "1,1,0,255,100,100,10,10,0,0,16";
+    char b5[] = "1,5,0,255,100,100,10,10,0,0,16";
+    gfx_billboard(e, b1);
+    gfx_billboard(e, b5);
+    char t1[] = "0,-1,1,0.0.0.3.32.10.0.0";
+    char t5a[] = "0,-1,5,0.0.0.3.200.10.0.0.3.200.100.0.0";
+    gfx_move(e, t1);
+    gfx_move(e, t5a);
+    for (int i = 0; i < 4; i++) {
+        e->now += 16;
+        gfx_frame(e);
+    }
+    check(!e->tracks[0].used && e->tracks[1].used && e->tracks[1].id == 5, "entry23 slot 0 free and slot 1 holds id 5");
+    char t5b[] = "0,-1,5,0.0.0.3.100.5.0.0";
+    gfx_move(e, t5b);
+    int count5 = 0;
+    for (int i = 0; i < EX_TRACKS; i++)
+        if (e->tracks[i].used && e->tracks[i].id == 5) count5++;
+    check(count5 == 1, "entry23 only one track for id 5");
+    step_to_end(e, 100);
+    check(e->bb[1].x < 150, "entry23 old track did not keep adding +100");
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -465,6 +491,7 @@ int main(void) {
     test_entry9();
     test_entry10();
     test_entry22();
+    test_entry23();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
