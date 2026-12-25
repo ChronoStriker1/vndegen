@@ -271,7 +271,9 @@ static int shots(const char *which, const char *dir, const char *out) {
 }
 
 static SG *bare_menu_game(void) {
+    static PackEntry emptyPack;
     SG *g = sg_alloc(sizeof *g);
+    g->data.pack.entries = &emptyPack;
     g->w = 960;
     g->h = 544;
     g->fb = sg_alloc(sizeof(u32) * 960 * 544);
