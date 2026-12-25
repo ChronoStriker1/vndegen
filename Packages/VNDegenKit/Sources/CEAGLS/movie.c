@@ -12,7 +12,7 @@ struct Movie {
     int plane;
     bool playing, loop, ended;
     double clock;
-    u64 played;
+    u64 played, consumed;
     double srcPos;
     float *buf;
     size_t bufCap, have;
@@ -110,6 +110,8 @@ void movie_play(EG *e, int ch, bool loop) {
         }
         m->have = 0;
         m->srcPos = 0;
+        __atomic_store_n(&m->played, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&m->consumed, 0, __ATOMIC_RELAXED);
         vnvideo_get_info(m->video, &m->info);
     }
     m->loop = loop;
@@ -146,11 +148,14 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
         m->buf = eg_realloc(m->buf, sizeof(float) * m->bufCap);
     }
     if (m->have < need) m->have += vnvideo_read_audio(m->video, m->buf + m->have * (size_t)ch, need - m->have);
+    bool drained = m->have < need;
     int i = 0;
-    for (; i < frames && (size_t)m->srcPos + 1 < m->have; i++) {
+    for (; i < frames; i++) {
         size_t k = (size_t)m->srcPos;
+        if (drained ? k >= m->have : k + 1 >= m->have) break;
         float f = (float)(m->srcPos - (double)k);
-        const float *a = m->buf + k * (size_t)ch, *b = a + ch;
+        const float *a = m->buf + k * (size_t)ch;
+        const float *b = k + 1 < m->have ? a + ch : a;
         float l = a[0] + (b[0] - a[0]) * f;
         float r = ch > 1 ? a[1] + (b[1] - a[1]) * f : l;
         out[i * 2] += l * vol;
@@ -163,10 +168,15 @@ void movie_mix(Movie *m, float *out, int frames, float vol, int rate) {
     m->have -= used;
     m->srcPos -= (double)used;
     __atomic_add_fetch(&m->played, (u64)i, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&m->consumed, (u64)used, __ATOMIC_RELAXED);
 }
 
 static double movie_time(EG *e, Movie *m) {
-    if (m->info.audio_rate > 0) return (double)__atomic_load_n(&m->played, __ATOMIC_RELAXED) / e->audioRate;
+    if (m->info.audio_rate > 0) {
+        double p = (double)__atomic_load_n(&m->played, __ATOMIC_RELAXED) / e->audioRate;
+        double c = (double)__atomic_load_n(&m->consumed, __ATOMIC_RELAXED) / m->info.audio_rate;
+        return c > p ? c : p;
+    }
     return m->clock;
 }
 

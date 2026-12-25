@@ -448,6 +448,45 @@ static void test_settings_cancel_preserves_text_speed(void) {
     rm_tree(save);
 }
 
+static void test_short_sound_movie_ends(void) {
+    char game[256], save[256], dir[300], dst[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+    make_game(game, "$Start\n&1\"hello\"\n", "WindowTitle=Test\n");
+    snprintf(dir, sizeof dir, "%s/MOVIE", game);
+    mkdir(dir, 0755);
+    snprintf(dst, sizeof dst, "%s/short.mpg", dir);
+    size_t mn = 0;
+    u8 *md = eg_read_file(EG_TEST_DATA "/red-tone-mp3-mono.mpg", &mn);
+    assert(md != NULL && mn > 0);
+    write_bytes(dst, md, mn);
+    free(md);
+
+    VNEAGLSConfig cfg = {.gameDir = game, .saveDir = save, .audioRate = 44100, .startTime = 1};
+    char err[256];
+    VNEAGLS *v = vneagls_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    EG *e = (EG *)v;
+    assert(movie_open(e, 0, "short.mpg", 0));
+    movie_play(e, 0, false);
+
+    float pcm[1024 * 2];
+    bool ended = false;
+    for (int i = 0; i < 300; i++) {
+        vneagls_audio(v, pcm, 1024);
+        assert(vneagls_frame(v, 20));
+        if (movie_state(e, 0) == 2) {
+            ended = true;
+            break;
+        }
+        usleep(2000);
+    }
+    assert(ended);
+    vneagls_close(v);
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {EG_FONTS_DIR};
     char table[1024];
@@ -464,6 +503,7 @@ int main(void) {
     test_sound_mode_sheet_freed();
     test_load_tab_switch_captures_thumb();
     test_settings_cancel_preserves_text_speed();
+    test_short_sound_movie_ends();
     printf("eagls_test ok\n");
     return 0;
 }
