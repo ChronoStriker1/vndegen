@@ -604,6 +604,24 @@ void testFailedSeenAndReadWritesRetryOnExit() {
     assert(fs::is_regular_file(saveDir / "vndegen_read.txt"));
 }
 
+void testAnimotherConfigButtonsAlignedAcrossTabs() {
+    neko::Files files;
+    neko::Images images(files);
+    auto screens = neko::parseScreens(neko::menuTable("waffle\\animother"), images, [](const std::string &) {});
+    auto posOf = [&](const char *screen, const char *action) -> std::pair<int, int> {
+        const auto &btns = screens.at(screen).buttons;
+        for (const auto &b : btns)
+            if (b.action == action) return {b.x, b.y};
+        assert(false);
+        return {-1, -1};
+    };
+    for (const char *tab : {"config", "config2", "config3"}) {
+        assert((posOf(tab, "cfg_defaults") == std::pair<int, int>{816, 33}));
+        assert((posOf(tab, "cfg_undo") == std::pair<int, int>{910, 33}));
+        assert((posOf(tab, "cfg_apply") == std::pair<int, int>{1004, 33}));
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -615,6 +633,7 @@ int main() {
     testFunbagFantasy1BackVoiceSwitchMutesBackVoice();
     testCorruptWavChunkSizeDoesNotHang();
     testFailedSeenAndReadWritesRetryOnExit();
+    testAnimotherConfigButtonsAlignedAcrossTabs();
     std::printf("nekosdk_test passed\n");
     return 0;
 }
