@@ -255,10 +255,39 @@ static void testResetClearsWaveAndLogTags() {
     assert(engine.logTags_.empty());
 }
 
+static void testRngSeeding() {
+    TempDir dir("vnns-rng");
+    std::ofstream(dir.path / "0.txt")
+        << "*define\ngame\n*start\n"
+           "rnd %0,100\n"
+           "rnd %1,1000000\n"
+           "click\nend\n";
+    std::set<int> firsts;
+    for (int i = 0; i < 8; i++) {
+        vnns::Engine engine({dir.path.string(), dir.path.string()});
+        std::string err;
+        assert(engine.start(&err));
+        assert(engine.step(16));
+        firsts.insert(engine.num_[1]);
+    }
+    assert(firsts.size() > 1);
+    vnns::Engine::Config fixed{dir.path.string(), dir.path.string(), false, 12345};
+    vnns::Engine a(fixed), b(fixed);
+    std::string err;
+    assert(a.start(&err) && b.start(&err));
+    assert(a.step(16) && b.step(16));
+    assert(a.num_[0] == 30 && b.num_[0] == 30);
+    assert(a.num_[1] == b.num_[1]);
+    a.resetGame(false);
+    assert(a.step(16));
+    assert(a.num_[1] != b.num_[1]);
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
     testLoopBgmSaveRoundTrip();
     testResetClearsWaveAndLogTags();
+    testRngSeeding();
     return 0;
 }

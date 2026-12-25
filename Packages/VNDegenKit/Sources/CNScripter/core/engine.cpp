@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <random>
 
 namespace vnns {
 
@@ -92,7 +93,13 @@ bool Engine::start(std::string *error) {
     num_.assign(size_t(std::max(st.variables, globalBorder_ + 1)), 0);
     str_.assign(num_.size(), std::string());
     frame_ = Image(width_, height_, rgba(0, 0, 0));
-    rngState_ = 12345;
+    if (cfg_.seed) {
+        rngState_ = int64_t(cfg_.seed & 0x7FFFFFFFu);
+    } else {
+        std::random_device rd;
+        uint64_t t = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+        rngState_ = int64_t((uint64_t(rd()) ^ t ^ (t >> 31)) & 0x7FFFFFFFu);
+    }
     resetGame(true);
     luaStart();
     return true;
