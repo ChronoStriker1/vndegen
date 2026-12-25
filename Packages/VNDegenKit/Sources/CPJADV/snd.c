@@ -116,7 +116,7 @@ static bool read_frame(Voice *v, int16_t out[2]) {
 void pj_mixer_mix(Mixer *m, float *out, int frames, bool paused) {
     memset(out, 0, sizeof(float) * (size_t)frames * 2);
     if (!m || paused) return;
-    if (pthread_mutex_trylock(&m->lock) != 0) return;
+    pthread_mutex_lock(&m->lock);
     for (int s = 0; s < SLOTS; s++) {
         int i = 0;
         while (i < frames) {
