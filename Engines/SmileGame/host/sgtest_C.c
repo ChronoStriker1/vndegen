@@ -251,8 +251,92 @@ static void test_colette(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
+static SG *bare_battle_game(void) {
+    SG *g = sg_alloc(sizeof *g);
+    g->w = 960;
+    g->h = 544;
+    g->fb = sg_alloc(sizeof(u32) * 960 * 544);
+    r3_init(&g->r3, 960, 544);
+    g->scene = SCENE_FIELD;
+    g->b.loaded = true;
+    Tables *t = &g->b.tables;
+    t->commandCount = 3;
+    t->commands = sg_alloc(sizeof(CommandDef) * 3);
+    t->commands[0] = (CommandDef){.id = {{1}}, .name = sg_strdup("Attack"), .kind = 0};
+    t->commands[1] = (CommandDef){.id = {{2}}, .name = sg_strdup("Skill"), .kind = 1};
+    t->commands[2] = (CommandDef){.id = {{3}}, .name = sg_strdup("Item"), .kind = 5};
+    t->skillCount = 2;
+    t->skills = sg_alloc(sizeof(SkillDef) * 2);
+    t->skills[0] = (SkillDef){.id = {{10}}, .name = sg_strdup("Fire"), .battleUse = 1, .mpCost = 1, .target = TARGET_ENEMY, .power = 10};
+    t->skills[1] = (SkillDef){.id = {{11}}, .name = sg_strdup("Ice"), .battleUse = 1, .mpCost = 1, .target = TARGET_ENEMY, .power = 10};
+    t->heroCount = 2;
+    t->heroes = sg_alloc(sizeof(HeroDef) * 2);
+    for (int i = 0; i < 2; i++) {
+        HeroDef *h = &t->heroes[i];
+        h->id.b[0] = (u8)(20 + i);
+        h->name = sg_strdup(i == 0 ? "Hero1" : "Hero2");
+        h->level = 1;
+        h->hp.base = 50;
+        h->mp.base = 20;
+        h->stats[STAT_POWER].base = 10;
+        h->stats[STAT_VITALITY].base = 10;
+        h->stats[STAT_SPEED].base = 20 - i;
+        h->commandCount = 3;
+        h->commands = sg_alloc(sizeof(Guid) * 3);
+        for (int k = 0; k < 3; k++) h->commands[k] = t->commands[k].id;
+    }
+    t->monsterCount = 1;
+    t->monsters = sg_alloc(sizeof(MonsterDef));
+    t->monsters[0] = (MonsterDef){.id = {{30}}, .name = sg_strdup("Slime"), .stats = {100, 10, 5, 5, 0, 90, 0, 0, 0, 1}};
+    Party *p = &g->b.party;
+    for (int i = 0; i < 2; i++) {
+        party_add_hero(g, t->heroes[i].id);
+        p->members[i].learned[0] = t->skills[i].id;
+        p->members[i].learnedCount = 1;
+    }
+    return g;
+}
+
+static void free_bare_battle(SG *g) {
+    battle_close(g);
+    sgb_close(g);
+    r3_free(&g->r3);
+    free(g->fb);
+    free(g);
+}
+
+static void test_stale_skill_cancel(void) {
+    SG *g = bare_battle_game();
+    BattleSetup s = {0};
+    s.monsters[0] = g->b.tables.monsters[0].id;
+    s.count = 1;
+    battle_seed(g, 1);
+    sg_battle_start(g, &s);
+    wait_phase(g, "command");
+    press(g, 0x28);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "list") == 0);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "target") == 0);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "command") == 0);
+    press(g, 0x28);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "list") == 0);
+    press(g, 0x1b);
+    CHECK(strcmp(battle_phase(g), "command") == 0);
+    press(g, 0x1b);
+    CHECK(strcmp(battle_phase(g), "command") == 0);
+    press(g, 0x0d);
+    CHECK(strcmp(battle_phase(g), "target") == 0);
+    press(g, 0x1b);
+    CHECK(strcmp(battle_phase(g), "command") == 0);
+    free_bare_battle(g);
+}
+
 int main(void) {
     test_formulas();
+    test_stale_skill_cancel();
     const char *sacred = getenv("SG_SACRED"), *colette = getenv("SG_COLETTE");
     if (sacred) test_sacred(sacred);
     if (colette) test_colette(colette);

@@ -418,7 +418,7 @@ static void back_to_previous(Battle *b) {
     int pm = prev_member(b, b->member - 1);
     if (pm < 0) return;
     b->member = pm;
-    b->plan[pm].kind = ACT_NONE;
+    b->plan[pm] = (Plan){pm, ACT_NONE, -1, NULL, NULL, false};
     b->cmdCursor = 0;
     build_commands(b);
 }
@@ -1053,6 +1053,8 @@ static void choose_command(Battle *b) {
     switch (kind) {
     case CMD_KIND_ATTACK:
         p->kind = ACT_ATTACK;
+        p->skill = NULL;
+        p->item = NULL;
         b->targetCursor = first_target(b, true);
         set_phase(b, PH_TARGET);
         break;
