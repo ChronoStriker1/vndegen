@@ -327,10 +327,116 @@ static void test_pause_release_outside_button_silent(void) {
     remove_tree(dir);
 }
 
+static void test_save_roundtrip_and_unreadable_backup(void) {
+    char dir[64];
+    make_temp_dir(dir, "pjadv-save");
+    u8 scenario[0x20 + 4];
+    memset(scenario, 0, sizeof scenario);
+    memcpy(scenario, "PJADV_SF0001", 12);
+    scenario[0x20] = 1;
+    scenario[0x23] = 0x01;
+    u8 text[16];
+    make_minimal_text(text);
+    Entry entries[] = {
+        {"scenario.dat", scenario, sizeof scenario},
+        {"textdata.bin", text, sizeof text},
+    };
+    char arc[128], saveDir[128], logPath[128];
+    snprintf(arc, sizeof arc, "%s/archive.dat", dir);
+    snprintf(saveDir, sizeof saveDir, "%s/save", dir);
+    snprintf(logPath, sizeof logPath, "%s/log.txt", dir);
+    write_pac(arc, entries, 2);
+
+    VNPJADVConfig cfg = {0};
+    cfg.gameDir = dir;
+    cfg.saveDir = saveDir;
+    cfg.logPath = logPath;
+    cfg.audioRate = 0;
+    cfg.language = VNPJADV_LANG_ENGLISH;
+    cfg.seed = 42;
+    char err[256] = {0};
+
+    VNPJADV *v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    PJ *pj = (PJ *)v;
+    pj->g[0x3fc] = 7500;
+    pj->g[0x3e7] = 1;
+    pj_stage_record(pj, 1, 1, 22);
+    assert(pj_save_store(pj));
+    vnpjadv_close(v);
+
+    char sysPath[160], recsPath[160], bakSys[192], bakSys1[192], bakRecs[192];
+    snprintf(sysPath, sizeof sysPath, "%s/syssave.dat", saveDir);
+    snprintf(recsPath, sizeof recsPath, "%s/syssvpo.dat", saveDir);
+    snprintf(bakSys, sizeof bakSys, "%s/syssave.dat.unreadable", saveDir);
+    snprintf(bakSys1, sizeof bakSys1, "%s/syssave.dat.unreadable.1", saveDir);
+    snprintf(bakRecs, sizeof bakRecs, "%s/SYSSVPO.DAT.unreadable", saveDir);
+    struct stat st;
+    assert(stat(bakSys, &st) != 0);
+    assert(stat(sysPath, &st) == 0 && st.st_size == (off_t)(((19200 + 255) >> 8) * 273 + 1));
+    assert(stat(recsPath, &st) == 0 && st.st_size == (off_t)(((16 + 0x4fe20 + 255) >> 8) * 273 + 1));
+
+    v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    pj = (PJ *)v;
+    assert(pj->g[0x3fc] == 7500 && pj->g[0x3e7] == 1);
+    assert(pj_stage_cleared(pj, 1, 1) && pj_stage_best(pj, 1, 1) == 22);
+    vnpjadv_close(v);
+
+    assert(remove(recsPath) == 0);
+    char upperRecs[160];
+    snprintf(upperRecs, sizeof upperRecs, "%s/SYSSVPO.DAT", saveDir);
+    const char *badSys = "CORRUPT_SYS_DATA";
+    const char *badRecs = "TRUNCATED_RECS";
+    assert(pj_write_file(sysPath, badSys, strlen(badSys)));
+    assert(pj_write_file(upperRecs, badRecs, strlen(badRecs)));
+
+    v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    pj = (PJ *)v;
+    pj->g[0x3fc] = 3333;
+    pj_stage_record(pj, 1, 2, 15);
+    assert(pj_save_store(pj));
+    vnpjadv_close(v);
+
+    size_t sz = 0;
+    u8 *gotBakSys = pj_read_file(bakSys, &sz);
+    assert(gotBakSys && sz == strlen(badSys) && memcmp(gotBakSys, badSys, sz) == 0);
+    free(gotBakSys);
+    u8 *gotBakRecs = pj_read_file(bakRecs, &sz);
+    assert(gotBakRecs && sz == strlen(badRecs) && memcmp(gotBakRecs, badRecs, sz) == 0);
+    free(gotBakRecs);
+    u8 *log = pj_read_file(logPath, &sz);
+    assert(log && strstr((const char *)log, "unreadable") != NULL);
+    free(log);
+
+    v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    pj = (PJ *)v;
+    assert(pj->g[0x3fc] == 3333);
+    assert(pj_stage_cleared(pj, 1, 2) && pj_stage_best(pj, 1, 2) == 15);
+    vnpjadv_close(v);
+
+    const char *badSys2 = "SECOND_CORRUPT";
+    assert(pj_write_file(sysPath, badSys2, strlen(badSys2)));
+    v = vnpjadv_open(&cfg, err, sizeof err);
+    assert(v);
+    vnpjadv_close(v);
+    gotBakSys = pj_read_file(bakSys, &sz);
+    assert(gotBakSys && sz == strlen(badSys) && memcmp(gotBakSys, badSys, sz) == 0);
+    free(gotBakSys);
+    u8 *gotBakSys1 = pj_read_file(bakSys1, &sz);
+    assert(gotBakSys1 && sz == strlen(badSys2) && memcmp(gotBakSys1, badSys2, sz) == 0);
+    free(gotBakSys1);
+
+    remove_tree(dir);
+}
+
 int main(void) {
     test_missing_se_no_oob();
     test_image_cache_evicts_full_slots();
     test_restart_minigame_no_uaf();
     test_pause_release_outside_button_silent();
+    test_save_roundtrip_and_unreadable_backup();
     return 0;
 }

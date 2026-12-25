@@ -1,4 +1,7 @@
 #include "pj.h"
+#include "pj_casepath.h"
+
+#include <sys/stat.h>
 
 static const u8 key[400] = {
     0xbe, 0x93, 0x90, 0xef, 0x5e, 0xab, 0xb9, 0x94, 0x62, 0x63, 0x1e, 0xc9, 0xe3, 0x05, 0xd3, 0x32, 0xd2, 0xe9, 0x99, 0x7f,
@@ -176,6 +179,30 @@ static void fresh_records(PJ *p) {
     wr32(p->recs + 8, body);
 }
 
+static void backup_unreadable(PJ *p, const char *name) {
+    char *path = pj_fmt("%s/%s", p->saveDir, name);
+    char real[2048];
+    struct stat st;
+    if (pj_path_resolve(path, real, sizeof real) >= 0 && stat(real, &st) == 0) {
+        for (int k = 0; k < 1000; k++) {
+            char *bak = k ? pj_fmt("%s.unreadable.%d", real, k) : pj_fmt("%s.unreadable", real);
+            if (stat(bak, &st) != 0) {
+                if (rename(real, bak) == 0) {
+                    pj_casepath_changed(real);
+                    pj_casepath_changed(bak);
+                    pj_log(p, "kept unreadable %s as %s", name, bak);
+                } else {
+                    pj_log(p, "can't keep unreadable %s", name);
+                }
+                free(bak);
+                break;
+            }
+            free(bak);
+        }
+    }
+    free(path);
+}
+
 bool pj_save_load(PJ *p) {
     size_t n;
     u8 *sys = load_file(p, "syssave.dat", &n);
@@ -185,6 +212,7 @@ bool pj_save_load(PJ *p) {
         for (int i = 0; i < SYS_GLOBALS && i < PJ_GLOBALS; i++) p->g[i] = (i32)rd32(sys + SYS_GLOBALS_AT + 4 * i);
     } else {
         free(sys);
+        backup_unreadable(p, "syssave.dat");
         fresh_system(p);
     }
     u8 *recs = load_file(p, "syssvpo.dat", &n);
@@ -193,6 +221,7 @@ bool pj_save_load(PJ *p) {
         p->recsSize = 16 + rd32(recs + 8);
     } else {
         free(recs);
+        backup_unreadable(p, "syssvpo.dat");
         fresh_records(p);
     }
     pj_log(p, "loaded system save");
