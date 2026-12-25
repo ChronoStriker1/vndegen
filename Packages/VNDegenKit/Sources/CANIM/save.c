@@ -90,15 +90,25 @@ static bool write_plain(const char *path, const u8 *plain, size_t size, const u8
 
 static bool saves_load(AN *a) {
     if (a->saves) return true;
+    if (a->savesFailed) return false;
     char *p = save_path(a);
-    size_t n = 0;
-    a->saves = read_plain(p, &n, a->saveKey);
-    free(p);
-    if (!a->saves || n < (size_t)SLOT_SIZE * SLOT_COUNT) {
-        free(a->saves);
+    if (!an_file_exists(p)) {
+        free(p);
         a->saves = an_alloc((size_t)SLOT_SIZE * SLOT_COUNT);
         random_key(a->saveKey);
+        return true;
     }
+    size_t n = 0;
+    a->saves = read_plain(p, &n, a->saveKey);
+    if (!a->saves || n < (size_t)SLOT_SIZE * SLOT_COUNT) {
+        an_log(a, "can't read saves from %s (%s)", p, !a->saves ? "unreadable or corrupt" : "truncated");
+        free(p);
+        free(a->saves);
+        a->saves = NULL;
+        a->savesFailed = true;
+        return false;
+    }
+    free(p);
     return true;
 }
 

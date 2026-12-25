@@ -330,6 +330,7 @@ struct AN {
     bool skipMode, autoMode;
 
     u8 *saves, *sys;
+    bool savesFailed;
     size_t sysSize;
     u8 saveKey[16], sysKey[16];
     int lastSlot;

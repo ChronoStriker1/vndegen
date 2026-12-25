@@ -351,10 +351,142 @@ static void test_movie_sound_respects_master_volume_and_mute(void) {
     rm_tree(dir);
 }
 
+static void test_truncated_or_unreadable_save_not_overwritten_and_roundtrip(void) {
+    char tmpl[] = "/tmp/anim_save_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != NULL);
+
+    u8 code[32];
+    size_t cp = 0;
+    code[cp++] = 0xe1;
+    wr32(code + cp, 0);
+    cp += 4;
+    wr32(code + cp, 7);
+    cp += 4;
+    const char *strs[] = {"Save test line"};
+    make_minimal_game(dir, code, cp, strs, 1);
+
+    char *savePath = an_fmt("%s/test_save.dat", dir);
+    u8 key[16];
+    for (int i = 0; i < 16; i++) key[i] = (u8)(0x55 + i);
+    u8 shortPlain[1024];
+    for (size_t i = 0; i < sizeof shortPlain; i++) shortPlain[i] = (u8)(i & 0xff);
+    write_gax(savePath, shortPlain, sizeof shortPlain, key);
+    size_t origSize = 0;
+    u8 *origBytes = an_read_file(savePath, &origSize);
+    assert(origBytes != NULL);
+
+    VNANIMConfig cfg = {.gameDir = dir, .saveDir = dir, .audioRate = 44100, .startTime = 1};
+    char err[256] = "";
+    VNANIM *v = vnanim_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    AN *a = (AN *)v;
+    assert(vnanim_frame(v, 16));
+    assert(!an_save_slot(a, 0));
+    an_auto_save(a, 8);
+    assert(!an_delete_slot(a, 0));
+    assert(!an_reset_saves(a));
+    vnanim_close(v);
+
+    size_t afterSize = 0;
+    u8 *afterBytes = an_read_file(savePath, &afterSize);
+    assert(afterBytes != NULL && afterSize == origSize && memcmp(afterBytes, origBytes, origSize) == 0);
+    free(afterBytes);
+
+    if (geteuid() != 0) {
+        assert(chmod(savePath, 0) == 0);
+        VNANIM *vUn = vnanim_open(&cfg, err, sizeof err);
+        assert(vUn != NULL);
+        AN *aUn = (AN *)vUn;
+        assert(vnanim_frame(vUn, 16));
+        assert(!an_save_slot(aUn, 0));
+        vnanim_close(vUn);
+        assert(chmod(savePath, 0644) == 0);
+        size_t unSize = 0;
+        u8 *unBytes = an_read_file(savePath, &unSize);
+        assert(unBytes != NULL && unSize == origSize && memcmp(unBytes, origBytes, origSize) == 0);
+        free(unBytes);
+    }
+    free(origBytes);
+    assert(remove(savePath) == 0);
+    free(savePath);
+
+    VNANIM *v1 = vnanim_open(&cfg, err, sizeof err);
+    assert(v1 != NULL);
+    AN *a1 = (AN *)v1;
+    assert(vnanim_frame(v1, 16));
+    snprintf(a1->scene.bg, sizeof a1->scene.bg, "BG010");
+    a1->scene.camera = true;
+    a1->scene.bgX = 320;
+    a1->scene.bgY = 180;
+    a1->scene.bgScale = 1500;
+    a1->scene.bgMoveTime = 400;
+    a1->slotX[0] = 430;
+    a1->scene.layer[0].kind = LK_EMOTE;
+    snprintf(a1->scene.layer[0].name, sizeof a1->scene.layer[0].name, "Risa.psb");
+    snprintf(a1->scene.layer[0].idle, sizeof a1->scene.layer[0].idle, "sPauseWait01");
+    a1->scene.layer[0].toX = 25;
+    a1->scene.layer[0].toY = -40;
+    a1->scene.layer[0].scale = 1200;
+    an_layer_set_var(&a1->scene.layer[0], "face_mouth", 20.0f);
+    a1->scene.layer[1].kind = LK_IMAGE;
+    snprintf(a1->scene.layer[1].name, sizeof a1->scene.layer[1].name, "pCutIn");
+    a1->scene.layer[1].toX = 400;
+    a1->scene.layer[1].scale = 900;
+    a1->L[0] = 12345;
+    a1->L[90] = 101;
+    a1->sceneKind = 3;
+    a1->emoteScale = 0.75f;
+    a1->name = "Risa";
+    assert(an_save_slot(a1, 3));
+    vnanim_close(v1);
+
+    VNANIM *v2 = vnanim_open(&cfg, err, sizeof err);
+    assert(v2 != NULL);
+    AN *a2 = (AN *)v2;
+    SlotInfo info;
+    assert(an_slot_info(a2, 3, &info));
+    assert(strstr(info.comment, "Risa@nSave test line") != NULL);
+    assert(an_load_slot(a2, 3));
+    assert(strcmp(a2->scene.bg, "BG010") == 0);
+    assert(a2->scene.camera == true && a2->scene.bgX == 320 && a2->scene.bgY == 180 && a2->scene.bgScale == 1500);
+    assert(a2->slotX[0] == 430);
+    assert(a2->scene.layer[0].kind == LK_EMOTE && strcmp(a2->scene.layer[0].name, "Risa.psb") == 0);
+    assert(strcmp(a2->scene.layer[0].idle, "sPauseWait01") == 0);
+    assert(a2->scene.layer[0].toX == 25 && a2->scene.layer[0].toY == -40 && a2->scene.layer[0].scale == 1200);
+    assert(a2->scene.layer[0].varCount == 1 && strcmp(a2->scene.layer[0].vars[0].name, "face_mouth") == 0);
+    assert(fabsf(a2->scene.layer[0].vars[0].value - 20.0f) < 0.001f);
+    assert(a2->scene.layer[1].kind == LK_IMAGE && strcmp(a2->scene.layer[1].name, "pCutIn") == 0);
+    assert(a2->scene.layer[1].toX == 400 && a2->scene.layer[1].scale == 900);
+    assert(a2->L[0] == 12345 && a2->L[90] == 101 && a2->sceneKind == 3);
+    assert(fabsf(a2->emoteScale - 0.75f) < 0.001f);
+    assert(a2->th.pc == 8);
+    a2->textPc = 8;
+    a2->name = "Risa";
+    a2->text = "Save test line";
+    assert(an_save_slot(a2, 4));
+    vnanim_close(v2);
+
+    VNANIM *v3 = vnanim_open(&cfg, err, sizeof err);
+    assert(v3 != NULL);
+    AN *a3 = (AN *)v3;
+    assert(an_load_slot(a3, 4));
+    assert(strcmp(a3->scene.bg, "BG010") == 0);
+    assert(a3->scene.camera == true && a3->scene.bgX == 320 && a3->scene.bgY == 180 && a3->scene.bgScale == 1500);
+    assert(a3->scene.layer[0].toX == 25 && a3->scene.layer[0].toY == -40 && a3->scene.layer[0].scale == 1200);
+    assert(a3->scene.layer[1].toX == 400 && a3->scene.layer[1].scale == 900);
+    assert(a3->L[0] == 12345 && a3->L[90] == 101 && a3->sceneKind == 3);
+    assert(fabsf(a3->emoteScale - 0.75f) < 0.001f);
+    vnanim_close(v3);
+
+    rm_tree(dir);
+}
+
 int main(void) {
     test_system_save_on_close_pause_and_qsave();
     test_replay_cleared_on_title_load_and_flow_jump();
     test_movie_sound_respects_master_volume_and_mute();
+    test_truncated_or_unreadable_save_not_overwritten_and_roundtrip();
     printf("all anim tests passed\n");
     return 0;
 }
