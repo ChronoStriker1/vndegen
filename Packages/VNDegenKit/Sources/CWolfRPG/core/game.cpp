@@ -1001,8 +1001,8 @@ void Game::syncPartyGraphics() {
 }
 
 // Keeps the hero in the middle of the screen, without showing past the map's edges.
-void Game::updateCamera() {
-    if (!map_ || scrollLocked_) return;
+void Game::updateCamera(bool force) {
+    if (!map_ || (scrollLocked_ && !force)) return;
     double tile = gameDat_.tileSize();
     double mapW = map_->width * tile, mapH = map_->height * tile;
     double x = (hero_.chara.x + 0.5) * tile - screenWidth() / 2.0 + scrollX_;
@@ -1030,7 +1030,7 @@ std::string Game::debugThreads() const {
 bool Game::debugTeleport(int mapId, int x, int y) {
     hero_.placeAt(x, y);
     if (!loadMap(mapId)) return false;
-    updateCamera();
+    updateCamera(true);
     return true;
 }
 

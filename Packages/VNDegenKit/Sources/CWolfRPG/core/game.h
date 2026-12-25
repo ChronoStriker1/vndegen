@@ -511,7 +511,7 @@ private:
     void refreshPages();
     void startPage(int eventIndex, Thread &t);
     bool commonConditionMet(const CommonEvent &ce);
-    void updateCamera();
+    void updateCamera(bool force = false);
     void updatePictures();
     void applyVolumes();
     void syncPartyGraphics();

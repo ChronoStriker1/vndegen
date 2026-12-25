@@ -381,7 +381,7 @@ bool Game::step(Thread &t) {
                 gatherParty();
                 if (mapId >= 0 && mapId != mapId_) {
                     loadMap(mapId);
-                    updateCamera();
+                    updateCamera(true);
                     // The event goes on running after the move, on the next frame.
                     return false;
                 }
