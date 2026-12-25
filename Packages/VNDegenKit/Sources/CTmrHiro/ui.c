@@ -148,7 +148,11 @@ void ui_open(TH *t, int mode) {
         u->thumbPage = -1;
         u->hover = -1;
     }
-    if (mode == UI_BACKLOG) u->backTop = t->backlogCount > 5 ? t->backlogCount - 5 : 0;
+    if (mode == UI_BACKLOG) {
+        int max = ini_int(&t->sys, "BACKLOG", "BACKLOG_MAX", 5);
+        if (max < 1) max = 1;
+        u->backTop = t->backlogCount > max ? t->backlogCount - max : 0;
+    }
     t->uiMode = mode;
     t->dirty = true;
 }

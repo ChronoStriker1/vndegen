@@ -521,6 +521,57 @@ static void test_font_reset(void) {
     CHECK(anyA && anyB && diff);
 }
 
+static void test_backlog_max(void) {
+    char tmp[] = "/tmp/thtest-bl.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char srpPath[256], grdPath[256], saveDir[256];
+    snprintf(srpPath, sizeof srpPath, "%s/srp.pac", tmp);
+    snprintf(grdPath, sizeof grdPath, "%s/Agrd.pac", tmp);
+    snprintf(saveDir, sizeof saveDir, "%s/save", tmp);
+    static const char *const sysLines[] = {
+        "[GAMESYSTEM]", "GAME_TITLE=BLTest", "DEF_WINDOW_WIDTH=64", "DEF_WINDOW_HEIGHT=64",
+        "[BACKLOG]", "BACKLOG_MAX=4",
+    };
+    size_t sysSz = 0, stSz = 0;
+    u8 *sys = make_ini(sysLines, 6, &sysSz);
+    RecBuf rb = {0};
+    for (int i = 0; i < 10; i++) {
+        char line[16];
+        snprintf(line, sizeof line, "Line %d", i);
+        rb_add(&rb, 0x00, 0x00, line, strlen(line) + 1);
+    }
+    u8 *st = finish_script(&rb, &stSz);
+    PacItem srpItems[2] = {{"_system", sys, sysSz}, {"start", st, stSz}};
+    CHECK(write_pac(srpPath, srpItems, 2));
+    u8 emptyGrd[32] = {0};
+    PacItem grdItems[1] = {{"bl", emptyGrd, sizeof emptyGrd}};
+    CHECK(write_pac(grdPath, grdItems, 1));
+    free(sys);
+    free(st);
+    VNTHConfig cfg = {.gameDir = tmp, .saveDir = saveDir, .audioRate = 44100, .startTime = 1700000000};
+    char err[256];
+    VNTH *v = vnth_open(&cfg, err, sizeof err);
+    CHECK(v != NULL);
+    if (v) {
+        TH *t = (TH *)v;
+        for (int i = 0; i < 10; i++) {
+            vnth_frame(v, 16);
+            if (i < 9) {
+                msg_advance(t);
+                msg_advance(t);
+            }
+        }
+        CHECK(t->backlogCount == 10);
+        ui_open(t, UI_BACKLOG);
+        CHECK(t->uiMode == UI_BACKLOG);
+        vnth_wheel(v, -1);
+        vnth_frame(v, 16);
+        CHECK(t->uiMode == UI_NONE);
+        vnth_close(v);
+    }
+    rm_tree(tmp);
+}
+
 int main(void) {
     const char *dirs[] = {TH_FONTS_DIR};
     char table[1024];
@@ -533,6 +584,7 @@ int main(void) {
     test_grd_huffman_overflow();
     test_choice_leak();
     test_font_reset();
+    test_backlog_max();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
