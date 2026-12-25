@@ -600,7 +600,7 @@ void ui_input(EX *e) {
             case 15: backlog_jump(e, u, hover - 10); return;
             default:
                 for (int r = 0; r < ROWS; r++) {
-                    HistEntry *h = hist(e, u->top + r);
+                    HistEntry *h = backlog_row(e, u, r);
                     int y = 81 + r * ROW_H;
                     if (h && h->voice >= 0 && e->mouseX >= 527 && e->mouseX < 567 && e->mouseY >= y + 3 && e->mouseY < y + 43) snd_play_voice(e, h->voice);
                 }

@@ -1,4 +1,5 @@
 #include "ipac.h"
+#include "ip_casepath.h"
 
 #include <sys/stat.h>
 #include <time.h>
@@ -46,7 +47,7 @@ static u8 *read_packed(const char *path, size_t want) {
     u8 *raw = NULL;
     if (n >= 8 && !memcmp(d, "IEL1", 4)) {
         size_t full = rd32(d + 4);
-        raw = lzss_decode(d + 8, n - 8, want && want < full ? want : full);
+        if (full >= want) raw = lzss_decode(d + 8, n - 8, want ? want : full);
     } else if (n >= want) {
         raw = d;
         d = NULL;
@@ -57,8 +58,9 @@ static u8 *read_packed(const char *path, size_t want) {
 
 bool save_info(IP *t, int slot, SlotInfo *info) {
     char *p = slot_path(t, slot);
+    char real[2048];
     struct stat st;
-    u8 *raw = stat(p, &st) == 0 ? read_packed(p, 0x200) : NULL;
+    u8 *raw = ip_casepath_resolve(p, real, sizeof real) >= 0 && stat(real, &st) == 0 ? read_packed(real, 0x200) : NULL;
     free(p);
     if (!raw) return false;
     memset(info, 0, sizeof *info);
@@ -253,6 +255,7 @@ bool load_slot(IP *t, int slot) {
         }
     t->inGame = true;
     t->menuEnabled = true;
+    if (raw[O_SIZE]) t->pitch = raw[O_SIZE];
     for (int i = 0; i < IP_VARS; i++) t->vf[i] = raw[O_FLAGS + i];
     get_str(raw, O_SCENE, O_TITLE - O_SCENE, t->sceneName, sizeof t->sceneName);
     get_str(raw, O_BG, O_RULE - O_BG, name, sizeof name);
@@ -294,15 +297,170 @@ bool load_slot(IP *t, int slot) {
 #define O_CGSEEN 0x9a2
 #define O_SCENESEEN 0xa22
 
+static bool move_damaged(IP *t, const char *path) {
+    char real[2048];
+    if (ip_casepath_resolve(path, real, sizeof real) <= 0) return true;
+    char bak[2100];
+    snprintf(bak, sizeof bak, "%s.damaged", real);
+    for (int i = 1; ip_file_exists(bak) && i < 1000; i++)
+        snprintf(bak, sizeof bak, "%s.damaged.%d", real, i);
+    if (rename(real, bak) != 0) {
+        ip_log(t, "unreadable save %s could not be moved aside", real);
+        return false;
+    }
+    ip_casepath_changed(real);
+    ip_casepath_changed(bak);
+    ip_log(t, "unreadable save %s moved to %s", real, bak);
+    return true;
+}
+
+static ReadScript *read_script(IP *t, const char *script, bool create) {
+    if (!script || !*script) return NULL;
+    for (int i = 0; i < t->readScriptCount; i++)
+        if (ip_ieq(t->readScripts[i].name, script)) return &t->readScripts[i];
+    if (!create) return NULL;
+    t->readScripts = ip_realloc(t->readScripts, sizeof(ReadScript) * (size_t)(t->readScriptCount + 1));
+    ReadScript *rs = &t->readScripts[t->readScriptCount++];
+    memset(rs, 0, sizeof *rs);
+    rs->name = ip_strdup(script);
+    return rs;
+}
+
+bool ip_read_has(IP *t, const char *script, int line) {
+    if (line < 0 || line > 1000000) return false;
+    ReadScript *rs = read_script(t, script, false);
+    int byte = line >> 3;
+    return rs && byte < rs->bytes && ((rs->bits[byte] >> (line & 7)) & 1);
+}
+
+void ip_read_mark(IP *t, const char *script, int line) {
+    if (line < 0 || line > 1000000) return;
+    ReadScript *rs = read_script(t, script, true);
+    if (!rs) return;
+    int byte = line >> 3;
+    if (byte >= rs->bytes) {
+        int nb = byte + 16;
+        rs->bits = ip_realloc(rs->bits, (size_t)nb);
+        memset(rs->bits + rs->bytes, 0, (size_t)(nb - rs->bytes));
+        rs->bytes = nb;
+    }
+    u8 bit = (u8)(1 << (line & 7));
+    if (!(rs->bits[byte] & bit)) {
+        rs->bits[byte] |= bit;
+        t->readDirty = true;
+    }
+}
+
+void ip_read_free(IP *t) {
+    for (int i = 0; i < t->readScriptCount; i++) {
+        free(t->readScripts[i].name);
+        free(t->readScripts[i].bits);
+    }
+    free(t->readScripts);
+    t->readScripts = NULL;
+    t->readScriptCount = 0;
+}
+
+static int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static char *read_path(IP *t) { return ip_fmt("%s/VNDegenRead.dat", t->saveDir); }
+
+static void load_read_marks(IP *t) {
+    ip_read_free(t);
+    t->readDirty = false;
+    t->readBlocked = false;
+    char *p = read_path(t);
+    bool existed = ip_file_exists(p);
+    size_t n = 0;
+    u8 *d = ip_read_file(p, &n);
+    if (!d || n < 6 || memcmp(d, "VNDR1\n", 6)) {
+        if (existed) t->readBlocked = !move_damaged(t, p);
+        free(d);
+        free(p);
+        return;
+    }
+    free(p);
+    size_t i = 6;
+    while (i < n) {
+        size_t s = i;
+        while (i < n && d[i] != '\n') i++;
+        size_t end = i;
+        if (i < n) i++;
+        if (end > s && d[end - 1] == '\r') end--;
+        size_t eq = s;
+        while (eq < end && d[eq] != '=') eq++;
+        if (eq == s || eq == end) continue;
+        char *name = ip_alloc(eq - s + 1);
+        memcpy(name, d + s, eq - s);
+        size_t hlen = (end - eq - 1) / 2;
+        if (hlen && hlen <= 131072) {
+            ReadScript *rs = read_script(t, name, true);
+            if (rs) {
+                free(rs->bits);
+                rs->bits = ip_alloc(hlen);
+                rs->bytes = (int)hlen;
+                for (size_t b = 0; b < hlen; b++) {
+                    int hi = hex_nibble((char)d[eq + 1 + b * 2]), lo = hex_nibble((char)d[eq + 2 + b * 2]);
+                    rs->bits[b] = hi >= 0 && lo >= 0 ? (u8)(hi << 4 | lo) : 0;
+                }
+            }
+        }
+        free(name);
+    }
+    free(d);
+}
+
+static void save_read_marks(IP *t) {
+    if (!t->readDirty || t->readBlocked) return;
+    size_t cap = 256, n = 0;
+    char *out = ip_alloc(cap);
+    memcpy(out, "VNDR1\n", 6);
+    n = 6;
+    for (int i = 0; i < t->readScriptCount; i++) {
+        ReadScript *rs = &t->readScripts[i];
+        int len = rs->bytes;
+        while (len > 0 && !rs->bits[len - 1]) len--;
+        if (!len) continue;
+        size_t need = strlen(rs->name) + 1 + (size_t)len * 2 + 1;
+        if (n + need + 1 > cap) {
+            cap = (n + need + 1) * 2;
+            out = ip_realloc(out, cap);
+        }
+        size_t nl = strlen(rs->name);
+        memcpy(out + n, rs->name, nl);
+        n += nl;
+        out[n++] = '=';
+        static const char hex[] = "0123456789abcdef";
+        for (int b = 0; b < len; b++) {
+            out[n++] = hex[rs->bits[b] >> 4];
+            out[n++] = hex[rs->bits[b] & 0xf];
+        }
+        out[n++] = '\n';
+    }
+    char *p = read_path(t);
+    ip_mkdirs(t->saveDir);
+    if (ip_write_file(p, out, n)) t->readDirty = false;
+    else ip_log(t, "can't write %s", p);
+    free(p);
+    free(out);
+}
+
 static char *sys_path(IP *t) { return ip_fmt("%s/_SYSDAT.DAT", t->saveDir); }
 
 void load_system(IP *t) {
     char *p = sys_path(t);
-    size_t n;
+    bool existed = ip_file_exists(p);
+    size_t n = 0;
     u8 *d = ip_read_file(p, &n);
-    free(p);
     free(t->sys);
+    t->sysBlocked = false;
     if (!d || n != SYS_SIZE) {
+        if (existed) t->sysBlocked = !move_damaged(t, p);
         free(d);
         d = ip_alloc(SYS_SIZE);
         static const u8 head[8] = {0, 1, 1, 1, 0, 0x80, 0x80, 0x80};
@@ -314,6 +472,7 @@ void load_system(IP *t) {
         d[0x2c] = 0x80;
         d[0x2e] = 180;
     }
+    free(p);
     t->sys = d;
     for (int i = 0; i < IP_VARS && O_FLAGS + i < O_CGSEEN; i++) t->vw[i] = d[O_FLAGS + i];
     t->voiceOn = d[0x01] != 0;
@@ -327,12 +486,18 @@ void load_system(IP *t) {
     t->autoMode = d[0x2b] != 0;
     t->autoSlider = d[0x2c];
     t->voiceWait = d[0x2d] != 0;
-    if (d[0x2e]) t->winAlpha = d[0x2e];
+    t->winAlpha = d[0x2e];
     t->textSpeed = 32 - t->speedSlider * 32 / 255;
+    load_read_marks(t);
 }
 
 void save_system(IP *t) {
     if (!t->sys) load_system(t);
+    if (t->sysBlocked) {
+        ip_log(t, "refusing to overwrite unreadable _SYSDAT.DAT");
+        save_read_marks(t);
+        return;
+    }
     u8 *d = t->sys;
     for (int i = 0; i < IP_VARS && O_FLAGS + i < O_CGSEEN; i++) d[O_FLAGS + i] = (u8)t->vw[i];
     d[0x01] = t->voiceOn;
@@ -352,6 +517,7 @@ void save_system(IP *t) {
     if (!ip_write_file(p, t->sys, SYS_SIZE)) ip_log(t, "can't write %s", p);
     else t->sysDirty = false;
     free(p);
+    save_read_marks(t);
 }
 
 bool cg_seen(IP *t, int page, int slot) {

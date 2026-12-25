@@ -80,8 +80,7 @@ public:
 
     // The oldest decoded frame, moved out of the queue, if one is queued.
     bool PopFrame(MovieFrame &frame);
-    // The pts of the oldest decoded frame, or a negative number when none is queued.
-    double PeekFramePts();
+    bool PeekFramePts(double &pts);
     // Hands a frame's buffer back for reuse.
     void Recycle(MovieFrame &&frame);
 
@@ -138,6 +137,7 @@ private:
     // Frames and audio before this time are decoded but dropped, so a seek lands on its target
     // rather than the keyframe before it.
     double dropBefore = 0;
+    double lastVideoPts = -1;
     // Bumped by every seek. Work the worker started before a seek is dropped when it finishes.
     uint64_t generation = 0;
     bool demuxEnded = false, videoEnded = false, audioEnded = false;

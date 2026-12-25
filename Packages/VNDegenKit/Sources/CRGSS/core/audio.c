@@ -82,11 +82,13 @@ typedef struct {
     float gain;        // from the volume
     float fade;        // 1 until a fade starts
     float fadeStep;    // subtracted per output frame while fading
+    uint64_t started;
 } Voice;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static Voice *tracks[3];
 static Voice *effects[MAX_SE];
+static uint64_t nextSeSerial;
 static bool paused;
 static vnmidi_font *soundFont;
 // The BGM sits out while an ME plays and picks up where it was once the ME ends.
@@ -538,7 +540,11 @@ bool audio_play_se(uint8_t *data, size_t size, const char *name, int volume, int
     int slot = -1;
     for (int i = 0; i < MAX_SE && slot < 0; i++) if (!effects[i] || effects[i]->ended) slot = i;
     // With every slot busy, the oldest effect gives way.
-    if (slot < 0) slot = 0;
+    if (slot < 0) {
+        slot = 0;
+        for (int i = 1; i < MAX_SE; i++) if (effects[i]->started < effects[slot]->started) slot = i;
+    }
+    v->started = ++nextSeSerial;
     old = effects[slot];
     effects[slot] = v;
     pthread_mutex_unlock(&lock);

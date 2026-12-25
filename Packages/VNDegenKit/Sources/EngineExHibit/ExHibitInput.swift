@@ -13,6 +13,7 @@ nonisolated struct ExHibitInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrollCarry = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -64,6 +65,13 @@ nonisolated struct ExHibitInputRouter {
         case .dash: press(.key(0x11), pressed)
         case .hub: []
         }
+    }
+
+    mutating func wheel(_ notches: Double) -> [ExHibitInput] {
+        scrollCarry += notches
+        let whole = Int(scrollCarry.rounded(.towardZero))
+        scrollCarry -= Double(whole)
+        return whole != 0 ? [.wheel(whole)] : []
     }
 
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [ExHibitInput] {

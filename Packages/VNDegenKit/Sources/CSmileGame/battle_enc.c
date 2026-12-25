@@ -1,5 +1,7 @@
 #include "sg.h"
 
+#include <time.h>
+
 bool battle_map_info(SG *g, Guid mapId, BattleMapInfo *out) {
     memset(out, 0, sizeof *out);
     const SgrRec *rec = game_record(&g->data, SGR_MAP, 0, mapId, NULL);
@@ -73,6 +75,7 @@ static void enc_next(BattleEnc *e) {
 }
 
 static void enc_load(SG *g, BattleEnc *e) {
+    if (!e->rng) e->rng = (u32)time(NULL) ^ g->clockMs ^ 0x2545f491u;
     e->map = g->field.map.id;
     e->valid = battle_map_info(g, e->map, &e->info);
     e->cellX = (int)g->field.player.x;

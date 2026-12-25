@@ -13,6 +13,7 @@ nonisolated struct IkuraInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrollCarry = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -76,8 +77,18 @@ nonisolated struct IkuraInputRouter {
         return press(.key(code), pressed)
     }
 
+    mutating func scroll(notches: Double) -> [IkuraInput] {
+        scrollCarry += notches
+        let whole = Int(scrollCarry.rounded(.towardZero))
+        guard whole != 0 else { return [] }
+        scrollCarry -= Double(whole)
+        return [.wheel(whole)]
+    }
+
     mutating func releaseAll() -> [IkuraInput] {
         hostKeysDown = []
+        scrolled = 0
+        scrollCarry = 0
         let out = held.keys.map { hold -> IkuraInput in
             switch hold {
             case let .key(k): .key(k, down: false)

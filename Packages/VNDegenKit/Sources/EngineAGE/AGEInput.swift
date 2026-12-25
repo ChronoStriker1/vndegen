@@ -13,6 +13,7 @@ nonisolated struct AGEInputRouter {
     private var held: [Hold: Int] = [:]
     private var hostKeysDown: Set<Int> = []
     private var scrolled = 0.0
+    private var scrollCarry = 0.0
 
     enum Hold: Hashable {
         case key(Int32)
@@ -66,6 +67,13 @@ nonisolated struct AGEInputRouter {
         }
     }
 
+    mutating func wheel(_ notches: Double) -> [AGEInput] {
+        scrollCarry += notches
+        let whole = Int(scrollCarry.rounded(.towardZero))
+        scrollCarry -= Double(whole)
+        return whole != 0 ? [.wheel(whole)] : []
+    }
+
     mutating func hostKey(hidUsage: Int, pressed: Bool) -> [AGEInput] {
         guard let code = Self.virtualKey(hidUsage: hidUsage) else { return [] }
         if pressed {
@@ -115,6 +123,12 @@ nonisolated struct AGEInputRouter {
         case 43: 0x09
         case 44: 0x20
         case 58...69: Int32(0x70 + u - 58)
+        case 73: 0x2d
+        case 74: 0x24
+        case 75: 0x21
+        case 76: 0x2e
+        case 77: 0x23
+        case 78: 0x22
         case 79: 0x27
         case 80: 0x25
         case 81: 0x28

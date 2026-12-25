@@ -267,8 +267,6 @@ static int wrap_index(double v, int n) {
 }
 
 static void draw_plane(Plane *pl, Image *target, IRect clip, int offX, int offY) {
-    (void)offX;
-    (void)offY;
     if (!pl->visible || !pl->bitmap || pl->bitmap->disposed || pl->opacity <= 0) return;
     const Image *img = &pl->bitmap->image;
     if (img->w <= 0 || img->h <= 0 || pl->zoomX <= 0 || pl->zoomY <= 0) return;
@@ -277,10 +275,10 @@ static void draw_plane(Plane *pl, Image *target, IRect clip, int offX, int offY)
     if (clip.w <= 0 || clip.h <= 0) return;
     // The plane fills its viewport (or the screen) and repeats the bitmap from ox, oy.
     int columns[clip.w];
-    for (int x = 0; x < clip.w; x++) columns[x] = wrap_index(floor((x + pl->ox * pl->zoomX) / pl->zoomX), img->w);
+    for (int x = 0; x < clip.w; x++) columns[x] = wrap_index(floor((clip.x + x - offX + pl->ox * pl->zoomX) / pl->zoomX), img->w);
     bool plain = s.plain && pl->blendType == 0;
     for (int y = clip.y; y < clip.y + clip.h; y++) {
-        int sy = wrap_index(floor((y - clip.y + pl->oy * pl->zoomY) / pl->zoomY), img->h);
+        int sy = wrap_index(floor((y - offY + pl->oy * pl->zoomY) / pl->zoomY), img->h);
         const Pixel *row = img->px + (size_t)sy * img->w;
         Pixel *out = target->px + (size_t)y * target->w + clip.x;
         if (plain) {

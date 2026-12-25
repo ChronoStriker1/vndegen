@@ -225,6 +225,7 @@ float sg_save_height(SG *g, int x, int z, float y) {
 void sga_map_loaded(SG *g) {
     SgaState *a = &g->interp.a;
     Field *f = &g->field;
+    sgi_fx_clear(g);
     free_events(a);
     a->mapId = f->map.id;
     a->mapPending = false;

@@ -98,6 +98,7 @@ typedef struct SgaPicture {
     float x, y, xFrom, yFrom, xTo, yTo, zoom, zoomFrom, zoomTo;
     u32 color, colorFrom, colorTo;
     u32 ms, total;
+    u32 fadeMs, fadeTotal;
     bool eraseAfter;
 } SgaPicture;
 
@@ -136,6 +137,7 @@ typedef struct SgaState {
     u32 flashColor, flashMs, flashTotal;
     u32 shakeMs, shakeTotal;
     int shakePower;
+    bool shakeWait;
     SgaEvent *ev;
     int evCount;
     Guid mapId;
@@ -164,6 +166,7 @@ void sga_free(SG *g);
 void sga_frame(SG *g, u32 ms);
 void sga_draw_under(SG *g);
 void sga_draw_over(SG *g);
+void sga_shake_offset(SG *g, float *ox, float *oy);
 bool sga_busy(SG *g);
 void sga_map_loaded(SG *g);
 void sga_refresh_events(SG *g);

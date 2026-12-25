@@ -88,6 +88,10 @@ bool read(const std::vector<uint8_t> &d, std::map<std::string, Value> &out) {
 }
 
 void set(const std::string &name, Value v) {
+    auto it = g_data.find(name);
+    if (it != g_data.end() && it->second.type == v.type && it->second.i == v.i &&
+        std::memcmp(&it->second.f, &v.f, 4) == 0 && it->second.s == v.s)
+        return;
     g_data[name] = std::move(v);
     write();
 }

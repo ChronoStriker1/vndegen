@@ -97,7 +97,7 @@ static void play_bgm(PJ *p, const char *name, bool loop) {
 
 static void play_se(PJ *p, int slot, const char *name, bool loop) {
     char file[64];
-    static const char *const exts[] = {".ogg", ".wav", ".WAV", ""};
+    static const char *const exts[] = {".ogg", ".wav", ".WAV", "", NULL};
     for (int i = 0; exts[i]; i++) {
         snprintf(file, sizeof file, "%s%s", name, exts[i]);
         if (pj_pac_find(&p->pac, file)) {
@@ -510,7 +510,10 @@ static bool step(PJ *p) {
     case 0x000120: p->result = 0; break;
 
     case 0xf10200:
-        if (p->game) pj_game_free(p->game);
+        if (p->game) {
+            pj_game_free(p->game);
+            p->game = NULL;
+        }
         p->game = pj_game_new(p, val(p, a[0]), val(p, a[1]), val(p, a[2]), (i32)a[5]);
         break;
     case 0xf10400:

@@ -115,6 +115,7 @@ static bool decode_wav(const u8 *d, size_t n, Wav *w, int outRate) {
     }
     if (fmt != 1 || !data || (ch != 1 && ch != 2) || (bits != 8 && bits != 16) || rate <= 0) return false;
     size_t frames = dataLen / (size_t)(ch * bits / 8);
+    if (frames == 0) return false;
     w->pcm = malloc(frames * 2 * sizeof(float) + 8);
     if (!w->pcm) return false;
     for (size_t i = 0; i < frames; i++) {
@@ -127,7 +128,7 @@ static bool decode_wav(const u8 *d, size_t n, Wav *w, int outRate) {
     w->frames = frames;
     w->step = (double)rate / outRate;
     w->pos = 0;
-    return frames > 0;
+    return true;
 }
 
 void s3_wav_play(S3 *s, int channel, const u8 *data, size_t size, int loops) {

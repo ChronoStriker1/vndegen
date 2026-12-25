@@ -806,3 +806,61 @@ private func snapshot(_ id: GameID, _ library: LibraryStore) throws -> (metadata
 
     #expect(health.admit("stalled.example") == .probe)
 }
+
+@Test @MainActor func rematchingDropsOldMatchFieldsAndRefsButKeepsUserTypedText() async throws {
+    let http = HTTP { request in
+        let url = request.url!
+        let body: String = switch url.path {
+        case "/kana/vn": #"{"results":[{"id":"v999","title":"Right Game"}]}"#
+        case "/kana/release": #"{"results":[]}"#
+        default: #"{"items":[]}"#
+        }
+        return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+    let service = MetadataService(credentials: MemoryCredentials(), http: http)
+    let library = try await makeLibrary(["WrongFolder", "CustomFolder", "ManualFolder"])
+
+    let wrong = GameID("WrongFolder")
+    library.update(wrong) {
+        $0.title = "Wrong Game"
+        $0.metadata = GameMetadata(
+            title: "Wrong Game", summary: "Wrong summary", developers: ["Wrong Dev"], publishers: ["Wrong Pub"],
+            releaseDate: "2020-01-01", genres: ["Wrong"], rating: 50,
+            refs: [ExternalRef(source: .vndb, id: "v111"), ExternalRef(source: .steam, id: "12345")]
+        )
+    }
+    let candidate = MetadataCandidate(ref: ExternalRef(source: .vndb, id: "v999"), title: "Right Game")
+    try await service.apply(candidate, to: wrong, in: library)
+
+    let corrected = try #require(library.game(wrong))
+    #expect(corrected.title == "Right Game")
+    #expect(corrected.metadata?.refs.map { ($0.source, $0.id) }.map { "\($0.0.rawValue):\($0.1)" } == ["vndb:v999"])
+    #expect(corrected.metadata?.summary == nil)
+    #expect(corrected.metadata?.developers.isEmpty == true)
+    #expect(corrected.metadata?.publishers.isEmpty == true)
+    #expect(corrected.metadata?.releaseDate == nil)
+    #expect(corrected.metadata?.genres.isEmpty == true)
+    #expect(corrected.metadata?.rating == nil)
+
+    let custom = GameID("CustomFolder")
+    library.update(custom) {
+        $0.title = "My Custom Name"
+        $0.metadata = GameMetadata(
+            title: "Wrong Game", summary: "Wrong summary",
+            refs: [ExternalRef(source: .steam, id: "12345")]
+        )
+    }
+    try await service.apply(candidate, to: custom, in: library)
+    let keptTitle = try #require(library.game(custom))
+    #expect(keptTitle.title == "My Custom Name")
+    #expect(keptTitle.metadata?.refs.map(\.id) == ["v999"])
+    #expect(keptTitle.metadata?.summary == nil)
+
+    let manual = GameID("ManualFolder")
+    library.update(manual) {
+        $0.metadata = GameMetadata(summary: "My notes", publishers: ["Self"])
+    }
+    try await service.apply(candidate, to: manual, in: library)
+    #expect(library.game(manual)?.metadata?.summary == "My notes")
+    #expect(library.game(manual)?.metadata?.publishers == ["Self"])
+}

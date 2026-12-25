@@ -13,6 +13,13 @@ static const float kRevealPerMs = 0.12f;
 static const int kCaptionBandPad = 20;
 static const u32 kCloseMs = 267;
 
+static float reveal_rate(SG *g) {
+    static const float scale[4] = {0.0f, 1.0f, 0.5f, 0.25f};
+    int s = 1;
+    menu_config_get(g, NULL, NULL, &s);
+    return kRevealPerMs * scale[s < 0 ? 0 : s > 3 ? 3 : s];
+}
+
 static void clear_pages(Interp *ip) {
     for (int i = 0; i < ip->pageCount; i++) free(ip->pages[i]);
     free(ip->pages);
@@ -457,10 +464,11 @@ void interp_update(SG *g, u32 ms) {
         ip->shownMs += ms;
         a->textMs += ms;
         int total = ip->page < ip->pageCount ? page_chars(ip->pages[ip->page]) : 0;
-        bool revealed = (float)a->textMs * kRevealPerMs >= (float)total;
+        float rate = reveal_rate(g);
+        bool revealed = rate <= 0.0f || (float)a->textMs * rate >= (float)total;
         if (sg_pressed(g, KEY_OK)) {
             if (!revealed) {
-                a->textMs = (u32)((float)total / kRevealPerMs) + 1;
+                a->textMs = (u32)((float)total / rate) + 1;
             } else if (++ip->page >= ip->pageCount) {
                 free(a->lastPage);
                 a->lastPage = sg_strdup(ip->pages[ip->pageCount - 1]);
@@ -756,7 +764,8 @@ void interp_draw(SG *g) {
             draw_lines(g, ip->scrollText, 0, g->h - (int)ip->scroll, true, 0xffffffffu, true, -1);
         }
     } else if (ip->state == ST_MESSAGE && ip->page < ip->pageCount) {
-        draw_message(g, ip->pages[ip->page], (int)((float)ip->a.textMs * kRevealPerMs));
+        float rate = reveal_rate(g);
+        draw_message(g, ip->pages[ip->page], rate <= 0.0f ? (1 << 30) : (int)((float)ip->a.textMs * rate));
     } else if (ip->state == ST_CHOICE) {
         if (ip->a.windowOpen && ip->a.lastPage) {
             draw_message(g, ip->a.lastPage, 1 << 30);

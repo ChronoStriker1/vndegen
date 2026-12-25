@@ -18,6 +18,9 @@ targets:
     dependencies:
       - framework: ../../../build/kirikiri/ios/KiriKiri.xcframework
         embed: true
+      - framework: ../../../build/kirikiri/ios/FFmpeg.xcframework
+        embed: true
+        link: false
     info:
       path: ../../../build/kirikiri-test-host/Info.plist
       properties:

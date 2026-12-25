@@ -782,7 +782,7 @@ void VM::run(size_t untilFrames) {
                     for (int32_t v : drop) releaseElem(*heap[s].page, v);
                 } else {
                     for (size_t k = old; k < size_t(n); k++) {
-                        int32_t v = et == T_STRING ? newString() : et == T_STRUCT ? newStruct(es) : 0;
+                        int32_t v = et == T_STRING ? newString() : et == T_STRUCT ? newStruct(es) : et == 63 ? newDelegate() : 0;
                         heap[s].page->v.push_back(v);
                     }
                 }
@@ -826,9 +826,23 @@ void VM::run(size_t untilFrames) {
                     size_t di = size_t(dstStart) + size_t(done), si = size_t(srcStart) + size_t(done);
                     if (!d || !s || di >= d->v.size() || si >= s->v.size()) break;
                     int32_t v = s->v[si];
-                    if (d->elemType == T_STRING) str(d->v[di]) = str(v);
+                    if (d->rank > 1) {
+                        int32_t copy = copyPage(v);
+                        d = arrayAt(pg, i);
+                        if (!d || di >= d->v.size()) { decref(copy); break; }
+                        int32_t old = d->v[di];
+                        d->v[di] = copy;
+                        decref(old);
+                    } else if (d->elemType == T_STRING) str(d->v[di]) = str(v);
                     else if (d->elemType == T_STRUCT) structAssign(d->v[di], v);
-                    else d->v[di] = v;
+                    else if (d->elemType == 63) {
+                        int32_t copy = newDelegate(delegate(v) ? *delegate(v) : Delegate{});
+                        d = arrayAt(pg, i);
+                        if (!d || di >= d->v.size()) { decref(copy); break; }
+                        int32_t old = d->v[di];
+                        d->v[di] = copy;
+                        decref(old);
+                    } else d->v[di] = v;
                 }
             }
             push(done);
@@ -838,7 +852,8 @@ void VM::run(size_t untilFrames) {
             int32_t v = pop(), n = pop(), start = pop(), i = pop(), pg = pop();
             Page *a = arrayAt(pg, i);
             // Each element gets its own copy of a struct; the value popped is a temporary this instruction owns.
-            bool strings = a->elemType == T_STRING, structs = a->elemType == T_STRUCT && a->rank <= 1;
+            bool strings = a->elemType == T_STRING && a->rank <= 1, structs = a->elemType == T_STRUCT && a->rank <= 1,
+                 delegates = a->elemType == 63 && a->rank <= 1;
             // Fills [start, start + n) within the array; a negative start fills from 0 but counts the part before.
             int64_t end = std::min(int64_t(start) + std::max(n, 0), int64_t(a->v.size()));
             int32_t done = int32_t(std::max<int64_t>(0, end - start));
@@ -852,9 +867,13 @@ void VM::run(size_t untilFrames) {
                     if (page(e)) structAssign(e, v);
                     else if (int32_t c = copyPage(v); (a = arrayAt(pg, i)) && size_t(k) < a->v.size()) a->v[size_t(k)] = c;
                     else decref(c);
+                } else if (delegates) {
+                    int32_t c = newDelegate(delegate(v) ? *delegate(v) : Delegate{});
+                    a->v[size_t(k)] = c;
+                    decref(e);
                 } else a->v[size_t(k)] = v;
             }
-            if (strings || structs) decref(v);
+            if (strings || structs || delegates) decref(v);
             push(done);
             break;
         }

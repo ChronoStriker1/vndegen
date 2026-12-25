@@ -104,10 +104,11 @@ Image *gyu_decode(const u8 *d, size_t n) {
     size_t o = 0x24;
     const u8 *pal = NULL;
     if (ps) {
+        if (ps > (n - o) / 4) return NULL;
         pal = d + o;
         o += ps * 4;
     }
-    if (o + ds > n) return NULL;
+    if (ds > n - o) return NULL;
     u8 *packed = ex_alloc(ds ? ds : 1);
     memcpy(packed, d + o, ds);
     o += ds;
@@ -134,7 +135,7 @@ Image *gyu_decode(const u8 *d, size_t n) {
         for (int x = 0; x < w; x++) {
             u32 r, g, b;
             if (bpp == 8) {
-                const u8 *c = pal ? pal + row[x] * 4 : (const u8 *)"\0\0\0\0";
+                const u8 *c = pal && row[x] < ps ? pal + row[x] * 4 : (const u8 *)"\0\0\0\0";
                 b = c[0]; g = c[1]; r = c[2];
             } else {
                 const u8 *c = row + (size_t)x * (size_t)(bpp / 8);

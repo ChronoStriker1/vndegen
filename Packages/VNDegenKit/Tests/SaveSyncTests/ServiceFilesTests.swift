@@ -67,3 +67,20 @@ private func fileNumber(_ url: URL) throws -> UInt64 {
     _ = SaveSyncService(library: library, connector: nil, manifest: nil, configRetention: nil)
     while try !leftovers().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
 }
+
+@MainActor
+@Test func unreadableSettingsAreKeptInPlaceAndReported() async throws {
+    let (library, directory) = try await serviceFolder()
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    let settings = directory.appendingPathComponent("settings.json")
+    let broken = Data("{not valid json".utf8)
+    try broken.write(to: settings)
+
+    let service = SaveSyncService(library: library, connector: nil, manifest: nil, configRetention: nil)
+    #expect(try Data(contentsOf: settings) == broken)
+    if case let .failed(message) = service.connection {
+        #expect(message.contains("settings"))
+    } else {
+        Issue.record("expected failed connection, got \(service.connection)")
+    }
+}

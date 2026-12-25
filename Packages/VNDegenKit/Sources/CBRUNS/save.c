@@ -1,4 +1,5 @@
 #include "br.h"
+#include "br_casepath.h"
 
 #include <time.h>
 
@@ -128,6 +129,23 @@ static void flags_from(BR *e, Node *root) {
     }
 }
 
+static bool move_damaged(BR *e, const char *path) {
+    char real[2048];
+    if (br_path_resolve(path, real, sizeof real) <= 0) return true;
+    char bak[2100];
+    snprintf(bak, sizeof bak, "%s.damaged", real);
+    for (int i = 1; br_file_exists(bak) && i < 1000; i++)
+        snprintf(bak, sizeof bak, "%s.damaged.%d", real, i);
+    if (rename(real, bak) != 0) {
+        br_log(e, "unreadable save %s could not be moved aside", real);
+        return false;
+    }
+    br_casepath_changed(real);
+    br_casepath_changed(bak);
+    br_log(e, "unreadable save %s moved to %s", real, bak);
+    return true;
+}
+
 void sys_load(BR *e) {
     char rel[128];
     snprintf(rel, sizeof rel, "save/bruns-system0.dat");
@@ -140,8 +158,8 @@ void sys_load(BR *e) {
         free(d);
     }
     char *path = sys_path(e);
+    bool existed = br_file_exists(path);
     u8 *raw = br_read_file(path, &n);
-    free(path);
     if (raw) {
         size_t m;
         u8 *t = br_eenc_decode(raw, n, &m);
@@ -157,6 +175,8 @@ void sys_load(BR *e) {
             sx_free(top);
         }
     }
+    if (!e->sysRoot && existed) e->sysBlocked = !move_damaged(e, path);
+    free(path);
     if (!e->sysRoot) {
         const char *init = "((version . 1) (sysflag (sysflag-int) (sysflag-string)) (flowmodestate (routePerSPMap) (routeMap) (stateMap) (saveData)) (resource-view-flag (1) (2)))";
         Node *top = sx_parse(init, strlen(init));
@@ -183,6 +203,10 @@ static void flags_to(BR *e) {
 }
 
 bool sys_save(BR *e) {
+    if (e->sysBlocked) {
+        br_log(e, "refusing to overwrite unreadable save");
+        return false;
+    }
     flags_to(e);
     size_t len;
     char *text = sx_print(e->sysRoot, &len);
@@ -192,9 +216,10 @@ bool sys_save(BR *e) {
     br_mkdirs(e->saveDir);
     char *path = sys_path(e);
     bool ok = br_write_file(path, enc, n);
+    if (ok) e->sysDirty = false;
+    else br_log(e, "failed to write %s", path);
     free(path);
     free(enc);
-    e->sysDirty = false;
     return ok;
 }
 
@@ -288,6 +313,9 @@ static Node *obj_node(Obj *o) {
     kvi(n, "event", o->event);
     kvi(n, "hoverEvent", o->hoverEvent);
     kvb(n, "disabled", o->disabled);
+    if (o->hidden) kvb(n, "hidden", true);
+    if (o->w) kvi(n, "w", o->w);
+    if (o->h) kvi(n, "h", o->h);
     if (o->text) kv(n, "text", ns(o->text));
     return n;
 }
@@ -399,6 +427,9 @@ static void obj_from(BR *e, Node *n) {
     o->event = geti(n, "event", -1);
     o->hoverEvent = geti(n, "hoverEvent", -1);
     o->disabled = getb(n, "disabled", false);
+    o->hidden = getb(n, "hidden", false);
+    o->w = geti(n, "w", 0);
+    o->h = geti(n, "h", 0);
     const char *t = sx_str(get(n, "text"));
     if (t) o->text = br_strdup(t);
 }

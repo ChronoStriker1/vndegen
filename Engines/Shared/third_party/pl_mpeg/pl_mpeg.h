@@ -4388,7 +4388,7 @@ void plm_audio_read_samples(plm_audio_t *self, int ch, int sb, int part) {
 	}
 
 	// Postmultiply samples
-	int scale = 65536 / (adj + 1);
+	int scale = 65536 / adj;
 	adj = ((adj + 1) >> 1) - 1;
 
 	val = (adj - sample[0]) * scale;

@@ -177,8 +177,8 @@ nonisolated struct NodeBridge: Sendable {
 
         case let .mkdir(path, recursive):
             let url = try confined(path)
-            if (try? folder.open(url)) != nil {
-                if recursive { return .null }
+            if let existing = try? folder.open(url) {
+                if recursive, Self.kind(try Self.info(existing)) == S_IFDIR { return .null }
                 throw BridgeError(code: "EEXIST", message: "file already exists")
             }
             if recursive {

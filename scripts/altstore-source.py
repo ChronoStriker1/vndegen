@@ -50,7 +50,7 @@ def skeleton():
             "screenshots": {
                 "iphone": [
                     screenshot("hub-iphone.jpg", 644, 1400),
-                    screenshot("no-socks-rpg-iphone.jpg", 1600, 736),
+                    screenshot("kamidori-iphone.jpg", 1600, 736),
                     screenshot("touch-controls.jpg", 1600, 736),
                     screenshot("unlock.jpg", 644, 1400),
                 ],

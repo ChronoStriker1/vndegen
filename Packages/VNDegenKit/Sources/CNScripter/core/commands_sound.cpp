@@ -44,6 +44,9 @@ void Engine::playBgm(const std::string &spec, bool loop) {
     }
     bgmName_ = spec;
     bgmLoop_ = loop;
+    loopBgmPending_ = false;
+    loopBgmHead_.clear();
+    loopBgmTail_.clear();
     if (!name.empty() && name[0] == '*') {
         name = cdTrackFile(atoi(name.c_str() + 1));
         if (name.empty()) {
@@ -82,9 +85,14 @@ void cmdBgmStop(E &e, const std::string &name) {
     e.audio_.stop(AudioMixer::kBgm, fade);
     e.audio_.stop(AudioMixer::kLoopBgmTail, fade);
     e.bgmName_.clear();
+    e.bgmLoop_ = false;
+    e.loopBgmPending_ = false;
+    e.loopBgmHead_.clear();
+    e.loopBgmTail_.clear();
     if (name == "stop") {
         e.audio_.stop(AudioMixer::kWave);
         e.waveName_.clear();
+        e.waveLoop_ = false;
     }
 }
 
@@ -102,10 +110,10 @@ void cmdVolume(E &e, const std::string &name) {
         e.audio_.setVolume(AudioMixer::kBgm, v);
     } else if (name.find("voice") != std::string::npos) {
         e.volVoice_ = v;
-        e.audio_.setVolume(0, v);
+        e.audio_.setVolume(0, e.chVol_[0] >= 0 ? v * e.chVol_[0] / 100 : v);
     } else {
         e.volSe_ = v;
-        for (int c = 1; c < 50; c++) e.audio_.setVolume(c, v);
+        for (int c = 1; c < 50; c++) e.audio_.setVolume(c, e.chVol_[size_t(c)] >= 0 ? v * e.chVol_[size_t(c)] / 100 : v);
         e.audio_.setVolume(AudioMixer::kWave, v);
     }
 }
@@ -137,6 +145,7 @@ void cmdWave(E &e, const std::string &name) {
 void cmdWaveStop(E &e, const std::string &) {
     e.audio_.stop(AudioMixer::kWave);
     e.waveName_.clear();
+    e.waveLoop_ = false;
 }
 
 void cmdDwave(E &e, const std::string &name) {
@@ -171,6 +180,8 @@ void cmdLoopBgm(E &e, const std::string &) {
     std::string head = e.readStr();
     e.readComma();
     std::string loop = e.readStr();
+    e.bgmName_.clear();
+    e.bgmLoop_ = false;
     e.loopBgmHead_ = head;
     e.loopBgmTail_ = loop;
     Bytes data;
@@ -182,6 +193,8 @@ void cmdLoopBgmStop(E &e, const std::string &) {
     e.loopBgmPending_ = false;
     e.loopBgmHead_.clear();
     e.loopBgmTail_.clear();
+    e.bgmName_.clear();
+    e.bgmLoop_ = false;
     e.audio_.stop(AudioMixer::kBgm, e.bgmFadeOut_);
     e.audio_.stop(AudioMixer::kLoopBgmTail, e.bgmFadeOut_);
 }

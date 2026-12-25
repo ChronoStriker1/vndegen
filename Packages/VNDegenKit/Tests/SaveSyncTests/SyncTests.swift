@@ -983,3 +983,12 @@ extension SaveSyncService {
     #expect(recorded != elsewhere)
     #expect(setup.service.locations(for: setup.id).first?.recorded == elsewhere)
 }
+
+@MainActor
+@Test func unreadableMappingThrowsInsteadOfReportingNoBackups() async throws {
+    let setup = try await Setup()
+    try await setup.server.write(Data("name: |\n  block\n".utf8), to: setup.mappingPath)
+
+    await #expect(throws: YAMLError.self) { _ = try await setup.service.backups(for: setup.id) }
+    await #expect(throws: YAMLError.self) { _ = try await setup.service.check(setup.id) }
+}

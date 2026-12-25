@@ -53,6 +53,9 @@ private func decode(_ json: String) throws -> BridgeRequest {
 
     #expect(bridge.handle(.mkdir(path: "/game/save/", recursive: false)) == .value(.null))
     #expect(bridge.handle(.mkdir(path: "/game/save/", recursive: false)) == .failure(BridgeError(code: "EEXIST", message: "file already exists")))
+    #expect(bridge.handle(.mkdir(path: "/game/save/", recursive: true)) == .value(.null))
+    #expect(bridge.handle(.writeFile(path: "/game/blocked", data: "x", text: true)) == .value(.null))
+    #expect(bridge.handle(.mkdir(path: "/game/blocked", recursive: true)) == .failure(BridgeError(code: "EEXIST", message: "file already exists")))
     #expect(bridge.handle(.exists(path: "/game/save/file1.rmmzsave")) == .value(.bool(false)))
     #expect(bridge.handle(.writeFile(path: "/game/save/file1.rmmzsave", data: zip, text: true)) == .value(.null))
     #expect(bridge.handle(.exists(path: "/game/save/file1.rmmzsave")) == .value(.bool(true)))

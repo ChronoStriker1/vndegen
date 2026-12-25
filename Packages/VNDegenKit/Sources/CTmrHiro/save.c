@@ -302,6 +302,7 @@ bool load_slot(TH *t, int slot) {
     t->hudOn = t->roulette.shown = false;
     t->mini[0].shown = t->mini[1].shown = false;
     t->sp = 0;
+    t->replayDepth = 0;
     for (int k = depth < FRAME_MAX - 1 ? depth : FRAME_MAX - 1; k >= 1; k--) {
         const u8 *g = d + OFF_FRAMES + FRAME_SIZE * k;
         get_str(g, FRAME_NAME, t->stack[t->sp].scene, sizeof t->stack[t->sp].scene);
@@ -311,6 +312,8 @@ bool load_slot(TH *t, int slot) {
     t->sc = scene_load(t, name);
     snprintf(t->scene, sizeof t->scene, "%s", name);
     t->pc = pcCur;
+    int sid = (int)rd32(f + FRAME_NAME + 8);
+    t->sceneId = sid ? sid : scene_id_of(t, name);
     get_str(d + OFF_TITLE, TITLE_LEN, t->sceneTitle, sizeof t->sceneTitle);
     char bg[64];
     get_str(d + OFF_LAYERS, 32, bg, sizeof bg);
@@ -357,7 +360,8 @@ bool load_slot(TH *t, int slot) {
     }
     t->wait = W_NONE;
     t->winVisible = false;
-    t->buttonCount = t->choiceCount = t->mapCount = 0;
+    t->buttonCount = t->mapCount = 0;
+    vm_clear_choices(t);
     t->sceneDirty = t->dirty = true;
     free(d);
     th_log(t, "load %03d: %s:%d depth %d", slot, name, pcCur, depth);

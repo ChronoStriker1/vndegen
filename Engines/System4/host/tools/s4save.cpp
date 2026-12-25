@@ -14,15 +14,17 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc >= 7 && !std::strcmp(argv[1], "roundtrip")) {
+        std::string savePath = argv[3];
+        size_t slash = savePath.find_last_of('/');
         s4::GameConfig cfg;
         cfg.root = argv[2];
-        cfg.saveDir = std::string(argv[3]).substr(0, std::string(argv[3]).find_last_of('/'));
+        cfg.saveDir = slash == std::string::npos ? "." : slash == 0 ? "/" : savePath.substr(0, slash);
         s4::Game g(cfg);
         g.noThread = true;
         std::string err;
         if (!g.start(err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
         g.vm->start();
-        std::string file = std::string(argv[3]).substr(std::string(argv[3]).find_last_of('/') + 1);
+        std::string file = slash == std::string::npos ? savePath : savePath.substr(slash + 1);
         int32_t n = 0;
         int r = s4::save::globalLoad(*g.vm, argv[4], file, argv[5], &n);
         std::printf("load %d, %d globals\n", r, n);

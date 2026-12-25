@@ -272,6 +272,7 @@ static SG *bare_game(void) {
 }
 
 static void free_bare(SG *g) {
+    sgb_close(g);
     interp_free(&g->interp);
     r3_free(&g->r3);
     free(g->locals);
@@ -476,10 +477,112 @@ static void test_sacred(const char *dir) {
     vnsmilegame_close((VNSmileGame *)g);
 }
 
+static void test_shake(void) {
+    SG *g = bare_game();
+    PackEntry dummy = {0};
+    g->data.pack.entries = &dummy;
+    g->gameDir = ".";
+    g->field.map.w = 1;
+    g->field.map.h = 1;
+    g->field.map.height = sg_alloc(sizeof(i16));
+    g->field.map.chip = sg_alloc(sizeof(i16));
+    g->field.loaded = true;
+    view_load(g);
+    Cmd cmds[] = {
+        mk(CMD_SHAKE, 0, 3, (i32[]){300, 5, 1}),
+        mk(CMD_VARIABLE, 0, 5, (i32[]){0, 1, 0, 42, 0}),
+    };
+    run_script(g, cmds, 2);
+    CHECK(g->vars[1] == 0);
+    CHECK(g->interp.active);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) > 0.1f || fabsf(g->field.cam.cy - 272.0f) > 0.1f);
+    run(g, 320);
+    CHECK(g->vars[1] == 42);
+    CHECK(!g->interp.active);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) < 0.01f && fabsf(g->field.cam.cy - 272.0f) < 0.01f);
+    Cmd nowait[] = {
+        mk(CMD_SHAKE, 0, 3, (i32[]){300, 5, 0}),
+        mk(CMD_VARIABLE, 0, 5, (i32[]){0, 2, 0, 99, 0}),
+    };
+    run_script(g, nowait, 2);
+    CHECK(g->vars[2] == 99);
+    CHECK(fabsf(g->field.cam.cx - 480.0f) > 0.1f || fabsf(g->field.cam.cy - 272.0f) > 0.1f);
+    field_free(&g->field);
+    free_bare(g);
+}
+
+static void test_picture_fade_move(void) {
+    SG *g = bare_game();
+    Cmd cmds[] = {
+        mk(CMD_SHOW_PICTURE, 0, 9, (i32[]){1, 0, 100, -1, 1, 0, 0, -1, 1}),
+        mk(CMD_MOVE_PICTURE, 0, 8, (i32[]){1, 150, 200, 1, -1, 1, 40, 20}),
+        mk(CMD_SHOW_PICTURE, 0, 9, (i32[]){2, 0, 100, -1, 1, 0, 0, -1, 1}),
+        mk(CMD_MOVE_PICTURE, 0, 8, (i32[]){2, 120, 0, 1, -1, 1, 10, 30}),
+    };
+    run_script(g, cmds, 4);
+    run(g, 600);
+    const SgaPicture *p1 = &g->interp.a.pics[1], *p2 = &g->interp.a.pics[2];
+    CHECK(p1->used && fabsf(p1->alpha - 1.0f) < 0.01f && fabsf(p1->x - 40.0f) < 0.01f && fabsf(p1->zoom - 1.5f) < 0.01f);
+    CHECK(p2->used && fabsf(p2->alpha - 1.0f) < 0.01f && fabsf(p2->x - 10.0f) < 0.01f && fabsf(p2->zoom - 1.2f) < 0.01f);
+    free_bare(g);
+}
+
+static void test_event_sheet_op(void) {
+    SG *g = bare_game();
+    EventSheet sheets[2] = {0};
+    sheets[1].condCount = 1;
+    sheets[1].conds[0] = (EventCond){.kind = 1, .op = 2, .index = 0, .value = 1};
+    EventDef ev = {.sheets = sheets, .sheetCount = 2};
+    g->vars[0] = 2;
+    CHECK(event_sheet(g, &ev) == 1);
+    sheets[1].conds[0].op = 3;
+    CHECK(event_sheet(g, &ev) == 0);
+    sheets[1].conds[0].op = 1;
+    CHECK(event_sheet(g, &ev) == 1);
+    free_bare(g);
+}
+
+static void test_fx_bounds(void) {
+    SG *g = bare_game();
+    g->field.loaded = true;
+    g->field.player.x = 0.5f;
+    g->field.player.y = 0.0f;
+    g->field.player.z = 0.5f;
+    g->field.cam = (Cam){.target = {0.5f, 0.5f, 0.5f}, .pitch = 20, .yaw = 0, .distance = 5, .fov = 45};
+    cam_update(&g->field.cam, g->w, g->h);
+    Image im = {.w = 16, .h = 8, .px = sg_alloc(sizeof(u32) * 16 * 8)};
+    for (int i = 0; i < 16 * 8; i++) im.px[i] = 0xffffffffu;
+    g->fi.fx[0] = (SgiFx){.im = &im, .cols = 2, .rows = 2, .ms = 900, .total = 1000, .target = -1, .balloon = false};
+    sgi_fx_draw(g);
+    CHECK(g->fi.fx[0].im == &im);
+    free(im.px);
+    free_bare(g);
+}
+
+static void test_fx_clear_on_map_load(void) {
+    SG *g = bare_game();
+    g->field.map.w = 1;
+    g->field.map.h = 1;
+    g->field.map.height = sg_alloc(sizeof(i16));
+    g->field.map.chip = sg_alloc(sizeof(i16));
+    g->field.loaded = true;
+    Image im = {.w = 8, .h = 8};
+    g->fi.fx[0] = (SgiFx){.im = &im, .cols = 1, .rows = 1, .total = 1000, .target = 0};
+    sga_map_loaded(g);
+    CHECK(g->fi.fx[0].im == NULL);
+    field_free(&g->field);
+    free_bare(g);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "drive") == 0) return drive(argc, argv);
     test_blocks();
     test_choice_cases();
+    test_shake();
+    test_picture_fade_move();
+    test_event_sheet_op();
+    test_fx_bounds();
+    test_fx_clear_on_map_load();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette play-through skipped\n");

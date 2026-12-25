@@ -161,31 +161,37 @@ init 999 python in _vndegen:
     # images, is written so that the game's PC version, on Ren'Py 7 and Python 2, loads it too: in pickle protocol 2,
     # with each class Ren'Py 7.5 moved under its Ren'Py 7.4 module. Every Ren'Py since 7.4 loads the old names. Saves
     # keep Ren'Py 8's format, because older Ren'Py can't load a newer Ren'Py's save state either way.
-    if os.environ.get("VNDEGEN_RENPY7_GAME") == "1" and sys.version_info[0] >= 3:
-        import io
-        import pickle
+    if sys.version_info[0] >= 3:
         import renpy.persistent as persistent_module
 
-        python2_modules = {
-            "renpy.revertable": "renpy.python",
-            "renpy.rollback": "renpy.python",
-            "renpy.display.scenelists": "renpy.display.core",
-        }
+        original_dumps = getattr(persistent_module.dumps, "vndegen_original", persistent_module.dumps)
+        if os.environ.get("VNDEGEN_RENPY7_GAME") == "1":
+            import io
+            import pickle
 
-        class Python2Pickler(pickle._Pickler):
-            def save_global(self, obj, name=None):
-                old = python2_modules.get(getattr(obj, "__module__", None))
-                if old is None:
-                    return pickle._Pickler.save_global(self, obj, name)
-                self.write(pickle.GLOBAL + (old + "\n" + (name or obj.__qualname__) + "\n").encode("utf-8"))
-                self.memoize(obj)
+            python2_modules = {
+                "renpy.revertable": "renpy.python",
+                "renpy.rollback": "renpy.python",
+                "renpy.display.scenelists": "renpy.display.core",
+            }
 
-        def python2_dumps(o, highest=False, bad_reduction_name=None):
-            f = io.BytesIO()
-            Python2Pickler(f, 2).dump(o)
-            return f.getvalue()
+            class Python2Pickler(pickle._Pickler):
+                def save_global(self, obj, name=None):
+                    old = python2_modules.get(getattr(obj, "__module__", None))
+                    if old is None:
+                        return pickle._Pickler.save_global(self, obj, name)
+                    self.write(pickle.GLOBAL + (old + "\n" + (name or obj.__qualname__) + "\n").encode("utf-8"))
+                    self.memoize(obj)
 
-        persistent_module.dumps = python2_dumps
+            def python2_dumps(o, highest=False, bad_reduction_name=None):
+                f = io.BytesIO()
+                Python2Pickler(f, 2).dump(o)
+                return f.getvalue()
+
+            python2_dumps.vndegen_original = original_dumps
+            persistent_module.dumps = python2_dumps
+        else:
+            persistent_module.dumps = original_dumps
 
     # VNDEGEN_BUTTONS carries the game's remapped controller buttons, such as "a=key:K_z,b=click:3,x=pad:a,y=nothing".
     # The game window reads the controller itself, so the remapping happens here: each remapped button gets the Ren'Py
@@ -267,8 +273,12 @@ init 999 python in _vndegen:
         post_remapped.vndegen_original = post_event
         controller.post_event = post_remapped
 
-    if os.environ.get("VNDEGEN_BUTTONS"):
-        remap(os.environ["VNDEGEN_BUTTONS"])
+    buttons = os.environ.get("VNDEGEN_BUTTONS")
+    if buttons:
+        remap(buttons)
+    else:
+        controller = renpy.display.controller
+        controller.post_event = getattr(controller.post_event, "vndegen_original", controller.post_event)
 
     # VNDEGEN_PROBE is set only by test runs, such as scripts/renpy-compat.sh. It runs the steps in VNDEGEN_PROBE_STEPS
     # one at a time, writes screenshots and a result line to the folder VNDEGEN_PROBE names, and quits at the end. The

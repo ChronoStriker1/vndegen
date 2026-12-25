@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) run = false;
             else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) { int k = vk(e.key.keysym.sym); if (k >= 0) vns3_key(game, k, e.type == SDL_KEYDOWN); }
-            else if (e.type == SDL_MOUSEMOTION) vns3_mouse_move(game, e.motion.x * tw / 640, e.motion.y * th / 480);
+            else if (e.type == SDL_MOUSEMOTION) vns3_mouse_move(game, e.motion.x, e.motion.y);
             else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
                 int b = e.button.button == SDL_BUTTON_LEFT ? VNS3_MOUSE_LEFT : e.button.button == SDL_BUTTON_RIGHT ? VNS3_MOUSE_RIGHT : 0;
                 if (b) vns3_mouse_button(game, b, e.type == SDL_MOUSEBUTTONDOWN);

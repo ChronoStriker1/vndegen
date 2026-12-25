@@ -258,6 +258,12 @@ typedef struct SlotInfo {
     char text[256];
 } SlotInfo;
 
+typedef struct ReadScript {
+    char *name;
+    u8 *bits;
+    int bytes;
+} ReadScript;
+
 typedef struct UI UI;
 typedef struct Gallery Gallery;
 typedef struct Oppai Oppai;
@@ -314,6 +320,7 @@ struct EG {
     char *voice;
     char *text;
     int textId;
+    bool textRead;
     int textShown;
     u32 textStart;
     bool textDone;
@@ -370,6 +377,8 @@ struct EG {
     size_t globalSize;
     bool globalDirty;
     bool fromScreen;
+    ReadScript *readScripts;
+    int readScriptCount;
 };
 
 void gfx_init(EG *e);
@@ -455,6 +464,9 @@ void global_save(EG *e);
 void config_load(EG *e);
 void config_save(EG *e);
 void config_defaults(EG *e);
+bool eg_read_has(EG *e, const char *script, int id);
+void eg_read_mark(EG *e, const char *script, int id);
+void eg_read_free(EG *e);
 void game_to_title(EG *e);
 void ui_open_title_load(EG *e);
 void ui_open_sound(EG *e);

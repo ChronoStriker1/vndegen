@@ -10,7 +10,7 @@ typedef struct SaveHero {
     i32 level, maxHp, maxMp, hp, mp, power, vitality, magic, speed;
     Guid equip[6];
     i32 exp, state;
-    Guid learned[16];
+    Guid learned[MEMBER_MAX_SKILLS];
     int learnedCount;
     u8 *body;
     i32 size;
@@ -128,6 +128,7 @@ void snd_me(SG *g, Guid id, int volume, int tempo);
 void snd_se(SG *g, Guid id, int volume, int tempo);
 void snd_se_stop(SG *g);
 void snd_set_master(SG *g, int bgmPercent, int sePercent);
+void snd_get_master(SG *g, int *bgmPercent, int *sePercent);
 bool snd_bgm_playing(SG *g, Guid *id);
 void snd_bgm_hold(SG *g);
 bool snd_bgm_release(SG *g, bool resume);

@@ -395,7 +395,7 @@ void MoviePlayer::OnContinuousCallback(tjs_uint64)
     double now = MovieTime();
     MovieFrame frame;
     bool got = false;
-    for (double pts; (pts = decoder->PeekFramePts()) >= 0 && pts <= now;) {
+    for (double pts; decoder->PeekFramePts(pts) && pts <= now;) {
         if (got) {
             decoder->Recycle(std::move(frame));
             droppedCount++;

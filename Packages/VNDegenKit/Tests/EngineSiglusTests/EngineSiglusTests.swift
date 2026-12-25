@@ -1,3 +1,5 @@
+import CSiglus
+import Darwin
 import Foundation
 import TestSupport
 import Testing
@@ -147,6 +149,15 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
         #expect(router.hostKey(13, pressed: false, isRepeat: false) == [.key(13, down: false)])
     }
 
+    @Test func unflaggedHostKeyRepeatsDoNotLeaveKeyStuckDown() {
+        var router = SiglusInputRouter()
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true, repeat: true)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true, repeat: true)])
+        #expect(router.hostKey(13, pressed: false, isRepeat: false) == [.key(13, down: false)])
+        #expect(router.hostKey(13, pressed: true, isRepeat: false) == [.key(13, down: true)])
+    }
+
     @Test func scrollingTurnsTheWheel() {
         var router = SiglusInputRouter()
         #expect(router.scroll(30) == [])
@@ -186,4 +197,69 @@ private let seen = Data([0x00, 0x00, 0x00, 0x00, 0x40, 0x9c, 0x00, 0x00])
     host.pictureSize = CGSize(width: 1280, height: 720)
     #expect(changes.count == 1)
     #expect((host as GamePictureSource).pictureSize == CGSize(width: 1280, height: 720))
+}
+
+@MainActor @Test func realLiveMarksFailureWhenOpenFails() throws {
+    let root = try folder(["Gameexe.ini": Data()])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = root.appending(path: "data", directoryHint: .isDirectory)
+    var api = VNSiglusApiV1()
+    api.struct_size = UInt32(MemoryLayout<VNSiglusApiV1>.size)
+    api.string_free = { free($0) }
+    api.set_log_file = { _ in }
+    api.set_default_font = { _ in 1 }
+    api.add_font = { _, _, _ in }
+    api.reallive_open = { _, _, error in
+        error?.pointee = strdup("damaged SEEN.TXT")
+        return nil
+    }
+    var exited = false
+    let launch = GameLaunch(game: Game(id: GameID("rl")), folder: root, dataDirectory: data) { exited = true }
+    let session = RealLiveSession(launch, root: root, core: SiglusCore(api: api))
+    session.start()
+    #expect(exited)
+    #expect(session.failedToStart)
+    #expect(session.startFailureReason == "damaged SEEN.TXT")
+    #expect(!SiglusEngineLock.inUse)
+}
+
+private nonisolated(unsafe) var realLiveElapsedTotal: UInt32 = 0
+
+@MainActor @Test func realLiveAccumulatesSubMillisecondFrameTime() throws {
+    let root = try folder(["Gameexe.ini": Data()])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let data = root.appending(path: "data", directoryHint: .isDirectory)
+    var api = VNSiglusApiV1()
+    api.struct_size = UInt32(MemoryLayout<VNSiglusApiV1>.size)
+    api.string_free = { free($0) }
+    api.set_log_file = { _ in }
+    api.set_default_font = { _ in 1 }
+    api.add_font = { _, _, _ in }
+    api.reallive_open = { _, _, _ in OpaquePointer(bitPattern: 1) }
+    api.reallive_step = { _, elapsed in
+        realLiveElapsedTotal += elapsed
+        return Int32(VNSIGLUS_RUNNING)
+    }
+    api.reallive_frame = { _, _, _ in nil }
+    api.reallive_set_paused = { _, _ in }
+    api.reallive_close = { _ in }
+    let launch = GameLaunch(game: Game(id: GameID("rl-clock")), folder: root, dataDirectory: data) {}
+    let session = RealLiveSession(launch, root: root, core: SiglusCore(api: api))
+    session.start()
+    defer { session.terminate() }
+
+    realLiveElapsedTotal = 0
+    session.step(at: 0)
+    #expect(realLiveElapsedTotal == 16)
+    realLiveElapsedTotal = 0
+    for i in 1...128 { session.step(at: Double(i) / 128.0) }
+    #expect(realLiveElapsedTotal == 1000)
+
+    session.setPaused(true)
+    session.setPaused(false)
+    realLiveElapsedTotal = 0
+    session.step(at: 10)
+    realLiveElapsedTotal = 0
+    for i in 1...60 { session.step(at: 10 + Double(i) / 60.0) }
+    #expect(realLiveElapsedTotal == 1000)
 }

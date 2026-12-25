@@ -33,6 +33,7 @@ static SG *new_game(const char *dir) {
     VNSmileGameConfig cfg = {.gameDir = dir, .saveDir = "/nonexistent-sgtest-w", .audioRate = 44100};
     char err[512];
     SG *g = (SG *)vnsmilegame_open(&cfg, err, sizeof err);
+    CHECK(g != NULL);
     if (!g) {
         fprintf(stderr, "open %s: %s\n", dir, err);
         return NULL;
@@ -79,7 +80,8 @@ int main(void) {
         look(sacred, "雪山", 30, 12, 1, 380, 100, 107, 123, 181);
         look(sacred, "呪われた地", 26, 46, 0, 200, 300, 58, 40, 37);
         look(sacred, "魔王城入り口", 15, 17, 1, 420, 200, 47, 49, 115);
-    }
+    } else
+        printf("SG_SACRED not set: Sacred checks skipped\n");
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

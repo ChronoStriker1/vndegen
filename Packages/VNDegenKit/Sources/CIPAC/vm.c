@@ -110,6 +110,7 @@ void vm_start(IP *t, const char *script, const char *label) {
         ip_log(t, "%s", t->problem);
         free(u);
         t->wait = W_QUIT;
+        t->quit = true;
         return;
     }
     int pc = 0;

@@ -21,6 +21,7 @@ The source files are unmodified except pl_mpeg's header, which carries the patch
   - `plm_video_decode_macroblock`: a slice whose first macroblock address falls outside the picture, below 0 or at `mb_size` and past it, stops there. Upstream wrote the decoded block outside the frame planes.
   - `plm_video_process_macroblock`: a motion vector whose source block, half-pixel neighbours included, leaves the reference plane skips the copy. Upstream's bound let it read up to a row past the plane.
   - `plm_audio_decode_header`: a Layer II header with bitrate index 0 (free format) is rejected. Upstream read `PLM_AUDIO_BIT_RATE[-1]`.
+  - `plm_audio_read_samples`: Layer II requantization uses `65536 / adj` instead of `65536 / (adj + 1)`, matching System 4's copy so coarse quantizers are not up to 25% too quiet.
   - `plm_video_decode_sequence_header`: a frame rate code of 0 or a reserved code plays at 30 fps. Upstream reported 0 fps, so frame times were infinite and the movie never ended.
   - `plm_demux_decode_time`: the clock's top three bits are shifted as a 64-bit value, not an `int`, which overflowed.
   - MPEG-1 Layer I sound, which upstream rejects (Eushully AGE's battle cut-ins carry it). `plm_audio_decode_header`

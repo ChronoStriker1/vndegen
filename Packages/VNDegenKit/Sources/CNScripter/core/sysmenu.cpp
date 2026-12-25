@@ -179,6 +179,10 @@ bool Engine::chooseWindowMenuItem(size_t index) {
     case MenuMark::ReadSkipOn:
         kidokuSkip_ = true;
         kidokuOn_ = true;
+        if (kidoku_.empty()) {
+            if (!readFile(saveFilePath("kidoku.dat"), kidoku_) || kidoku_.empty())
+                kidoku_.assign(script_.kidokuSize(), 0);
+        }
         break;
     case MenuMark::SlowText:
     case MenuMark::NormalText:
@@ -348,7 +352,15 @@ void Engine::drawSystemUi(Image &out) {
     }
     multiplyRect(out, 0, 0, out.w, out.h, rgba(0x80, 0x80, 0x80));
     int fw = 24, fh = 24, rowH = fh + 8;
-    int rows = int(ui.items.size()) + (ui.title.empty() ? 0 : 1) + (ui.message.empty() ? 0 : 2);
+    int headerRows = (ui.title.empty() ? 0 : 1) + (ui.message.empty() ? 0 : 2);
+    int totalItems = int(ui.items.size());
+    int maxRows = std::max(1, (out.h - 32 - headerRows * rowH) / rowH);
+    bool scrollable = totalItems > maxRows;
+    int visible = scrollable ? std::max(1, maxRows - 1) : totalItems;
+    int maxScroll = std::max(0, totalItems - visible);
+    ui.scroll = std::clamp(ui.scroll, 0, maxScroll);
+    ui.visibleRows = visible;
+    int rows = headerRows + visible + (scrollable ? 1 : 0);
     int boxW = 0;
     auto textWidth = [&](const std::string &s) {
         int w = 0;
@@ -356,6 +368,12 @@ void Engine::drawSystemUi(Image &out) {
         return w;
     };
     for (auto &s : ui.items) boxW = std::max(boxW, textWidth(s));
+    std::string pageText;
+    if (scrollable) {
+        pageText = std::to_string(ui.scroll + 1) + "-" + std::to_string(ui.scroll + visible) + "/" +
+                   std::to_string(totalItems);
+        boxW = std::max(boxW, textWidth("<  " + pageText + "  >"));
+    }
     boxW = std::min(std::max({boxW, textWidth(ui.title), textWidth(ui.message)}) + 48, out.w - 32);
     // Lines too long for the screen lose their end, or their start for typed text, so its cursor stays in view.
     auto fit = [&](std::string s, bool keepEnd) {
@@ -371,7 +389,7 @@ void Engine::drawSystemUi(Image &out) {
         return s;
     };
     int boxH = rows * rowH + 32;
-    int bx = (out.w - boxW) / 2, by = (out.h - boxH) / 2;
+    int bx = (out.w - boxW) / 2, by = std::max(0, (out.h - boxH) / 2);
     fillRect(out, bx, by, boxW, boxH, rgba(0x20, 0x20, 0x30));
     int y = by + 16;
     ui.rowTop = 0;
@@ -387,11 +405,25 @@ void Engine::drawSystemUi(Image &out) {
     ui.rowH = rowH;
     ui.boxX = bx;
     ui.boxW = boxW;
-    for (size_t i = 0; i < ui.items.size(); i++) {
+    for (int r = 0; r < visible; r++) {
+        size_t i = size_t(ui.scroll + r);
         bool enabled = i >= ui.enabled.size() || ui.enabled[i];
         uint32_t color = !enabled ? rgba(0x70, 0x70, 0x70) : int(i) == ui.hover ? rgba(0xFF, 0xFF, 0x60) : rgba(0xE0, 0xE0, 0xE0);
         drawGlyphs(out, fit(ui.items[i], ui.kind == SystemUi::TextInput), bx + 24, y, fw, fh, 0, color, true, false, 0, 0);
         y += rowH;
+    }
+    if (scrollable) {
+        int halfW = boxW / 2;
+        ui.prevRect = {bx, y, halfW, rowH};
+        ui.nextRect = {bx + halfW, y, boxW - halfW, rowH};
+        uint32_t prevCol = ui.scroll > 0 ? rgba(0xE0, 0xE0, 0xE0) : rgba(0x70, 0x70, 0x70);
+        uint32_t nextCol = ui.scroll < maxScroll ? rgba(0xE0, 0xE0, 0xE0) : rgba(0x70, 0x70, 0x70);
+        drawGlyphs(out, "<", bx + 24, y, fw, fh, 0, prevCol, true, false, 0, 0);
+        drawGlyphs(out, fit(pageText, false), bx + (boxW - textWidth(pageText)) / 2, y, fw, fh, 0, rgba(0xB0, 0xB0, 0xC0), false, false, 0, 0);
+        drawGlyphs(out, ">", bx + boxW - 24 - fw / 2, y, fw, fh, 0, nextCol, true, false, 0, 0);
+    } else {
+        ui.prevRect = {0, 0, 0, 0};
+        ui.nextRect = {0, 0, 0, 0};
     }
 }
 
@@ -467,6 +499,26 @@ void Engine::pollSystemUi() {
         if (in_.click || in_.rclick) closeUi(-1);
         return;
     }
+    int n = int(ui.items.size());
+    int visible = ui.visibleRows > 0 ? ui.visibleRows : n;
+    int maxScroll = std::max(0, n - visible);
+    auto keepInView = [&](int idx) {
+        if (idx < 0 || visible <= 0) return;
+        if (idx < ui.scroll) ui.scroll = idx;
+        else if (idx >= ui.scroll + visible) ui.scroll = idx - visible + 1;
+        ui.scroll = std::clamp(ui.scroll, 0, maxScroll);
+    };
+    auto inRect = [&](const std::array<int, 4> &rc) {
+        return rc[2] > 0 && mouseX_ >= rc[0] && mouseX_ < rc[0] + rc[2] && mouseY_ >= rc[1] && mouseY_ < rc[1] + rc[3];
+    };
+    if (ui.kind == SystemUi::Menu && maxScroll > 0 && in_.wheel != 0) {
+        int nextScroll = std::clamp(ui.scroll - in_.wheel, 0, maxScroll);
+        if (nextScroll != ui.scroll) {
+            ui.scroll = nextScroll;
+            if (ui.keyboard && ui.hover >= 0) ui.hover = std::clamp(ui.hover, ui.scroll, ui.scroll + visible - 1);
+            sceneDirty_ = true;
+        }
+    }
     int hover = -1;
     if (!ui.buttons.empty()) {
         for (size_t i = 0; i < ui.buttons.size(); i++) {
@@ -475,18 +527,25 @@ void Engine::pollSystemUi() {
         }
     } else if (ui.rowH > 0 && mouseX_ >= ui.boxX && mouseX_ < ui.boxX + ui.boxW && mouseY_ >= ui.rowTop) {
         int r = (mouseY_ - ui.rowTop) / ui.rowH;
-        if (r < int(ui.items.size())) hover = r;
+        if (r < visible && ui.scroll + r < n) hover = ui.scroll + r;
     }
-    if (hover >= 0 || ui.keyboard) {
-        if (hover >= 0) ui.keyboard = false;
-    }
+    if (in_.mouseMoved) ui.keyboard = false;
     for (int k : in_.keys) {
-        int n = int(ui.items.size());
+        if (ui.kind == SystemUi::Menu && maxScroll > 0 && (k == VNNS_KEY_PAGEUP || k == VNNS_KEY_PAGEDOWN)) {
+            int nextScroll = std::clamp(ui.scroll + (k == VNNS_KEY_PAGEDOWN ? visible : -visible), 0, maxScroll);
+            if (nextScroll != ui.scroll) {
+                ui.scroll = nextScroll;
+                if (ui.hover >= 0) ui.hover = std::clamp(ui.hover, ui.scroll, ui.scroll + visible - 1);
+                sceneDirty_ = true;
+            }
+            continue;
+        }
         // Message box buttons sit in a row, so left and right move between them too.
         bool next = k == VNNS_KEY_DOWN || k == VNNS_KEY_RIGHT, prev = k == VNNS_KEY_UP || k == VNNS_KEY_LEFT;
-        if (next || prev) {
+        if ((next || prev) && n > 0) {
             ui.keyboard = true;
             ui.hover = ((ui.hover < 0 ? (next ? -1 : 0) : ui.hover) + (next ? 1 : -1) + n) % n;
+            keepInView(ui.hover);
             sceneDirty_ = true;
         }
         if ((k == VNNS_KEY_RETURN || k == VNNS_KEY_SPACE) && ui.hover >= 0) {
@@ -509,10 +568,24 @@ void Engine::pollSystemUi() {
         closeUi(ui.kind == SystemUi::YesNo ? 1 : -1);
         return;
     }
-    // A click answers what is under the pointer, not the item the keys focused.
-    if (in_.click && hover >= 0) {
-        bool enabled = size_t(hover) >= ui.enabled.size() || ui.enabled[size_t(hover)];
-        if (enabled) closeUi(hover);
+    if (in_.click) {
+        if (ui.kind == SystemUi::Menu && maxScroll > 0) {
+            if (inRect(ui.prevRect)) {
+                ui.scroll = std::max(0, ui.scroll - visible);
+                sceneDirty_ = true;
+                return;
+            }
+            if (inRect(ui.nextRect)) {
+                ui.scroll = std::min(maxScroll, ui.scroll + visible);
+                sceneDirty_ = true;
+                return;
+            }
+        }
+        // A click answers what is under the pointer, not the item the keys focused.
+        if (hover >= 0) {
+            bool enabled = size_t(hover) >= ui.enabled.size() || ui.enabled[size_t(hover)];
+            if (enabled) closeUi(hover);
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "png.h"
 #include "sg.h"
@@ -269,8 +270,224 @@ static int shots(const char *which, const char *dir, const char *out) {
     return 0;
 }
 
+static SG *bare_menu_game(void) {
+    static PackEntry emptyPack;
+    SG *g = sg_alloc(sizeof *g);
+    g->data.pack.entries = &emptyPack;
+    g->w = 960;
+    g->h = 544;
+    g->fb = sg_alloc(sizeof(u32) * 960 * 544);
+    r3_init(&g->r3, 960, 544);
+    sg_e_open(g);
+    g->scene = SCENE_FIELD;
+    g->b.loaded = true;
+    Tables *t = &g->b.tables;
+    t->skillCount = 1;
+    t->skills = sg_alloc(sizeof(SkillDef));
+    t->skills[0] = (SkillDef){.id = {{10}}, .name = sg_strdup("SelfHeal"), .fieldUse = 1, .mpCost = 5, .target = TARGET_SELF, .power = 20};
+    t->heroCount = 2;
+    t->heroes = sg_alloc(sizeof(HeroDef) * 2);
+    for (int i = 0; i < 2; i++) {
+        HeroDef *h = &t->heroes[i];
+        h->id.b[0] = (u8)(20 + i);
+        h->name = sg_strdup(i == 0 ? "Hero1" : "Hero2");
+        h->level = 1;
+        h->hp.base = 50;
+        h->mp.base = 20;
+    }
+    Party *p = &g->b.party;
+    for (int i = 0; i < 2; i++) {
+        party_add_hero(g, t->heroes[i].id);
+        p->members[i].hp = 10;
+    }
+    p->members[0].learned[0] = t->skills[0].id;
+    p->members[0].learnedCount = 1;
+    return g;
+}
+
+static void free_bare_menu(SG *g) {
+    sgb_close(g);
+    sg_e_close(g);
+    interp_free(&g->interp);
+    r3_free(&g->r3);
+    free(g->fb);
+    free(g);
+}
+
+static void test_self_skill(void) {
+    SG *g = bare_menu_game();
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DOOO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "skills") == 0);
+    CHECK(g->b.party.members[0].hp == 30);
+    CHECK(g->b.party.members[0].mp == 15);
+    CHECK(g->b.party.members[1].hp == 10);
+    free_bare_menu(g);
+}
+
+static i32 rd_le32(const u8 *p) { return (i32)((u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24); }
+
+static void test_config(void) {
+    SG *g = bare_menu_game();
+    char tmp[] = "/tmp/sgtestB.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    g->saveDir = sg_strdup(tmp);
+    g->gameDir = ".";
+    sg_save_new_game(g);
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DDDDDDO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "config") == 0);
+    keys(g, "LLLLLLDLLLDL");
+    int bgm = 0, se = 0, spd = -1;
+    snd_get_master(g, &bgm, &se);
+    CHECK(bgm == 40 && se == 70);
+    menu_config_get(g, &bgm, &se, &spd);
+    CHECK(bgm == 40 && se == 70 && spd == 0);
+    CHECK(sg_save_write(g, 0));
+    char *path = sg_save_path(g, 0);
+    size_t sz = 0;
+    u8 *raw = sg_read_file(path, &sz);
+    SaveData s;
+    bool parsed = raw && save_parse(&s, raw, sz);
+    CHECK(parsed);
+    if (parsed) {
+        CHECK(rd_le32(s.config + 2) == 40);
+        CHECK(rd_le32(s.config + 6) == 70);
+        CHECK(rd_le32(s.config + 10) == 0);
+        menu_config_set(g, 100, 100, 1);
+        menu_config_set(g, rd_le32(s.config + 2), rd_le32(s.config + 6), rd_le32(s.config + 10));
+        menu_config_get(g, &bgm, &se, &spd);
+        CHECK(bgm == 40 && se == 70 && spd == 0);
+        snd_get_master(g, &bgm, &se);
+        CHECK(bgm == 40 && se == 70);
+        save_free(&s);
+    }
+    free(raw);
+    free(path);
+    keys(g, "XX");
+    frames(g, 200);
+    Cmd msg = {CMD_MESSAGE, 0, sg_alloc(sizeof(CmdArg) * 3), 3};
+    msg.args[0] = (CmdArg){ARG_STR, 0, {{0}}, sg_strdup("Hello world test message")};
+    msg.args[1] = (CmdArg){ARG_INT, 2, {{0}}, NULL};
+    msg.args[2] = (CmdArg){ARG_INT, 0, {{0}}, NULL};
+    Script sc = {.cmds = &msg, .count = 1, .trigger = 2};
+    interp_start(g, &sc);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, true);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, false);
+    CHECK(!g->interp.active);
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "O");
+    keys(g, "RRR");
+    keys(g, "XX");
+    frames(g, 200);
+    interp_start(g, &sc);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, true);
+    vnsmilegame_frame((VNSmileGame *)g, 16);
+    vnsmilegame_key((VNSmileGame *)g, 0x0d, false);
+    CHECK(g->interp.active);
+    free(msg.args[0].s);
+    free(msg.args);
+    char *p0 = sg_save_path(g, 0);
+    remove(p0);
+    free(p0);
+    free(g->saveDir);
+    g->saveDir = NULL;
+    rmdir(tmp);
+    free_bare_menu(g);
+}
+
+static void test_face_cache(void) {
+    SG *g = bare_menu_game();
+    char tmp[] = "/tmp/sgtestBface.XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char *pngPath = sg_fmt("%s/one.png", tmp);
+    u32 red = 0xff0000ffu;
+    CHECK(png_write(pngPath, &red, 1, 1) != 0);
+    size_t pngSize = 0;
+    u8 *pngData = sg_read_file(pngPath, &pngSize);
+    remove(pngPath);
+    free(pngPath);
+    rmdir(tmp);
+    FILE *pf = tmpfile();
+    u8 hdr[30] = {0};
+    fwrite(hdr, 1, sizeof hdr, pf);
+    fwrite(pngData, 1, pngSize, pf);
+    fflush(pf);
+    free(pngData);
+    g->data.pack.f = pf;
+    g->data.pack.count = 9;
+    g->data.pack.entries = sg_alloc(sizeof(PackEntry) * 9);
+    g->res.count = 10;
+    g->res.items = sg_alloc(sizeof(Res) * 10);
+    for (int i = 0; i < 10; i++) {
+        g->res.items[i].id.b[0] = (u8)(100 + i);
+        g->res.items[i].kind = RES_FACE;
+        g->res.items[i].name = sg_fmt("f%d", i);
+        g->res.items[i].path = sg_fmt("f%d", i);
+        if (i < 9)
+            g->data.pack.entries[i] =
+                (PackEntry){.key = sg_fmt("f%d/f%d_normal.png", i, i), .offset = 0, .csize = (u32)pngSize, .usize = (u32)pngSize, .method = 0};
+    }
+    menu_open(g);
+    frames(g, 200);
+    keys(g, "DDDOO");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "status") == 0);
+    for (int i = 0; i < 9; i++) {
+        g->b.tables.heroes[0].face = g->res.items[i].id;
+        memset(g->fb, 0, sizeof(u32) * (size_t)g->w * (size_t)g->h);
+        vnsmilegame_frame((VNSmileGame *)g, 16);
+    }
+    CHECK(g->fb[10 * g->w + 14] == red);
+    g->log = tmpfile();
+    g->b.tables.heroes[0].face = g->res.items[9].id;
+    for (int i = 0; i < 5; i++) vnsmilegame_frame((VNSmileGame *)g, 16);
+    fflush(g->log);
+    rewind(g->log);
+    char line[256];
+    int missing = 0;
+    while (fgets(line, sizeof line, g->log))
+        if (strstr(line, "menu: image missing")) missing++;
+    CHECK(missing == 1);
+    fclose(g->log);
+    g->log = NULL;
+    res_free(&g->res);
+    pack_close(&g->data.pack);
+    free_bare_menu(g);
+}
+
+static void test_shop_stack_limit(void) {
+    SG *g = bare_menu_game();
+    Tables *t = &g->b.tables;
+    t->itemCount = 1;
+    t->items = sg_alloc(sizeof(ItemDef));
+    t->items[0] = (ItemDef){.id = {{50}}, .name = sg_strdup("Herb"), .price = 10, .kind = ITEM_EXPENDABLE};
+    t->text.shop[SHOP_NO_MONEY] = sg_strdup("Not enough money");
+    g->b.party.money = 500;
+    party_give_item(&g->b.party, t->items[0].id, 99);
+    Guid items[1] = {t->items[0].id};
+    i32 prices[1] = {10};
+    shop_open(g, items, prices, 1);
+    frames(g, 200);
+    keys(g, "O");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "shop-buy") == 0);
+    keys(g, "OX");
+    CHECK(menu_page(g) && strcmp(menu_page(g), "shop") == 0);
+    CHECK(g->b.party.money == 500 && party_item_count(&g->b.party, t->items[0].id) == 99);
+    free_bare_menu(g);
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && strcmp(argv[1], "shots") == 0) return shots(argv[2], argv[3], argv[4]);
+    test_self_skill();
+    test_config();
+    test_face_cache();
+    test_shop_stack_limit();
     const char *colette = getenv("SG_COLETTE"), *sacred = getenv("SG_SACRED");
     if (colette) test_colette(colette);
     else printf("SG_COLETTE not set: Colette table checks skipped\n");

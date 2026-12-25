@@ -117,6 +117,7 @@ public final class SaveSyncService {
     @ObservationIgnored private var steamLibrary: String?
     @ObservationIgnored private var indexLoad: Task<Void, Never>?
     private var settings: Settings
+    @ObservationIgnored private var settingsUnreadable = false
     /// The last restore, undo, backup, or server read started. Each new one waits for it, so two never touch the same
     /// folders at once.
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
@@ -149,8 +150,11 @@ public final class SaveSyncService {
         self.library = library
         let directory = library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)
         self.directory = directory
-        let stored = try? Data(contentsOf: directory.appendingPathComponent("settings.json"))
-        settings = stored.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        let settingsURL = directory.appendingPathComponent("settings.json")
+        let stored = try? Data(contentsOf: settingsURL)
+        let decoded = stored.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
+        settingsUnreadable = stored != nil && decoded == nil
+        settings = decoded ?? Settings()
         self.configRetention = configRetention
         self.connector = connector ?? Self.serverConnector(directory: directory)
         manifestStore = manifest.map { ManifestStore(source: $0, directory: library.paths.support.appendingPathComponent("SaveSync", isDirectory: true)) }
@@ -162,8 +166,12 @@ public final class SaveSyncService {
             discardMirror()
             settings.migrating = false
         }
-        if settings.server != nil { connection = .connected }
-        if stored.flatMap(Self.json) != (try? JSONEncoder().encode(settings)).flatMap(Self.json) { saveSettings() }
+        if settingsUnreadable {
+            connection = .failed("Your Ludusavi settings couldn't be read. The file was left in place so nothing is lost.")
+        } else if settings.server != nil {
+            connection = .connected
+        }
+        if !settingsUnreadable, stored.flatMap(Self.json) != (try? JSONEncoder().encode(settings)).flatMap(Self.json) { saveSettings() }
         Task.detached(priority: .utility) {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
             for name in names where name.hasPrefix(Self.discardedMirror) {
@@ -333,11 +341,14 @@ public final class SaveSyncService {
         guard let server = settings.server else { connection = .notSetUp; return }
         connection = .checking
         do {
-            foundGames = try await withStore(server) { store in
+            let count = try await withStore(server) { store in
                 try await store.countGames()
             }
+            guard settings.server == server else { return }
+            foundGames = count
             connection = .connected
         } catch {
+            guard settings.server == server else { return }
             connection = .failed(error.localizedDescription)
         }
     }
@@ -354,9 +365,11 @@ public final class SaveSyncService {
         guard let server = settings.server else { return }
         do {
             try await refreshIndex(server)
+            guard settings.server == server else { return }
             connection = .connected
             for folder in Array(mirroredMappings.keys) { await readMirroredMapping(folder) }
         } catch {
+            guard settings.server == server else { return }
             connection = .failed(error.localizedDescription)
         }
     }
@@ -367,6 +380,7 @@ public final class SaveSyncService {
     private func refreshIndex(_ server: SaveServer) async throws {
         await indexLoad?.value
         let index = try await withStore(server) { store in try await store.refreshIndex() }
+        guard settings.server == server else { return }
         apply(index)
     }
 
@@ -454,9 +468,9 @@ public final class SaveSyncService {
     /// The game's backups on the server, oldest first. Reads the game's mapping.yaml from the server.
     public func backups(for id: GameID) async throws -> [BackupSummary] {
         guard let server = settings.server, let match = await loadedMatch(for: id) else { return [] }
-        let summaries = try await withStore(server) { store in
-            try await store.refreshGame(match.folder)
-            return (try? store.local.mapping(match.folder).summaries) ?? []
+        let summaries: [BackupSummary] = try await withStore(server) { store in
+            guard try await store.refreshGame(match.folder) != nil else { return [] }
+            return try store.local.mapping(match.folder).summaries
         }
         await readMirroredMapping(match.folder)
         return summaries
@@ -600,12 +614,15 @@ public final class SaveSyncService {
         let locations = try saveLocations(id), registry = registrySave(id), previous = settings.synced[id.rawValue].flatMap { $0.folder == match.folder ? $0 : nil }
         let (check, inSync) = try await withStore(server) { store -> (SyncCheck, SyncRecord?) in
             let revision = ServerRevision(mapping: try await store.refreshGame(match.folder))
+            guard revision.mapping != nil else {
+                return (SyncCheck(status: .noBackups, revision: revision), nil)
+            }
             // The registry's values are only in its files, which the mapping can't stand in for as it does for saves.
-            if registry != nil, revision.mapping != nil {
+            if registry != nil {
                 do { try await store.fetch(match.folder, backup: nil, registryOnly: true) } catch SaveSyncError.noBackups {}
             }
             let local = try LudusaviStore.localHashes(locations, registry: registry)
-            guard let latest = try? store.local.latestHashes(folder: match.folder, locations: locations, registry: registry),
+            guard let latest = try store.local.latestHashes(folder: match.folder, locations: locations, registry: registry),
                   let summary = try store.local.mapping(match.folder).summaries.last else {
                 return (SyncCheck(status: .noBackups, revision: revision), nil)
             }
@@ -832,7 +849,15 @@ public final class SaveSyncService {
     private func saveSettings() {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try JSONEncoder().encode(settings).write(to: directory.appendingPathComponent("settings.json"), options: .atomic)
+            let url = directory.appendingPathComponent("settings.json")
+            if settingsUnreadable {
+                let kept = directory.appendingPathComponent("settings.unreadable.json")
+                if FileManager.default.fileExists(atPath: url.path), !FileManager.default.fileExists(atPath: kept.path) {
+                    try FileManager.default.moveItem(at: url, to: kept)
+                }
+                settingsUnreadable = false
+            }
+            try JSONEncoder().encode(settings).write(to: url, options: .atomic)
         } catch {
             log.error("saving settings failed: \(error.localizedDescription)")
         }

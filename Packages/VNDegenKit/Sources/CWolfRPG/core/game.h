@@ -220,6 +220,7 @@ struct Character {
     bool above = false;     // drawn over everything else on the map
     int shadow = 0;         // shadow graphic number from the system database, 0 for none
     bool moving = false;
+    ShakeState shake;
 };
 
 // One running event: a map event page or a common event, with its call stack.
@@ -310,6 +311,7 @@ public:
     void setSoundFont(std::string path, std::string fallback);
     // For test hosts: goes back to the title at the next frame, as the event command does.
     void debugReturnToTitle() { pendingTitle_ = true; }
+    void debugSeed(uint32_t seed) { rng_.seed(seed); }
     // Advances one frame.
     void update(const Input &input);
 
@@ -509,7 +511,7 @@ private:
     void refreshPages();
     void startPage(int eventIndex, Thread &t);
     bool commonConditionMet(const CommonEvent &ce);
-    void updateCamera();
+    void updateCamera(bool force = false);
     void updatePictures();
     void applyVolumes();
     void syncPartyGraphics();
@@ -593,7 +595,7 @@ private:
     std::array<int, 7> heldFrames_{};  // frames each Wolf key has been held, by bit of Key
     uint64_t frame_ = 0, generation_ = 0;
     std::shared_ptr<class TextRenderer> textMeasure_;  // sizes text pictures (pictureCommandOne; text.h)
-    std::mt19937 rng_{12345};
+    std::mt19937 rng_;
     std::map<int, int> unsupported_;
     std::unique_ptr<Audio> audio_;
     std::array<int32_t, 3> appliedVolumes_{100, 100, 100};

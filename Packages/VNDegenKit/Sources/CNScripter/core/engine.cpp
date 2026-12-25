@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <random>
 
 namespace vnns {
 
@@ -92,7 +93,13 @@ bool Engine::start(std::string *error) {
     num_.assign(size_t(std::max(st.variables, globalBorder_ + 1)), 0);
     str_.assign(num_.size(), std::string());
     frame_ = Image(width_, height_, rgba(0, 0, 0));
-    rngState_ = 12345;
+    if (cfg_.seed) {
+        rngState_ = int64_t(cfg_.seed & 0x7FFFFFFFu);
+    } else {
+        std::random_device rd;
+        uint64_t t = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+        rngState_ = int64_t((uint64_t(rd()) ^ t ^ (t >> 31)) & 0x7FFFFFFFu);
+    }
     resetGame(true);
     luaStart();
     return true;
@@ -112,6 +119,12 @@ void Engine::resetGame(bool fromDefine) {
     commitScene();
     clearPage();
     log_.clear();
+    logTags_.clear();
+    pageTag_.clear();
+    savepointLive_ = true;
+    savepoint_.clear();
+    savepointCalls_.clear();
+    pageHeadTaken_ = false;
     windowShown_ = false;
     wait_ = WaitKind::None;
     onWaitDone_ = nullptr;
@@ -124,6 +137,12 @@ void Engine::resetGame(bool fromDefine) {
     trapMode_ = 0;
     for (int c = 0; c < AudioMixer::kChannels; c++) audio_.stop(c);
     bgmName_.clear();
+    bgmLoop_ = false;
+    loopBgmPending_ = false;
+    loopBgmHead_.clear();
+    loopBgmTail_.clear();
+    waveName_.clear();
+    waveLoop_ = false;
     if (fromDefine) {
         defineMode_ = true;
         if (!jumpToLabel("define")) jumpToLine(0);
@@ -306,6 +325,7 @@ std::string Engine::debugStatus() const {
 // ---- input ----
 
 void Engine::mouseMove(int x, int y) {
+    if (x != mouseX_ || y != mouseY_) in_.mouseMoved = true;
     mouseX_ = x;
     mouseY_ = y;
 }

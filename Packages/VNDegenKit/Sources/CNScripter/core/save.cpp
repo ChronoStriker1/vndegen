@@ -748,14 +748,16 @@ bool Engine::restoreState(const Bytes &data, std::string *error) {
     loopBgmHead_ = loopHead;
     loopBgmTail_ = loopTail;
     if (bgmOn && !bgm.empty()) {
-        if (bgm != bgmName_ || !audio_.playing(AudioMixer::kBgm)) playBgm(bgm, true);
+        if (bgm != bgmName_ || !bgmLoop_ || !audio_.playing(AudioMixer::kBgm)) playBgm(bgm, true);
     } else if (!loopTail.empty()) {
         Bytes d;
         if (readSound(loopTail, d)) audio_.play(AudioMixer::kBgm, std::move(d), true, volBgm_);
         bgmName_.clear();
+        bgmLoop_ = false;
     } else {
         audio_.stop(AudioMixer::kBgm);
         bgmName_.clear();
+        bgmLoop_ = false;
     }
     jumpToLine(std::clamp(line, 0, script_.lineCount() - 1));
     // A statement number past the line's last statement stops at the line's end.

@@ -76,14 +76,14 @@ extension RenPyPlugin {
         }
     }
 
-    /// Every regular file under `folder` by relative path, with its size. Hidden top-level items are left out, as the
-    /// import leaves them out.
     nonisolated private static func fileSizes(in folder: URL) -> [String: Int] {
         var sizes: [String: Int] = [:]
-        guard let walker = FileManager.default.enumerator(atPath: folder.path) else { return sizes }
-        while let path = walker.nextObject() as? String {
-            guard !path.hasPrefix("."), walker.fileAttributes?[.type] as? FileAttributeType == .typeRegular else { continue }
-            sizes[path] = (walker.fileAttributes?[.size] as? NSNumber)?.intValue
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                                          options: [.skipsHiddenFiles, .producesRelativePathURLs]) else { return sizes }
+        for case let url as URL in walker {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true else { continue }
+            sizes[url.relativePath] = values.fileSize
         }
         return sizes
     }

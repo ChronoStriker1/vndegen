@@ -89,7 +89,7 @@ module RPG
     attr_accessor :kind, :price, :eva, :atk, :def, :spi, :agi, :prevent_critical, :half_mp_cost, :double_exp_gain, :auto_hp_recover, :element_set, :state_set
   end
   class AudioFile
-    def initialize
+    def initialize(name = "", volume = 100, pitch = 100)
       @name = name
       @volume = volume
       @pitch = pitch
@@ -178,7 +178,7 @@ module RPG
     attr_accessor :kind, :item_id, :weapon_id, :armor_id, :denominator
   end
   class Event
-    def initialize
+    def initialize(x, y)
       @id = 0
       @name = ""
       @x = x
@@ -234,7 +234,7 @@ module RPG
     attr_accessor :tile_id, :character_name, :character_index, :direction, :pattern
   end
   class EventCommand
-    def initialize
+    def initialize(code = 0, indent = 0, parameters = [])
       @code = code
       @indent = indent
       @parameters = parameters
@@ -279,7 +279,7 @@ module RPG
     attr_accessor :price, :consumable, :hp_recovery_rate, :hp_recovery, :mp_recovery_rate, :mp_recovery, :parameter_type, :parameter_points
   end
   class Map
-    def initialize
+    def initialize(width, height)
       @width = width
       @height = height
       @scroll_type = 0
@@ -313,7 +313,7 @@ module RPG
     attr_accessor :name, :parent_id, :order, :expanded, :scroll_x, :scroll_y
   end
   class MoveCommand
-    def initialize
+    def initialize(code = 0, parameters = [])
       @code = code
       @parameters = parameters
     end

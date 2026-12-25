@@ -941,3 +941,9 @@ func spellingsThatDifferInUnicodeCaseRestoreAsOneFile() throws {
     _ = try store.restore(folder: "Test Game 04", backup: nil, locations: locations, snapshot: snapshot)
     #expect(try contents(of: locations[0]).count == 1)
 }
+
+@Test func parsesCRLFMappingYAML() throws {
+    let mapping = try LudusaviMapping(yaml: "---\r\nname: Test Game\r\ndrives: {}\r\nbackups: []\r\n")
+    #expect(mapping.name == "Test Game")
+    #expect(mapping.backups.isEmpty)
+}

@@ -95,8 +95,7 @@ class Win32API
   end
 
   def window_title
-    title = (Win32API.profile['game'] ||= {})['title']
-    title || 'RGSS Player'
+    profile_value('Game', 'Title', 'Game.ini') || 'RGSS Player'
   end
 
   # Keys: bit 15 says the key is down.
@@ -157,7 +156,12 @@ class Win32API
 
   def w32_MultiByteToWideChar(page, _flags, source, length, buffer, size)
     bytes = source.to_s.b
-    bytes = bytes.byteslice(0, length) if length.to_i >= 0
+    if length.to_i >= 0
+      bytes = bytes.byteslice(0, length.to_i)
+    else
+      stop = bytes.index("\0".b)
+      bytes = stop ? bytes.byteslice(0, stop + 1) : bytes + "\0".b
+    end
     wide = bytes.force_encoding(code_page(page)).encode('UTF-16LE', invalid: :replace, undef: :replace)
     count = wide.bytesize / 2
     return count if size.to_i == 0
@@ -167,7 +171,13 @@ class Win32API
 
   def w32_WideCharToMultiByte(page, _flags, source, length, buffer, size, *)
     wide = source.to_s.b
-    wide = wide.byteslice(0, length.to_i * 2) if length.to_i >= 0
+    if length.to_i >= 0
+      wide = wide.byteslice(0, length.to_i * 2)
+    else
+      units = wide.bytesize / 2
+      stop = (0...units).find { |i| wide.getbyte(i * 2) == 0 && wide.getbyte(i * 2 + 1) == 0 }
+      wide = stop ? wide.byteslice(0, (stop + 1) * 2) : wide.byteslice(0, units * 2) + "\0\0".b
+    end
     text = wide.force_encoding('UTF-16LE').encode(code_page(page), invalid: :replace, undef: :replace).b
     return text.bytesize if size.to_i == 0
     put(buffer, text.byteslice(0, size.to_i))

@@ -132,10 +132,20 @@ public final class MetadataService {
         if let earlier, library.game(id)?.metadata?.refs != earlier.metadata?.refs { return }
         let replaceable = earlier?.interruptedArtwork ?? [:]
         library.update(id) { game in
-            // A title still equal to the folder name was never chosen by anyone.
-            if earlier == nil, game.title == game.id.rawValue, let title = merged.title { game.title = title }
             let before = game.metadata
-            game.metadata = merged.filling(from: before)
+            let sameMatch = before.map {
+                $0.refs.isEmpty || $0.refs.contains { $0.source == candidate.ref.source && $0.id == candidate.ref.id }
+            } ?? false
+            if earlier == nil,
+               game.title == game.id.rawValue || game.title == game.folderName
+                   || (before?.title != nil && game.title == before?.title) {
+                if let title = merged.title {
+                    game.title = title
+                } else if before?.title != nil, game.title == before?.title {
+                    game.title = game.folderName ?? game.id.rawValue
+                }
+            }
+            game.metadata = sameMatch ? merged.filling(from: before) : merged
             if earlier != nil {
                 game.metadata?.screenshots = merged.screenshots ?? before?.screenshots
                 game.metadata?.videos = merged.videos ?? before?.videos

@@ -247,9 +247,21 @@ struct ArtworkImage<Placeholder: View>: View {
             guard let url else { image = nil; logoHalo = nil; return }
             let rendering = rendering
             let cache = ArtworkCache.shared
-            if let hit = cache.cached(url, rendering) { image = hit } else { image = await cache.image(url, rendering) }
+            if let hit = cache.cached(url, rendering) {
+                image = hit
+            } else {
+                let loaded = await cache.image(url, rendering)
+                guard !Task.isCancelled else { return }
+                image = loaded
+            }
             guard halo else { return }
-            if let hit = cache.cachedHalo(url) { logoHalo = hit } else { logoHalo = await cache.halo(url) }
+            if let hit = cache.cachedHalo(url) {
+                logoHalo = hit
+            } else {
+                let loaded = await cache.halo(url)
+                guard !Task.isCancelled else { return }
+                logoHalo = loaded
+            }
         }
     }
 }

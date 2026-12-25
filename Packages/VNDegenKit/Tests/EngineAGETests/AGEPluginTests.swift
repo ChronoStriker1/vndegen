@@ -225,3 +225,26 @@ import VNCore
         #expect(engine == nil)
     }
 }
+
+@Suite struct AGEInputRouterTests {
+    @Test func mapsNavigationKeysFromHID() {
+        #expect(AGEInputRouter.virtualKey(hidUsage: 73) == 0x2d)
+        #expect(AGEInputRouter.virtualKey(hidUsage: 74) == 0x24)
+        #expect(AGEInputRouter.virtualKey(hidUsage: 75) == 0x21)
+        #expect(AGEInputRouter.virtualKey(hidUsage: 76) == 0x2e)
+        #expect(AGEInputRouter.virtualKey(hidUsage: 77) == 0x23)
+        #expect(AGEInputRouter.virtualKey(hidUsage: 78) == 0x22)
+    }
+
+    @Test func accumulatesFractionalTrackpadScroll() {
+        var router = AGEInputRouter()
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(0.4).isEmpty)
+        #expect(router.wheel(0.4) == [.wheel(1)])
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4).isEmpty)
+        #expect(router.wheel(-0.4) == [.wheel(-1)])
+    }
+}

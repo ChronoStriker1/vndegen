@@ -186,6 +186,11 @@ std::string hostPath(VM &vm, const std::string &name, bool inSaveFolder) {
 
 namespace {
 
+bool isRefType(int32_t t) {
+    return (t >= T_REF_INT && t <= T_REF_ARRAY_STRUCT) || t == T_REF_FUNCTYPE || t == T_REF_ARRAY_FUNCTYPE ||
+           t == T_REF_BOOL || t == T_REF_ARRAY_BOOL || t == 59;
+}
+
 struct Writer {
     VM &vm;
     bool layout7 = vm.saveFormat.globalLayout == 7;
@@ -212,7 +217,7 @@ struct Writer {
         default:
             if (t.type >= T_ARRAY_INT && t.type <= T_ARRAY_STRUCT) return addArray(v, t);
             if (t.type == T_ARRAY_BOOL || t.type == T_ARRAY_FUNCTYPE || t.type == 58 || t.type == 67) return addArray(v, t);
-            if (t.type >= T_REF_INT && t.type <= T_REF_ARRAY_STRUCT) return -1;  // references are saved as NULL
+            if (isRefType(t.type) || t.type == 63) return -1;  // references are saved as NULL
             return v;
         }
     }
@@ -613,8 +618,15 @@ struct Applier {
         } else if ((t.type >= T_ARRAY_INT && t.type <= T_ARRAY_STRUCT) || t.type == T_ARRAY_BOOL || t.type == T_ARRAY_FUNCTYPE ||
                    t.type == 58 || t.type == 67) {
             fillArray(dst, t, value);
-        } else if (t.type >= T_REF_INT && t.type <= T_REF_ARRAY_STRUCT) {
+        } else if (isRefType(t.type)) {
             // references come back as NULL
+        } else if (t.type == 63) {
+            if (!vm.valid(dst)) dst = vm.newDelegate();
+            else if (Delegate *d = vm.delegate(dst)) {
+                Delegate old = std::move(*d);
+                *d = {};
+                for (auto &e : old) vm.decref(e.first);
+            }
         } else {
             (void)savedType;
             dst = value;
@@ -687,7 +699,8 @@ struct Applier {
         int32_t rowType = L.layout7 ? int32_t(r.u32(p)) : 0;
         for (uint32_t k = 0; k < n && !r.bad && !failed; k++) {
             int32_t val = int32_t(r.u32(p)), typ = L.layout7 ? rowType : int32_t(r.u32(p));
-            int32_t v = elemType == T_STRING ? vm.newString() : elemType == T_STRUCT ? vm.newStruct(elemStruct) : 0;
+            int32_t v = elemType == T_STRING ? vm.newString() : elemType == T_STRUCT ? vm.newStruct(elemStruct) :
+                        elemType == 63 ? vm.newDelegate() : 0;
             store(v, VarType{elemType, elemStruct, 0}, typ, val);
             vm.page(s)->v.push_back(v);
         }

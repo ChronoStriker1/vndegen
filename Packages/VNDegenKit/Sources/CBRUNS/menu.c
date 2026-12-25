@@ -128,7 +128,7 @@ void menu_draw(BR *e, u32 *dst) {
     int n = items(e, it, 16);
     for (int i = 0; i < n; i++) {
         Parts *p = parts_get(e, it[i].parts);
-        bool on = (!strcmp(it[i].event, "skipmsg") && e->skipMode) || (!strcmp(it[i].event, "automsg") && e->autoMode);
+        bool on = it[i].event && ((!strcmp(it[i].event, "skipmsg") && e->skipMode) || (!strcmp(it[i].event, "automsg") && e->autoMode));
         int state = i == e->menu.hover ? (e->lDown ? 2 : 1) : on ? 2 : 0;
         Image *im = parts_image(e, p, state, e->now);
         if (!im) continue;

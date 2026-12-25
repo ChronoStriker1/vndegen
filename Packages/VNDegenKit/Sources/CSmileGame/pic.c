@@ -40,24 +40,22 @@ void sgi_picture_cmd(SG *g, const Cmd *c) {
         show(g, p, cmd_guid(c, 1), (float)cmd_int(c, 2) / 100.0f, (u32)cmd_int(c, 3), (float)cmd_int(c, 5), (float)cmd_int(c, 6));
         if (cmd_int(c, 8)) {
             p->alpha = p->alphaFrom = 0.0f;
-            p->total = kPictureFadeMs;
+            p->fadeMs = 0;
+            p->fadeTotal = kPictureFadeMs;
         }
-        sg_log(g, "picture %d shown, zoom %d colour %08x%s", n, cmd_int(c, 2), (u32)cmd_int(c, 3), p->total ? ", fading in" : "");
+        sg_log(g, "picture %d shown, zoom %d colour %08x%s", n, cmd_int(c, 2), (u32)cmd_int(c, 3), p->fadeTotal ? ", fading in" : "");
     } else if (c->type == CMD_ERASE_PICTURE) {
         if (!p->kept) return;
         if (cmd_int(c, 1) && p->used) {
             p->alphaFrom = p->alpha;
             p->alphaTo = 0;
-            p->zoomFrom = p->zoomTo = p->zoom;
-            p->xFrom = p->xTo = p->x;
-            p->yFrom = p->yTo = p->y;
-            p->colorFrom = p->colorTo = p->color;
-            p->ms = 0;
-            p->total = kPictureFadeMs;
+            p->fadeMs = 0;
+            p->fadeTotal = kPictureFadeMs;
             p->eraseAfter = true;
         } else {
             p->used = false;
             p->total = 0;
+            p->fadeTotal = 0;
         }
         sg_log(g, "picture %d erased", n);
     } else if (c->type == CMD_MOVE_PICTURE) {
@@ -70,9 +68,9 @@ void sgi_picture_cmd(SG *g, const Cmd *c) {
         p->yFrom = p->y;
         p->xTo = c->argCount > 6 ? (float)cmd_int(c, 6) : p->x;
         p->yTo = c->argCount > 7 ? (float)cmd_int(c, 7) : p->y;
-        p->alphaFrom = p->alphaTo = p->alpha;
         p->ms = 0;
-        p->total = (u32)cmd_int(c, 2);
+        int dur = cmd_int(c, 2);
+        p->total = dur > 0 ? (u32)dur : 0;
         if (!p->total) {
             p->zoom = p->zoomTo;
             p->color = p->colorTo;
@@ -86,20 +84,28 @@ void sgi_picture_cmd(SG *g, const Cmd *c) {
 void sgi_pictures_frame(SG *g, u32 ms) {
     for (int i = 0; i < SGA_PICTURES; i++) {
         SgaPicture *p = &g->interp.a.pics[i];
-        if (!p->used || !p->total) continue;
-        p->ms += ms;
-        float t = p->ms >= p->total ? 1.0f : (float)p->ms / (float)p->total;
-        p->alpha = p->alphaFrom + (p->alphaTo - p->alphaFrom) * t;
-        p->zoom = p->zoomFrom + (p->zoomTo - p->zoomFrom) * t;
-        p->x = p->xFrom + (p->xTo - p->xFrom) * t;
-        p->y = p->yFrom + (p->yTo - p->yFrom) * t;
-        p->color = t >= 1.0f ? p->colorTo : lerp_rgba(p->colorFrom, p->colorTo, t);
-        if (t >= 1.0f) {
-            p->total = 0;
-            if (p->eraseAfter) {
-                p->used = false;
-                p->eraseAfter = false;
-                p->color = 0;
+        if (!p->used) continue;
+        if (p->total) {
+            p->ms += ms;
+            float t = p->ms >= p->total ? 1.0f : (float)p->ms / (float)p->total;
+            p->zoom = p->zoomFrom + (p->zoomTo - p->zoomFrom) * t;
+            p->x = p->xFrom + (p->xTo - p->xFrom) * t;
+            p->y = p->yFrom + (p->yTo - p->yFrom) * t;
+            p->color = t >= 1.0f ? p->colorTo : lerp_rgba(p->colorFrom, p->colorTo, t);
+            if (t >= 1.0f) p->total = 0;
+        }
+        if (p->fadeTotal) {
+            p->fadeMs += ms;
+            float t = p->fadeMs >= p->fadeTotal ? 1.0f : (float)p->fadeMs / (float)p->fadeTotal;
+            p->alpha = p->alphaFrom + (p->alphaTo - p->alphaFrom) * t;
+            if (t >= 1.0f) {
+                p->fadeTotal = 0;
+                if (p->eraseAfter) {
+                    p->used = false;
+                    p->eraseAfter = false;
+                    p->total = 0;
+                    p->color = 0;
+                }
             }
         }
     }
@@ -176,7 +182,7 @@ void sgi_pictures_save(SG *g, SaveData *s) {
         u8 *b = sg_alloc(PIC_BODY);
         put32(b, i);
         memcpy(b + 8, p->id.b, 16);
-        bool fading = p->total && p->eraseAfter;
+        bool fading = p->fadeTotal && p->eraseAfter;
         put32(b + 24, (i32)lroundf((p->total ? p->zoomTo : p->zoom) * 100.0f));
         put32(b + 28, (i32)bswap(fading ? 0 : p->total ? p->colorTo : p->color));
         put32(b + 33, (i32)(p->total ? p->xTo : p->x));

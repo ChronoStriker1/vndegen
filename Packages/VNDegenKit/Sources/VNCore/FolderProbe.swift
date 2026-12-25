@@ -63,7 +63,7 @@ public struct FolderProbe: Sendable {
 
     /// Reads up to `limit` bytes of a file in the folder.
     public func read(_ path: String, limit: Int = 1 << 20) -> Data? {
-        let actual = entries.first { $0.lowercased() == path.lowercased() } ?? path
+        let actual = entries.contains(path) ? path : entries.first { $0.lowercased() == path.lowercased() } ?? path
         guard let handle = try? FileHandle(forReadingFrom: root.appendingPathComponent(actual)) else { return nil }
         defer { try? handle.close() }
         return try? handle.read(upToCount: limit)

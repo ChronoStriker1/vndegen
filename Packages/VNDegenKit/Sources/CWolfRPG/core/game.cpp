@@ -29,7 +29,11 @@ bool sameFileName(const std::string &a, const std::string &b) {
 }  // namespace
 
 
-Game::Game(fs::path root) : root_(root), files_(root) {}
+Game::Game(fs::path root) : root_(root), files_(root) {
+    std::random_device rd;
+    std::seed_seq seq{rd(), rd(), rd(), rd()};
+    rng_.seed(seq);
+}
 
 std::vector<uint8_t> Game::readData(const std::string &path) const {
     auto d = files_.read(path);
@@ -997,12 +1001,12 @@ void Game::syncPartyGraphics() {
 }
 
 // Keeps the hero in the middle of the screen, without showing past the map's edges.
-void Game::updateCamera() {
-    if (!map_) return;
+void Game::updateCamera(bool force) {
+    if (!map_ || (scrollLocked_ && !force)) return;
     double tile = gameDat_.tileSize();
     double mapW = map_->width * tile, mapH = map_->height * tile;
-    double x = (hero_.chara.x + 0.5) * tile - screenWidth() / 2.0;
-    double y = (hero_.chara.y + 0.5) * tile - screenHeight() / 2.0;
+    double x = (hero_.chara.x + 0.5) * tile - screenWidth() / 2.0 + scrollX_;
+    double y = (hero_.chara.y + 0.5) * tile - screenHeight() / 2.0 + scrollY_;
     cameraX_ = mapW <= screenWidth() ? (mapW - screenWidth()) / 2 : std::clamp(x, 0.0, mapW - screenWidth());
     cameraY_ = mapH <= screenHeight() ? (mapH - screenHeight()) / 2 : std::clamp(y, 0.0, mapH - screenHeight());
 }
@@ -1026,7 +1030,7 @@ std::string Game::debugThreads() const {
 bool Game::debugTeleport(int mapId, int x, int y) {
     hero_.placeAt(x, y);
     if (!loadMap(mapId)) return false;
-    updateCamera();
+    updateCamera(true);
     return true;
 }
 

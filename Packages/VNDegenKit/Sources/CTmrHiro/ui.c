@@ -108,9 +108,9 @@ static UI *ui_get(TH *t) {
         else if (!strcmp(p->id, "S_GRAPHIC")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_GRAPHIC", 1);
         else if (!strcmp(p->id, "S_RCLICK")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_R_CLICK", 1);
         else if (!strcmp(p->id, "S_BWHEEL")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_BWHEEL", 1);
-        else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_READ_TEXT_COLOR", 1);
+        else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) u->values[i] = t->readColor;
         else if (!strcmp(p->id, "S_VULGAR_WORD")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_VULGAR_WORD", 0);
-        else if (!strcmp(p->id, "S_SKIP")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_SKIP", 0);
+        else if (!strcmp(p->id, "S_SKIP")) u->values[i] = t->skipUnread;
         else if (!strcmp(p->id, "S_AUTO_VOICE_CUT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_AUTO_VOICE_CUT", 1);
         else if (!strcmp(p->id, "S_VOICE_CUT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_VOICE_CUT", 1);
         else if (!strcmp(p->id, "S_FINISH_EFFECT")) u->values[i] = ini_int(&t->sys, "SYSTEM", "SYS_DEF_FINISH_EFFECT", 1);
@@ -120,7 +120,7 @@ static UI *ui_get(TH *t) {
         else if (!strcmp(p->id, "S_WINDOW_STAT")) u->values[i] = (int)(t->winStat >> 24 | (t->winStat >> 16 & 0xff) << 8 | (t->winStat >> 8 & 0xff) << 16 | (t->winStat & 0xff) << 24);
         else if (!strcmp(p->id, "S_SOUND_VOLUME")) {
             u32 packed = 0;
-            for (int k = 0; k < 4; k++) packed |= (u32)(t->sysVol[k] * 255 / 100) << (k * 8);
+            for (int k = 0; k < 4; k++) packed |= (u32)((t->sysVol[k] * 255 + 50) / 100) << (k * 8);
             u->values[i] = (int)packed;
         }
         else if (!strcmp(p->id, "S_MES_CONFIRM")) u->values[i] = 0xff;
@@ -148,7 +148,11 @@ void ui_open(TH *t, int mode) {
         u->thumbPage = -1;
         u->hover = -1;
     }
-    if (mode == UI_BACKLOG) u->backTop = t->backlogCount > 5 ? t->backlogCount - 5 : 0;
+    if (mode == UI_BACKLOG) {
+        int max = ini_int(&t->sys, "BACKLOG", "BACKLOG_MAX", 5);
+        if (max < 1) max = 1;
+        u->backTop = t->backlogCount > max ? t->backlogCount - max : 0;
+    }
     t->uiMode = mode;
     t->dirty = true;
 }
@@ -315,6 +319,10 @@ bool ui_bar_update(TH *t) {
             if (b->on && b->bar == 0 && b->w && bar_visible(t, i) && inside(t->mx, t->my, wx + b->x, wy + b->y, b->w, b->h)) hover = 100 + i;
         }
     }
+    if (u->toastUntil && t->now >= u->toastUntil) {
+        u->toastUntil = 0;
+        t->dirty = true;
+    }
     if (hover >= 100) {
         if (hover != u->barHover) t->dirty = true;
         u->barShown = 0;
@@ -330,10 +338,6 @@ bool ui_bar_update(TH *t) {
     if (shown != u->barShown || hover != u->barHover) t->dirty = true;
     u->barShown = shown;
     u->barHover = hover;
-    if (u->toastUntil && t->now >= u->toastUntil) {
-        u->toastUntil = 0;
-        t->dirty = true;
-    }
     if (!shown) return false;
     if (t->click && appeared) return true;
     if (t->click && hover >= 0) {
@@ -508,7 +512,7 @@ static void draw_saveload(TH *t, bool save) {
         blit_part(t->screen, t->W, t->H, sheet, pp[2] + p * (pp[11] ? pp[11] : pp[9]), pp[3] + row * pp[5], pp[4], pp[5], pp[0] + p * pp[9], pp[1], 255);
     }
     if (ap[4]) blit_part(t->screen, t->W, t->H, sheet, ap[2], ap[3] + (u->page == 10 || u->hover == 30 ? ap[5] : 0), ap[4], ap[5], ap[0], ap[1], 255);
-    if (dp[4]) blit_part(t->screen, t->W, t->H, sheet, dp[2], dp[3] + (u->hover == 31 ? dp[5] : 0), dp[4], dp[5], dp[0], dp[1], 255);
+    if (dp[4]) blit_part(t->screen, t->W, t->H, sheet, dp[2], dp[3], dp[4], dp[5], dp[0], dp[1], 255);
     if (rp[4]) blit_part(t->screen, t->W, t->H, sheet, rp[2], rp[3] + (u->hover == 32 ? rp[5] : 0), rp[4], rp[5], rp[0], rp[1], 255);
 }
 
@@ -516,13 +520,11 @@ static void update_saveload(TH *t, bool save) {
     UI *u = ui_get(t);
     const char *sec = save ? "SAVE" : "LOAD";
     char key[32];
-    int pp[17] = {0}, ap[6] = {0}, dp[6] = {0}, rp[6] = {0};
+    int pp[17] = {0}, ap[6] = {0}, rp[6] = {0};
     snprintf(key, sizeof key, "%s_PAGE_POS", sec);
     ini_ints(&t->sys, sec, key, pp, 17);
     snprintf(key, sizeof key, "%s_AUTO_POS", sec);
     ini_ints(&t->sys, sec, key, ap, 6);
-    snprintf(key, sizeof key, "%s_DEL_POS", sec);
-    ini_ints(&t->sys, sec, key, dp, 6);
     snprintf(key, sizeof key, "%s_RETURN_POS", sec);
     ini_ints(&t->sys, sec, key, rp, 6);
     int hover = -1;
@@ -534,7 +536,6 @@ static void update_saveload(TH *t, bool save) {
     for (int p = 0; p < pp[6]; p++)
         if (inside(t->mx, t->my, pp[0] + p * pp[9], pp[1], pp[4], pp[5])) hover = 20 + p;
     if (ap[4] && inside(t->mx, t->my, ap[0], ap[1], ap[4], ap[5])) hover = 30;
-    if (dp[4] && inside(t->mx, t->my, dp[0], dp[1], dp[4], dp[5])) hover = 31;
     if (rp[4] && inside(t->mx, t->my, rp[0], rp[1], rp[4], rp[5])) hover = 32;
     if (hover != u->hover) t->dirty = true;
     u->hover = hover;
@@ -817,9 +818,11 @@ static void apply_part(TH *t, int pi) {
     if (!strcmp(p->id, "S_TEXTSPEED")) t->textSpeed = v;
     else if (!strcmp(p->id, "S_AUTOSPEED")) t->autoSpeed = v;
     else if (!strcmp(p->id, "S_WINDOW_BASE_DRAW")) t->winBaseDraw = v != 0;
+    else if (!strcmp(p->id, "S_SKIP")) t->skipUnread = v != 0;
+    else if (!strcmp(p->id, "S_READ_TEXT_COLOR")) t->readColor = v != 0;
     else if (!strcmp(p->id, "S_WINDOW_STAT")) t->winStat = (u32)(v & 0xff) << 24 | (u32)(v >> 8 & 0xff) << 16 | (u32)(v >> 16 & 0xff) << 8 | (u32)(v >> 24 & 0xff);
     else if (!strcmp(p->id, "S_SOUND_VOLUME")) {
-        for (int i = 0; i < 4; i++) t->sysVol[i] = ((v >> (i * 8)) & 0xff) * 100 / 255;
+        for (int i = 0; i < 4; i++) t->sysVol[i] = (((v >> (i * 8)) & 0xff) * 100 + 127) / 255;
         snd_update(t);
     }
     system_settings_changed(t);
