@@ -41,7 +41,6 @@ Subject: [PATCH 2/2] LibGodot reinitialization (upstream PRs 123552 123720
  .../animation_state_machine_editor.h          |  1 +
  .../animation_tree_editor_plugin.cpp          |  6 +++
  .../animation/animation_tree_editor_plugin.h  |  1 +
- editor/audio/audio_stream_preview.cpp         |  3 ++
  .../debug_adapter/debug_adapter_protocol.cpp  |  3 ++
  editor/debugger/editor_debugger_node.cpp      |  6 +++
  editor/debugger/editor_debugger_node.h        |  1 +
@@ -941,17 +940,6 @@ index ef63e8c..bf1cc9c 100644
  };
  
  class AnimationTreeEditorPlugin : public EditorPlugin {
-diff --git a/editor/audio/audio_stream_preview.cpp b/editor/audio/audio_stream_preview.cpp
-index f72b7d6..7679bb7 100644
---- a/editor/audio/audio_stream_preview.cpp
-+++ b/editor/audio/audio_stream_preview.cpp
-@@ -256,3 +256,6 @@ AudioStreamPreviewGenerator::AudioStreamPreviewGenerator() {
- 	singleton = this;
- 	set_process(true);
- }
-+	if (singleton == this) {
-+		singleton = nullptr;
-+	}
 diff --git a/editor/debugger/debug_adapter/debug_adapter_protocol.cpp b/editor/debugger/debug_adapter/debug_adapter_protocol.cpp
 index 367b956..3de05c3 100644
 --- a/editor/debugger/debug_adapter/debug_adapter_protocol.cpp
