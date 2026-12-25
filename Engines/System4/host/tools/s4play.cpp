@@ -15,11 +15,15 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb/stb_image_write.h"
 
-static void shot(VNS4Engine *e, const std::string &file) {
+static bool shot(VNS4Engine *e, const std::string &file) {
     int w, h;
     const uint8_t *px = vns4_frame(e, &w, &h);
-    stbi_write_png(file.c_str(), w, h, 4, px, w * 4);
+    if (!stbi_write_png(file.c_str(), w, h, 4, px, w * 4)) {
+        std::fprintf(stderr, "failed to save %s\n", file.c_str());
+        return false;
+    }
     std::printf("saved %s\n", file.c_str());
+    return true;
 }
 
 int main(int argc, char **argv) {
@@ -56,6 +60,7 @@ int main(int argc, char **argv) {
     uint32_t wavFrames = 0;
     double sumSq = 0;
     long sampled = 0;
+    bool ok = true;
     long f = 0;
     for (; f < frames; f++) {
         auto range = script.equal_range(f);
@@ -70,7 +75,7 @@ int main(int argc, char **argv) {
             else if (cmd == "wheel") { int n; ss >> n; vns4_wheel(e, n); }
             else if (cmd == "sprites") vns4_debug_dump_sprites(e);
             else if (cmd == "call") { std::string fn; ss >> fn; vns4_debug_call(e, fn.c_str()); }
-            else if (cmd == "shot") { std::string file; ss >> file; shot(e, file); }
+            else if (cmd == "shot") { std::string file; ss >> file; if (!shot(e, file)) ok = false; }
         }
         int ms = hitch > 0 && f % hitch == hitch - 1 ? 200 : 16;
         if (!vns4_step(e, ms)) { std::printf("game ended at frame %ld\n", f); break; }
@@ -104,8 +109,8 @@ int main(int argc, char **argv) {
         std::fwrite(&bits, 2, 1, wav); std::fwrite("data", 1, 4, wav); std::fwrite(&data, 4, 1, wav);
         std::fclose(wav);
     }
-    shot(e, "s4play-last.png");
+    if (!shot(e, "s4play-last.png")) ok = false;
     if (const char *p = vns4_problem(e)) std::printf("problem: %s\n", p);
     vns4_stop(e);
-    return 0;
+    return ok ? 0 : 1;
 }

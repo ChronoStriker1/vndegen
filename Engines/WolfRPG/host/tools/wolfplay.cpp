@@ -202,7 +202,10 @@ int main(int argc, char **argv) {
             if (sa != sb) {
                 renderer.draw(frame);
                 for (auto it = sa; it != sb; ++it) {
-                    stbi_write_png(it->second.c_str(), frame.w, frame.h, 4, frame.px.data(), frame.w * 4);
+                    if (!stbi_write_png(it->second.c_str(), frame.w, frame.h, 4, frame.px.data(), frame.w * 4)) {
+                        std::fprintf(stderr, "failed to write %s\n", it->second.c_str());
+                        return 1;
+                    }
                     std::printf("frame %d: %s\n", f, it->second.c_str());
                 }
             }
