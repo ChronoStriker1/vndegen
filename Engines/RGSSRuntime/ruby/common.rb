@@ -263,7 +263,10 @@ class << Dir
     names = RGSSFiles.glob(pattern) || rgss_glob(pattern, *rest, **options)
     block ? names.each(&block) : names
   end
-  alias [] glob
+
+  def [](*patterns, **options)
+    patterns.flat_map { |pattern| glob(pattern, **options) }
+  end
 
   alias_method :rgss_exist?, :exist? unless method_defined?(:rgss_exist?)
   def exist?(path) = rgss_exist?(RGSSFiles.read_path(path))

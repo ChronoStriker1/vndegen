@@ -144,6 +144,10 @@ check.call('Dir.glob and Dir.entries work when game folders contain glob charact
     raise "glob gave #{found.inspect}" unless found == ['Graphics/Pictures/Hero.PNG']
     entries = Dir.entries('graphics')
     raise "entries gave #{entries.inspect}" unless entries.include?('Pictures')
+    File.rgss_open(File.join(game, 'Save1.rxdata'), 'wb') { |f| f.write('x') }
+    File.rgss_open(File.join(game, 'Auto1.rxdata'), 'wb') { |f| f.write('x') }
+    multi = Dir['Save*.rxdata', 'Auto*.rxdata']
+    raise "Dir[] gave #{multi.inspect}" unless multi == ['Save1.rxdata', 'Auto1.rxdata']
   end
 end
 
