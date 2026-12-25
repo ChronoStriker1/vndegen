@@ -161,24 +161,6 @@ struct Setup {
     #expect(LudusaviTitle.letters("No Socks RPG") == LudusaviTitle.letters("NoSocksRPG"))
 }
 
-@Test func storeMatchesPickTheFirstFolderByTitleThenFolderName() {
-    let games = ["B Folder": "Moon Quest", "A Folder": "moon quest", "Moon Quest": "Other", "Star-Saga": "Unrelated", "Zed": "Star Saga (2019)",
-                 "\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}": "\u{FF26}\u{FF35}\u{FF2C}\u{FF2C}", "Empty1": "\u{2122}\u{AE}\u{A9}", "Empty0": "",
-                 "NoSocksRPG": "NoSocksRPG"]
-    var added = StoreMatches()
-    for (folder, title) in games.sorted(by: { $0.key > $1.key }) { added.add(folder, title: title) }
-    let expected: [(String, String?)] = [
-        ("MOON QUEST", "A Folder"), ("Moon Quest: Deluxe Edition", "A Folder"), ("moonquest", "A Folder"), ("star saga", "Zed"),
-        ("Star.Saga", "Star-Saga"), ("\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}", "\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}"), ("\u{2122}", "Empty0"),
-        ("No Socks RPG", "NoSocksRPG"), ("Missing", nil),
-    ]
-    for (title, folder) in expected {
-        #expect(StoreMatches(games).folder(matching: title) == folder, "\(title)")
-        #expect(added.folder(matching: title) == folder, "\(title)")
-    }
-    #expect(StoreMatches().folder(matching: "Moon Quest") == nil)
-}
-
 @Test func scansTheManifestFormat() throws {
     let index = ManifestIndex(scanning: try String(contentsOf: fixtures.appendingPathComponent("manifest-excerpt.yaml"), encoding: .utf8))
     #expect(index.games.count == 4)
@@ -986,4 +968,22 @@ extension SaveSyncService {
 
     await #expect(throws: YAMLError.self) { _ = try await setup.service.backups(for: setup.id) }
     await #expect(throws: YAMLError.self) { _ = try await setup.service.check(setup.id) }
+}
+
+@Test func storeMatchesPickTheFirstFolderByTitleThenFolderName() {
+    let games = ["B Folder": "Moon Quest", "A Folder": "moon quest", "Moon Quest": "Other", "Star-Saga": "Unrelated", "Zed": "Star Saga (2019)",
+                 "\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}": "\u{FF26}\u{FF35}\u{FF2C}\u{FF2C}", "Empty1": "\u{2122}\u{AE}\u{A9}", "Empty0": "",
+                 "NoSocksRPG": "NoSocksRPG"]
+    var added = StoreMatches()
+    for (folder, title) in games.sorted(by: { $0.key > $1.key }) { added.add(folder, title: title) }
+    let expected: [(String, String?)] = [
+        ("MOON QUEST", "A Folder"), ("Moon Quest: Deluxe Edition", "A Folder"), ("moonquest", "A Folder"), ("star saga", "Zed"),
+        ("Star.Saga", "Star-Saga"), ("\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}", "\u{FF26}\u{FF55}\u{FF4C}\u{FF4C}"), ("\u{2122}", "Empty0"),
+        ("No Socks RPG", "NoSocksRPG"), ("Missing", nil),
+    ]
+    for (title, folder) in expected {
+        #expect(StoreMatches(games).folder(matching: title) == folder, "\(title)")
+        #expect(added.folder(matching: title) == folder, "\(title)")
+    }
+    #expect(StoreMatches().folder(matching: "Moon Quest") == nil)
 }
