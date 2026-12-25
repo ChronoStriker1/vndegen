@@ -124,6 +124,13 @@ void backlog_clear(N2 *n) {
     free_rows(b);
 }
 
+void backlog_free(N2 *n) {
+    if (!n->backlog) return;
+    backlog_clear(n);
+    free(n->backlog);
+    n->backlog = NULL;
+}
+
 int backlog_count(N2 *n) {
     struct Backlog *b = bl(n);
     if (b->view && b->closed) return 0;
@@ -158,6 +165,13 @@ void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log) {
     struct Backlog *b = bl(n);
     b->bar = bar;
     sync_bar(n, b);
+}
+
+void backlog_forget_obj(N2 *n, Obj *o) {
+    struct Backlog *b = n->backlog;
+    if (!b) return;
+    if (b->view == o) b->view = NULL;
+    if (b->bar == o) b->bar = NULL;
 }
 
 void backlog_scroll(N2 *n, int rows) {
@@ -219,12 +233,11 @@ void backlog_draw(N2 *n, Obj *o) {
     const char *ini = n2_ini(n, "バックログ", "icon_voice");
     if (icon && icon->t == V_STR) ini = icon->s->s;
     if (ini) {
-        snprintf(iconPath, sizeof iconPath, "%s", ini);
-        char *h = strrchr(iconPath, '#');
+        char pat[256];
+        snprintf(pat, sizeof pat, "%s", ini);
+        char *h = strrchr(pat, '#');
         if (h) *h = 0;
-        char tmp[256];
-        snprintf(tmp, sizeof tmp, iconPath, 0);
-        snprintf(iconPath, sizeof iconPath, "%s", tmp);
+        n2_format_frame(iconPath, sizeof iconPath, pat, 0);
     }
     Image *speaker = n2_load_image(n, iconPath);
     for (int i = 0; i < rows && b->top + i < b->rowCount; i++) {

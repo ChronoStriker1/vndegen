@@ -214,7 +214,7 @@ void n2_render_to(N2 *n, u32 *dst, bool gameOnly) {
     for (int r = 0; r < (gameOnly ? 1 : 2); r++) {
         DrawList l = {0};
         gather(n, roots[r], &l, r == 0 && hidden);
-        qsort(l.items, (size_t)l.count, sizeof(Obj *), by_prio);
+        if (l.count > 1) qsort(l.items, (size_t)l.count, sizeof(Obj *), by_prio);
         for (int i = 0; i < l.count; i++) draw_obj(n, l.items[i]);
         free(l.items);
     }

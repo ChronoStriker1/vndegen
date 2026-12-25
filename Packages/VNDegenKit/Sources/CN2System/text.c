@@ -282,6 +282,7 @@ static void put_char(N2 *n, TextObj *t, u32 cp, Style *st) {
             start--;
         if (cp == ' ') {
             new_line(t);
+            buf_u8(&t->log, ' ');
             return;
         }
         if (start > 0 && start < t->count && t->items[start].x > 0) {
@@ -675,7 +676,7 @@ static Image *icon_frame(N2 *n, const char *var, int *frames) {
     *frames = count;
     int frame = (int)(n->now / 100) % count;
     char path[300];
-    snprintf(path, sizeof path, pat, frame);
+    n2_format_frame(path, sizeof path, pat, frame);
     return n2_load_image(n, path);
 }
 

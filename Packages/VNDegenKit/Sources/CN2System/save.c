@@ -7,6 +7,7 @@
 // records: a type byte (0 flag or unset, 1 string, 2 number), the name, a NUL and three zero bytes, the value as a
 // double, then the value as a string. NPSI (thum.npf) is the thumbnail.
 #include "n2.h"
+#include "n2_casepath.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -278,6 +279,7 @@ void save_globals(N2 *n) {
     free(path);
     buf_free(&b);
     free(dir);
+    if (n->conquestDirty) save_conquest(n);
 }
 
 void load_globals(N2 *n) {
@@ -287,6 +289,7 @@ void load_globals(N2 *n) {
     if (d && size >= 4 && memcmp(d, "NPSG", 4) == 0) read_vars(n, d, size);
     free(d);
     free(path);
+    load_conquest(n);
 }
 
 // ---- thumbnails ----
@@ -456,9 +459,55 @@ void slot_read_vars(N2 *n, const u8 *d, size_t size) { read_vars(n, d, size); }
 
 // ---- read text, for skip ----
 
+void save_conquest(N2 *n) {
+    if (!n->saveDir) return;
+    char *dir = n2_fmt("%s/common", n->saveDir);
+    mkdir_p(dir);
+    char *path = n2_fmt("%s/conquest.txt", dir);
+    char *tmp = n2_fmt("%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f != NULL;
+    if (f) {
+        for (int i = 0; i < n->conquest.cap && ok; i++) {
+            MapEntry *e = &n->conquest.entries[i];
+            if (!e->key || !e->value) continue;
+            if (fputs(e->key, f) == EOF || fputc('\n', f) == EOF) ok = false;
+        }
+        if (fclose(f) != 0) ok = false;
+    }
+    if (ok) ok = rename(tmp, path) == 0;
+    else unlink(tmp);
+    if (ok) n->conquestDirty = false;
+    else n2_log(n, "can't write %s", path);
+    free(tmp);
+    free(path);
+    free(dir);
+}
+
+void load_conquest(N2 *n) {
+    if (!n->saveDir) return;
+    char *path = n2_fmt("%s/common/conquest.txt", n->saveDir);
+    char real[4096];
+    const char *use = casepath_resolve(path, real, sizeof real) == 1 ? real : path;
+    FILE *f = fopen(use, "rb");
+    if (f) {
+        char line[1024];
+        while (fgets(line, sizeof line, f)) {
+            size_t len = strlen(line);
+            while (len && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
+            if (len) map_set(&n->conquest, line, (void *)1);
+        }
+        fclose(f);
+    }
+    free(path);
+}
+
 void conquest_mark(N2 *n, Script *s, TextBlock *b) {
     char *key = n2_fmt("%s|%s", s->path, b->name);
-    map_set(&n->conquest, key, (void *)1);
+    if (!map_get(&n->conquest, key)) {
+        map_set(&n->conquest, key, (void *)1);
+        n->conquestDirty = true;
+    }
     free(key);
 }
 

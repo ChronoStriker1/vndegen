@@ -190,7 +190,11 @@ int obj_query(N2 *n, const char *query, ObjVisit visit, void *ctx) {
     Set s = resolve(n, query);
     // Visiting may destroy objects, so check each is still in the tree first.
     int count = s.count;
-    for (int i = 0; i < s.count; i++) visit(n, s.items[i], ctx);
+    u32 *serials = count ? n2_alloc(sizeof(u32) * (size_t)count) : NULL;
+    for (int i = 0; i < count; i++) serials[i] = s.items[i]->serial;
+    for (int i = 0; i < count; i++)
+        if (n2_obj_alive(n, s.items[i]) && s.items[i]->serial == serials[i]) visit(n, s.items[i], ctx);
+    free(serials);
     free(s.items);
     return count;
 }
@@ -265,6 +269,15 @@ static void anim_apply(N2 *n, Obj *o, int which, const double *v) {
     n->dirty = true;
 }
 
+static void finish_transition(Obj *o, Anim *a) {
+    o->opacity = a->to[0] >= 1000 ? 1000 : (a->to[0] <= 0 ? 0 : o->opacity);
+    o->transition = -1;
+    free(a->mask);
+    a->mask = NULL;
+    img_unref(a->maskImage);
+    a->maskImage = NULL;
+}
+
 void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, int ease) {
     Anim *a = &o->anims[which];
     a->active = false;
@@ -275,7 +288,7 @@ void obj_start_anim(N2 *n, Obj *o, int which, u32 duration, const double *to, in
     a->ease = ease;
     if (duration == 0) {
         anim_apply(n, o, which, a->to);
-        if (which == ANIM_TRANSITION) o->transition = -1;
+        if (which == ANIM_TRANSITION) finish_transition(o, a);
         return;
     }
     a->active = true;
@@ -311,15 +324,7 @@ void obj_update_anims(N2 *n, Obj *o) {
         anim_apply(n, o, w, v);
         if (t >= 1) {
             a->active = false;
-            if (w == ANIM_TRANSITION) {
-                // A finished DrawTransition leaves the object fully shown or hidden by its end value.
-                o->opacity = a->to[0] >= 1000 ? 1000 : (a->to[0] <= 0 ? 0 : o->opacity);
-                o->transition = -1;
-                free(a->mask);
-                a->mask = NULL;
-                img_unref(a->maskImage);
-                a->maskImage = NULL;
-            }
+            if (w == ANIM_TRANSITION) finish_transition(o, a);
         }
     }
 }
@@ -384,8 +389,43 @@ static void show_state_children(Obj *node) {
     }
 }
 
+static void update_scrollbar(N2 *n, Obj *o, bool *consumed) {
+    if (o->erased || o->unclickable || !obj_state_visible(o)) {
+        o->sbDragging = false;
+        return;
+    }
+    if (o->sbDragging && !n->mouseDown[VNN2_MOUSE_LEFT] && !n->mousePressed[VNN2_MOUSE_LEFT] &&
+        !n->mouseReleased[VNN2_MOUSE_LEFT]) {
+        o->sbDragging = false;
+    }
+    if (!o->sbDragging && n->mousePressed[VNN2_MOUSE_LEFT] && !*consumed) {
+        double hw = (o->w > 0 ? o->w : 16) / 2.0, hh = (o->h > 0 ? o->h : 16) / 2.0;
+        double x0 = fmin(o->sbX1, o->sbX2) - hw, x1 = fmax(o->sbX1, o->sbX2) + hw;
+        double y0 = fmin(o->sbY1, o->sbY2) - hh, y1 = fmax(o->sbY1, o->sbY2) + hh;
+        if (n->mouseX >= x0 && n->mouseX < x1 && n->mouseY >= y0 && n->mouseY < y1) {
+            o->sbDragging = true;
+            *consumed = true;
+        }
+    }
+    if (!o->sbDragging) return;
+    double span = o->sbVertical ? (o->sbY2 - o->sbY1) : (o->sbX2 - o->sbX1);
+    if (span != 0) {
+        double t = (o->sbVertical ? (n->mouseY - o->sbY1) : (n->mouseX - o->sbX1)) / span;
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        if (t != o->sbValue) {
+            o->sbValue = t;
+            n->dirty = true;
+        }
+    }
+}
+
 static void update_choice(N2 *n, Obj *o, bool *consumed) {
     for (int i = 0; i < o->childCount; i++) update_choice(n, o->children[i], consumed);
+    if (o->kind == OBJ_SCROLLBAR) {
+        update_scrollbar(n, o, consumed);
+        return;
+    }
     if (o->kind != OBJ_CHOICE || o->erased) return;
     bool over = !o->unclickable && hit(o, n->mouseX, n->mouseY);
     int state = o->mouseState;

@@ -62,7 +62,7 @@ struct Sound {
     u8 *data;
     size_t size;
     stb_vorbis *dec;
-    int srcRate, srcChannels;
+    int srcRate, srcChannels, outRate;
     u32 lengthSamples;
     Channel *ch;
     bool playing, loop, decoderDone;
@@ -167,6 +167,7 @@ void sound_play(N2 *n, Sound *s) {
     pthread_mutex_unlock(&n->mixer->lock);
     stb_vorbis_seek_start(s->dec);
     s->srcPos = 0;
+    s->outRate = n->mixer->rate;
     s->curL = s->curR = s->lastL = s->lastR = 0;
     s->framesQueued = 0;
     s->decoderDone = false;
@@ -212,7 +213,14 @@ u32 sound_duration_ms(Sound *s) {
 
 u32 sound_position_ms(Sound *s) {
     if (!s || !s->ch || !s->srcRate) return 0;
-    return (u32)(s->ch->played * 1000 / 44100);
+    u64 rate = s->outRate > 0 ? (u64)s->outRate : 44100;
+    u64 posMs = s->ch->played * 1000 / rate;
+    if (s->loop) {
+        u32 endMs = s->loopEnd ? (u32)((u64)s->loopEnd * 1000 / (u32)s->srcRate) : sound_duration_ms(s);
+        u32 startMs = (u32)((u64)s->loopStart * 1000 / (u32)s->srcRate);
+        if (endMs > startMs && posMs >= endMs) posMs = startMs + (posMs - startMs) % (endMs - startMs);
+    }
+    return (u32)posMs;
 }
 
 double sound_kind_volume(N2 *n, int kind) { return kind_volume(n, kind); }
@@ -381,6 +389,7 @@ static void update_tree(N2 *n, Obj *o) {
 
 void mixer_update(N2 *n) {
     update_tree(n, &n->root);
+    update_tree(n, &n->sysRoot);
     if (g_voice) update_sound(n, g_voice);
     for (int i = 0; i < 4; i++)
         if (g_se[i]) update_sound(n, g_se[i]);
@@ -438,5 +447,12 @@ void sound_set_state(N2 *n, Sound *s, const SoundState *st) {
     }
     if (!st->playing) return;
     sound_play(n, s);
-    if (s->dec && st->position) stb_vorbis_seek(s->dec, st->position / (u32)bpf);
+    if (s->dec && st->position) {
+        u32 sample = st->position / (u32)bpf;
+        if (stb_vorbis_seek(s->dec, sample) && s->ch && s->srcRate) {
+            pthread_mutex_lock(&n->mixer->lock);
+            s->ch->played = (u64)sample * (u64)n->mixer->rate / (u64)s->srcRate;
+            pthread_mutex_unlock(&n->mixer->lock);
+        }
+    }
 }

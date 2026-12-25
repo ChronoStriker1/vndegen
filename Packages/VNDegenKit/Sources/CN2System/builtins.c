@@ -181,6 +181,19 @@ Image *n2_load_image(N2 *n, const char *src) {
 
 // ---- object creation ----
 
+static void resolve_center(Obj *o) {
+    double px = 0, py = 0;
+    if (o->parent) obj_screen_pos(o->parent, &px, &py);
+    if (o->centerX) {
+        o->x = (N2_W - o->w) / 2.0 - px;
+        o->centerX = false;
+    }
+    if (o->centerY) {
+        o->y = (N2_H - o->h) / 2.0 - py;
+        o->centerY = false;
+    }
+}
+
 static bool bi_CreateTexture(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *src = astr(a, argc, 4);
     Image *img;
@@ -199,6 +212,7 @@ static bool bi_CreateTexture(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
         o->w = img->w;
         o->h = img->h;
     }
+    resolve_center(o);
     return false;
 }
 
@@ -210,6 +224,7 @@ static bool bi_CreateColor(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     o->w = (int)anum(a, argc, 4);
     o->h = (int)anum(a, argc, 5);
     o->color = acolor(a, argc, argc == 8 ? 7 : 6);
+    resolve_center(o);
     return false;
 }
 
@@ -220,6 +235,7 @@ static bool bi_CreateWindow(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     o->y = acoord(a, argc, 3, 0, &o->centerY);
     o->w = (int)anum(a, argc, 4);
     o->h = (int)anum(a, argc, 5);
+    resolve_center(o);
     return false;
 }
 
@@ -231,6 +247,7 @@ static bool bi_CreateText(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     bool autoW = aconst(a, argc, 4, "auto"), autoH = aconst(a, argc, 5, "auto");
     int w = autoW ? 0 : (int)anum(a, argc, 4), h = autoH ? 0 : (int)anum(a, argc, 5);
     o->text = text_new(n, o, astr(a, argc, 6), w, h, autoW);
+    resolve_center(o);
     return false;
 }
 
@@ -332,16 +349,6 @@ static void del_visit(N2 *n, Obj *o, void *ctx) {
     obj_destroy(n, o);
 }
 
-typedef struct Collect {
-    Obj **list;
-    int *count;
-} Collect;
-
-static void collect(N2 *n, Obj *o, void *ctx) {
-    Collect *c = ctx;
-    if (*c->count < 1024) c->list[(*c->count)++] = o;
-}
-
 static bool bi_Delete(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *q = astr(a, argc, 0);
     // Images loaded by name go too ("select_img*").
@@ -352,14 +359,7 @@ static bool bi_Delete(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
             e->value = NULL;
         }
     }
-    // Destroying a parent frees its children, so collect matches first and skip ones that vanished.
-    Obj *list[1024];
-    int count = 0;
-    Collect c = {list, &count};
-    obj_query(n, q, collect, &c);
-    for (int i = 0; i < count; i++) {
-        if (n2_obj_alive(n, list[i])) del_visit(n, list[i], NULL);
-    }
+    obj_query(n, q, del_visit, NULL);
     return false;
 }
 
@@ -419,15 +419,6 @@ static bool bi_Request(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
     const char *q = astr(a, argc, 0);
     char act[64];
     snprintf(act, sizeof act, "%s", astr(a, argc, 1));
-    if (n2_streq_ci(act, "Disused")) {
-        Obj *list[1024];
-        int count = 0;
-        Collect c = {list, &count};
-        obj_query(n, q, collect, &c);
-        for (int i = 0; i < count; i++)
-            if (n2_obj_alive(n, list[i])) request_visit(n, list[i], act);
-        return false;
-    }
     obj_query(n, q, request_visit, act);
     return false;
 }
@@ -483,8 +474,13 @@ static bool bi_Fade(N2 *n, Thread *t, Value *a, int argc, Value *ret) {
 
 static void move_visit(N2 *n, Obj *o, void *ctx) {
     AnimArgs *x = ctx;
-    bool c;
-    double to[3] = {acoord(x->a, x->argc, 2, o->x, &c), acoord(x->a, x->argc, 3, o->y, &c), 0};
+    resolve_center(o);
+    bool cx = false, cy = false;
+    double px = 0, py = 0;
+    if (o->parent) obj_screen_pos(o->parent, &px, &py);
+    double to[3] = {acoord(x->a, x->argc, 2, o->x, &cx), acoord(x->a, x->argc, 3, o->y, &cy), 0};
+    if (cx) to[0] = (N2_W - o->w) / 2.0 - px;
+    if (cy) to[1] = (N2_H - o->h) / 2.0 - py;
     obj_start_anim(n, o, ANIM_MOVE, x->duration, to, x->ease);
 }
 
@@ -551,6 +547,10 @@ static void shake_visit(N2 *n, Obj *o, void *ctx) {
     an->start = n->now;
     an->duration = x->duration;
     an->active = x->duration > 0;
+    if (x->duration == 0) {
+        o->shakeX = o->shakeY = 0;
+        n->dirty = true;
+    }
 }
 
 static bool bi_Shake(N2 *n, Thread *t, Value *a, int argc, Value *ret) {

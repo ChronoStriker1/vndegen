@@ -186,7 +186,7 @@ static void pad_record(Buf *out, Buf *r) {
 Buf frames_save(N2 *n, int procCount) {
     Collect c = {0};
     collect(&n->root, &c);
-    qsort(c.items, (size_t)c.count, sizeof(Obj *), by_serial);
+    if (c.count > 1) qsort(c.items, (size_t)c.count, sizeof(Obj *), by_serial);
     Buf recs = {0};
     u32 count = 0, nextId = 0x03000000u;
     char **names = NULL;

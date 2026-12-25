@@ -26,6 +26,7 @@ void *n2_grow(void *p, size_t size);
 char *n2_strdup(const char *s);
 char *n2_strndup(const char *s, size_t n);
 char *n2_fmt(const char *fmt, ...);
+void n2_format_frame(char *out, size_t size, const char *pat, int frame);
 bool n2_streq_ci(const char *a, const char *b);  // ASCII case-insensitive
 bool n2_glob(const char *pattern, const char *name);  // '*' wildcards, ASCII case-insensitive
 u32 n2_hash(const char *s);  // ASCII case-insensitive FNV-1a
@@ -345,6 +346,7 @@ struct Thread {
     Obj *waitObj;
     bool paused;
     bool isMain;
+    u32 gen;
     TextObj *textOwner;  // a text block's thread
     Obj *owner;          // the process or text object that keeps this thread
     Obj *ctx;            // the object tree it creates and finds objects in
@@ -426,6 +428,7 @@ struct VNN2 {
     bool pendingReset;
     struct Backlog *backlog;
     Map conquest;        // "path|block" of every text block shown, for skip
+    bool conquestDirty;
     u32 varOrder;
     Obj sysRoot;         // objects of system scripts, apart from the game's
     Obj *curRoot;        // the object tree of the running thread
@@ -542,8 +545,10 @@ void text_enter(N2 *n, Obj *o);
 // Backlog (backlog.c)
 void backlog_attach(N2 *n, Obj *o);
 void backlog_set_scrollbar(N2 *n, Obj *bar, Obj *log);
+void backlog_forget_obj(N2 *n, Obj *o);
 void backlog_add(N2 *n, const char *text, const char *voice);
 void backlog_clear(N2 *n);
+void backlog_free(N2 *n);
 int backlog_count(N2 *n);
 Buf backlog_save(N2 *n, bool dropLast);
 void backlog_load(N2 *n, const u8 *d, size_t size);
@@ -569,6 +574,8 @@ u8 *save_read_file(N2 *n, const char *path, size_t *size);
 void save_write_file(N2 *n, const char *path, const u8 *data, size_t size);
 bool conquest_read(N2 *n, const char *file, const char *scene);
 void conquest_mark(N2 *n, Script *s, TextBlock *b);
+void save_conquest(N2 *n);
+void load_conquest(N2 *n);
 Buf slot_script_write(N2 *n, int *procCount, bool *dropLastLog);
 bool slot_script_read(N2 *n, const u8 *d, size_t size, bool rewindText);
 u32 slot_proc_serial(int proc);
