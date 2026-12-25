@@ -113,6 +113,7 @@ void state_reset(EX *e) {
         if (e->bb[i].used) {
             if (e->bb[i].ownImg) image_free(e->bb[i].img);
             image_free(e->bb[i].mask);
+            free(e->bb[i].srcFile);
             memset(&e->bb[i], 0, sizeof e->bb[i]);
         }
     for (int i = 0; i < EX_ACTORS; i++) chara_leave(e, e->actors[i].used ? e->actors[i].chara : -1, 0);

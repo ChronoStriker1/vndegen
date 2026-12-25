@@ -631,6 +631,14 @@ static void test_entry30(void) {
     rmdir(dir);
 }
 
+static void test_entry31(void) {
+    EX *e = make_ex();
+    char bbSpec[] = "2,9,0,0,0,0,10,10,0,0,16,0,0,0,0,0,0,0,0,0,res/g/bb_reset.gyu";
+    gfx_billboard(e, bbSpec);
+    state_reset(e);
+    free_ex(e);
+}
+
 int main(void) {
     test_entry1_mode(false);
     test_entry1_mode(true);
@@ -648,6 +656,7 @@ int main(void) {
     test_entry28();
     test_entry29();
     test_entry30();
+    test_entry31();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
