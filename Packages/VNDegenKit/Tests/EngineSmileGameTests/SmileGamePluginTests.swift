@@ -7,13 +7,7 @@ import VNCore
 
 @Suite struct SmileGameLayoutTests {
     private func folder(_ files: [String: Data]) throws -> URL {
-        let root = TestFolders.root.appending(path: "smilegame-\(UUID().uuidString)")
-        for (path, data) in files {
-            let url = root.appending(path: path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        return root
+        try TestFolders.folder(files, prefix: "smilegame")
     }
 
     private let package = Data("YUKARPKG".utf8) + Data([8, 0, 0, 0])

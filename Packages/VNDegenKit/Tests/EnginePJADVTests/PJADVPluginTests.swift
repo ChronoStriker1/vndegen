@@ -30,14 +30,14 @@ private func folder(_ name: String) throws -> URL {
     return root
 }
 
-private func game(in root: URL, title: String = "Test Cleaning! Version1.00") throws {
+private func game(in root: URL) throws {
     var scenario = Data("PJADV_SF0001".utf8)
     scenario.append(Data(count: 20))
     scenario.append(Data([1, 0, 0, 1]))
     var text = Data("PJADV_TF0001".utf8)
     text.append(Data(count: 4))
     let files = [
-        ("GAME.ini", Data("gametitle=\"\(title)\"\r\nicon=\"icon.ico\"\r\n".utf8)),
+        ("GAME.ini", Data("gametitle=\"Test Cleaning! Version1.00\"\r\nicon=\"icon.ico\"\r\n".utf8)),
         ("scenario.dat", scenario),
         ("textdata.bin", text),
     ]
