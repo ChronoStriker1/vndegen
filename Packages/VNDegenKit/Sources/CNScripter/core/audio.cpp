@@ -231,7 +231,7 @@ void AudioMixer::stop(int channel, int fadeOutMs) {
     std::lock_guard<std::mutex> lock(mutex_);
     Channel &c = ch_[size_t(channel)];
     if (!c.stream) return;
-    if (fadeOutMs > 0 && !paused_ && !c.ended) {
+    if (fadeOutMs > 0 && !paused_ && !c.ended && c.gain > 0) {
         c.fadeStep = -c.gain / (fadeOutMs * kRate / 1000.0f);
         c.stopAfterFade = true;
     } else {

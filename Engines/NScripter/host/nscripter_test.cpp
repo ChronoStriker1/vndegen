@@ -406,6 +406,22 @@ static void testRestingPointerDoesNotOverrideKeys() {
     }
 }
 
+static void testStopFadeAtZeroGain() {
+    TempDir dir("vnns-fade-zero");
+    writeWav(dir.path / "loop.wav", 44100, 44100, 10000);
+    vnns::Bytes data;
+    assert(vnns::readFile((dir.path / "loop.wav").string(), data));
+    vnns::AudioMixer mixer;
+    assert(mixer.play(vnns::AudioMixer::kBgm, std::move(data), true, 100, 1000));
+    mixer.stop(vnns::AudioMixer::kBgm, 1000);
+    float buf[1024 * 2];
+    for (int i = 0; i < 10; i++) {
+        mixer.render(buf, 1024);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    assert(!mixer.playing(vnns::AudioMixer::kBgm));
+}
+
 int main() {
     testCselBtnColors();
     testLoopBgmPendingCleared();
@@ -414,5 +430,6 @@ int main() {
     testRngSeeding();
     testSaveMenuScrolling();
     testRestingPointerDoesNotOverrideKeys();
+    testStopFadeAtZeroGain();
     return 0;
 }
