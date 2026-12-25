@@ -139,10 +139,15 @@ int main(int argc, char **argv) {
         for (int i = 0; i < n; i++) {
             Ev *e = &ev[i];
             if (e->t < t || e->t >= t + 16) continue;
-            if (!strcmp(e->kind, "key")) { vns3_key(g, e->a, true); heldKey = e->a; releaseAt = t + 96; }
+            if (!strcmp(e->kind, "key")) {
+                if (heldKey && heldKey != e->a) vns3_key(g, heldKey, false);
+                vns3_key(g, e->a, true); heldKey = e->a; releaseAt = t + 96;
+            }
             else if (!strcmp(e->kind, "move")) vns3_mouse_move(g, e->a, e->b);
             else if (!strcmp(e->kind, "click") || !strcmp(e->kind, "rclick")) {
-                heldButton = e->kind[0] == 'r' ? VNS3_MOUSE_RIGHT : VNS3_MOUSE_LEFT;
+                int b = e->kind[0] == 'r' ? VNS3_MOUSE_RIGHT : VNS3_MOUSE_LEFT;
+                if (heldButton >= 0 && heldButton != b) vns3_mouse_button(g, heldButton, false);
+                heldButton = b;
                 vns3_mouse_move(g, e->a, e->b);
                 vns3_mouse_button(g, heldButton, true);
                 releaseAt = t + 96;
