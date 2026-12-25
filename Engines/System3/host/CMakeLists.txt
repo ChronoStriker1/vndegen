@@ -26,6 +26,9 @@ target_compile_definitions(s3run PRIVATE S3_FONTS_DIR="${SHARED}/fonts" S3_SOUND
 add_executable(cgdump cgdump.c)
 target_link_libraries(cgdump PRIVATE system3)
 
+add_executable(s3test s3test.c)
+target_link_libraries(s3test PRIVATE system3)
+
 find_package(SDL2 CONFIG)
 if(SDL2_FOUND)
   add_executable(s3play s3play.c)

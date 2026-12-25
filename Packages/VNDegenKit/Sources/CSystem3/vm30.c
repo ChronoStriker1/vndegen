@@ -87,7 +87,7 @@ static void state_in(S3 *s) {
         if ((t->menuSet[k] = x2 > x1 || y2 > y1)) s->selWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, s3_le16(w + 8) };
         w = m + IMG_MSGWIN + (k - 1) * 16;
         x1 = s3_le16(w); y1 = s3_le16(w + 2); x2 = s3_le16(w + 4); y2 = s3_le16(w + 6);
-        if ((t->msgSet[k] = x2 > x1 || y2 > y1)) s->msgWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0 };
+        if ((t->msgSet[k] = x2 > x1 || y2 > y1)) s->msgWin[k] = (S3Win){ x1, y1, x2 - x1 + 1, y2 - y1 + 1, s->msgWin[k].save };
     }
     for (int k = 1; k <= 10; k++) {
         char *v = text_var(s, k);
