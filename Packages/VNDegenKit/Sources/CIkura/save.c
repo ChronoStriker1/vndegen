@@ -8,6 +8,10 @@
 #define TABLE 0x14
 #define GLOBAL_AT 0xdc
 #define GLOBAL_END 0x114
+#define RAIDY2_SETTINGS_AT 0xdc
+#define RAIDY2_GLOBAL_AT 0x1dc
+#define RAIDY2_GLOBAL_END 0x25d
+#define RAIDY2_READ_UNITS 200
 #define TEXT_AT 0x0c
 #define TEXT_END 0x10c
 #define THUMB_AT 0x114
@@ -93,10 +97,41 @@ static void getname(Rd *r, char out[16]) {
     r->at += NAME_LEN;
 }
 
+static void move_damaged_save(IK *t) {
+    if (!t->save.path || t->save.blocked) return;
+    char *bak = ik_fmt("%s.damaged", t->save.path);
+    for (int i = 1; ik_file_exists(bak); i++) {
+        free(bak);
+        bak = ik_fmt("%s.damaged.%d", t->save.path, i);
+    }
+    if (rename(t->save.path, bak) == 0) {
+        ik_casepath_changed(t->save.path);
+        ik_log(t, "unreadable save %s moved to %s", t->save.path, bak);
+    } else {
+        t->save.blocked = true;
+        ik_log(t, "unreadable save %s could not be moved aside; refusing to overwrite", t->save.path);
+    }
+    free(bak);
+}
+
 static u8 *read_save(IK *t, size_t *size) {
     u8 *d = t->save.path ? ik_read_file(t->save.path, size) : NULL;
     if (d && *size >= HEAD_SIZE) return d;
     free(d);
+    if (t->save.path && ik_file_exists(t->save.path)) move_damaged_save(t);
+    if (t->automap.bits) {
+        size_t sz = RAIDY2_GLOBAL_END + 8 + (size_t)RAIDY2_READ_UNITS * READ_UNIT;
+        *size = sz;
+        d = ik_alloc(sz);
+        wr32(d, (u32)t->save.slots);
+        wr32(d + 4, RAIDY2_SETTINGS_AT);
+        wr32(d + 8, RAIDY2_GLOBAL_AT);
+        wr32(d + 12, RAIDY2_GLOBAL_END);
+        for (int i = 0; i < SETTINGS_USED; i++) wr32(d + RAIDY2_SETTINGS_AT + 4 * i, (u32)defaultSettings[i]);
+        wr32(d + RAIDY2_GLOBAL_END, RAIDY2_READ_UNITS);
+        wr32(d + RAIDY2_GLOBAL_END + 4, RAIDY2_READ_UNITS * READ_UNIT);
+        return d;
+    }
     *size = HEAD_SIZE;
     d = ik_alloc(HEAD_SIZE);
     memset(d, 0, HEAD_SIZE);
@@ -107,7 +142,7 @@ static u8 *read_save(IK *t, size_t *size) {
 }
 
 static void write_save(IK *t, const u8 *d, size_t n) {
-    if (!t->save.path) return;
+    if (!t->save.path || t->save.blocked) return;
     char *dir = ik_strdup(t->save.path);
     char *slash = strrchr(dir, '/');
     if (slash) {
@@ -115,7 +150,8 @@ static void write_save(IK *t, const u8 *d, size_t n) {
         ik_mkdirs(dir);
     }
     free(dir);
-    if (!ik_write_file(t->save.path, d, n)) ik_log(t, "can't write %s", t->save.path);
+    if (ik_write_file(t->save.path, d, n)) ik_casepath_changed(t->save.path);
+    else ik_log(t, "can't write %s", t->save.path);
 }
 
 static void store_block(u8 **d, size_t *n, u32 headField, const u8 *blk, size_t len) {
@@ -752,6 +788,7 @@ bool save_exec(IK *t, u16 op, const u8 *a, int n) {
         t->save.slots = 50;
         if (n >= NAME_LEN + 4) t->save.slots = (int)rd32(a + n - 4);
         free(t->save.path);
+        t->save.blocked = false;
         t->save.path = ik_fmt("%s/%s", t->saveDir, name);
         char real[2048];
         if (ik_casepath_resolve(t->save.path, real, sizeof real) >= 0) {

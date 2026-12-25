@@ -176,12 +176,112 @@ static void test_short_sound_movie_ends(void) {
     rm_tree(save);
 }
 
+static void scr_add_raidy2_sizes(ScrBuf *sb) {
+    scr_u16(sb, 0x0300, 900);
+    scr_u16(sb, 0x0400, 512);
+    u8 am[12];
+    wr32(am, 40);
+    wr32(am + 4, 40);
+    wr32(am + 8, 14);
+    scr_op(sb, 0x0c00, am, sizeof am);
+    scr_u16(sb, 0x0100, 27);
+    scr_u16(sb, 0x0200, 45);
+    scr_u32(sb, 0x0700, 80);
+}
+
+static void scr_open_save(ScrBuf *sb, const char *name, u32 slots) {
+    u8 a[16] = {0};
+    memcpy(a, name, strnlen(name, 12));
+    wr32(a + 12, slots);
+    scr_op(sb, 0x0a00, a, sizeof a);
+}
+
+static void test_raidy2_fresh_save_and_damaged_backup(void) {
+    char game[256], save[256], log[300], sav[300], bak[320];
+    make_dir(game, sizeof game);
+    make_dir(save, sizeof save);
+
+    ScrBuf sb = {0};
+    scr_add_raidy2_sizes(&sb);
+    scr_open_save(&sb, "RAIDY2R.SAV", 50);
+    scr_op(&sb, 0x0a02, NULL, 0);
+    scr_op(&sb, 0x0a04, NULL, 0);
+    scr_op(&sb, 0x0a0b, NULL, 0);
+    scr_op(&sb, 0x0706, NULL, 0);
+    size_t startLen = 0;
+    u8 *start = scr_finish(&sb, NULL, 0, &startLen);
+    make_minimal_game(game, start, startLen);
+    free(start);
+
+    snprintf(log, sizeof log, "%s/log.txt", save);
+    snprintf(sav, sizeof sav, "%s/RAIDY2R.SAV", save);
+    write_bytes(sav, "short-bad", 9);
+
+    VNIkuraConfig cfg = {.gameDir = game, .saveDir = save, .logPath = log, .audioRate = 44100};
+    char err[256] = "";
+    VNIkura *v = vnikura_open(&cfg, err, sizeof err);
+    assert(v != NULL);
+    IK *t = (IK *)v;
+    assert(vnikura_frame(v, 20));
+
+    snprintf(bak, sizeof bak, "%s/RAIDY2R.SAV.damaged", save);
+    size_t bn = 0;
+    u8 *b = ik_read_file(bak, &bn);
+    assert(b != NULL && bn == 9 && memcmp(b, "short-bad", 9) == 0);
+    free(b);
+
+    size_t ln = 0;
+    u8 *lg = ik_read_file(log, &ln);
+    assert(lg != NULL && strstr((const char *)lg, "damaged") != NULL);
+    free(lg);
+
+    assert(t->save.read != NULL && t->save.readUnits == 200);
+    t->settings[6] = 91;
+    t->flags[64] = 0x5a;
+    t->flags[88] = 0xa5;
+    t->vars[400] = 12345;
+    t->vars[421] = -77;
+    assert(save_read_mark(t, 5, 42));
+    assert(save_exec(t, 0x0a01, NULL, 0));
+    u8 gargs[16];
+    wr32(gargs, 512);
+    wr32(gargs + 4, 200);
+    wr32(gargs + 8, 400);
+    wr32(gargs + 12, 22);
+    assert(save_exec(t, 0x0a03, gargs, sizeof gargs));
+    assert(save_exec(t, 0x0a0a, NULL, 0));
+    vnikura_close(v);
+
+    for (int pass = 0; pass < 2; pass++) {
+        VNIkura *v2 = vnikura_open(&cfg, err, sizeof err);
+        assert(v2 != NULL);
+        IK *t2 = (IK *)v2;
+        assert(vnikura_frame(v2, 20));
+        assert(t2->settings[6] == 91);
+        assert(t2->flags[64] == 0x5a && t2->flags[88] == 0xa5);
+        assert(t2->vars[400] == 12345 && t2->vars[421] == -77);
+        assert(t2->save.read != NULL && t2->save.readUnits == 200);
+        assert((t2->save.read[5 * 128 + (42 >> 3)] & (0x80 >> (42 & 7))) != 0);
+        if (pass == 0) {
+            assert(save_exec(t2, 0x0a01, NULL, 0));
+            assert(save_exec(t2, 0x0a03, gargs, sizeof gargs));
+            t2->save.readDirty = true;
+            assert(save_exec(t2, 0x0a0a, NULL, 0));
+        }
+        vnikura_close(v2);
+    }
+
+    rm_tree(game);
+    rm_tree(save);
+}
+
 int main(void) {
     const char *dirs[] = {IK_FONTS_DIR};
     char table[1024];
     snprintf(table, sizeof table, "%s/fonts.tsv", IK_FONTS_DIR);
     vnfont_init(table, dirs, 1);
     test_short_sound_movie_ends();
+    test_raidy2_fresh_save_and_damaged_backup();
     printf("ikura_test ok\n");
     return 0;
 }
