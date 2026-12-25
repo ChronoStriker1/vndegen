@@ -376,10 +376,6 @@ void Engine::textStep() {
             }
         }
         if (page_.empty() && pageText_.empty()) pageTag_ = pretextTag_;
-        if (pendingPageClear_) {
-            clearPage();
-            pendingPageClear_ = false;
-        }
         if (!preTextGosub_.empty()) {
             pushTextGosub(preTextGosub_);
             return;
