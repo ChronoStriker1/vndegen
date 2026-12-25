@@ -285,7 +285,8 @@ fs::path Game::saveFilePath(const std::string &name) const {
 std::shared_ptr<SaveFile> Game::readSave(const fs::path &path, std::string *error) const {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-        if (error) *error = "no save at " + path.string();
+        int err = errno;
+        if (error) *error = err == ENOENT ? "no save at " + path.string() : path.string() + ": " + std::strerror(err);
         return nullptr;
     }
     std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
@@ -1009,11 +1010,21 @@ void Game::saveCommand(Thread &t, const Command &c) {
         case 222: {  // write a variable into a save: source, slot, address, address flag
             int32_t address = c.arg(3) & 1 ? value(c.arg(2), t) : c.arg(2);
             fs::path path = saveTarget(c.arg(1), t);
-            auto s = readSave(path, nullptr);
+            std::string error;
+            auto s = readSave(path, &error);
+            if (!s) {
+                std::error_code ec;
+                fs::file_status st = fs::symlink_status(path, ec);
+                bool missing = !path.empty() &&
+                               (ec == std::errc::no_such_file_or_directory || (!ec && st.type() == fs::file_type::not_found));
+                if (!missing) {
+                    log("save failed: " + (error.empty() ? ec.message() : error));
+                    return;
+                }
+            }
             // A save that doesn't exist yet starts as an empty game, as the PC engine writes one.
             SaveFile f = s ? *s : blankSave();
             writeSavedVariable(f, address, c.arg(0), t);
-            std::string error;
             if (!writeSave(path, f, &error)) log("save failed: " + error);
             return;
         }
