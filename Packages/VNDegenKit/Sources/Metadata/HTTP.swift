@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Network access shared by every source.
 /// API responses are memoized in memory for half an hour so browsing candidates does not refetch them.
@@ -13,10 +14,17 @@ struct HTTP: Sendable {
         var isSuccess: Bool { (200..<300).contains(status) }
     }
 
+    @TaskLocal static var background = false
+
     private let send: Send
     private let memo = ResponseMemo()
+    private let health: HostHealth
+    private var pacer: Pacer?
 
-    init(send: @escaping Send) { self.send = send }
+    init(send: @escaping Send, health: HostHealth = HostHealth()) {
+        self.send = send
+        self.health = health
+    }
 
     static func live() -> HTTP {
         let config = URLSessionConfiguration.default
@@ -30,21 +38,39 @@ struct HTTP: Sendable {
 
     /// A client that waits for `pacer` before each request that misses the memo.
     func paced(by pacer: Pacer) -> HTTP {
-        let send = send
-        return HTTP { request in
-            try await pacer.wait()
-            return try await send(request)
-        }
+        var paced = HTTP(send: send, health: health)
+        paced.pacer = pacer
+        return paced
     }
 
     func response(_ request: URLRequest, memoize: Bool = true) async throws -> Response {
         let key = memoize ? ResponseMemo.key(request) : nil
         if let key, let hit = await memo.lookup(key) { return hit }
-        let (data, raw) = try await send(request)
-        guard let http = raw as? HTTPURLResponse else { throw MetadataError.unexpectedResponse }
-        let response = Response(status: http.statusCode, data: data, mimeType: http.mimeType)
+        let response = try await fetch(request)
         if let key, response.isSuccess || response.status == 404 { await memo.store(response, for: key) }
         return response
+    }
+
+    private func fetch(_ request: URLRequest) async throws -> Response {
+        let host = request.url?.host ?? ""
+        let background = Self.background
+        let start = ContinuousClock.now
+        while true {
+            let probe = background ? try await health.admit(host) : false
+            var sent = ContinuousClock.now
+            let outcome: Result<Response, any Error>
+            do {
+                try await pacer?.wait()
+                sent = .now
+                let (data, raw) = try await send(request)
+                guard let http = raw as? HTTPURLResponse else { throw MetadataError.unexpectedResponse }
+                outcome = .success(Response(status: http.statusCode, data: data, mimeType: http.mimeType))
+            } catch {
+                outcome = .failure(error)
+            }
+            let down = health.record(host, outcome, after: sent.duration(to: .now), probe: probe)
+            guard down, background, start.duration(to: .now) < health.patience else { return try outcome.get() }
+        }
     }
 
     func data(_ request: URLRequest, memoize: Bool = true) async throws -> Data {
@@ -123,6 +149,90 @@ actor ResponseMemo {
             }
         }
         entries[key] = (response, now.addingTimeInterval(Self.lifetime))
+    }
+}
+
+final class HostHealth: Sendable {
+    private struct Down {
+        var since: ContinuousClock.Instant
+        var retryAt: ContinuousClock.Instant
+        var failures = 1
+        var probing = false
+    }
+
+    private enum Access { case open, probe, wait, skip }
+    private enum Outcome { case answered, cancelled, failedFast, failedSlowly }
+
+    let slow: Duration
+    let retry: Duration
+    let patience: Duration
+    private let hosts = Mutex<[String: Down]>([:])
+
+    init(slow: Duration = .seconds(5), retry: Duration = .seconds(10), patience: Duration = .seconds(300)) {
+        self.slow = slow
+        self.retry = retry
+        self.patience = patience
+    }
+
+    func admit(_ host: String) async throws -> Bool {
+        while true {
+            switch access(host) {
+            case .open: return false
+            case .probe: return true
+            case .skip: throw MetadataError.unreachable
+            case .wait: try await Task.sleep(for: min(retry, .seconds(1)))
+            }
+        }
+    }
+
+    private func access(_ host: String) -> Access {
+        let now = ContinuousClock.now
+        return hosts.withLock { hosts in
+            guard var down = hosts[host] else { return .open }
+            if !down.probing, down.retryAt <= now {
+                down.probing = true
+                hosts[host] = down
+                return .probe
+            }
+            return down.since.duration(to: now) >= patience ? .skip : .wait
+        }
+    }
+
+    func record(_ host: String, _ outcome: Result<HTTP.Response, any Error>, after elapsed: Duration, probe: Bool) -> Bool {
+        let result: Outcome = switch outcome {
+        case let .success(response): response.status >= 500 && elapsed >= slow ? .failedSlowly : .answered
+        case let .failure(error) where error is CancellationError || (error as? URLError)?.code == .cancelled: .cancelled
+        case let .failure(error): (error as? URLError)?.code == .timedOut || elapsed >= slow ? .failedSlowly : .failedFast
+        }
+        let now = ContinuousClock.now
+        return hosts.withLock { hosts in
+            switch (result, hosts[host]) {
+            case (.answered, nil), (.failedFast, nil):
+                return false
+            case (.answered, _?):
+                hosts[host] = nil
+                hosts = hosts.mapValues { down in
+                    var due = down
+                    due.retryAt = min(down.retryAt, now)
+                    return due
+                }
+                return false
+            case (.cancelled, _):
+                if probe { hosts[host]?.probing = false }
+                return false
+            case (.failedSlowly, nil):
+                hosts[host] = Down(since: now, retryAt: now + retry)
+                return true
+            case (.failedSlowly, var down?), (.failedFast, var down?):
+                if probe {
+                    down.failures += 1
+                    down.retryAt = now + min(retry * (1 << min(down.failures - 1, 3)), retry * 6)
+                    down.probing = false
+                    hosts[host] = down
+                }
+                return true
+            }
+        }
     }
 }
 

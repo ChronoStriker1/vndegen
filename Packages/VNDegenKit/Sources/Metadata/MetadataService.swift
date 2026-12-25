@@ -82,16 +82,31 @@ public final class MetadataService {
 
     /// Searches every configured source.
     public func search(_ title: String) async -> [MetadataCandidate] {
+        await searchAll(title).hits
+    }
+
+    private func searchAll(_ title: String) async -> (hits: [MetadataCandidate], complete: Bool) {
         let providers = providers
-        let found = await withTaskGroup(of: [MetadataCandidate].self) { group in
+        let (found, complete) = await withTaskGroup(of: ([MetadataCandidate], Bool).self) { group in
             for provider in providers {
-                group.addTask { await Self.attempt(provider.source, "search") { try await provider.search(title) } ?? [] }
+                group.addTask {
+                    do {
+                        return (try await provider.search(title), true)
+                    } catch {
+                        log.error("\(provider.source.displayName, privacy: .public) search failed: \(error.localizedDescription, privacy: .public)")
+                        return ([], !Self.isOutage(error))
+                    }
+                }
             }
             var all: [MetadataCandidate] = []
-            for await hits in group { all += hits }
-            return all
+            var complete = true
+            for await (hits, answered) in group {
+                all += hits
+                complete = complete && answered
+            }
+            return (all, complete)
         }
-        return TitleMatch.rank(found, for: title)
+        return (TitleMatch.rank(found, for: title), complete)
     }
 
     /// Fetches full metadata for the confirmed match, stores it on the game, and fills empty artwork slots.
@@ -121,10 +136,14 @@ public final class MetadataService {
     /// Finds a match by title and applies it, for games that have no metadata yet.
     /// Only a confident match is applied. Anything less waits for the user to pick.
     public func autoMatch(_ id: GameID, in library: LibraryStore) async {
+        await HTTP.$background.withValue(true) { await matchUnattended(id, in: library) }
+    }
+
+    private func matchUnattended(_ id: GameID, in library: LibraryStore) async {
         guard let game = library.game(id), game.metadata == nil, unmatched[id] != game.title else { return }
-        let found = await search(game.title)
+        let (found, complete) = await searchAll(game.title)
         guard let match = TitleMatch.confidentMatch(in: found, for: game.title) else {
-            if !found.isEmpty { unmatched[id] = game.title }
+            if !found.isEmpty, complete { unmatched[id] = game.title }
             return
         }
         do {
@@ -136,6 +155,10 @@ public final class MetadataService {
 
     /// Brings the About section of a game matched before it took Steam's text and screenshots first up to date.
     public func fillAbout(_ id: GameID, in library: LibraryStore) async {
+        await HTTP.$background.withValue(true) { await refreshAbout(id, in: library) }
+    }
+
+    private func refreshAbout(_ id: GameID, in library: LibraryStore) async {
         guard let metadata = library.game(id)?.metadata else { return }
         guard metadata.screenshots == nil else { return await fillVideos(id, metadata: metadata, in: library) }
         let refs = aboutRefs(metadata.refs)
@@ -165,7 +188,7 @@ public final class MetadataService {
         guard let game = library.game(id), game.artwork[.logo] == nil, let refs = game.metadata?.refs, logoLookups[id] != refs,
               refs.contains(where: { Self.artworkPriority[.logo]?.contains($0.source) == true }) else { return }
         logoLookups[id] = refs
-        await fill(.logo, id, refs: refs, in: library)
+        await HTTP.$background.withValue(true) { await fill(.logo, id, refs: refs, in: library) }
         if Task.isCancelled, logoLookups[id] == refs { logoLookups[id] = nil }
     }
 
@@ -348,6 +371,13 @@ public final class MetadataService {
         // The user may have picked art for this slot while the download ran.
         guard !onlyIfEmpty || library.game(id)?.artwork[candidate.slot] == nil else { return }
         try library.setArtwork(image.data, fileExtension: image.fileExtension, slot: candidate.slot, for: id)
+    }
+
+    nonisolated private static func isOutage(_ error: any Error) -> Bool {
+        if let error = error as? URLError { return error.code != .cancelled }
+        guard let error = error as? MetadataError else { return false }
+        if case let .http(status) = error { return status >= 500 }
+        return error == .unreachable
     }
 
     /// Runs one source request. A failing source is logged and skipped so the others still answer.

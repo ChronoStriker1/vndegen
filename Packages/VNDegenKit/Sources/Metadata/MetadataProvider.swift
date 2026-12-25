@@ -24,6 +24,7 @@ enum MetadataError: LocalizedError, Equatable {
     case unexpectedResponse
     case notFound
     case sourceUnavailable(MetadataSource)
+    case unreachable
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +34,7 @@ enum MetadataError: LocalizedError, Equatable {
         case .unexpectedResponse: "The service sent a response VNDegen does not understand."
         case .notFound: "The service has no entry for this game."
         case let .sourceUnavailable(source): "\(source.displayName) is not set up."
+        case .unreachable: "The service is not answering."
         }
     }
 }

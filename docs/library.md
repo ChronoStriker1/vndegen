@@ -12,7 +12,7 @@ Put each game in its own folder, named as you want it to appear. The folder name
 - **Archive copied into VNDegen's folder.** Copy a zip, RAR, or 7z into On My iPhone (or iPad), VNDegen, or its Games folder. On a Mac, copy it into `~/Games/VNDegen`. The library lists it under Ready to import, and its Import button opens the import with the archive chosen. "Delete archive after import" starts on for these archives. Use this when choosing an archive, dropping it, or opening it in VNDegen does nothing, which happens on some sideloaded installs.
 - **From an installer, a disc image, or a packed .exe.** See [Installers and disc images](#installers-and-disc-images).
 
-VNDegen rescans every library folder on launch, on pull to refresh, with Rescan in Settings, and when you return to the app from the background. Switching back to it otherwise, as after a Face ID prompt, Control Center, or another app on a Mac, rescans only when something was added to or removed from its own games folder meanwhile. A game with no confident metadata match is searched again only when its title changes or VNDegen restarts.
+VNDegen rescans every library folder on launch, on pull to refresh, with Rescan in Settings, and when you return to the app from the background. Switching back to it otherwise, as after a Face ID prompt, Control Center, or another app on a Mac, rescans only when something was added to or removed from its own games folder meanwhile. A game with no confident metadata match is searched again only when its title changes or VNDegen restarts, or at the next rescan when a source didn't answer its search.
 
 ## Installers and disc images
 
@@ -136,6 +136,8 @@ Steam and VNDB work without setup. SteamGridDB and IGDB need keys, entered in Se
 - **IGDB.** The client ID and secret of a Twitch developer application.
 
 A game page's About section takes its description, genres, and screenshots from Steam, or from IGDB when Steam has none, and its trailers from Steam. The match you confirm in Find metadata supplies the other details, and the remaining sources fill any gaps. A game matched before trailers existed gets them the next time its page opens, and keeps the rest of its details.
+
+When a source stops answering, as when its server hangs, the lookups VNDegen makes on its own, matching new games and filling a page's About section and logo, wait for it instead of each paying a 20 second timeout. They try it again after 10 seconds, then less and less often up to once a minute, and go on as soon as it answers. After 5 minutes without an answer they go on without it, and the next answer from it ends that. A search, a match, or an artwork pick you start yourself always asks every source.
 
 The trailers and screenshots fill a grid whose column count follows the window: two on an iPhone held upright, and more on an iPad or a wide Mac window, where tiles drawn wider than Steam's thumbnails load the full-size image. Trailers come first, each a card with a play button and the trailer's name. A long list shows two rows and a Show all button. A tap, a click, or A on a screenshot opens it full screen. Swipes, the arrow buttons and keys, and a controller's left and right move between screenshots, and B, Escape, or the close button go back to the page.
 
