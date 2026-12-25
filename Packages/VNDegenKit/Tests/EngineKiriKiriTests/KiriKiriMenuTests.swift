@@ -63,12 +63,12 @@ private let tawawaMenu = """
     defer { try? FileManager.default.removeItem(at: data) }
     let plugin = KiriKiriPlugin()
     let game = Game(id: GameID("t"))
-    #expect(plugin.variants(for: game, dataDirectory: data)?.selected == nil)
-    #expect(plugin.variants(for: game, dataDirectory: data)?.options.map(\.id) == ["hidden", "shown"])
+    #expect(plugin.variants(for: game, folder: data, dataDirectory: data)?.selected == nil)
+    #expect(plugin.variants(for: game, folder: data, dataDirectory: data)?.options.map(\.id) == ["hidden", "shown"])
 
     try plugin.selectVariant("shown", for: game, dataDirectory: data)
     #expect(KiriKiriMenuBarSettings.load(data).choice == .shown)
-    #expect(plugin.variants(for: game, dataDirectory: data)?.selected == "shown")
+    #expect(plugin.variants(for: game, folder: data, dataDirectory: data)?.selected == "shown")
     #expect(KiriKiriMenuBar.engineMode(KiriKiriMenuBarSettings.load(data).choice) == 2)
 
     // What automatic picked stays when the player goes back to automatic.
@@ -77,6 +77,6 @@ private let tawawaMenu = """
     try settings.save(data)
     try plugin.selectVariant(nil, for: game, dataDirectory: data)
     #expect(KiriKiriMenuBarSettings.load(data) == KiriKiriMenuBarSettings(choice: nil, automatic: .hidden))
-    #expect(plugin.variants(for: game, dataDirectory: data)?.automatic == "commands on screen, as the game's scripts expect")
+    #expect(plugin.variants(for: game, folder: data, dataDirectory: data)?.automatic == "commands on screen, as the game's scripts expect")
     #expect(KiriKiriMenuBar.engineMode(nil) == 0)
 }
