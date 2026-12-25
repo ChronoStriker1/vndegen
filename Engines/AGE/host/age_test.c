@@ -451,6 +451,49 @@ static void test_entry6(void) {
     rm_rf(dir);
 }
 
+static void test_entry12_16(void) {
+    char dir[128];
+    make_temp_dir(dir, sizeof dir);
+    u32 code[] = {
+        0x1f9, 0, 1, 0, 0, 0, (u32)-1,
+        0x25, 0, 0, 0, 0, 0, 50,
+        0x2,
+    };
+    size_t sn = 0, bn = 0;
+    u8 *sc = make_script(code, sizeof code / sizeof code[0], &sn);
+    u8 *bmp = make_bmp_2x2(0xff0000, &bn);
+    ResItem items[] = {{"SYSTEM4.BIN", sc, sn}, {"PIC.AGF", bmp, bn}};
+    write_game(dir, "Test AGE", items, 2, NULL, 0);
+    free(sc);
+    free(bmp);
+
+    VNAgeConfig cfg = {.gameDir = dir, .audioRate = 44100};
+    char err[256] = "";
+    VNAge *n = vnage_open(&cfg, err, sizeof err);
+    check(n != NULL, "entry12_16 open");
+    if (n) {
+        AG *g = (AG *)n;
+        g->pint = ag_alloc(sizeof(ProfInt));
+        g->npint = g->cpint = 1;
+        g->pint[0] = (ProfInt){1, 7};
+        g->pstr = ag_alloc(sizeof(ProfStr));
+        g->npstr = g->cpstr = 1;
+        g->pstr[0] = (ProfStr){2, ag_strdup("val")};
+        g->sw.keys = ag_alloc(sizeof(char *));
+        g->sw.pcs = ag_alloc(sizeof(u32));
+        g->sw.keys[0] = ag_strdup("k");
+        g->sw.count = 1;
+        g->q[0].v = ag_alloc(sizeof(i32) * 4);
+        g->q[0].cap = 4;
+        g->stk[0].v = ag_alloc(sizeof(i32) * 4);
+        g->stk[0].cap = 4;
+        vnage_frame(n, 16);
+        check(g->gfx.trA != NULL && g->gfx.trB != NULL, "entry12_16 mid-transition");
+        vnage_close(n);
+    }
+    rm_rf(dir);
+}
+
 int main(void) {
     const char *dirs[] = {AG_FONTS_DIR};
     vnfont_init(AG_FONTS_DIR "/fonts.tsv", dirs, 1);
@@ -459,6 +502,7 @@ int main(void) {
     test_entry4();
     test_entry5();
     test_entry6();
+    test_entry12_16();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

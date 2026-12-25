@@ -91,6 +91,8 @@ void gfx_close(AG *g) {
     objs_clear(x);
     free(x->obj);
     for (int i = 0; i < AG_SURFACES; i++) image_free(x->surf[i].im);
+    image_free(x->trA);
+    image_free(x->trB);
 }
 
 void gfx_reset(AG *g) {

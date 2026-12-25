@@ -739,6 +739,9 @@ void save_close(AG *g) {
     for (int i = 0; i < g->nrt; i++) free(g->rt[i].flags);
     free(g->rt);
     free(g->restore);
+    free(g->pint);
+    for (int i = 0; i < g->npstr; i++) free(g->pstr[i].v);
+    free(g->pstr);
 }
 
 static void write_sth(AG *g, int slot, Image *im) {
