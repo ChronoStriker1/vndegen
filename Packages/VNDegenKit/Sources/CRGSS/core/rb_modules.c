@@ -149,17 +149,6 @@ char *rgss_run_ruby(const char *code, bool *failed) {
 }
 
 static void update_frame(void) {
-    char *code = host_take_eval();
-    if (code) {
-        int state = 0;
-        rb_eval_string_protect(code, &state);
-        if (state) {
-            VALUE message = rb_funcall(rb_errinfo(), rb_intern("full_message"), 0);
-            rgss_log("eval failed: %s", StringValueCStr(message));
-            rb_set_errinfo(Qnil);
-        }
-        free(code);
-    }
     ensure_screen();
     // Faster than its frame rate, the game composites only the frames that are shown.
     if (host_frame_hidden()) {

@@ -33,7 +33,6 @@ static struct {
     bool mouseLatched[3];
     char problem[2048];
     bool hasProblem;
-    char *pendingEval; // Ruby the Linux test host asks the game thread to run
     int speed;         // frames the game draws for each one its frame rate gives
     char *message;     // the message box the game waits on
 } S = {.frameRate = 60, .speed = 1};
@@ -492,30 +491,6 @@ void vnrgss_dismiss_message(void) {
 }
 
 // MARK: Test host
-
-void host_test_eval(const char *code) {
-    pthread_mutex_lock(&lock);
-    if (!S.pendingEval) {
-        S.pendingEval = strdup(code);
-    } else {
-        size_t a = strlen(S.pendingEval), b = strlen(code);
-        char *joined = realloc(S.pendingEval, a + 1 + b + 1);
-        if (joined) {
-            joined[a] = '\n';
-            memcpy(joined + a + 1, code, b + 1);
-            S.pendingEval = joined;
-        }
-    }
-    pthread_mutex_unlock(&lock);
-}
-
-char *host_take_eval(void) {
-    pthread_mutex_lock(&lock);
-    char *code = S.pendingEval;
-    S.pendingEval = NULL;
-    pthread_mutex_unlock(&lock);
-    return code;
-}
 
 bool host_test_step(int timeoutMs) {
     pthread_mutex_lock(&lock);

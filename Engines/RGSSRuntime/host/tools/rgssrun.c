@@ -112,10 +112,10 @@ static void print_pixel(long frame, int x, int y) {
 static int run(int argc, char **argv);
 
 // Ruby queued through vnrgss_run_ruby, as the app's cheats queue it, and printed once the game has run it.
-static struct { long frame, request; } pendingRuby[64];
+static struct { long frame, request; bool quiet; } pendingRuby[64];
 static int pendingRubyCount;
 
-static void queue_ruby(long frame, const char *code, bool fromFile) {
+static void queue_ruby(long frame, const char *code, bool fromFile, bool quiet) {
     char *source = NULL;
     if (fromFile) {
         FILE *file = fopen(code, "rb");
@@ -132,8 +132,11 @@ static void queue_ruby(long frame, const char *code, bool fromFile) {
     }
     long request = vnrgss_run_ruby(source ? source : code);
     free(source);
-    if (!request) printf("ruby %ld: no game\n", frame);
-    else if (pendingRubyCount < 64) pendingRuby[pendingRubyCount++] = (typeof(pendingRuby[0])){frame, request};
+    if (!request) {
+        if (!quiet) printf("ruby %ld: no game\n", frame);
+    } else if (pendingRubyCount < 64) {
+        pendingRuby[pendingRubyCount++] = (typeof(pendingRuby[0])){frame, request, quiet};
+    }
 }
 
 // Prints the queued Ruby that has run since the last call.
@@ -145,7 +148,8 @@ static void print_ruby_results(void) {
             i++;
             continue;
         }
-        printf("ruby %ld%s: %s\n", pendingRuby[i].frame, failed ? " failed" : "", result);
+        if (!pendingRuby[i].quiet || failed)
+            printf("ruby %ld%s: %s\n", pendingRuby[i].frame, failed ? " failed" : "", result);
         free(result);
         pendingRuby[i] = pendingRuby[--pendingRubyCount];
     }
@@ -209,8 +213,8 @@ static int run(int argc, char **argv) {
         for (int i = 0; i < commandCount; i++) {
             if (commands[i].frame != frame) continue;
             if (commands[i].kind == 2) save_frame(commands[i].file);
-            else if (commands[i].kind == 3) host_test_eval(commands[i].file);
-            else if (commands[i].kind == 4 || commands[i].kind == 5) queue_ruby(frame, commands[i].file, commands[i].kind == 5);
+            else if (commands[i].kind == 3) queue_ruby(frame, commands[i].file, false, true);
+            else if (commands[i].kind == 4 || commands[i].kind == 5) queue_ruby(frame, commands[i].file, commands[i].kind == 5, false);
             else if (commands[i].kind == 6) vnrgss_mouse_move(commands[i].x, commands[i].y);
             else if (commands[i].kind == 7 || commands[i].kind == 8) vnrgss_mouse_button((int)commands[i].key, commands[i].kind == 7);
             else vnrgss_key(commands[i].key, commands[i].kind == 0);
