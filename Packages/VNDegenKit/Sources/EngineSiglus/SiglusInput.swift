@@ -11,59 +11,6 @@ nonisolated enum SiglusInput: Equatable, Sendable {
     case wheel(Int32)
 }
 
-nonisolated enum VirtualKey {
-    static let backspace: Int32 = 8
-    static let tab: Int32 = 9
-    static let `return`: Int32 = 13
-    static let shift: Int32 = 16
-    static let control: Int32 = 17
-    static let alt: Int32 = 18
-    static let escape: Int32 = 27
-    static let space: Int32 = 32
-    static let pageUp: Int32 = 33
-    static let pageDown: Int32 = 34
-    static let end: Int32 = 35
-    static let home: Int32 = 36
-    static let left: Int32 = 37
-    static let up: Int32 = 38
-    static let right: Int32 = 39
-    static let down: Int32 = 40
-    static let delete: Int32 = 46
-
-    /// The virtual-key code for a USB HID usage, the key code UIKit reports and VNDegen's macOS key table gives. Nil
-    /// for a key the engines don't read.
-    static func forUsage(_ usage: Int) -> Int32? {
-        switch usage {
-        case 4...29: Int32(65 + usage - 4) // A to Z
-        case 30...38: Int32(49 + usage - 30) // 1 to 9
-        case 39: 48 // 0
-        case 40, 88: `return` // Return, keypad Enter
-        case 41: escape
-        case 42: backspace
-        case 43: tab
-        case 44: space
-        case 58...69: Int32(112 + usage - 58) // F1 to F12
-        case 74: home
-        case 75: pageUp
-        case 76: delete
-        case 77: end
-        case 78: pageDown
-        case 79: right
-        case 80: left
-        case 81: down
-        case 82: up
-        case 224, 228: control
-        case 225, 229: shift
-        case 226, 230: alt
-        default: nil
-        }
-    }
-}
-
-nonisolated extension KeyboardKey {
-    var virtualKey: Int32? { (1...255).contains(keyCode) ? Int32(keyCode) : nil }
-}
-
 /// What each of VNDegen's buttons does in these games, as their PC versions bind the keyboard and mouse: Return reads on
 /// and presses the focused choice, the arrows move between choices, Escape and the right click open the game's menu or
 /// back out of one, Control held skips, and the wheel turned away opens the message history and turned toward the
