@@ -17,21 +17,13 @@
 #undef C
 #undef R
 
-typedef struct Voice {
-    u8 *data;
-    stb_vorbis *ogg;
-    int rate;
-    double step, pos;
-    float cur[2], next[2];
-    bool primed, loop, done, paused;
-    float gain, target, delta;
-    bool stopAtZero;
-    int ch;
+#define VNVOICE_HAS_OGG
+#define VNVOICE_HAS_LOOP_POINTS
+#define VNVOICE_EXTRA_FIELDS \
+    bool paused;             \
+    int ch;                  \
     Guid id;
-    short buf[4096];
-    int bufLen, bufPos;
-    u32 played, loopStart, loopEnd;
-} Voice;
+#include "../../../../Engines/Shared/vnvoice.h"
 
 static const float kPlayerLevel = 0.5f;
 
@@ -52,13 +44,6 @@ typedef struct Drop {
     int n;
 } Drop;
 
-static void voice_free(Voice *v) {
-    if (!v) return;
-    if (v->ogg) stb_vorbis_close(v->ogg);
-    free(v->data);
-    free(v);
-}
-
 static void drop(Drop *d, Voice *v) {
     if (v) d->v[d->n++] = v;
 }
@@ -67,7 +52,7 @@ static void unlock_free(Mixer *m, Drop *d) {
     for (int i = 0; i < m->retiredCount; i++) d->v[d->n++] = m->retired[i];
     m->retiredCount = 0;
     pthread_mutex_unlock(&m->lock);
-    for (int i = 0; i < d->n; i++) voice_free(d->v[i]);
+    for (int i = 0; i < d->n; i++) vnvoice_free_one(d->v[i]);
     d->n = 0;
 }
 
@@ -86,73 +71,12 @@ void sg_e_close(SG *g) {
     SgE *e = &g->e;
     Mixer *m = e->mix;
     if (!m) return;
-    for (int i = 0; i < V_COUNT; i++) voice_free(m->v[i]);
-    for (int i = 0; i < m->retiredCount; i++) voice_free(m->retired[i]);
+    for (int i = 0; i < V_COUNT; i++) vnvoice_free_one(m->v[i]);
+    for (int i = 0; i < m->retiredCount; i++) vnvoice_free_one(m->retired[i]);
     pthread_mutex_destroy(&m->lock);
     free(m);
     save_free(&e->save);
     memset(e, 0, sizeof *e);
-}
-
-static bool refill(Voice *v) {
-    v->bufPos = 0;
-    v->bufLen = 0;
-    for (int attempt = 0; attempt < 2; attempt++) {
-        v->bufLen = stb_vorbis_get_samples_short_interleaved(v->ogg, 2, v->buf, 4096);
-        if (v->bufLen > 0) return true;
-        if (!v->loop) return false;
-        stb_vorbis_seek(v->ogg, v->loopStart);
-        v->played = v->loopStart;
-    }
-    return false;
-}
-
-static bool read_frame(Voice *v, float out[2]) {
-    if (v->loop && v->loopEnd && v->played >= v->loopEnd) {
-        stb_vorbis_seek(v->ogg, v->loopStart);
-        v->bufLen = v->bufPos = 0;
-        v->played = v->loopStart;
-    }
-    if (v->bufPos >= v->bufLen && !refill(v)) return false;
-    v->played++;
-    out[0] = v->buf[v->bufPos * 2] / 32768.0f;
-    out[1] = v->buf[v->bufPos * 2 + 1] / 32768.0f;
-    v->bufPos++;
-    return true;
-}
-
-static void mix_voice(Mixer *m, Voice *v, float *out, int frames) {
-    if (!v->primed) {
-        if (!read_frame(v, v->cur) || !read_frame(v, v->next)) {
-            v->done = true;
-            return;
-        }
-        v->primed = true;
-    }
-    float master = (v->ch == SND_SE ? m->seMaster : m->bgmMaster) * kPlayerLevel;
-    for (int i = 0; i < frames; i++) {
-        if (v->gain != v->target) {
-            v->gain += v->delta;
-            if ((v->delta > 0 && v->gain >= v->target) || (v->delta < 0 && v->gain <= v->target) || v->delta == 0) v->gain = v->target;
-            if (v->gain <= 0 && v->stopAtZero) {
-                v->done = true;
-                return;
-            }
-        }
-        float f = (float)v->pos, k = v->gain * master;
-        out[i * 2] += (v->cur[0] + (v->next[0] - v->cur[0]) * f) * k;
-        out[i * 2 + 1] += (v->cur[1] + (v->next[1] - v->cur[1]) * f) * k;
-        v->pos += v->step;
-        while (v->pos >= 1.0) {
-            v->pos -= 1.0;
-            v->cur[0] = v->next[0];
-            v->cur[1] = v->next[1];
-            if (!read_frame(v, v->next)) {
-                v->done = true;
-                return;
-            }
-        }
-    }
 }
 
 void snd_mix(SG *g, float *out, int frames) {
@@ -166,7 +90,8 @@ void snd_mix(SG *g, float *out, int frames) {
         Voice *v = m->v[s];
         if (!v || v->done || s == V_BGM_HELD) continue;
         if (me && (s == V_BGM || s == V_BGM_OLD)) continue;
-        mix_voice(m, v, out, frames);
+        float master = (v->ch == SND_SE ? m->seMaster : m->bgmMaster) * kPlayerLevel;
+        vnvoice_mix(v, master, out, frames);
     }
     for (int s = 0; s < V_COUNT; s++)
         if (m->v[s] && m->v[s]->done && s != V_BGM && s != V_BGS && m->retiredCount < V_COUNT) {
@@ -174,7 +99,7 @@ void snd_mix(SG *g, float *out, int frames) {
             m->v[s] = NULL;
         }
     pthread_mutex_unlock(&m->lock);
-    for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
+    vnvoice_clamp(out, frames);
 }
 
 static u32 comment_value(stb_vorbis *ogg, const char *key) {
@@ -220,7 +145,7 @@ static Voice *open_path(SG *g, Mixer *m, const char *path, Guid id, int ch, int 
     }
     if (!v->ogg) {
         sg_log(g, "can't decode sound %s", path);
-        voice_free(v);
+        vnvoice_free_one(v);
         return NULL;
     }
     v->loop = loop;
@@ -233,16 +158,7 @@ static Voice *open_path(SG *g, Mixer *m, const char *path, Guid id, int ch, int 
     return v;
 }
 
-static void fade_out(Mixer *m, Voice *v, int ms) {
-    if (!v) return;
-    if (ms <= 0) {
-        v->done = true;
-        return;
-    }
-    v->target = 0;
-    v->stopAtZero = true;
-    v->delta = -v->gain / ((float)ms * (float)m->rate / 1000.0f);
-}
+static void fade_out(Mixer *m, Voice *v, int ms) { vnvoice_fade_out(v, ms, m->rate); }
 
 static void replace(Mixer *m, Drop *d, int slot, int oldSlot, Voice *nv, int fadeMs) {
     Voice *cur = m->v[slot];
