@@ -20,14 +20,11 @@ nonisolated public struct RenPyBootRecord: Codable, Equatable, Sendable {
     }
 
     public var result: Result
-    /// Such as "8.5.3".
-    public var runtime: String
     /// The first line of Ren'Py's traceback that names the error.
     public var error: String?
 
-    public init(result: Result, runtime: String, error: String? = nil) {
+    public init(result: Result, error: String? = nil) {
         self.result = result
-        self.runtime = runtime
         self.error = error
     }
 
@@ -49,20 +46,20 @@ nonisolated public struct RenPyBootRecord: Codable, Equatable, Sendable {
     }
 
     /// Clears what the last run left in `logs/` and records that a run started.
-    static func started(dataDirectory: URL, runtime: RenPyRuntime) {
+    static func started(dataDirectory: URL) {
         try? FileManager.default.removeItem(at: mainMenuMarker(dataDirectory))
         try? FileManager.default.removeItem(at: traceback(dataDirectory))
-        RenPyBootRecord(result: .started, runtime: runtime.version).write(dataDirectory)
+        RenPyBootRecord(result: .started).write(dataDirectory)
     }
 
     /// Records how the run that just ended went. A game that reached its main menu counts as working, even if it
     /// stopped with an error later. On iOS Ren'Py writes its traceback into its log, `logs/renpy.txt`, and leaves
     /// `traceback.txt` empty.
-    static func finished(dataDirectory: URL, runtime: RenPyRuntime) {
+    static func finished(dataDirectory: URL) {
         let error = firstError([traceback(dataDirectory), dataDirectory.appendingPathComponent("logs/renpy.txt")])
         let result: Result = FileManager.default.fileExists(atPath: mainMenuMarker(dataDirectory).path) ? .reachedMainMenu
             : error == nil ? .stopped : .failed
-        RenPyBootRecord(result: result, runtime: runtime.version, error: error).write(dataDirectory)
+        RenPyBootRecord(result: result, error: error).write(dataDirectory)
     }
 
     /// The first line that names a Python exception in the first of `files` that has one.

@@ -334,9 +334,7 @@ struct SettingsView: View {
     static func displayPath(_ url: URL) -> String {
         let path = url.path
         #if os(macOS)
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path == home { return "~" }
-        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        return (path as NSString).abbreviatingWithTildeInPath
         #else
         // The app's own Documents folder is On My iPhone or iPad, VNDegen, and the Files app's local storage is On My
         // iPhone or iPad. A drive or a server connected in Files lives under LiveFiles, in a folder named for its

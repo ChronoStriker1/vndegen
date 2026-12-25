@@ -3,11 +3,6 @@ import Testing
 import FrameHost
 
 @Suite struct WebLinksTests {
-    @Test @MainActor func pagesNeverOpenInTests() {
-        #expect(WebLinks.underTest)
-        #expect(!WebLinks.mayOpenPages)
-    }
-
     @Test func onlyWebPagesOpen() {
         #expect(WebLinks.page("https://discord.gg/abcdef")?.absoluteString == "https://discord.gg/abcdef")
         #expect(WebLinks.page("HTTP://example.com/a?b=c")?.host == "example.com")

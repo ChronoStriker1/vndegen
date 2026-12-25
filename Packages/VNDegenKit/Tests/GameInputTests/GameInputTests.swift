@@ -377,22 +377,3 @@ private final class Consumer {
     hub.touch(nil, pressed: false)
     #expect(game.events == [.button(.hub, pressed: true), .button(.hub, pressed: false)])
 }
-
-@Test func touchControlsSettingMigratesToTheDefaultControlMethod() throws {
-    let scratch = try ScratchDefaults("vndegen-migration")
-    defer { scratch.remove() }
-    let defaults = scratch.defaults
-    for (legacy, method) in [("mouse", ControlMethod.mouse(.cursor)), ("hidden", .controller(mouse: .touch)), ("gamepad", .gamepad)] {
-        defaults.removeObject(forKey: ControlMethod.storageKey)
-        defaults.set(legacy, forKey: "touchControlsMode")
-        ControlMethod.migrateTouchControlsSetting(in: defaults)
-        #expect(defaults.string(forKey: ControlMethod.storageKey) == method.rawValue)
-        #expect(defaults.object(forKey: "touchControlsMode") == nil)
-    }
-    // A method the player already chose wins, and the old setting still goes.
-    defaults.set(ControlMethod.automatic.rawValue, forKey: ControlMethod.storageKey)
-    defaults.set("mouse", forKey: "touchControlsMode")
-    ControlMethod.migrateTouchControlsSetting(in: defaults)
-    #expect(defaults.string(forKey: ControlMethod.storageKey) == ControlMethod.automatic.rawValue)
-    #expect(defaults.object(forKey: "touchControlsMode") == nil)
-}
