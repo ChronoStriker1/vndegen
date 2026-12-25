@@ -279,10 +279,10 @@ static void add_enemy(Battle *b, Vfs *vfs, int r, int row, int col) {
     f->sprite = enemy_sprite(vfs, sa_table_int(&b->party->units, r, 11), &f->sheet);
 }
 
-static void pick_from_list(Battle *b, const char *list, char *out, size_t size) {
+void sa_pick_from_list(const char *list, u32 roll, char *out, size_t size) {
     int n = 1;
     for (const char *p = list; *p; p++) n += *p == '|';
-    int k = (int)(sa_rng_next(&b->rng) % (u32)n);
+    int k = (int)(roll % (u32)n);
     const char *p = list;
     while (k-- > 0) p = strchr(p, '|') + 1;
     const char *e = strchr(p, '|');
@@ -320,7 +320,7 @@ static void roll_cells(Battle *b, int g, int *cells) {
             int c = avail[sa_rng_next(&b->rng) % (u32)count];
             used[c] = true;
             char key[64];
-            pick_from_list(b, list, key, sizeof key);
+            sa_pick_from_list(list, sa_rng_next(&b->rng), key, sizeof key);
             int r = sa_row_by_text(&b->party->units, 1, key);
             if (r >= 0) cells[i * GRID_COLS + c] = sa_table_int(&b->party->units, r, 0);
         }

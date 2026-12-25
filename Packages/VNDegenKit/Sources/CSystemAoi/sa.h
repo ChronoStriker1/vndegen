@@ -754,6 +754,7 @@ void sa_battle_shade(u32 *px, int n);
 bool sa_battle_tick(Battle *b, u32 ms);
 int sa_battle_click(Battle *b, int x, int y);
 bool sa_battle_hover(Battle *b, int x, int y);
+void sa_pick_from_list(const char *list, u32 roll, char *out, size_t size);
 void sa_battle_cancel(Battle *b);
 void sa_battle_draw(Battle *b, u32 *fb);
 void sa_debug_battle(VNSystemAoi *sa, const char *group, const char *backdrop);
