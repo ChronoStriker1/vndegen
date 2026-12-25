@@ -288,8 +288,78 @@ static void test_save_groups_all_versions(void) {
     test_save_group_version(481);
 }
 
+static void write_wav(const char *path, int rate, int frames) {
+    u32 dataBytes = (u32)(frames * 4);
+    u32 riffSize = dataBytes + 36;
+    u32 byteRate = (u32)(rate * 4);
+    u8 hdr[44] = {
+        'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+        16, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 16, 0,
+        'd', 'a', 't', 'a', 0, 0, 0, 0,
+    };
+    memcpy(hdr + 4, &riffSize, 4);
+    memcpy(hdr + 24, &rate, 4);
+    memcpy(hdr + 28, &byteRate, 4);
+    memcpy(hdr + 40, &dataBytes, 4);
+    u8 *buf = yr_alloc(44 + dataBytes);
+    memcpy(buf, hdr, 44);
+    for (int i = 0; i < frames * 2; i++) {
+        int16_t s = 16384;
+        memcpy(buf + 44 + (size_t)i * 2, &s, 2);
+    }
+    assert(yr_write_file(path, buf, 44 + dataBytes));
+    free(buf);
+}
+
+static void test_sound_fadeout_silent_stops(void) {
+    char dir[] = "/tmp/yuris-snd-XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    char *wavPath = yr_path(dir, "bgm.wav");
+    write_wav(wavPath, 44100, 44100);
+
+    YR *y = make_save_yr(480, dir);
+    assert(yr_fs_open(y));
+    yr_snd_open(y);
+
+    ArgSpec startSilent[] = {
+        arg_str("ID", "bgm"), arg_str("FILE", "bgm.wav"), arg_int("VOLUME", 0), arg_int("LOOP", 0), arg_int("PLAY", 1),
+    };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, startSilent, 5);
+    ArgSpec info[] = { arg_str("ID", "bgm"), arg_int("PLAY", 1), arg_var("LET", 1000) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUNDINFO, info, 3);
+    assert(y->vars[1000].ints[0] == 1);
+
+    ArgSpec fadeOut[] = { arg_str("ID", "bgm"), arg_int("PLAY", 0), arg_int("FADE", 1000) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, fadeOut, 3);
+    float abuf[1024];
+    for (int i = 0; i < 120; i++) yr_snd_mix(y, abuf, 512);
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUNDINFO, info, 3);
+    assert(y->vars[1000].ints[0] == 0);
+
+    ArgSpec startLoud[] = {
+        arg_str("ID", "bgm"), arg_int("VOLUME", 256), arg_int("LOOP", 0), arg_int("PLAY", 1),
+    };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, startLoud, 4);
+    ArgSpec fadeLoud[] = { arg_str("ID", "bgm"), arg_int("PLAY", 0), arg_int("FADE", 100) };
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUND, fadeLoud, 3);
+    for (int i = 0; i < 4; i++) yr_snd_mix(y, abuf, 512);
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUNDINFO, info, 3);
+    assert(y->vars[1000].ints[0] == 1);
+    for (int i = 0; i < 10; i++) yr_snd_mix(y, abuf, 512);
+    run_cmd(y, NULL, yr_cmd_sound, C_SOUNDINFO, info, 3);
+    assert(y->vars[1000].ints[0] == 0);
+
+    yr_snd_close(y);
+    yr_fs_close(y);
+    free_save_yr(y);
+    unlink(wavPath);
+    free(wavPath);
+    rmdir(dir);
+}
+
 int main(void) {
     test_save_groups_all_versions();
+    test_sound_fadeout_silent_stops();
     puts("yuris_test: ok");
     return 0;
 }

@@ -226,6 +226,9 @@ static void mix(YSnd *s, float *out, int frames, int rate) {
                     v->volStep = 0;
                     if (v->stopAfterFade) { v->playing = false; v->stopAfterFade = false; }
                 }
+            } else if (v->stopAfterFade) {
+                v->playing = false;
+                v->stopAfterFade = false;
             }
             float g = v->enabled ? (float)(v->vol * v->vol) : 0;
             out[f * 2] += l * g * (float)pl;
@@ -311,8 +314,9 @@ static int sound(YCall *c) {
         } else if (v->playing) {
             if (fade > 0) {
                 fade_to(y, v, 0, fade);
-                v->stopAfterFade = true;
-            } else v->playing = false;
+                if (v->volStep == 0) { v->playing = false; v->stopAfterFade = false; }
+                else v->stopAfterFade = true;
+            } else { v->playing = false; v->stopAfterFade = false; }
         }
     } else if (hasVol) fade_to(y, v, gain(v->volume), fade);
     pthread_mutex_unlock(&s->lock);
