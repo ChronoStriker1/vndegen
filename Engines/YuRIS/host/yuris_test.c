@@ -1,0 +1,295 @@
+#include "yr.h"
+#include "vm.h"
+#include "text.h"
+#include "vnfont.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+typedef struct ArgSpec {
+    const char *key;
+    u8 data[128];
+    u32 size;
+} ArgSpec;
+
+static ArgSpec arg_int(const char *key, int32_t v) {
+    ArgSpec a = { 0 };
+    a.key = key;
+    a.data[0] = 'I';
+    a.data[1] = 4;
+    a.data[2] = 0;
+    memcpy(a.data + 3, &v, 4);
+    a.size = 7;
+    return a;
+}
+
+static ArgSpec arg_str(const char *key, const char *s) {
+    ArgSpec a = { 0 };
+    a.key = key;
+    size_t n = strlen(s);
+    u16 len = (u16)(n + 2);
+    a.data[0] = 'M';
+    a.data[1] = (u8)len;
+    a.data[2] = (u8)(len >> 8);
+    a.data[3] = '"';
+    memcpy(a.data + 4, s, n);
+    a.data[4 + n] = '"';
+    a.size = 3 + len;
+    return a;
+}
+
+static ArgSpec arg_var(const char *key, u16 vid) {
+    ArgSpec a = { 0 };
+    a.key = key;
+    a.data[0] = 'H';
+    a.data[1] = 3;
+    a.data[2] = 0;
+    a.data[3] = '@';
+    a.data[4] = (u8)vid;
+    a.data[5] = (u8)(vid >> 8);
+    a.size = 6;
+    return a;
+}
+
+static ArgSpec arg_whole(const char *key, u16 vid) {
+    ArgSpec a = { 0 };
+    a.key = key;
+    a.data[0] = 'v';
+    a.data[1] = 3;
+    a.data[2] = 0;
+    a.data[3] = '@';
+    a.data[4] = (u8)vid;
+    a.data[5] = (u8)(vid >> 8);
+    a.size = 6;
+    return a;
+}
+
+static ArgSpec arg_elem(const char *key, u16 vid, int32_t idx) {
+    ArgSpec a = { 0 };
+    a.key = key;
+    a.data[0] = 'V';
+    a.data[1] = 3;
+    a.data[2] = 0;
+    a.data[3] = '@';
+    a.data[4] = (u8)vid;
+    a.data[5] = (u8)(vid >> 8);
+    a.data[6] = 'I';
+    a.data[7] = 4;
+    a.data[8] = 0;
+    memcpy(a.data + 9, &idx, 4);
+    a.data[13] = ')';
+    a.data[14] = 1;
+    a.data[15] = 0;
+    a.data[16] = 0;
+    a.size = 17;
+    return a;
+}
+
+static int run_cmd(YR *y, YTask *t, int (*fn)(YCall *, int), int cmdId, const ArgSpec *specs, int nspecs) {
+    char *keys[16];
+    YArg args[16];
+    memset(keys, 0, sizeof keys);
+    memset(args, 0, sizeof args);
+    for (int i = 0; i < nspecs; i++) {
+        keys[i] = (char *)specs[i].key;
+        args[i].key = (u16)i;
+        args[i].data = specs[i].data;
+        args[i].size = specs[i].size;
+    }
+    YCmdInfo cmd = { .name = "CMD", .id = cmdId, .keyCount = nspecs, .keys = keys };
+    YCmdInfo *oldCmds = y->cmds;
+    u32 oldCmdCount = y->cmdCount;
+    y->cmds = &cmd;
+    y->cmdCount = 1;
+    YIns ins = { .cmd = 0, .argc = (u8)nspecs, .arg = 0 };
+    YScript sc = { .args = args, .argCount = (u32)nspecs };
+    YCall c = { .y = y, .t = t, .s = &sc, .in = &ins };
+    int rc = fn(&c, cmdId);
+    y->cmds = oldCmds;
+    y->cmdCount = oldCmdCount;
+    return rc;
+}
+
+static YR *make_save_yr(u32 version, const char *saveDir) {
+    YR *y = yr_alloc(sizeof(YR));
+    y->scriptVersion = version;
+    y->saveDir = yr_strdup(saveDir);
+    y->gameDir = yr_strdup(saveDir);
+    y->audioRate = 44100;
+    y->varCount = 1006;
+    y->vars = yr_alloc(sizeof(YVar) * y->varCount);
+    yr_sysvars_init(y, version);
+    yr_var_declare(y, &y->vars[0], YT_INT, 0, NULL, NULL);
+    YVal sentinel = yv_int(999999);
+    yr_var_set(&y->vars[0], 0, &sentinel);
+
+    y->vars[1000].scope = 1;
+    y->vars[1000].cls = 1;
+    y->vars[1000].init.t = YT_INT;
+    yr_var_declare(y, &y->vars[1000], YT_INT, 0, NULL, NULL);
+
+    u32 dims2[1] = { 3 };
+    y->vars[1001].scope = 1;
+    y->vars[1001].cls = 1;
+    y->vars[1001].init.t = YT_INT;
+    yr_var_declare(y, &y->vars[1001], YT_INT, 1, dims2, NULL);
+
+    y->vars[1002].scope = 1;
+    y->vars[1002].cls = 2;
+    y->vars[1002].init.t = YT_INT;
+    yr_var_declare(y, &y->vars[1002], YT_INT, 0, NULL, NULL);
+
+    y->vars[1003].scope = 1;
+    y->vars[1003].cls = 1;
+    y->vars[1003].init.t = YT_STR;
+    yr_var_declare(y, &y->vars[1003], YT_STR, 0, NULL, NULL);
+
+    u32 dimsStr[1] = { 2 };
+    y->vars[1004].scope = 1;
+    y->vars[1004].cls = 1;
+    y->vars[1004].init.t = YT_STR;
+    yr_var_declare(y, &y->vars[1004], YT_STR, 1, dimsStr, NULL);
+
+    y->vars[1005].scope = 0;
+    y->vars[1005].cls = 1;
+    y->vars[1005].init.t = YT_INT;
+    yr_var_declare(y, &y->vars[1005], YT_INT, 0, NULL, NULL);
+    return y;
+}
+
+static void free_save_yr(YR *y) {
+    yr_save_close(y);
+    for (u32 i = 0; i < y->varCount; i++) {
+        if (y->vars[i].strs) {
+            for (u32 k = 0; k < y->vars[i].count; k++) free(y->vars[i].strs[k]);
+        }
+        free(y->vars[i].ints);
+        free(y->vars[i].flts);
+        free(y->vars[i].strs);
+    }
+    free(y->vars);
+    free(y->saveDir);
+    free(y->gameDir);
+    free(y);
+}
+
+static void set_i(YR *y, u32 id, long idx, i64 val) {
+    YVal v = yv_int(val);
+    yr_var_set(&y->vars[id], idx, &v);
+}
+
+static void set_s(YR *y, u32 id, long idx, const char *val) {
+    YVal v = yv_str(val);
+    yr_var_set(&y->vars[id], idx, &v);
+    yv_free(&v);
+}
+
+static void test_save_group_version(u32 version) {
+    char dir[] = "/tmp/yuris-save-XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    YR *y = make_save_yr(version, dir);
+
+    set_i(y, 1000, 0, 123);
+    set_i(y, 1001, 0, 11);
+    set_i(y, 1001, 1, 22);
+    set_i(y, 1001, 2, 33);
+    set_i(y, 1002, 0, 777);
+    set_s(y, 1003, 0, "alpha");
+    set_s(y, 1004, 0, "beta");
+    set_s(y, 1004, 1, "gamma");
+    set_i(y, 1005, 0, 555);
+
+    ArgSpec s1[] = { arg_int("DNO", 1), arg_int("G_INT", 1) };
+    ArgSpec s2[] = { arg_int("DNO", 2), arg_int("G_STR", 1), arg_str("FILE", "grp1") };
+    run_cmd(y, NULL, yr_cmd_save, C_SAVE, s1, 2);
+    run_cmd(y, NULL, yr_cmd_save, C_SAVE, s2, 3);
+
+    set_i(y, 1000, 0, -1);
+    set_i(y, 1001, 0, -2);
+    set_i(y, 1001, 1, -3);
+    set_i(y, 1001, 2, -4);
+    set_i(y, 1002, 0, 888);
+    set_s(y, 1003, 0, "mut1");
+    set_s(y, 1004, 0, "mut2");
+    set_s(y, 1004, 1, "mut3");
+
+    ArgSpec lOne[] = { arg_int("DNO", 1), arg_whole("LET", 1001), arg_str("FILE", "grp1") };
+    run_cmd(y, NULL, yr_cmd_save, C_LOAD, lOne, 3);
+    assert(y->vars[0].ints[0] == 999999);
+    assert(y->vars[1000].ints[0] == -1);
+    assert(y->vars[1001].ints[0] == 11);
+    assert(y->vars[1001].ints[1] == 22);
+    assert(y->vars[1001].ints[2] == 33);
+
+    ArgSpec lInt[] = { arg_int("DNO", 1), arg_int("G_INT", 1), arg_str("FILE", "grp1") };
+    ArgSpec lStr[] = { arg_int("DNO", 2), arg_int("G_STR", 1), arg_str("FILE", "grp1") };
+    run_cmd(y, NULL, yr_cmd_save, C_LOAD, lInt, 3);
+    run_cmd(y, NULL, yr_cmd_save, C_LOAD, lStr, 3);
+
+    assert(y->vars[0].ints[0] == 999999);
+    assert(y->vars[1000].ints[0] == 123);
+    assert(y->vars[1001].ints[0] == 11);
+    assert(y->vars[1001].ints[1] == 22);
+    assert(y->vars[1001].ints[2] == 33);
+    assert(y->vars[1002].ints[0] == 888);
+    assert(strcmp(y->vars[1003].strs[0], "alpha") == 0);
+    assert(strcmp(y->vars[1004].strs[0], "beta") == 0);
+    assert(strcmp(y->vars[1004].strs[1], "gamma") == 0);
+    assert(y->vars[1005].ints[0] == 555);
+
+    ArgSpec rt1[] = { arg_int("DNO", 1), arg_int("G_INT", 1) };
+    ArgSpec rt2[] = { arg_int("DNO", 2), arg_int("G_STR", 1), arg_str("FILE", "grp2") };
+    run_cmd(y, NULL, yr_cmd_save, C_SAVE, rt1, 2);
+    run_cmd(y, NULL, yr_cmd_save, C_SAVE, rt2, 3);
+
+    size_t sz1 = 0, sz2 = 0;
+    char *p1 = yr_save_path(y, "grp1.sd"), *p2 = yr_save_path(y, "grp2.sd");
+    u8 *b1 = yr_read_file(p1, &sz1), *b2 = yr_read_file(p2, &sz2);
+    assert(b1 && b2 && sz1 == sz2 && memcmp(b1, b2, sz1) == 0);
+    free(b1);
+    free(b2);
+
+    set_i(y, 1000, 0, 0);
+    set_i(y, 1001, 0, 0);
+    set_i(y, 1001, 1, 0);
+    set_i(y, 1001, 2, 0);
+    set_s(y, 1003, 0, "");
+    set_s(y, 1004, 0, "");
+    set_s(y, 1004, 1, "");
+
+    ArgSpec lInt2[] = { arg_int("DNO", 1), arg_int("G_INT", 1), arg_str("FILE", "grp2") };
+    ArgSpec lStr2[] = { arg_int("DNO", 2), arg_int("G_STR", 1), arg_str("FILE", "grp2") };
+    run_cmd(y, NULL, yr_cmd_save, C_LOAD, lInt2, 3);
+    run_cmd(y, NULL, yr_cmd_save, C_LOAD, lStr2, 3);
+    assert(y->vars[0].ints[0] == 999999);
+    assert(y->vars[1000].ints[0] == 123);
+    assert(y->vars[1001].ints[0] == 11);
+    assert(y->vars[1001].ints[1] == 22);
+    assert(y->vars[1001].ints[2] == 33);
+    assert(strcmp(y->vars[1003].strs[0], "alpha") == 0);
+    assert(strcmp(y->vars[1004].strs[0], "beta") == 0);
+    assert(strcmp(y->vars[1004].strs[1], "gamma") == 0);
+
+    unlink(p1);
+    unlink(p2);
+    free(p1);
+    free(p2);
+    free_save_yr(y);
+    rmdir(dir);
+}
+
+static void test_save_groups_all_versions(void) {
+    test_save_group_version(466);
+    test_save_group_version(479);
+    test_save_group_version(480);
+    test_save_group_version(481);
+}
+
+int main(void) {
+    test_save_groups_all_versions();
+    puts("yuris_test: ok");
+    return 0;
+}
