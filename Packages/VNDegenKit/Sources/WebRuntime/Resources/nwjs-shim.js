@@ -127,6 +127,7 @@
         },
     };
     path.posix = path;
+    path.win32 = path;
 
     const absolute = (p) => path.resolve(p instanceof URL ? p.pathname : String(p));
 
@@ -524,8 +525,8 @@
     };
 
     const modules = {
-        fs: fs, path: path, os: os, process: process, util: util, buffer: { Buffer: Buffer }, 'fs-extra': fsExtra, 'adm-zip': AdmZip,
-        child_process: child_process,
+        fs: fs, path: path, 'path/posix': path, 'path/win32': path, os: os, process: process, util: util,
+        buffer: { Buffer: Buffer }, 'fs-extra': fsExtra, 'adm-zip': AdmZip, child_process: child_process,
     };
     if (config.runtime === 'electron') {
         modules.electron = electron;
@@ -559,7 +560,6 @@
     }
     require.resolve = (name) => String(name);
     require.cache = {};
-    require.main = process.mainModule;
     nw.require = require;
 
     if (config.runtime !== 'browser') {

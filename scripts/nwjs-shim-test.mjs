@@ -196,6 +196,10 @@ try {
     assert.deepEqual(nodeFs.readFileSync(shimBin), beforeFail);
 
     const shimPathMod = win.require('path');
+    assert.equal(win.require('path/posix'), shimPathMod);
+    assert.equal(win.require('path/win32'), shimPathMod);
+    assert.equal(win.require('node:path/posix'), shimPathMod);
+    assert.equal(win.require.main, undefined);
     for (const sample of ['save.rpgsave', 'a/b.txt', '/save.rpgsave', '/', '']) {
         assert.deepEqual({ ...shimPathMod.parse(sample) }, nodePath.posix.parse(sample), sample);
     }
