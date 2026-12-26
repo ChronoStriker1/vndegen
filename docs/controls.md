@@ -96,6 +96,14 @@ AliceSoft System 3 games have Skip until choice there, which the PC keeps in the
 
 On iPhone and iPad, VNDegen's Ren'Py menu offers Quick save and Quick load when the game's quick menu for this device has no QuickSave action. They use the game's own quick save slot. If VNDegen cannot inspect the quick menu, it offers both commands when the game supports quick saves.
 
+## Playing on a TV
+
+VNDegen can play a running game on an AirPlay device, such as an Apple TV, a TV with AirPlay, or a Mac with AirPlay Receiver on, with the iPhone or iPad as the controller. Only the game goes to the TV. It doesn't use Screen Mirroring. Open the VNDegen menu in the game, choose AirPlay, and pick a device. The first time, some devices show a code to type in, and VNDegen remembers the device afterwards. Stop AirPlay, in the same menu, or quitting the game brings it back. For now this works in RPG Maker MV and MZ games.
+
+The iPhone or iPad shows the controls the game's control method asks for: the touch gamepad, a trackpad with its pointer on the TV for Mouse, or a note with the menu button for Controller. The VNDegen menu stays on the device, and the TV keeps the last picture while it is open. A Mac sends the game the same way and keeps showing it.
+
+The page compresses each picture with the device's H.264 encoder as soon as the game has drawn it, and a sender inside the app ([doubletake](https://github.com/omarroth/doubletake), a free AirPlay sender) passes it on. AirPlay shows every picture a set time after it was drawn so that sound and picture stay together. VNDegen asks for 50 milliseconds, or 120 with Steadier picture and sound on, which helps when the TV or the Wi-Fi stutters. The device adds its own decoding time and the TV its own processing, so a TV's game mode helps. Movies a game plays in a video element show on the TV, but their sound doesn't reach it yet.
+
 ## Cheats
 
 RPG Maker MV, MZ, XP, VX, and VX Ace games, Wolf RPG Editor games, AliceSoft System 3 and 4 games, Godot games, and Flash games have a Cheats page in the VNDegen menu. In Wolf RPG Editor and AliceSoft games it offers what the game has, as [cheats.md](cheats.md) explains, and in Godot and Flash games game speed only. In RPG Maker games it can add gold, items, weapons, and armor by name from the game's own database, restore the party's HP and MP, keep them full, turn random encounters off, walk through walls, multiply experience, and run the game at 2x or 4x speed. A Variables and a Switches tab list the game's numbered variables and switches with the names its database gives them, and edit them in place. Every change goes through the game's own objects, so a save made afterwards is an ordinary save that loads on the PC. Cheats are off until you turn one on. The settings that stay on, such as game speed, are kept per game and shown on its game page.

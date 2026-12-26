@@ -34,15 +34,17 @@ public struct TouchControlsOverlay: View {
     /// Whether the controls keep below `gameFrame`, so none of them covers the game, as on a phone held upright.
     let controlsBelowGame: Bool
     let keepClear: [CGRect]
+    let drawsPointer: Bool
 
     public init(mode: TouchControlsMode, mapping: ButtonMapping, input: InputHub, gameFrame: CGRect? = nil,
-                controlsBelowGame: Bool = false, keepClear: [CGRect] = []) {
+                controlsBelowGame: Bool = false, keepClear: [CGRect] = [], drawsPointer: Bool = true) {
         self.mode = mode
         self.mapping = mapping
         self.input = input
         self.gameFrame = gameFrame
         self.controlsBelowGame = controlsBelowGame
         self.keepClear = keepClear
+        self.drawsPointer = drawsPointer
     }
 
     /// The height `mode`'s controls take below the game in a portrait screen `width` wide, above the safe area's bottom
@@ -69,7 +71,7 @@ public struct TouchControlsOverlay: View {
                                 mapping: mapping, press: press)
             case .cursor:
                 ZStack(alignment: .topTrailing) {
-                    MouseControls(mouse: input.mouse, gameFrame: gameFrame, send: sendPointer)
+                    MouseControls(mouse: input.mouse, gameFrame: gameFrame, drawsPointer: drawsPointer, send: sendPointer)
                     // Below the game the screen is all trackpad, which nothing else would show. Home sits in its corner.
                     if controlsBelowGame {
                         TrackpadHint()
@@ -530,6 +532,7 @@ private struct MouseControls: View {
     let mouse: VirtualMouse
     /// The game's view in the global space, when it doesn't fill the screen as this surface does.
     let gameFrame: CGRect?
+    let drawsPointer: Bool
     let send: (ControllerEvent) -> Void
 
     private var cursor: CGPoint { mouse.location }
@@ -542,8 +545,10 @@ private struct MouseControls: View {
                 #if canImport(UIKit)
                 TrackpadSurface(gameSize: game.size, handle: handle)
                 #endif
-                PointerArrow(location: cursor, size: game.size)
-                    .offset(x: game.minX - surface.minX, y: game.minY - surface.minY)
+                if drawsPointer {
+                    PointerArrow(location: cursor, size: game.size)
+                        .offset(x: game.minX - surface.minX, y: game.minY - surface.minY)
+                }
             }
         }
         .ignoresSafeArea()

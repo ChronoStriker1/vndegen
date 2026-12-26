@@ -238,6 +238,19 @@ public protocol EngineSession: AnyObject {
     /// false.
     var failedToStart: Bool { get }
     var startFailureReason: String? { get }
+    var tv: (any TVPlayable)? { get }
+}
+
+public enum TVState: Equatable, Sendable {
+    case off, connecting, playing
+}
+
+@MainActor
+public protocol TVPlayable: AnyObject {
+    var onTVState: ((TVState) -> Void)? { get set }
+    var tvShowsPointer: Bool { get set }
+    func playOnTV(_ receiver: URL)
+    func stopPlayingOnTV()
 }
 
 extension EngineSession {
@@ -248,6 +261,7 @@ extension EngineSession {
     public var cheats: (any CheatSession)? { nil }
     public var failedToStart: Bool { false }
     public var startFailureReason: String? { nil }
+    public var tv: (any TVPlayable)? { nil }
 
     public func type(_ typed: TypedText) {
         for key in KeyboardKey.keys(typing: typed) {

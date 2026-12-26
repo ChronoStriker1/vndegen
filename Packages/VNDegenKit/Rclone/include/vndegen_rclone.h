@@ -19,4 +19,11 @@ void VNDRcloneCancel(long long call);
 
 void VNDRcloneFree(char *string);
 
+/// One step of the AirPlay session named `session`, as JSON in and out. The caller frees the reply with VNDRcloneFree.
+/// Blocks until the step ends. See airplay.go.
+char *VNDAirPlay(long long session, const char *input);
+
+/// Ends the session, and with it a step that is still running.
+void VNDAirPlayStop(long long session);
+
 #endif

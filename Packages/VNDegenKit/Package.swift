@@ -207,12 +207,11 @@ let package = Package(
         .executableTarget(name: "RenPyCompat", dependencies: ["EngineRenPy", "VNCore"]),
         .target(name: "Metadata", dependencies: ["VNCore", "ControllerUI"]),
         .target(name: "Lock", dependencies: ["VNCore", "ControllerUI"], swiftSettings: mainActorByDefault),
-        .target(name: "HubUI", dependencies: ["VNCore", "ControllerUI", "GameInput", "Metadata", "Lock", "SaveSync", "ArchiveImport", "RuntimePackages", "FontPack", "WebRuntime"], resources: [.process("Resources")], swiftSettings: mainActorByDefault),
+        .target(name: "HubUI", dependencies: ["VNCore", "ControllerUI", "GameInput", "Metadata", "Lock", "SaveSync", "ArchiveImport", "RuntimePackages", "FontPack", "WebRuntime", "Rclone"], resources: [.process("Resources")], swiftSettings: mainActorByDefault),
         .target(name: "SaveSync", dependencies: ["VNCore", "ControllerUI", "Rclone", "RegistryFile"]),
         // rclone's library, built by scripts/rclone-runtime.sh from Rclone/rclone.go. Not in git: scripts/build.sh makes it.
-        .binaryTarget(name: "CRclone", path: "build/CRclone.xcframework"),
-        .target(name: "Rclone", dependencies: ["CRclone"],
-                linkerSettings: [.linkedFramework("CoreFoundation"), .linkedFramework("Security"), .linkedLibrary("resolv")]),
+        .binaryTarget(name: "VNGo", path: "build/VNGo.xcframework"),
+        .target(name: "Rclone", dependencies: ["VNGo"]),
         // The system libarchive plus zlib's infback9 for Deflate64. Lives inside ArchiveImport's folder.
         .target(
             name: "CArchive", path: "Sources/ArchiveImport/CArchive", exclude: ["LICENSE-zlib.txt"],
@@ -240,7 +239,7 @@ let package = Package(
         .testTarget(name: "LockTests", dependencies: ["Lock", "VNCore", "TestSupport"]),
         .testTarget(name: "HubUITests", dependencies: ["HubUI", "VNCore", "GameInput", "Metadata", "Lock", "SaveSync", "EngineRenPy", "EngineNScripter", "EngineRPGMaker", "TestSupport"]),
         .testTarget(name: "SaveSyncTests", dependencies: ["SaveSync", "Rclone", "RegistryFile", "EngineRPGMaker", "EngineRenPy", "TestSupport"], exclude: ["Fixtures"]),
-        .testTarget(name: "RcloneTests", dependencies: ["Rclone", "CRclone", "TestSupport"]),
+        .testTarget(name: "RcloneTests", dependencies: ["Rclone", "VNGo", "TestSupport"]),
         .testTarget(name: "ArchiveImportTests", dependencies: ["ArchiveImport", "RuntimePackages", "TestSupport"], exclude: ["Fixtures"]),
         .testTarget(name: "RuntimePackagesTests", dependencies: ["RuntimePackages", "EngineRGSS", "TestSupport"]),
         .testTarget(name: "EngineRGSSTests", dependencies: ["EngineRGSS", "TestSupport"]),

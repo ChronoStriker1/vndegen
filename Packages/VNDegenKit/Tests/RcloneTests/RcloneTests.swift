@@ -1,4 +1,4 @@
-import CRclone
+import VNGo
 import Foundation
 import TestSupport
 import Rclone

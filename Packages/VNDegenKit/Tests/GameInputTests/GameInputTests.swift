@@ -181,6 +181,19 @@ import VNCore
     #expect(ControlMethod.controller(mouse: .cursor).touchControls(lastInput: .gamepad, controllerConnected: true) == .cursor)
 }
 
+@Test func controlMethodPicksTheDeviceControlsForAnExternalScreen() {
+    #expect(ControlMethod.automatic.tvControls(lastInput: .touch, controllerConnected: false) == .gamepad)
+    #expect(ControlMethod.automatic.tvControls(lastInput: .touch, controllerConnected: true) == .off)
+    #expect(ControlMethod.automatic.tvControls(lastInput: .gamepad, controllerConnected: true) == .off)
+    #expect(ControlMethod.automatic.tvControls(lastInput: .keyboardMouse, controllerConnected: false) == .cursor)
+    #expect(ControlMethod.gamepad.tvControls(lastInput: .gamepad, controllerConnected: true) == .gamepad)
+    #expect(ControlMethod.mouse(.touch).tvControls(lastInput: .touch, controllerConnected: false) == .cursor)
+    #expect(ControlMethod.mouse(.cursor).tvControls(lastInput: .touch, controllerConnected: true) == .cursor)
+    #expect(ControlMethod.controller(mouse: nil).tvControls(lastInput: .touch, controllerConnected: false) == .off)
+    #expect(ControlMethod.controller(mouse: .touch).tvControls(lastInput: .gamepad, controllerConnected: true) == .cursor)
+    #expect(ControlMethod.controller(mouse: .cursor).tvControls(lastInput: .gamepad, controllerConnected: true) == .cursor)
+}
+
 @Test func keyboardMappingCoversNavigationKeys() {
     let expected: [(GCKeyCode, VirtualButton)] = [
         (.upArrow, .up), (.keyW, .up), (.downArrow, .down), (.keyS, .down),

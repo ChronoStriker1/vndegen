@@ -1,11 +1,11 @@
 # Relinking VNDegen's LGPL libraries
 
-VNDegen contains a few libraries under the GNU LGPL version 2.1 or later. The LGPL lets an app include them as long as
-whoever receives the app can change such a library and use the changed version with it. VNDegen keeps each one in a
-library or file of its own that the app loads when it runs, so a changed copy can take its place. This page says what
-those libraries are, where to get their exact source, and how to swap in a changed copy on each platform.
-`scripts/licenses/How VNDegen meets the LGPL.txt`, which the app's Licenses page shows, is the short version for
-users, with the written offer for the source.
+VNDegen contains a few libraries under the GNU LGPL version 2.1 or later, and one, doubletake, under version 3. The
+LGPL lets an app include them as long as whoever receives the app can change such a library and use the changed
+version with it. VNDegen keeps each one in a library or file of its own that the app loads when it runs, so a changed
+copy can take its place. This page says what those libraries are, where to get their exact source, and how to swap in
+a changed copy on each platform. `scripts/licenses/How VNDegen meets the LGPL.txt`, which the app's Licenses page
+shows, is the short version for users, with the written offer for the source.
 
 The maintainers read the license this way; this is not legal advice. Questions it leaves open are at the end.
 
@@ -17,6 +17,7 @@ The maintainers read the license this way; this is not legal advice. Questions i
 | FFmpeg 4.3.1 | Ren'Py: all sound and movies | `Frameworks/RenPyRuntime.framework` | `librenpython.dylib` of each Ren'Py runtime |
 | GNU FriBidi 1.0.7 | Ren'Py: right-to-left text | same | same |
 | pygame's `alphablit.c` and `surface.h` (the rest of pygame_sdl2 is zlib) | Ren'Py: drawing images with transparency | same | same |
+| doubletake, commit `3c768321` (LGPL version 3) | AirPlay | `Frameworks/VNGo.framework` | `Contents/Frameworks/VNGo.framework` |
 | chardet 5.2.0 (Ren'Py 8), 3.0.4 (Ren'Py 7) | Ren'Py's `requests` | `RenPy/8/lib/python3.12/chardet` | `Contents/Resources/RenPy/8/lib/python3.12/chardet`, `RenPy/7/lib/python2.7/chardet` |
 
 The Mac's Ren'Py libraries are `Contents/Resources/RenPy/8/lib/py3-mac-universal/librenpython.dylib` and
@@ -45,6 +46,8 @@ Each GitHub release has `VNDegen-<version>-LGPL-sources.tar`, which `scripts/lgp
 - `ffmpeg-n8.1.2.tar.gz`, FFmpeg's tag `n8.1.2` as vcpkg fetches it (its SHA-512 is pinned in
   `Engines/KiriKiri/ports/ffmpeg/portfile.cmake`), and `vndegen-ffmpeg-port.tar.gz`, that vcpkg port with its patches
   and configure options (`Engines/KiriKiri/UPSTREAM.md` lists VNDegen's changes to it).
+- `doubletake-3c768321.tar.gz`, doubletake at commit `3c768321b21e56b6a2581a498f1be56a98670e4d`, and
+  `vndegen-go.tar.gz`, the Go code and scripts that build it into VNGo.framework, VNDegen's changes to it included.
 - `README.txt`, with each file's source address and SHA-256, and the address and SHA-256 of Ren'Py's renios package,
   `https://www.renpy.org/dl/8.5.3/renpy-8.5.3-renios.zip`, SHA-256
   `c4fae153e8276ed0faed5e84ea3e0b7c4bf337f0e3208e9130c6a41748a83b2b`. Its `renios/prototype/prebuilt` folder holds the
@@ -79,6 +82,15 @@ on a Mac. The finished frameworks are in `build/kirikiri/ios/FFmpeg.xcframework`
 A framework of your own works too, if it is FFmpeg 8.1 with the same major library versions, built with at least the
 components in `UPSTREAM.md`, as a framework named `FFmpeg` with the install name `@rpath/FFmpeg.framework/FFmpeg` on
 iOS or `@rpath/FFmpeg.framework/Versions/A/FFmpeg` on the Mac.
+
+### doubletake (AirPlay)
+
+VNGo.framework holds doubletake with rclone and VNDegen's own Go code, all of it open source. `scripts/doubletake-source.sh`
+downloads doubletake at a pinned commit and adds the files in `Packages/VNDegenKit/Rclone/doubletake`, and
+`scripts/rclone-runtime.sh` builds the framework. To change doubletake, put your commit in `doubletake-source.sh`, or
+add or change files in that folder, then run `scripts/build.sh ipa` or `scripts/build.sh mac` on a Mac with Go. The
+finished frameworks are in `Packages/VNDegenKit/build/VNGo.xcframework`. A framework of your own works too, if it
+exports the functions in `Packages/VNDegenKit/Rclone/include/vndegen_rclone.h`.
 
 ### Ren'Py on iPhone and iPad
 

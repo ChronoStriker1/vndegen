@@ -784,9 +784,44 @@
                 audioContexts.push(this);
                 this.addEventListener('statechange', () => resumeAudio(this));
                 resumeAudio(this);
+                if (audioTap) tapAudio(this);
             }
         }
         window.AudioContext = window.webkitAudioContext = AudioContext;
+        const audioOutputs = new WeakMap();
+        let audioTap = null;
+        const { connect, disconnect } = AudioNode.prototype;
+        const audioOutput = (context) => {
+            if (!audioOutputs.has(context)) {
+                const gain = context.createGain();
+                connect.call(gain, context.destination);
+                audioOutputs.set(context, gain);
+            }
+            return audioOutputs.get(context);
+        };
+        const throughOutput = (target) => target instanceof AudioDestinationNode && target.context instanceof NativeAudioContext;
+        AudioNode.prototype.connect = function (target, ...rest) {
+            if (!throughOutput(target)) return connect.call(this, target, ...rest);
+            connect.call(this, audioOutput(target.context), ...rest);
+            return target;
+        };
+        AudioNode.prototype.disconnect = function (...args) {
+            if (throughOutput(args[0])) args[0] = audioOutput(args[0].context);
+            return disconnect.apply(this, args);
+        };
+        const tapAudio = (context) => {
+            const output = audioOutput(context);
+            audioTap(context, output, {
+                connect: (node) => connect.call(node, context.destination),
+                disconnect: (node) => disconnect.call(node, context.destination),
+            });
+        };
+        window.__vndegenAudio = {
+            tap(callback) {
+                audioTap = callback;
+                if (callback) audioContexts.filter((context) => context.state !== 'closed').forEach(tapAudio);
+            },
+        };
         document.addEventListener('visibilitychange', () => audioContexts.forEach(resumeAudio));
     }
 
