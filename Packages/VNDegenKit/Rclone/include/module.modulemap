@@ -1,4 +1,4 @@
-module CRclone {
+framework module VNGo {
     header "vndegen_rclone.h"
     export *
 }

@@ -37,6 +37,7 @@ public struct WebGameConfiguration {
     /// Decodes Ogg Vorbis in the page, for engines that have no Ogg decoder of their own.
     public var decodesOgg: Bool
     public var convertsAlphaVideo = false
+    public var playsOnTV = false
     public var pictureSize: CGSize?
     /// Windows font names, as `FontPack.referencedNames` finds them in the game's files, whose substitutes load before
     /// the page draws. Every other substitute loads when the page first uses it.
@@ -150,7 +151,7 @@ nonisolated public struct WebMenuCommand: Sendable, Equatable {
 
 /// Runs an HTML5 game in a WKWebView that looks enough like NW.js that the game reads and writes its own folder through
 /// Node's `fs`, the way its desktop build does.
-final class WebGameSession: NSObject, EngineSession {
+final class WebGameSession: NSObject, EngineSession, TVPlayable {
     private(set) var failedToStart = false
     private(set) var startFailureReason: String?
     static let bridgePrefix = "\u{1}vndegen:"
@@ -181,6 +182,11 @@ final class WebGameSession: NSObject, EngineSession {
     private var closeDialog: (() -> Void)?
     var askToOpen: (URL, @escaping () -> Void) -> Void = { _, done in done() }
     private var askingLink = false
+    private let playsOnTV: Bool
+    var tv: (any TVPlayable)? { playsOnTV ? self : nil }
+    var onTVState: ((TVState) -> Void)?
+    var tvShowsPointer = false { didSet { if tvReceiver != nil { run("window.__vndegenTV.pointer = \(tvShowsPointer)") } } }
+    private var tvReceiver: URL?
     /// Ends once the page has had its last word after `terminate()` and the view is torn down.
     private var stopping: Task<Void, Never>?
     #if DEBUG
@@ -189,6 +195,7 @@ final class WebGameSession: NSObject, EngineSession {
 
     init(launch: GameLaunch, configuration game: WebGameConfiguration) throws {
         folder = game.folder
+        playsOnTV = game.playsOnTV
         bridge = NodeBridge(folder: folder)
         schemeHandler = GameSchemeHandler(folder: game.folder, log: game.log, alpha: game.convertsAlphaVideo)
         storage = game.storage
@@ -522,6 +529,44 @@ final class WebGameSession: NSObject, EngineSession {
         webView.removeFromSuperview()
     }
 
+    // MARK: TV
+
+    func playOnTV(_ receiver: URL) {
+        guard !ended else { return }
+        tvReceiver = receiver
+        onTVState?(.connecting)
+        startTV()
+    }
+
+    func stopPlayingOnTV() {
+        guard tvReceiver != nil else { return }
+        run("window.__vndegenTV.stop()")
+        endTV()
+    }
+
+    private func endTV() {
+        tvReceiver = nil
+        onTVState?(.off)
+    }
+
+    private func startTV() {
+        guard let tvReceiver, let file = Bundle.module.url(forResource: "tv-stream", withExtension: "js"),
+              let script = try? String(contentsOf: file, encoding: .utf8) else { return }
+        run("window.__vndegenTV || (() => {\n\(script)\n})(); window.__vndegenTV.start({ url: '\(tvReceiver.absoluteString)', pointer: \(tvShowsPointer) }); 0")
+    }
+
+    private func tvReported(_ message: [String: Any]) {
+        guard tvReceiver != nil else { return }
+        if message["connected"] != nil { onTVState?(.playing) }
+        if let latency = message["latency"] as? [String: Double] {
+            log.notice("tv latency ms median=\(latency["median"] ?? 0, privacy: .public) p95=\(latency["p95"] ?? 0, privacy: .public) max=\(latency["max"] ?? 0, privacy: .public) \(message["size"] as? String ?? "", privacy: .public)")
+        }
+        if let failure = message["failed"] as? String {
+            log.error("tv: \(failure, privacy: .public)")
+            endTV()
+        }
+    }
+
     // MARK: Helpers
 
     private func run(_ javaScript: String) {
@@ -699,6 +744,7 @@ extension WebGameSession: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        startTV()
         guard paused else { return }
         run("__vndegen.setPaused(true)")
         webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
@@ -725,6 +771,10 @@ extension WebGameSession: WKScriptMessageHandler {
             webView.pictureSize = CGSize(width: picture[0], height: picture[1])
             log.notice("picture \(picture[0], privacy: .public)x\(picture[1], privacy: .public)")
             NotificationCenter.default.post(name: .gamePictureSizeChanged, object: webView)
+            return
+        }
+        if let body = message.body as? [String: Any], let report = body["tv"] as? [String: Any] {
+            tvReported(report)
             return
         }
         guard let body = message.body as? [String: Any], let text = body["message"] as? String else { return }

@@ -64,6 +64,7 @@ nonisolated public struct RPGMakerPlugin: EnginePlugin {
         )
         configuration.preloadFonts = folder.fontNames
         configuration.convertsAlphaVideo = true
+        configuration.playsOnTV = true
         configuration.menuCommands = Self.menuCommands(plugins: folder.enabledPlugins)
         configuration.cheats = { RPGMakerCheats(page: $0, template: cheatTemplate, script: cheatScript) }
         if flavor == .mv && folder.shipsOnlyOggAudio {

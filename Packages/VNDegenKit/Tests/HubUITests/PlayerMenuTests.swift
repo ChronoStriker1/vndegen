@@ -1,3 +1,4 @@
+import Network
 import Testing
 import VNCore
 @testable import HubUI
@@ -37,4 +38,20 @@ private let speeds = GameMenuItem(id: "1", title: "Text speed", kind: .submenu([
     #expect(menu.page == .game && menu.gamePath == [] && menu.gameFocus == "1")
     menu.gameBack()
     #expect(menu.page == .main && menu.focus == .gameMenu)
+}
+
+@MainActor @Test func theMenuOffersAirPlayWhenTheEngineCan() {
+    let menu = PlayerMenu()
+    #expect(!menu.items(for: ControlMethod.automatic).contains(.airPlay))
+    menu.offersAirPlay = true
+    #expect(Array(menu.items(for: ControlMethod.automatic).prefix(3)) == [.resume, .airPlay, .quit])
+}
+
+@Test func onlyAirPlayDevicesWithAScreenAreListed() {
+    let endpoint = NWEndpoint.service(name: "Den", type: "_airplay._tcp", domain: "local.", interface: nil)
+    let appleTV = AirPlayDevice(name: "Den", endpoint: endpoint, txt: ["deviceid": "AA:BB:CC:DD:EE:FF", "features": "0x4A7FCFD5,0x38174FDE"])
+    #expect(appleTV?.id == "AA:BB:CC:DD:EE:FF")
+    #expect(AirPlayDevice(name: "Den", endpoint: endpoint, txt: ["features": "0x527FFEF7,0x400"])?.id == "Den")
+    #expect(AirPlayDevice(name: "HomePod", endpoint: endpoint, txt: ["features": "0x4A7FCA00,0x3C356BD0"]) == nil)
+    #expect(AirPlayDevice(name: "Den", endpoint: endpoint, txt: [:]) == nil)
 }
