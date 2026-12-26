@@ -225,6 +225,7 @@ private struct FaceButtons: View {
 
 /// One finger drives the whole pad, so a thumb can roll between directions. Diagonals hold two directions.
 private struct DPad: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let size: CGFloat
     let mapping: ButtonMapping
     let press: TouchPress
@@ -267,7 +268,7 @@ private struct DPad: View {
                 }
             }
         }
-        .animation(.easeOut(duration: 0.08), value: held)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: held)
         .frame(width: size, height: size)
         .overlay {
             TouchSurface(circular: true) { location in
@@ -345,6 +346,7 @@ nonisolated private struct DPadCross: Shape {
 /// Presses when a finger lands and releases when it lifts or the system cancels the touch.
 /// Each button tracks its own finger, so several can be held at once.
 private struct TouchButton<Label: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let control: ControlInput?
     let title: String
     let press: TouchPress
@@ -360,8 +362,8 @@ private struct TouchButton<Label: View>: View {
 
     var body: some View {
         label(pressed)
-            .scaleEffect(pressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.08), value: pressed)
+            .scaleEffect(pressed && !reduceMotion ? 0.92 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
             .overlay {
                 TouchSurface { location in
                     let now = location != nil
