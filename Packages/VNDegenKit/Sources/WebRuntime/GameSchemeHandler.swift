@@ -45,8 +45,12 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
             do {
                 let stashed = alpha ? Self.stashKey(path: path) : nil
                 let movie: FileResponse? = if let stashed {
-                    try await AlphaVideoCache.shared.stashedResponse(key: stashed, stash: stash, method: method, range: range,
-                                                                     cancellation: cancellation, log: log) ?? .empty(404)
+                    if original {
+                        try AlphaVideoCache.shared.originalStashedResponse(key: stashed, stash: stash, method: method, range: range) ?? .empty(404)
+                    } else {
+                        try await AlphaVideoCache.shared.stashedResponse(key: stashed, stash: stash, method: method, range: range,
+                                                                         cancellation: cancellation, log: log) ?? .empty(404)
+                    }
                 } else if alpha && !original && path.lowercased().hasSuffix(".webm") {
                     try await AlphaVideoCache.shared.response(folder: folder, path: path,
                         method: method, range: range, cancellation: cancellation, log: log)

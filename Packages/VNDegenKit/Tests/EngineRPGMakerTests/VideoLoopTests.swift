@@ -480,3 +480,196 @@ private let setUp = """
     #expect(values["stuck"] as? Bool == false)
     #expect(values["late"] as? Bool == true)
 }
+
+@Test @MainActor func aDirectSrcAlphaClipLoadsAsQuickTimeAndValidatesBeforePluginListeners() async throws {
+    let values = try await runWithVideo("""
+        const url = 'vndegen://game/movies/direct.webm';
+        window.__vndegen.alphaVideo(url);
+        const direct = document.createElement('video');
+        direct.src = url;
+        direct.load();
+        const source = direct.querySelector('source');
+        const directAttr = direct.hasAttribute('src');
+        const sourceType = source ? source.type : null;
+
+        class Resource {
+            constructor(src) {
+                this.source = src;
+                this.valid = false;
+                this._onCanPlay = this._onCanPlay.bind(this);
+            }
+            load() {
+                this.source.addEventListener('canplay', this._onCanPlay);
+                this.source.addEventListener('canplaythrough', this._onCanPlay);
+            }
+            _onCanPlay() {
+                this.source.removeEventListener('canplay', this._onCanPlay);
+                this.source.removeEventListener('canplaythrough', this._onCanPlay);
+                this.valid = this.source.videoWidth > 0 && this.source.videoHeight > 0;
+            }
+        }
+        window.PIXI = { BaseTexture: PIXI.BaseTexture, resources: { VideoResource: Resource } };
+        const el = document.createElement('video');
+        let w = 0, h = 0;
+        Object.defineProperty(el, 'videoWidth', { get: () => w });
+        Object.defineProperty(el, 'videoHeight', { get: () => h });
+        let validInPlugin = null;
+        const vr = new Resource(el);
+        el.addEventListener('canplaythrough', () => { validInPlugin = vr.valid; });
+        vr.load();
+        el.dispatchEvent(new Event('canplay'));
+        const afterZero = vr.valid;
+        w = 1240; h = 1754;
+        el.dispatchEvent(new Event('canplaythrough'));
+        return { directAttr, sourceType, afterZero, validInPlugin, finalValid: vr.valid };
+        """)
+    #expect(values["directAttr"] as? Bool == false)
+    #expect(values["sourceType"] as? String == "video/quicktime")
+    #expect(values["afterZero"] as? Bool == false)
+    #expect(values["validInPlugin"] as? Bool == true)
+    #expect(values["finalValid"] as? Bool == true)
+}
+
+@Test @MainActor func aPausedAlphaClipIsNotDrawnBeforeItsFirstFrame() async throws {
+    let values = try await runWithVideo("""
+        const url = 'vndegen://game/movies/paused-alpha.webm';
+        window.__vndegen.alphaVideo(url);
+        const first = [];
+        const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+        HTMLVideoElement.prototype.requestVideoFrameCallback = (callback) => first.push(callback);
+        const alpha = document.createElement('video');
+        HTMLVideoElement.prototype.requestVideoFrameCallback = request;
+        for (const [name, value] of Object.entries({ videoWidth: 4, videoHeight: 4, paused: true, currentSrc: url })) {
+            Object.defineProperty(alpha, name, { value });
+        }
+        alpha.requestVideoFrameCallback = () => {};
+        let draws = 0;
+        CanvasRenderingContext2D.prototype.drawImage = (source) => { if (source === alpha) draws++; };
+        const gl = document.createElement('canvas').getContext('webgl');
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        const upload = () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, alpha);
+        upload();
+        const before = draws;
+        first.forEach((callback) => callback());
+        upload();
+        return { before, after: draws };
+        """)
+    #expect(values["before"] as? Int == 0)
+    #expect(values["after"] as? Int == 1)
+}
+
+@Test @MainActor func moviePictureAndNijiLeaveStillsWhileNextClipLoads() async throws {
+    let values = try await runWithVideo("""
+        let drawn = 0, destroyed = 0;
+        const vec = () => ({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; }, copyFrom(other) { this.x = other.x; this.y = other.y; } });
+        PIXI.Texture = function (base) { this.baseTexture = base; };
+        PIXI.Sprite = class {
+            constructor(texture) {
+                Object.assign(this, { texture, position: vec(), scale: vec(), pivot: vec(), anchor: vec(), rotation: 0, alpha: 1, visible: true, renderable: true });
+            }
+            render() { drawn++; }
+            destroy() { destroyed++; this._destroyed = true; }
+        };
+        window.Sprite_Picture = class extends PIXI.Sprite {
+            destroyVideo() { this.bitmap = null; }
+        };
+        window.Spriteset_Base = class {
+            removeVideo(sprite) {
+                const i = this._videosContainer.children.indexOf(sprite);
+                if (i >= 0) this._videosContainer.children.splice(i, 1);
+            }
+        };
+        const script = document.createElement('script');
+        script.src = 'data:text/javascript,0';
+        await new Promise((done) => { script.onload = done; document.head.appendChild(script); });
+
+        const makeParent = (items) => ({
+            children: items,
+            getChildIndex: (child) => items.indexOf(child),
+            addChildAt: (child, at) => items.splice(at, 0, child),
+        });
+        const nextVideo = { networkState: 2, readyState: 0, currentSrc: '' };
+        const pic = new Sprite_Picture();
+        pic.bitmap = { _video: video, isReady: () => true };
+        const nextPic = new Sprite_Picture();
+        nextPic.bitmap = { _video: nextVideo, isReady: () => false };
+        const pics = [pic, nextPic];
+        const picParent = makeParent(pics);
+        pic.parent = picParent;
+
+        const nijiOld = new PIXI.Sprite();
+        nijiOld._source = video;
+        const nijiNext = new PIXI.Sprite();
+        nijiNext._loaded = false;
+        nijiNext._source = nextVideo;
+        const nijiList = [nijiOld];
+        const nijiParent = makeParent(nijiList);
+        nijiOld.parent = nijiParent;
+        const spriteset = new Spriteset_Base();
+        spriteset._pictureContainer = picParent;
+        spriteset._videosContainer = nijiParent;
+        window.SceneManager = { _scene: { _spriteset: spriteset } };
+        window.Niji = { videoMap: { slot: nijiNext } };
+
+        pic.destroyVideo();
+        const picStill = pics[0];
+        picStill.render();
+        const picWhileLoading = drawn;
+
+        spriteset.removeVideo(nijiOld);
+        const nijiStill = nijiList[0];
+        nijiStill.render();
+        const nijiWhileLoading = drawn;
+
+        nextPic.bitmap.isReady = () => true;
+        nijiNext._loaded = true;
+        nextVideo.readyState = 4;
+        picStill.render();
+        nijiStill.render();
+        await new Promise((done) => setTimeout(done, 20));
+        return { picWhileLoading, nijiWhileLoading, after: drawn, destroyed };
+        """)
+    #expect(values["picWhileLoading"] as? Int == 1)
+    #expect(values["nijiWhileLoading"] as? Int == 2)
+    #expect(values["after"] as? Int == 2)
+    #expect(values["destroyed"] as? Int == 2)
+}
+
+@Test @MainActor func pixi4VideoBaseTextureUsesKeptFrames() async throws {
+    let values = try await runWithVideo("""
+        function VideoBaseTexture(source) {
+            this.source = source;
+            this.hasLoaded = true;
+            this.realWidth = 4;
+            this.realHeight = 4;
+            this.updates = 0;
+        }
+        VideoBaseTexture.prototype.update = function () { this.updates++; };
+        VideoBaseTexture.prototype.destroy = function () { this.destroyed = true; };
+        window.PIXI = { VideoBaseTexture };
+
+        const vbt = new VideoBaseTexture(video);
+        const gl = document.createElement('canvas').getContext('webgl');
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        const uploaded = [];
+        const orig = WebGLRenderingContext.prototype.texImage2D;
+        vbt.update();
+        for (const index of [0, 1, 2, 3]) {
+            present(index);
+            vbt.update();
+            if (index === 0) await lengthRead();
+            now += 140;
+        }
+        const beforeCount = vbt.updates;
+        vbt.update();
+        const sameTickCount = vbt.updates;
+        now = 1710;
+        vbt.update();
+        const wrappedCount = vbt.updates;
+        vbt.destroy();
+        return { beforeCount, sameTickCount, wrappedCount };
+        """)
+    #expect(values["beforeCount"] as? Int == 5)
+    #expect(values["sameTickCount"] as? Int == 5)
+    #expect(values["wrappedCount"] as? Int == 6)
+}

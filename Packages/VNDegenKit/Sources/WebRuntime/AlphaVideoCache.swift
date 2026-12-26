@@ -132,6 +132,12 @@ public actor AlphaVideoCache {
         }
     }
 
+    nonisolated func originalStashedResponse(key: String, stash: URL, method: String, range: String?) throws -> FileResponse? {
+        guard let handle = try? FileHandle(forReadingFrom: stash.appendingPathComponent(key + ".webm")) else { return nil }
+        return GameFolder.response(handle, base: 0, size: Int64(try handle.seekToEnd()),
+                                   contentType: "video/webm", method: method, range: range)
+    }
+
     nonisolated func stashedResponse(key: String, stash: URL, method: String, range: String?,
                                      cancellation: AlphaVideoCancellation, log: Logger) async throws -> FileResponse? {
         let name = "blob \(key.prefix(12))"

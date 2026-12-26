@@ -320,12 +320,17 @@
         alphaPlays.set(video, replacement);
         replacement.catch(() => {});
     }
+    const earlyReady = new WeakMap();
     const createElement = document.createElement;
     document.createElement = function (...args) {
         const element = createElement.apply(this, args);
         if (element instanceof HTMLVideoElement) {
             videos.push(new WeakRef(element));
             watchFirstFrame(element);
+            element.addEventListener('canplaythrough', () => {
+                const ready = earlyReady.get(element);
+                if (ready) ready();
+            });
         }
         return element;
     };
@@ -339,8 +344,14 @@
             watch();
         });
     }
+    function videoURL(video) {
+        if (video.currentSrc) return video.currentSrc.split('#')[0];
+        if (video.src) return video.src.split('#')[0];
+        const source = video.querySelector && video.querySelector('source');
+        return source ? source.src.split('#')[0] : '';
+    }
     function drawable(video) {
-        return !alphaURLs.has(video.currentSrc.split('#')[0]) || pictured.has(video) || video.paused;
+        return !alphaURLs.has(videoURL(video)) || (pictured.has(video) && !video.seeking);
     }
     window.__vndegen.alphaVideo = (url) => {
         url = url.split('#')[0];
@@ -373,6 +384,17 @@
     };
     const loadMedia = HTMLMediaElement.prototype.load;
     HTMLMediaElement.prototype.load = function () {
+        const direct = this.src && this.src.split('#')[0];
+        if (direct && alphaURLs.has(direct)) {
+            let source = [...this.querySelectorAll('source')].find(item => item.src.split('#')[0] === direct);
+            if (!source) {
+                source = document.createElement('source');
+                source.src = direct;
+            }
+            this.prepend(source);
+            source.type = 'video/quicktime';
+            this.removeAttribute('src');
+        }
         for (const source of this.querySelectorAll('source')) {
             if (alphaURLs.has(source.src.split('#')[0])) source.type = 'video/quicktime';
         }
@@ -391,7 +413,7 @@
         if (event.target instanceof HTMLVideoElement) event.target.removeAttribute('data-vndegen-loading');
     }, true);
     function alphaSource(video) {
-        if (!alphaURLs.has(video.currentSrc.split('#')[0])) return video;
+        if (!alphaURLs.has(videoURL(video))) return video;
         let state = alphaCanvases.get(video);
         if (!state) {
             state = { canvas: document.createElement('canvas'), dirty: true };
@@ -408,7 +430,7 @@
             canvas.height = video.videoHeight;
             state.dirty = true;
         }
-        if (state.dirty) {
+        if (state.dirty && !video.seeking) {
             const context = canvas.getContext('2d');
             context.clearRect(0, 0, canvas.width, canvas.height);
             context.drawImage(video, 0, 0);
@@ -424,7 +446,11 @@
                 const last = args.length - 1;
                 const video = args[last];
                 if (video instanceof HTMLVideoElement) {
-                    if (drawable(video) && (!restarting.has(video) || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) {
+                    const state = watchedVideos.get(video);
+                    if (state && state.mode === 'kept') {
+                        args[last] = state.frames[state.shown].canvas;
+                    } else if (drawable(video) && (pictured.has(video) || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+                        && (!restarting.has(video) || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) {
                         args[last] = alphaSource(video);
                     } else {
                         // A video reloading to loop has no picture yet, and uploading it would flash black, so its
@@ -526,6 +552,11 @@
                 // A game that has paused the video meanwhile, as MoviePicture does to destroy one, wants it stopped.
                 setTimeout(() => { if (this.seeking && !this.paused) restart(this); }, 1000);
             }
+            if (this instanceof HTMLVideoElement && alphaURLs.has(videoURL(this)) && Number(value) === 0
+                && this.currentTime === 0 && !this.seeking) {
+                if (state) seekTo(state, 0);
+                return;
+            }
             nativeTime.set.call(this, value);
             if (state) seekTo(state, Number(value));
         },
@@ -538,21 +569,75 @@
     // WebM that states its length is kept frame by frame, and from then on the texture shows those frames as the video
     // plays, over the stated length. PIXI also marked a video texture changed on every tick, so WebKit copied the same
     // frame to the GPU 60 times a second at about 4 ms a copy. Now each new frame is copied once.
-    const loopLimits = { seconds: 10, bytes: 32 << 20, start: 0.02, step: 250 };
+    const loopLimits = { seconds: 10, bytes: (navigator.maxTouchPoints > 0 ? 32 : 128) << 20, start: 0.02, step: 250 };
     const videoStates = new WeakMap(), watchedVideos = new WeakMap();
     const fileTimelines = new Map();
     // Kept frames do not play while the session is paused, whether or not PIXI's shared ticker goes on updating them.
     let sessionPaused = false, resumedAt = 0;
     const readyClips = [];
     function smoothVideoLoops(pixi) {
+        if (!pixi || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
         const VideoResource = pixi.resources && pixi.resources.VideoResource;
-        if (!VideoResource || !pixi.BaseTexture || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+        if (!VideoResource) {
+            const VideoBaseTexture = pixi.VideoBaseTexture;
+            if (!VideoBaseTexture || patched.has(VideoBaseTexture)) return;
+            patched.add(VideoBaseTexture);
+            if (typeof VideoBaseTexture.prototype._onCanPlay === 'function') {
+                const onCanPlay = VideoBaseTexture.prototype._onCanPlay;
+                VideoBaseTexture.prototype._onCanPlay = function () {
+                    if (!this.source || !this.source.videoWidth || !this.source.videoHeight) return;
+                    return onCanPlay.apply(this, arguments);
+                };
+            }
+            const update = VideoBaseTexture.prototype.update;
+            VideoBaseTexture.prototype.update = function () {
+                if (this.hasLoaded && this.source instanceof HTMLVideoElement) {
+                    const frame = videoFrame(this) + '/' + drawable(this.source) + '/' + this.realWidth + 'x' + this.realHeight;
+                    if (frame === this.vndegenFrame) return;
+                    this.vndegenFrame = frame;
+                }
+                return update.apply(this, arguments);
+            };
+            const destroy = VideoBaseTexture.prototype.destroy;
+            VideoBaseTexture.prototype.destroy = function () {
+                const state = videoStates.get(this);
+                if (state) dropFrames(state, 'done');
+                videoStates.delete(this);
+                return destroy.apply(this, arguments);
+            };
+            return;
+        }
+        if (!pixi.BaseTexture) return;
         const installed = pixi.resources.INSTALLED, place = installed ? installed.indexOf(VideoResource) : -1;
         if (place >= 0) {
             installed[place] = function (source, options) {
                 return new VideoResource(takeReadyClip(source) || source, options);
             };
             installed[place].test = VideoResource.test;
+        }
+        if (patched.has(VideoResource)) return;
+        patched.add(VideoResource);
+        if (typeof VideoResource.prototype._onCanPlay === 'function') {
+            const onCanPlay = VideoResource.prototype._onCanPlay;
+            VideoResource.prototype._onCanPlay = function () {
+                if (!this.source || !this.source.videoWidth || !this.source.videoHeight) return;
+                return onCanPlay.apply(this, arguments);
+            };
+        }
+        if (typeof VideoResource.prototype.load === 'function') {
+            const loadResource = VideoResource.prototype.load;
+            VideoResource.prototype.load = function () {
+                const source = this.source;
+                if (source && !earlyReady.has(source)) {
+                    earlyReady.set(source, () => {
+                        if (!this.destroyed && !this.valid && source.videoWidth && source.videoHeight
+                            && typeof this._onCanPlay === 'function') {
+                            this._onCanPlay();
+                        }
+                    });
+                }
+                return loadResource.apply(this, arguments);
+            };
         }
         const update = pixi.BaseTexture.prototype.update;
         pixi.BaseTexture.prototype.update = function () {
@@ -645,6 +730,7 @@
     // Keeps each frame of one whole pass, from a frame at the start up to the next return to it.
     function keepFrame(state, now, meta) {
         const video = state.video, time = meta.mediaTime;
+        if (video.seeking) return;
         if (!(video.duration <= loopLimits.seconds)) return dropFrames(state, 'native');
         if (!video.loop && !video.paused) return dropFrames(state, 'native');
         if (state.length === undefined) {
@@ -845,18 +931,34 @@
         if (!sourceless.has(video)) sourceless.set(video, performance.now());
         return performance.now() - sourceless.get(video) > 1000;
     }
+    function videoPending(video) {
+        return !!video && !failed(video) && (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !drawable(video));
+    }
     function clipsLoading(scene) {
-        return Object.values(scene._vwStorage || {}).some((clip) => {
+        if (scene && scene._vwStorage && Object.values(scene._vwStorage).some((clip) => {
             if (!clip || clip.isDestroyed()) return false;
             const video = clip._textureSource(clip.vidTexture);
-            if (!video || failed(video)) return false;
-            return !clip.isLoaded() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !drawable(video);
-        });
+            return !!video && !failed(video) && (!clip.isLoaded() || videoPending(video));
+        })) return true;
+        if (window.Niji && window.Niji.videoMap && Object.values(window.Niji.videoMap).some((clip) => {
+            if (!clip || clip._destroyed || clip.destroyed) return false;
+            const video = clip._source || (clip._texture && clip._texture.baseTexture
+                && clip._texture.baseTexture.resource && clip._texture.baseTexture.resource.source);
+            if (!clip._loaded) return !video || !failed(video);
+            return videoPending(video);
+        })) return true;
+        const pictures = scene && scene._spriteset && scene._spriteset._pictureContainer
+            && scene._spriteset._pictureContainer.children;
+        if (pictures && pictures.some((sprite) => {
+            const bitmap = sprite && sprite.bitmap;
+            if (!bitmap || !bitmap._video) return false;
+            return !failed(bitmap._video) && (!bitmap.isReady() || videoPending(bitmap._video));
+        })) return true;
+        return false;
     }
-    function leaveStill(clip) {
-        const scene = window.SceneManager && window.SceneManager._scene, parent = clip.parent, surface = clip.surface;
-        const video = clip._textureSource(clip.vidTexture);
-        if (!scene || !parent || !video || !video.videoWidth || !drawable(video) || !clip.isLoaded() || !scene._vwStorage) return;
+    function holdStill(parent, child, video, configure) {
+        const scene = window.SceneManager && window.SceneManager._scene;
+        if (!scene || !parent || !video || !video.videoWidth || !video.videoHeight || !drawable(video) || !pixi) return;
         const state = watchedVideos.get(video);
         const picture = state && state.mode === 'kept' ? state.frames[state.shown].canvas : alphaSource(video);
         const canvas = document.createElement('canvas');
@@ -864,20 +966,54 @@
         canvas.height = video.videoHeight;
         canvas.getContext('2d').drawImage(picture, 0, 0);
         const still = new pixi.Sprite(new pixi.Texture(new pixi.BaseTexture(canvas)));
-        clip.transform.updateLocalTransform();
-        surface.transform.updateLocalTransform();
-        still.anchor.copyFrom(surface.anchor);
-        still.transform.setFromMatrix(clip.transform.localTransform.clone().append(surface.transform.localTransform));
-        still.alpha = clip.alpha * surface.alpha;
-        const draw = still.render;
-        still.render = function () {
-            if (clipsLoading(scene)) return draw.apply(this, arguments);
-            this.renderable = false;
-            setTimeout(() => { if (!this._destroyed) this.destroy({ texture: true, baseTexture: true }); }, 0);
-        };
-        parent.addChildAt(still, parent.getChildIndex(clip));
+        configure(still);
+        for (const method of ['render', 'renderWebGL', 'renderCanvas']) {
+            const draw = still[method];
+            if (typeof draw !== 'function') continue;
+            still[method] = function () {
+                if (clipsLoading(scene)) return draw.apply(this, arguments);
+                this.renderable = false;
+                setTimeout(() => {
+                    if (!this._destroyed && !this.destroyed) {
+                        this.destroy({ texture: true, baseTexture: true });
+                    }
+                }, 0);
+            };
+        }
+        const at = parent.getChildIndex(child);
+        if (at >= 0) parent.addChildAt(still, at);
+    }
+    function copySpriteTransform(still, sprite) {
+        if (still.position.copyFrom) still.position.copyFrom(sprite.position);
+        else still.position.set(sprite.x, sprite.y);
+        if (still.scale.copyFrom) still.scale.copyFrom(sprite.scale);
+        else still.scale.set(sprite.scale.x, sprite.scale.y);
+        if (still.pivot.copyFrom) still.pivot.copyFrom(sprite.pivot);
+        else still.pivot.set(sprite.pivot.x, sprite.pivot.y);
+        if (still.anchor.copyFrom) still.anchor.copyFrom(sprite.anchor);
+        else still.anchor.set(sprite.anchor.x, sprite.anchor.y);
+        still.rotation = sprite.rotation;
+        still.alpha = sprite.alpha;
+        if (sprite.blendMode !== undefined) still.blendMode = sprite.blendMode;
+    }
+    function leaveStill(clip) {
+        const scene = window.SceneManager && window.SceneManager._scene, surface = clip.surface;
+        const video = clip._textureSource(clip.vidTexture);
+        if (!scene || !scene._vwStorage || !clip.isLoaded()) return;
+        holdStill(clip.parent, clip, video, (still) => {
+            clip.transform.updateLocalTransform();
+            surface.transform.updateLocalTransform();
+            still.anchor.copyFrom(surface.anchor);
+            still.transform.setFromMatrix(clip.transform.localTransform.clone().append(surface.transform.localTransform));
+            still.alpha = clip.alpha * surface.alpha;
+        });
+    }
+    function leaveSpriteStill(sprite, video) {
+        if (!sprite || !sprite.parent || !sprite.visible || !video) return;
+        holdStill(sprite.parent, sprite, video, (still) => copySpriteTransform(still, sprite));
     }
     document.addEventListener('load', () => {
+        if (pixi) smoothVideoLoops(pixi);
         if (typeof VWSprite === 'function' && pixi && pixi.Sprite.prototype.render) {
             wrap(VWSprite.prototype, '_selfStop', (stop) => function () {
                 try {
@@ -887,6 +1023,35 @@
                 }
                 return stop.apply(this, arguments);
             });
+        }
+        if (typeof Spriteset_Base === 'function' && pixi) {
+            wrap(Spriteset_Base.prototype, 'removeVideo', (removeVideo) => function (sprite) {
+                try {
+                    const video = sprite && (sprite._source || (sprite._texture && sprite._texture.baseTexture
+                        && sprite._texture.baseTexture.resource && sprite._texture.baseTexture.resource.source));
+                    if (video instanceof HTMLVideoElement) leaveSpriteStill(sprite, video);
+                } catch (e) {
+                    console.warn('clip still: ' + e.message);
+                }
+                return removeVideo.apply(this, arguments);
+            });
+        }
+        if (typeof Sprite_Picture === 'function' && pixi) {
+            for (const method of ['loadVideo', 'destroyVideo', 'clearVideo']) {
+                wrap(Sprite_Picture.prototype, method, (clear) => function () {
+                    try {
+                        const bitmap = this.bitmap;
+                        const video = bitmap && bitmap._video;
+                        if (video instanceof HTMLVideoElement && !bitmap._vndegenStill) {
+                            bitmap._vndegenStill = true;
+                            leaveSpriteStill(this, video);
+                        }
+                    } catch (e) {
+                        console.warn('clip still: ' + e.message);
+                    }
+                    return clear.apply(this, arguments);
+                });
+            }
         }
         if (typeof Scene_Map === 'function') {
             wrap(Scene_Map.prototype, 'isReady', (isReady) => function () {
@@ -900,13 +1065,20 @@
         });
     }, true);
     function prepareClips(events) {
-        const wanted = [];
+        const wanted = [], warm = new Set();
+        const encrypted = window.$plugins && window.$plugins.some((plugin) => plugin.status && plugin.name === 'Club_VideoDecrypt');
         for (const event of events) {
             for (const page of (event && event.pages) || []) {
                 for (const { code, parameters } of page.list) {
-                    if (code !== 357 || parameters[0] !== 'PKD_VPlayer' || parameters[1] !== 'ShowVAnim') continue;
-                    const url = 'movies/' + parameters[3].id + '.webm';
-                    if (wanted.length < 8 && wanted.filter((other) => other === url).length < 2) wanted.push(url);
+                    if (code !== 357 || !parameters || !parameters[3]) continue;
+                    if (parameters[0] === 'PKD_VPlayer' && parameters[1] === 'ShowVAnim' && parameters[3].id) {
+                        const url = 'movies/' + parameters[3].id + '.webm';
+                        if (wanted.length < 8 && wanted.filter((other) => other === url).length < 2) wanted.push(url);
+                    } else if (!encrypted && parameters[0] === 'NIJI_VideoPlayer' && parameters[1] === 'load'
+                        && parameters[3].filename && warm.size < 8) {
+                        const name = String(parameters[3].filename);
+                        warm.add('movies/' + (/\.\w+$/.test(name) ? name : name + '.webm'));
+                    }
                 }
             }
         }
@@ -921,6 +1093,7 @@
             }
         }
         for (const url of wanted) prepareClip(url, performance.now() + 5000);
+        for (const url of warm) fetch(url, { method: 'HEAD' }).catch(() => {});
     }
     function prepareClip(url, deadline) {
         const clip = { url, deadline, video: null, dropped: false };

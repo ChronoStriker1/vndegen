@@ -82,9 +82,13 @@ private func inspect(_ descriptor: Int32) -> (Int32, String) {
         const opaque = URL.createObjectURL(await blob('opaque-clip.bin'));
         const response = await fetch(alpha);
         const movie = new Uint8Array(await response.arrayBuffer());
+        const original = await fetch(alpha, { headers: { 'X-VNDegen-Original': '1' } });
+        const raw = new Uint8Array(await original.arrayBuffer());
         return {
             alpha, opaque: opaque.slice(0, 5), type: response.headers.get('Content-Type'),
             atom: String.fromCharCode(...movie.slice(4, 8)), converted: window.converted,
+            originalType: original.headers.get('Content-Type'),
+            ebml: Array.from(raw.slice(0, 4)),
         };
         """) as? [String: Any] ?? [:]
     let address = "vndegen://game/.vndegen/alpha/\(key).webm"
@@ -93,4 +97,6 @@ private func inspect(_ descriptor: Int32) -> (Int32, String) {
     #expect(values["type"] as? String == "video/quicktime")
     #expect(values["atom"] as? String == "ftyp")
     #expect(values["converted"] as? String == address)
+    #expect(values["originalType"] as? String == "video/webm")
+    #expect(values["ebml"] as? [Int] == [0x1a, 0x45, 0xdf, 0xa3])
 }
