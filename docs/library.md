@@ -4,6 +4,8 @@ The library lists every game in VNDegen's games folders, with its artwork, and P
 
 ## Adding games
 
+In an empty library, choose **Import a file** for an archive or installer, or **Add library folder** for a folder containing game folders. **Copy games manually** shows the built-in folder and the Rescan button.
+
 Put each game in its own folder, named as you want it to appear. The folder name is the game's identity, so the same game copied to several devices keeps its artwork and settings on each. Renaming a game's folder only in case, such as `my game` to `My Game`, keeps its record. The one exception is a game whose folder name a game in another library folder already has, described under [Other folders](#other-folders).
 
 - **iPhone and iPad.** Open the Files app, then On My iPhone (or iPad), VNDegen, Games, and copy the game folders there.
@@ -18,7 +20,7 @@ A rescan lists each game folder three levels deep, with whether each entry is a 
 
 ## Installers and disc images
 
-VNDegen adds a game from its GOG installer, from an ISO disc image, or from an RPG Maker game packed into one `.exe`, without running anything. It reads the installer like an archive and unpacks only the game's files into the library. Add game takes the installer the same ways it takes an archive: Choose Archive, a drop, Open in VNDegen, or Ready to import.
+VNDegen adds a game from its GOG installer, from an ISO disc image, or from an RPG Maker game packed into one `.exe`, without running anything. It reads the installer like an archive and unpacks only the game's files into the library. Add game takes the installer the same ways it takes an archive: Choose file, a drop, Open in VNDegen, or Ready to import.
 
 - **GOG installers** are `setup_<game>_<version>_(<number>).exe`, often with `-1.bin`, `-2.bin` parts beside it. Choose the `.exe`. On a Mac, and for files in VNDegen's own folder, VNDegen finds the `.bin` parts beside it. Elsewhere on an iPhone or iPad, choose the `.exe` and every `.bin` together. A missing part is named before anything is unpacked.
 - **Add-ons.** Many GOG games come with a second installer, such as an "unrated" one, that adds files to the main game. When the add-on sits beside the main installer, or you choose both, the import shows "Include" with the add-on's name, on by default, and puts both into one game folder. An add-on chosen on its own is refused: choose it together with the main installer.

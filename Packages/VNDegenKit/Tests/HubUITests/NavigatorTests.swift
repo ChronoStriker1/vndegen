@@ -52,6 +52,19 @@ private func press(_ nav: Navigator, _ buttons: VirtualButton...) {
 }
 
 @MainActor
+@Test func emptyLibraryOffersImportAndFoldersBeforeManualCopyControls() async throws {
+    let (nav, _) = try await makeNavigator(games: [])
+    nav.back()
+    #expect(nav.rows().suffix(3).map(\.items) == [[.addGame], [.addLibraryFolder], [.manualHelp]])
+    nav.select(.manualHelp)
+    #expect(nav.rows().suffix(2).map(\.items) == [[.openFolder], [.rescan]])
+    nav.select(.manualHelp)
+    #expect(nav.rows().last?.items == [.manualHelp])
+    nav.select(.addLibraryFolder)
+    #expect(nav.pickingLibraryFolder)
+}
+
+@MainActor
 @Test func aSheetThatReplacesAnotherStartsOnItsOwnDefaultAndClosingReturnsToTheOpener() async throws {
     let (nav, id) = try await makeNavigator()
     nav.setFocus(.pageArtwork)

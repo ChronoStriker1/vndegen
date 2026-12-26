@@ -113,7 +113,7 @@ final class Navigator {
         case addGame, layoutButton, lockButton, settingsButton
         /// An archive under Ready to import, by its first volume.
         case importArchive(URL)
-        case openFolder, rescan
+        case openFolder, rescan, manualHelp
         /// Hero buttons. They act on `heroGame`.
         case play, details
         case tile(Shelf, GameID)
@@ -258,6 +258,7 @@ final class Navigator {
     var pickingSoundFont = false
     /// Settings' folder picker for a new library folder is open.
     var pickingLibraryFolder = false
+    var showingManualHelp = false
     /// The title of the alert showing `hub.launchError`, when it reports something other than a failed launch.
     var errorTitle: String?
     /// The open import sheet's model, which knows the library folder the game went into after the sheet closes.
@@ -372,7 +373,10 @@ final class Navigator {
                 // The empty library lists archives one under another.
                 return barRows([.lockButton, .settingsButton])
                     + archives.map { Row(id: "\($0)", items: [$0]) }
-                    + [Row(id: "empty-add", items: [.addGame]), Row(id: "empty-folder", items: [.openFolder, .rescan])]
+                    + [Row(id: "empty-add", items: [.addGame]),
+                       Row(id: "empty-library", items: [.addLibraryFolder]),
+                       Row(id: "empty-help", items: [.manualHelp])]
+                    + (showingManualHelp ? [Row(id: "empty-folder", items: [.openFolder]), Row(id: "empty-rescan", items: [.rescan])] : [])
             }
             var rows = barRows([.addGame, .layoutButton, .lockButton, .settingsButton])
             if layout == .featured, heroGame != nil { rows.append(Row(id: "hero", items: [.play, .details])) }
@@ -615,6 +619,7 @@ final class Navigator {
         switch target {
         case .addGame: openImport()
         case let .importArchive(url): openImport([url])
+        case .manualHelp: showingManualHelp.toggle()
         case .openFolder: FileBrowser.open(hub.library.paths.gamesRoot, create: true)
         case .rescan: rescan()
         case .libraryBackground, .backgroundSplash, .controlMethod, .controllerMouse, .mouseStyle, .playOrientation, .sideCameraPicture: stepSetting(target, by: 1)
