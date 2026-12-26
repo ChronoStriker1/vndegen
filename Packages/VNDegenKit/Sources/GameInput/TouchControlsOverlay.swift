@@ -192,6 +192,8 @@ private struct Badge: View {
 
 /// Xbox layout: A at the bottom, B right, X left, Y top.
 private struct FaceButtons: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     let unit: CGFloat
     let mapping: ButtonMapping
     let press: TouchPress
@@ -211,9 +213,12 @@ private struct FaceButtons: View {
         MappedButton(input: input, mapping: mapping, press: press) { pressed in
             Text(input.title)
                 .font(.system(size: unit * 0.4, weight: .heavy, design: .rounded))
-                .foregroundStyle(tint)
+                .foregroundStyle(pressed ? Color.black : tint)
                 .frame(width: unit, height: unit)
-                .background(KeyFill(shape: Circle(), pressed: pressed))
+                .background {
+                    Circle().fill(pressed ? tint : Color.black.opacity(reduceTransparency || contrast == .increased ? 1 : 0.76))
+                    Circle().strokeBorder(tint, lineWidth: contrast == .increased ? 3 : 2)
+                }
         }
     }
 }
