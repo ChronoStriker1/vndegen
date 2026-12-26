@@ -12,7 +12,13 @@ The output pixel pool holds at most eight buffers, about 63 MiB at 1080p. Conver
 
 Cold conversion can add substantial resident memory to the native app. A single 1080p check added about 164 MiB on a Mac and 389 MiB on an iPad simulator, beyond each paused game's baseline. Those figures exclude the game's separate WebContent heap. Physical iPad memory and conversion speed remain unmeasured; the simulator figures are not device estimates. Cached playback avoids this conversion cost.
 
-The cache lives under the app's Caches directory, is excluded from backups, and evicts the least recently used movies before exceeding 512 MiB. Settings has a Clear video cache button. The old WebCodecs alpha pre-decode path is removed. The short opaque-loop smoothing path retains its separate frame budget.
+The cache lives under the app's Caches directory, is excluded from backups, and evicts the least recently used movies before exceeding 512 MiB. Settings has a Clear video cache button. The old WebCodecs alpha pre-decode path is removed. Short looping clips with alpha are kept frame by frame as opaque ones are, within the same frame budget. The file's length and frame times come from the original WebM, which the page fetches with an `X-VNDegen-Original` header.
+
+WebKit can take one to three seconds to open a clip in the middle of a scene, and `drawImage` on an alpha clip that is playing but has no frame yet blocks the page for a second and draws nothing. No Socks RPG's scenes show the next clip and delete the last one in the same tick, so only the background showed until the new clip opened (MZ's PKD_VPlayer plugin). Three things prevent that:
+
+- When a map loads, the clips its `ShowVAnim` commands name, at most eight, and two of a clip shown more than once, are converted and loaded ahead. The map's loading screen waits for them, for at most five seconds. PIXI gets the loaded video when the plugin asks for the clip, and another is loaded in its place.
+- A deleted clip leaves a still of its last picture in its place while another clip in the scene has no picture yet. A clip with no source for a second counts as failed and isn't waited for.
+- An alpha clip isn't drawn before its first frame has been presented.
 
 Other looping WebMs reload at their end rather than use WebKit's loop, which stops about 500 ms at each turn and on an iPad simulator never finishes for a WebM with Vorbis sound. Alpha clips, kept frames, and MP4s keep WebKit's loop. See [frame-rate.md](frame-rate.md#looping-clips-in-tyranoscript-rpg-maker-mv-and-mz).
 

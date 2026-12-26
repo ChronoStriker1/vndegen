@@ -296,3 +296,187 @@ private let setUp = """
     #expect(values["alpha"] as? String == "true,true,0,0")
     #expect(values["seek"] as? Int == 1)
 }
+
+@Test @MainActor func anAlphaClipPlaysItsKeptFramesOverTheFilesLength() async throws {
+    let values = try await runWithVideo("""
+        window.__vndegen.alphaVideo(video.currentSrc);
+        texture.update();
+        for (const index of [0, 1, 2, 3]) {
+            present(index);
+            texture.update();
+            if (index === 0) await lengthRead();
+            now += 140;
+        }
+        const frames = [];
+        for (const ms of [430, 600, 699, 710, 850, 990, 1130]) {
+            now = 1000 + ms;
+            frames.push(shown());
+        }
+        return { frames, kept: resource.uploaded[resource.uploaded.length - 1] !== video };
+        """)
+    #expect(values["frames"] as? [Int] == [3, 3, 3, 0, 1, 2, 3])
+    #expect(values["kept"] as? Bool == true)
+}
+
+@Test @MainActor func aKnownAlphaClipLoadsAsQuickTimeTheFirstTime() async throws {
+    let values = try await runWithVideo("""
+        window.__vndegen.alphaVideo('vndegen://game/movies/alpha.webm');
+        const type = (url) => {
+            const clip = document.createElement('video'), source = document.createElement('source');
+            source.src = url;
+            source.type = 'video/webm';
+            clip.appendChild(source);
+            clip.load();
+            return source.type;
+        };
+        return { alpha: type('vndegen://game/movies/alpha.webm'), opaque: type('vndegen://game/movies/opaque.webm') };
+        """)
+    #expect(values["alpha"] as? String == "video/quicktime")
+    #expect(values["opaque"] as? String == "video/webm")
+}
+
+@Test @MainActor func aReplacedClipLeavesItsPictureUntilTheNextOneLoads() async throws {
+    let values = try await runWithVideo("""
+        const matrix = { clone() { return this; }, append() { return this; } };
+        const transform = () => ({ localTransform: matrix, updateLocalTransform() {}, setFromMatrix() {} });
+        let drawn = 0, destroyed = 0;
+        PIXI.Texture = function (base) { this.baseTexture = base; };
+        PIXI.Sprite = class {
+            constructor(texture) { Object.assign(this, { texture, transform: transform(), anchor: { copyFrom() {} } }); }
+            render() { drawn++; }
+            destroy() { destroyed++; this._destroyed = true; }
+        };
+        window.VWSprite = class {
+            constructor(video, loaded) {
+                Object.assign(this, { vidTexture: video, loaded, alpha: 1, transform: transform() });
+                this.surface = { alpha: 1, anchor: {}, transform: transform() };
+            }
+            isLoaded() { return this.loaded; }
+            isDestroyed() { return !!this.stopped; }
+            _textureSource(texture) { return texture; }
+            _selfStop() { this.stopped = true; }
+        };
+        const script = document.createElement('script');
+        script.src = 'data:text/javascript,0';
+        await new Promise((done) => { script.onload = done; document.head.appendChild(script); });
+
+        const next = { networkState: 2, readyState: 0, currentSrc: '' };
+        const old = new VWSprite(video, true), loading = new VWSprite(next, false);
+        const children = [old, loading];
+        old.parent = { getChildIndex: (child) => children.indexOf(child), addChildAt: (child, at) => children.splice(at, 0, child) };
+        window.SceneManager = { _scene: { _vwStorage: { old, loading } } };
+        old._selfStop();
+        const still = children[0];
+        still.render();
+        still.render();
+        const whileLoading = drawn;
+        loading.loaded = true;
+        next.readyState = 4;
+        still.render();
+        await new Promise((done) => setTimeout(done, 20));
+        const pixel = still.texture.baseTexture.resource.getContext('2d').getImageData(0, 0, 1, 1).data;
+
+        const last = new VWSprite(video, true);
+        last.parent = old.parent;
+        children.push(last);
+        next.networkState = 3;
+        loading.loaded = false;
+        last._selfStop();
+        const beside = children[children.indexOf(last) - 1];
+        const before = drawn;
+        beside.render();
+        const starting = drawn - before;
+        now += 1001;
+        beside.render();
+        return { whileLoading, starting, after: drawn, destroyed, red: pixel[0], behind: children.indexOf(still) < children.indexOf(old) };
+        """)
+    #expect(values["whileLoading"] as? Int == 2)
+    #expect(values["starting"] as? Int == 1)
+    #expect(values["after"] as? Int == 3)
+    #expect(values["destroyed"] as? Int == 1)
+    #expect(values["red"] as? Int == 255)
+    #expect(values["behind"] as? Bool == true)
+}
+
+@Test @MainActor func anAlphaClipIsNotDrawnBeforeItsFirstFrame() async throws {
+    let values = try await runWithVideo("""
+        const url = 'vndegen://game/movies/alpha.webm';
+        window.__vndegen.alphaVideo(url);
+        const first = [];
+        const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+        HTMLVideoElement.prototype.requestVideoFrameCallback = (callback) => first.push(callback);
+        const alpha = document.createElement('video');
+        HTMLVideoElement.prototype.requestVideoFrameCallback = request;
+        for (const [name, value] of Object.entries({ videoWidth: 4, videoHeight: 4, paused: false, currentSrc: url })) {
+            Object.defineProperty(alpha, name, { value });
+        }
+        alpha.requestVideoFrameCallback = () => {};
+        let draws = 0;
+        CanvasRenderingContext2D.prototype.drawImage = (source) => { if (source === alpha) draws++; };
+        const gl = document.createElement('canvas').getContext('webgl');
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        const upload = () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, alpha);
+        upload();
+        const before = draws;
+        first.forEach((callback) => callback());
+        upload();
+        return { before, after: draws };
+        """)
+    #expect(values["before"] as? Int == 0)
+    #expect(values["after"] as? Int == 1)
+}
+
+@Test @MainActor func aMapWaitsForItsClipsAndHandsThemOverLoaded() async throws {
+    let values = try await runWithVideo("""
+        const VideoResource = PIXI.resources.VideoResource;
+        const PIXI5 = { BaseTexture: PIXI.BaseTexture, resources: { VideoResource, INSTALLED: [VideoResource] } };
+        window.PIXI = PIXI5;
+        window.fetch = async (url) => ({ ok: !url.includes('missing') });
+        const made = [], create = document.createElement;
+        document.createElement = function (name) {
+            const element = create.apply(this, arguments);
+            if (name === 'video') {
+                made.push(element);
+                element.load = () => {};
+                Object.defineProperty(element, 'readyState', { value: 0, writable: true });
+            }
+            return element;
+        };
+        window.DataManager = { onLoad() {} };
+        window.Scene_Map = class { isReady() { return true; } };
+        const script = document.createElement('script');
+        script.src = 'data:text/javascript,0';
+        await new Promise((done) => { script.onload = done; document.head.appendChild(script); });
+        const show = (id) => ({ code: 357, parameters: ['PKD_VPlayer', 'ShowVAnim', '', { id }] });
+        const map = (...ids) => ({ data: [], events: [null, { pages: [{ list: ids.map(show) }] }] });
+        const settle = () => new Promise((done) => setTimeout(done, 20));
+
+        DataManager.onLoad(map('one', 'two', 'two', 'two', 'missing'));
+        await settle();
+        const count = made.length, scene = new Scene_Map(), loading = scene.isReady();
+        made.forEach((clip) => { clip.readyState = 4; });
+        const ready = scene.isReady();
+        const take = (id) => new PIXI5.resources.INSTALLED[0]('movies/' + id + '.webm').source;
+        const first = take('two'), second = take('two'), third = take('two');
+        await settle();
+        const refilled = made.length, again = scene.isReady();
+        DataManager.onLoad(map('three'));
+        await settle();
+        const stuck = scene.isReady();
+        now += 5001;
+        return {
+            count, loading, ready, refilled, again, stuck, late: scene.isReady(), dropped: made[0].childElementCount,
+            taken: made.includes(first) && made.includes(second) && first !== second, third,
+        };
+        """)
+    #expect(values["count"] as? Int == 3)
+    #expect(values["loading"] as? Bool == false)
+    #expect(values["ready"] as? Bool == true)
+    #expect(values["taken"] as? Bool == true)
+    #expect(values["third"] as? String == "movies/two.webm")
+    #expect(values["refilled"] as? Int == 5)
+    #expect(values["again"] as? Bool == true)
+    #expect(values["dropped"] as? Int == 0)
+    #expect(values["stuck"] as? Bool == false)
+    #expect(values["late"] as? Bool == true)
+}

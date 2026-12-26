@@ -323,9 +323,25 @@
     const createElement = document.createElement;
     document.createElement = function (...args) {
         const element = createElement.apply(this, args);
-        if (element instanceof HTMLVideoElement) videos.push(new WeakRef(element));
+        if (element instanceof HTMLVideoElement) {
+            videos.push(new WeakRef(element));
+            watchFirstFrame(element);
+        }
         return element;
     };
+    const pictured = new WeakSet();
+    function watchFirstFrame(video) {
+        if (!video.requestVideoFrameCallback) return;
+        const watch = () => video.requestVideoFrameCallback(() => pictured.add(video));
+        watch();
+        video.addEventListener('emptied', () => {
+            pictured.delete(video);
+            watch();
+        });
+    }
+    function drawable(video) {
+        return !alphaURLs.has(video.currentSrc.split('#')[0]) || pictured.has(video) || video.paused;
+    }
     window.__vndegen.alphaVideo = (url) => {
         url = url.split('#')[0];
         // The handler writes a backslash in a clip's name as %5C, while the page's elements keep what the game wrote.
@@ -354,6 +370,13 @@
             video.load();
             if (playing) playAfterReload(video);
         }
+    };
+    const loadMedia = HTMLMediaElement.prototype.load;
+    HTMLMediaElement.prototype.load = function () {
+        for (const source of this.querySelectorAll('source')) {
+            if (alphaURLs.has(source.src.split('#')[0])) source.type = 'video/quicktime';
+        }
+        return loadMedia.apply(this, arguments);
     };
     const loadingVideoStyle = document.createElement('style');
     loadingVideoStyle.textContent = 'video[data-vndegen-loading] { visibility: hidden !important; }';
@@ -401,7 +424,7 @@
                 const last = args.length - 1;
                 const video = args[last];
                 if (video instanceof HTMLVideoElement) {
-                    if (!restarting.has(video) || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                    if (drawable(video) && (!restarting.has(video) || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) {
                         args[last] = alphaSource(video);
                     } else {
                         // A video reloading to loop has no picture yet, and uploading it would flash black, so its
@@ -520,15 +543,23 @@
     const fileTimelines = new Map();
     // Kept frames do not play while the session is paused, whether or not PIXI's shared ticker goes on updating them.
     let sessionPaused = false, resumedAt = 0;
+    const readyClips = [];
     function smoothVideoLoops(pixi) {
         const VideoResource = pixi.resources && pixi.resources.VideoResource;
         if (!VideoResource || !pixi.BaseTexture || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+        const installed = pixi.resources.INSTALLED, place = installed ? installed.indexOf(VideoResource) : -1;
+        if (place >= 0) {
+            installed[place] = function (source, options) {
+                return new VideoResource(takeReadyClip(source) || source, options);
+            };
+            installed[place].test = VideoResource.test;
+        }
         const update = pixi.BaseTexture.prototype.update;
         pixi.BaseTexture.prototype.update = function () {
             const resource = this.resource;
             if (this.valid && resource instanceof VideoResource && resource.source) {
                 // A resize must reach the texture even when the frame has not changed.
-                const frame = videoFrame(resource) + '/' + this.realWidth + 'x' + this.realHeight;
+                const frame = videoFrame(resource) + '/' + drawable(resource.source) + '/' + this.realWidth + 'x' + this.realHeight;
                 if (frame === this.vndegenFrame) return;
                 this.vndegenFrame = frame;
             }
@@ -554,7 +585,7 @@
         const video = resource.source;
         let state = videoStates.get(resource);
         if (!state || state.video !== video) {
-            state = watchVideo(video);
+            state = watchedVideos.get(video) || watchVideo(video);
             videoStates.set(resource, state);
         }
         if (state.mode !== 'kept') return state.presented;
@@ -614,8 +645,8 @@
     // Keeps each frame of one whole pass, from a frame at the start up to the next return to it.
     function keepFrame(state, now, meta) {
         const video = state.video, time = meta.mediaTime;
-        if (alphaURLs.has(video.currentSrc.split('#')[0]) || !(video.duration <= loopLimits.seconds)) return dropFrames(state, 'native');
-        if (!video.loop) return dropFrames(state, 'native');
+        if (!(video.duration <= loopLimits.seconds)) return dropFrames(state, 'native');
+        if (!video.loop && !video.paused) return dropFrames(state, 'native');
         if (state.length === undefined) {
             state.length = null;
             const url = video.currentSrc;
@@ -685,7 +716,8 @@
     // The length a WebM file states in its Segment Info and when each video frame starts, or null.
     function fileTimeline(url) {
         if (!fileTimelines.has(url)) {
-            fileTimelines.set(url, fetch(url).then((response) => response.arrayBuffer()).then(webmTimeline).catch(() => null));
+            fileTimelines.set(url, fetch(url, { headers: { 'X-VNDegen-Original': '1' } })
+                .then((response) => response.arrayBuffer()).then(webmTimeline).catch(() => null));
         }
         return fileTimelines.get(url);
     }
@@ -803,6 +835,124 @@
             return window.__vndegen.fontsReady !== false && isReady.apply(this, arguments);
         });
     }, true);
+
+    const sourceless = new WeakMap();
+    function failed(video) {
+        if (video.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE) {
+            sourceless.delete(video);
+            return false;
+        }
+        if (!sourceless.has(video)) sourceless.set(video, performance.now());
+        return performance.now() - sourceless.get(video) > 1000;
+    }
+    function clipsLoading(scene) {
+        return Object.values(scene._vwStorage || {}).some((clip) => {
+            if (!clip || clip.isDestroyed()) return false;
+            const video = clip._textureSource(clip.vidTexture);
+            if (!video || failed(video)) return false;
+            return !clip.isLoaded() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !drawable(video);
+        });
+    }
+    function leaveStill(clip) {
+        const scene = window.SceneManager && window.SceneManager._scene, parent = clip.parent, surface = clip.surface;
+        const video = clip._textureSource(clip.vidTexture);
+        if (!scene || !parent || !video || !video.videoWidth || !drawable(video) || !clip.isLoaded() || !scene._vwStorage) return;
+        const state = watchedVideos.get(video);
+        const picture = state && state.mode === 'kept' ? state.frames[state.shown].canvas : alphaSource(video);
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(picture, 0, 0);
+        const still = new pixi.Sprite(new pixi.Texture(new pixi.BaseTexture(canvas)));
+        clip.transform.updateLocalTransform();
+        surface.transform.updateLocalTransform();
+        still.anchor.copyFrom(surface.anchor);
+        still.transform.setFromMatrix(clip.transform.localTransform.clone().append(surface.transform.localTransform));
+        still.alpha = clip.alpha * surface.alpha;
+        const draw = still.render;
+        still.render = function () {
+            if (clipsLoading(scene)) return draw.apply(this, arguments);
+            this.renderable = false;
+            setTimeout(() => { if (!this._destroyed) this.destroy({ texture: true, baseTexture: true }); }, 0);
+        };
+        parent.addChildAt(still, parent.getChildIndex(clip));
+    }
+    document.addEventListener('load', () => {
+        if (typeof VWSprite === 'function' && pixi && pixi.Sprite.prototype.render) {
+            wrap(VWSprite.prototype, '_selfStop', (stop) => function () {
+                try {
+                    leaveStill(this);
+                } catch (e) {
+                    console.warn('clip still: ' + e.message);
+                }
+                return stop.apply(this, arguments);
+            });
+        }
+        if (typeof Scene_Map === 'function') {
+            wrap(Scene_Map.prototype, 'isReady', (isReady) => function () {
+                return isReady.apply(this, arguments) && !preparing();
+            });
+        }
+        if (typeof DataManager === 'undefined' || !pixi || !pixi.resources || !pixi.resources.INSTALLED) return;
+        wrap(DataManager, 'onLoad', (onLoad) => function (object) {
+            if (object && object.data && Array.isArray(object.events)) prepareClips(object.events);
+            return onLoad.apply(this, arguments);
+        });
+    }, true);
+    function prepareClips(events) {
+        const wanted = [];
+        for (const event of events) {
+            for (const page of (event && event.pages) || []) {
+                for (const { code, parameters } of page.list) {
+                    if (code !== 357 || parameters[0] !== 'PKD_VPlayer' || parameters[1] !== 'ShowVAnim') continue;
+                    const url = 'movies/' + parameters[3].id + '.webm';
+                    if (wanted.length < 8 && wanted.filter((other) => other === url).length < 2) wanted.push(url);
+                }
+            }
+        }
+        for (const clip of readyClips.splice(0)) {
+            const at = wanted.indexOf(clip.url);
+            if (at >= 0) {
+                wanted.splice(at, 1);
+                readyClips.push(clip);
+            } else {
+                clip.dropped = true;
+                if (clip.video) unload(clip.video);
+            }
+        }
+        for (const url of wanted) prepareClip(url, performance.now() + 5000);
+    }
+    function prepareClip(url, deadline) {
+        const clip = { url, deadline, video: null, dropped: false };
+        readyClips.push(clip);
+        fetch(url, { method: 'HEAD' }).then((response) => {
+            if (clip.dropped) return;
+            if (!response.ok) throw new Error('missing');
+            const video = clip.video = document.createElement('video'), source = document.createElement('source');
+            for (const name of ['webkit-playsinline', 'playsinline']) video.setAttribute(name, '');
+            video.setAttribute('preload', 'auto');
+            source.src = url;
+            source.type = 'video/webm';
+            video.appendChild(source);
+            watchVideo(video);
+            video.load();
+        }).catch(() => { clip.deadline = 0; });
+    }
+    function unload(video) {
+        video.replaceChildren();
+        video.load();
+    }
+    const loaded = (clip) => !!clip.video && clip.video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+    function preparing() {
+        return readyClips.some((clip) => !loaded(clip) && performance.now() < clip.deadline);
+    }
+    function takeReadyClip(url) {
+        const at = readyClips.findIndex((clip) => clip.url === url && loaded(clip));
+        if (at < 0) return null;
+        const [clip] = readyClips.splice(at, 1);
+        prepareClip(url, 0);
+        return clip.video;
+    }
 
     // iOS can end WebKit's GPU process, such as when it needs the memory, and the page loses its WebGL context. WebKit
     // restores it at once and PIXI uploads its textures again, but two parts of MZ kept what lived in the lost context.

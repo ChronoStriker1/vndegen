@@ -38,6 +38,7 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
         let path = url.path
         let method = request.httpMethod ?? "GET"
         let range = request.value(forHTTPHeaderField: "Range")
+        let original = request.value(forHTTPHeaderField: "X-VNDegen-Original") != nil
         let folder = folder
         let alpha = alpha, cancellation = cancellation, log = log, stash = stashFolder
         reads[serial] = Task.detached(priority: .userInitiated) {
@@ -46,7 +47,7 @@ final class GameSchemeHandler: NSObject, WKURLSchemeHandler {
                 let movie: FileResponse? = if let stashed {
                     try await AlphaVideoCache.shared.stashedResponse(key: stashed, stash: stash, method: method, range: range,
                                                                      cancellation: cancellation, log: log) ?? .empty(404)
-                } else if alpha && path.lowercased().hasSuffix(".webm") {
+                } else if alpha && !original && path.lowercased().hasSuffix(".webm") {
                     try await AlphaVideoCache.shared.response(folder: folder, path: path,
                         method: method, range: range, cancellation: cancellation, log: log)
                 } else {
