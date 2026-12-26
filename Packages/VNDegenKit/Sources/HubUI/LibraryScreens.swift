@@ -440,7 +440,6 @@ struct EmptyLibraryView: View {
     @AppStorage(LibraryBackgroundStyle.storageKey) private var backgroundStyle = LibraryBackgroundStyle.gameArt
     @AppStorage(MinervaSplash.storageKey) private var backgroundSplash = MinervaSplash.twilightTerrace
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title) private var headingSize = 28
 
     private var activeSplash: MinervaSplash {
@@ -452,9 +451,9 @@ struct EmptyLibraryView: View {
         let topPadding: CGFloat = isPortrait ? max(180, metrics.size.height * 0.34) : (metrics.isShort ? 72 : 104)
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: metrics.isShort ? 12 : 20) {
                     Text("Add your first game")
-                        .font(.display(metrics.isCompact ? headingSize : headingSize * 1.25))
+                        .font(.display(metrics.isCompact || metrics.isShort ? headingSize : headingSize * 1.25))
                         .accessibilityAddTraits(.isHeader)
                     if !hub.localArchives.isEmpty {
                         ReadyToImportList(archives: hub.localArchives)
@@ -495,7 +494,7 @@ struct EmptyLibraryView: View {
                             .disabled(nav.rescanning)
                     }
                 }
-                .frame(maxWidth: isPortrait ? 420 : min(440, metrics.size.width * 0.54), alignment: .leading)
+                .frame(maxWidth: isPortrait ? 420 : min(440, max(320, metrics.size.width * 0.54)), alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: isPortrait ? .center : .leading)
                 .padding(.horizontal, metrics.padding)
                 .background {
@@ -509,12 +508,15 @@ struct EmptyLibraryView: View {
                     }
                 }
                 .padding(.top, topPadding)
-                .padding(.bottom, 44)
+                .padding(.bottom, metrics.isShort ? 16 : 44)
                 .frame(maxWidth: .infinity, minHeight: metrics.size.height, alignment: isPortrait ? .bottom : .center)
             }
             .onChange(of: nav.focus) { _, target in
                 guard let target, nav.focusMovedByController else { return }
-                withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(target, anchor: .center) }
+                proxy.scrollTo(target, anchor: .center)
+            }
+            .onChange(of: nav.showingManualHelp) { _, expanded in
+                if expanded { proxy.scrollTo(Navigator.Target.manualHelp, anchor: UnitPoint(x: 0.5, y: 0.35)) }
             }
         }
         .scrollIndicators(.hidden)
