@@ -15,9 +15,9 @@ struct LicensesView: View {
                 }
                 ForEach(licenses) { license in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(license.name).font(.system(size: 17, weight: .bold))
+                        Text(license.name).font(.headline)
                         Text(license.reflowed)
-                            .font(.system(size: 13))
+                            .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .textSelection(.enabled)
                     }

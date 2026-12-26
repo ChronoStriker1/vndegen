@@ -117,6 +117,7 @@ public final class MetadataSettingsModel {
 
 /// API keys for IGDB (Twitch client ID and secret) and SteamGridDB. Shown inside the app's Settings screen.
 public struct MetadataSettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: MetadataSettingsModel
 
     public init(model: MetadataSettingsModel) { _model = State(initialValue: model) }
@@ -165,7 +166,7 @@ public struct MetadataSettingsView: View {
             .formStyle(.grouped)
             .onChange(of: model.focus.target) { _, target in
                 guard model.focus.showsFocus, let target else { return }
-                withAnimation { proxy.scrollTo(target, anchor: .center) }
+                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .center) }
             }
         }
         .onScreenKeyboard(model.keyboard)

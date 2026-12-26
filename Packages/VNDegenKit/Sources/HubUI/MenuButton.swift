@@ -3,6 +3,7 @@ import SwiftUI
 import VNCore
 
 struct MenuButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let corner: MenuButtonCorner
     let metrics: HubMetrics
     let action: () -> Void
@@ -49,7 +50,7 @@ struct MenuButton: View {
             .onEnded { value in
                 guard drag != nil else { return action() }
                 let target = MenuButtonCorner.nearest(to: value.predictedEndLocation, in: size)
-                withAnimation(.spring(duration: 0.3)) {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) {
                     drag = nil
                     move(target)
                 }

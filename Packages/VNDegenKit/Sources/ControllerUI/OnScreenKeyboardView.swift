@@ -20,6 +20,7 @@ extension View {
 
 /// The text being typed, the keys, and what the controller's buttons do.
 struct OnScreenKeyboardView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let keyboard: OnScreenKeyboard
     @FocusState private var fieldFocused: Bool
 
@@ -100,7 +101,7 @@ struct OnScreenKeyboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(focused ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(isAccented(key) ? 0.24 : 0.12)),
                             in: .rect(cornerRadius: 8, style: .continuous))
-                .scaleEffect(focused ? 1.06 : 1)
+                .scaleEffect(reduceMotion ? 1 : focused ? 1.06 : 1)
                 .animation(.spring(response: 0.22, dampingFraction: 0.8), value: focused)
                 .contentShape(.rect)
         }

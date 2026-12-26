@@ -397,6 +397,7 @@ final class CheatsPage {
 
 /// The Cheats page's card.
 struct CheatsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hubMetrics) private var metrics
     let page: CheatsPage
     let showsFocus: Bool
@@ -428,7 +429,7 @@ struct CheatsView: View {
                 .frame(maxHeight: listHeight)
                 .onChange(of: page.focus.target) { _, target in
                     guard page.focus.showsFocus, let target else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(target) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(target) }
                 }
             }
             if let status = page.status {
@@ -450,7 +451,7 @@ struct CheatsView: View {
                 Text("Cheats").font(.display(17, weight: .heavy))
             }
             .foregroundStyle(.white)
-            .frame(minHeight: 34)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -651,7 +652,7 @@ struct CheatsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.subheadline)
             .foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 6)

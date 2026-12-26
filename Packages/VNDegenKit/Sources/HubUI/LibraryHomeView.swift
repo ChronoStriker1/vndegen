@@ -2,6 +2,7 @@ import SwiftUI
 import VNCore
 
 struct LibraryHomeView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -74,12 +75,12 @@ struct LibraryHomeView: View {
                 .ignoresSafeArea(edges: .horizontal)
                 .onChange(of: nav.focus) { _, focus in
                     guard nav.focusMovedByController else { return }
-                    withAnimation(Theme.focusAnimation) { reveal(focus, layout, proxy) }
+                    withAnimation(reduceMotion ? nil : Theme.focusAnimation) { reveal(focus, layout, proxy) }
                 }
                 .onChange(of: nav.revealRequest) { _, target in
                     guard let target else { return }
                     nav.revealRequest = nil
-                    withAnimation(Theme.focusAnimation) { reveal(target, layout, proxy) }
+                    withAnimation(reduceMotion ? nil : Theme.focusAnimation) { reveal(target, layout, proxy) }
                 }
                 // Back from a game page rebuilds this screen at the top, while focus is already on the game's tile.
                 .onAppear {
@@ -93,7 +94,7 @@ struct LibraryHomeView: View {
             .id(layout)
             .transition(.opacity)
         }
-        .animation(.smooth(duration: 0.3), value: layout)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: layout)
         .onChange(of: metrics.headerColumns, initial: true) { _, columns in nav.headerColumns = columns }
         .onChange(of: metrics.gridColumns, initial: true) { _, columns in nav.gridColumns = columns }
         .overlay(alignment: .top) { TopBar() }
@@ -192,17 +193,22 @@ struct TopBar: View {
                 // The empty library has its own, larger Add game button.
                 if !nav.visibleGames.isEmpty {
                     HubButton(target: .addGame, kind: .icon) { Image(systemName: "plus") }
+                        .help("Add game")
                         .accessibilityLabel("Add game")
                     // Shows the current layout. Pressing it moves to the next.
                     HubButton(target: .layoutButton, kind: .icon) { Image(systemName: nav.layout.systemImage) }
+                        .help("Change library view")
+                        .accessibilityHint("Cycles through library layouts")
                         .accessibilityLabel("Library view")
                         .accessibilityValue(nav.layout.title)
                 }
                 HubButton(target: .lockButton, kind: .icon) {
                     Image(systemName: hub.lock.isUnlocked ? "lock.open.fill" : "lock.fill")
                 }
+                .help(hub.lock.isUnlocked ? "Hide hidden games" : "Show hidden games")
                 .accessibilityLabel(hub.lock.isUnlocked ? "Hide hidden games" : "Show hidden games")
                 HubButton(target: .settingsButton, kind: .icon) { Image(systemName: "gearshape.fill") }
+                    .help("Settings")
                     .accessibilityLabel("Settings")
             }
         }

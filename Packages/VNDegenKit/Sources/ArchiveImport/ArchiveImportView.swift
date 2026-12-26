@@ -226,6 +226,7 @@ public struct ImportDestination: Hashable, Sendable {
 /// Present it in a sheet. `onFinish` gets the new folder's name, or nil when nothing was imported, and the presenter
 /// rescans the library and focuses that game.
 public struct ArchiveImportView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let initialSelection: [URL]
     let onFinish: (String?) -> Void
 
@@ -253,7 +254,7 @@ public struct ArchiveImportView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Add game").font(.system(size: 22, weight: .heavy).width(.expanded))
+                    Text("Add game").font(.title2.weight(.heavy).width(.expanded)).accessibilityAddTraits(.isHeader)
                     if let name = importer?.displayFileName {
                         Text(name).font(.system(size: 14)).foregroundStyle(ImportTheme.secondaryText).lineLimit(1)
                     }
@@ -275,7 +276,7 @@ public struct ArchiveImportView: View {
                 // A long list of archives runs below the sheet, so the controller's focus scrolls into view.
                 .onChange(of: model.focusedControl) { _, control in
                     guard let control else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(control, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(control, anchor: .center) }
                 }
             }
         }
@@ -746,11 +747,12 @@ enum ImportTheme {
     static let surface = Color.white.opacity(0.07)
     static let stroke = Color.white.opacity(0.12)
     static let accent = Color(red: 1.0, green: 0.25, blue: 0.5)
-    static let secondaryText = Color.white.opacity(0.64)
-    static let tertiaryText = Color.white.opacity(0.42)
+    static let secondaryText = Color.white.opacity(0.78)
+    static let tertiaryText = Color.white.opacity(0.64)
 }
 
 struct ImportButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Kind { case primary, secondary }
     let kind: Kind
     var focused = false
@@ -765,7 +767,7 @@ struct ImportButtonStyle: ButtonStyle {
             .frame(minHeight: kind == .primary ? 52 : 44)
             .background {
                 switch kind {
-                case .primary: shape.fill(Color(red: 0.76, green: 0.04, blue: 0.33))
+                case .primary: shape.fill(Color.actionFill)
                 case .secondary:
                     if focused { shape.fill(.white) } else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.white.opacity(0.06))) }
                 }
@@ -773,7 +775,8 @@ struct ImportButtonStyle: ButtonStyle {
             .overlay { shape.stroke(focused ? .white : ImportTheme.stroke, lineWidth: focused ? (kind == .primary ? 3 : 0) : 1) }
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
+            .opacity(reduceMotion && configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
             .shadow(color: focused ? ImportTheme.accent.opacity(kind == .primary ? 0.7 : 0.35) : .clear, radius: 16)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: focused)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: configuration.isPressed)

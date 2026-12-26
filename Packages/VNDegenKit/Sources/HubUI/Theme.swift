@@ -6,8 +6,9 @@ enum Theme {
     static let surface = Color.white.opacity(0.07)
     static let stroke = Color.white.opacity(0.12)
     static let accent = Color(red: 1.0, green: 0.25, blue: 0.5)
-    static let secondaryText = Color.white.opacity(0.64)
-    static let tertiaryText = Color.white.opacity(0.42)
+    static let actionFill = Color.actionFill
+    static let secondaryText = Color.white.opacity(0.78)
+    static let tertiaryText = Color.white.opacity(0.64)
     static let focusAnimation = Animation.spring(response: 0.28, dampingFraction: 0.78)
     static let heroAnimation = Animation.easeInOut(duration: 0.45)
 }
@@ -238,7 +239,8 @@ struct SectionLabel: View {
             if let systemImage { Image(systemName: systemImage) }
             Text(text.uppercased())
         }
-        .font(.system(size: 12, weight: .bold).width(.expanded))
+        .font(.caption.bold().width(.expanded))
+        .accessibilityAddTraits(.isHeader)
         .tracking(1.6)
         .foregroundStyle(Theme.secondaryText)
     }

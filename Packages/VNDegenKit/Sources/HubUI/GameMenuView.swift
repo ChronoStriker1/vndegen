@@ -3,6 +3,7 @@ import VNCore
 
 /// The game's own menu inside VNDegen's in-game menu, one level at a time, as `PlayerMenu` tracks it.
 struct GameMenuView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hubMetrics) private var metrics
     let menu: PlayerMenu
     let showsFocus: Bool
@@ -18,7 +19,7 @@ struct GameMenuView: View {
                         .lineLimit(1)
                 }
                 .foregroundStyle(.white)
-                .frame(minHeight: 34)
+                .frame(minHeight: 44)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -39,7 +40,7 @@ struct GameMenuView: View {
                 .scrollIndicators(.hidden)
                 .onChange(of: menu.gameFocus) { _, focus in
                     guard let focus else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(focus) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(focus) }
                 }
             }
             .frame(maxHeight: max(160, metrics.size.height - 170))

@@ -24,7 +24,7 @@ private struct ScreenHeader: View {
                 HubButton(target: .back, kind: .icon) { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Back")
             }
-            Text(title).font(.display(metrics.isCompact ? 24 : 30))
+            Text(title).font(.display(metrics.isCompact ? 24 : 30)).accessibilityAddTraits(.isHeader)
             Spacer()
         }
         .padding(.leading, metrics.topRowPadding(.leading))
@@ -39,6 +39,7 @@ private struct ScreenHeader: View {
 }
 
 struct SettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -186,7 +187,7 @@ struct SettingsView: View {
                 .outOfFold(vertical: .leading)
                 .onChange(of: nav.focus) { _, focus in
                     guard nav.focusMovedByController, let focus else { return }
-                    withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
                 }
             }
         }
