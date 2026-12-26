@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import ControllerUI
 import VNCore
 import SaveSync
@@ -121,6 +122,7 @@ private struct LibraryContainer: View {
                 SettingsView().transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
+        .fileImporter(isPresented: $nav.pickingLibraryFolder, allowedContentTypes: [.folder]) { nav.addLibraryFolder($0) }
         .animation(.smooth(duration: 0.35), value: nav.path)
         .overlay {
             if let placement = metrics.sideBar {

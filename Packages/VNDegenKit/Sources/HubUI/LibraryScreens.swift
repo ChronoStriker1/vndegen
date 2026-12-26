@@ -60,8 +60,6 @@ struct SettingsView: View {
                         ForEach(hub.library.folders) { folderRow($0) }
                         Button("Add folder…", systemImage: "folder.badge.plus") { nav.select(.addLibraryFolder) }
                             .focusRow(.addLibraryFolder, nav)
-                            .fileImporter(isPresented: Binding(get: { nav.pickingLibraryFolder }, set: { nav.pickingLibraryFolder = $0 }),
-                                          allowedContentTypes: [.folder]) { nav.addLibraryFolder($0) }
                         Button("Rescan library", systemImage: "arrow.clockwise") { nav.select(.rescan) }
                             .disabled(nav.rescanning)
                             .focusRow(.rescan, nav)
@@ -442,18 +440,7 @@ struct EmptyLibraryView: View {
     @AppStorage(LibraryBackgroundStyle.storageKey) private var backgroundStyle = LibraryBackgroundStyle.gameArt
     @AppStorage(MinervaSplash.storageKey) private var backgroundSplash = MinervaSplash.twilightTerrace
 
-    private var steps: [String] {
-        #if os(macOS)
-        ["Open the Games folder in Finder.",
-         "Copy each game into its own folder, for example Games/No Socks RPG. Or copy in a zip, RAR, 7z, or ISO file, or a GOG installer.",
-         "Come back here. VNDegen adds game folders and lists archives under Ready to import."]
-        #else
-        let device = UIDevice.current.localizedModel
-        return ["Open the Files app and go to On My \(device), then VNDegen.",
-                "Copy each game folder into Games, for example Games/No Socks RPG. Or copy a zip, RAR, 7z, or ISO file, or a GOG installer, into VNDegen or Games.",
-                "Come back here. VNDegen adds game folders and lists archives under Ready to import."]
-        #endif
-    }
+    @ScaledMetric(relativeTo: .title) private var headingSize = 28
 
     private var activeSplash: MinervaSplash {
         backgroundStyle == .single ? backgroundSplash : nav.activeSplash
@@ -462,43 +449,75 @@ struct EmptyLibraryView: View {
     var body: some View {
         let isPortrait = metrics.size.height > metrics.size.width
         let topPadding: CGFloat = isPortrait ? max(180, metrics.size.height * 0.34) : (metrics.isShort ? 72 : 104)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Add your first game").font(.display(metrics.isCompact ? 28 : 36))
-                if !hub.localArchives.isEmpty {
-                    ReadyToImportList(archives: hub.localArchives)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    HubButton(target: .addGame, kind: .primary) { Label("Add game", systemImage: "plus").fixedSize() }
-                    HStack(spacing: 12) {
-                        HubButton(target: .openFolder) { Label(FileBrowser.openTitle, systemImage: "folder.fill").fixedSize() }
-                        HubButton(target: .rescan) { Label("Rescan", systemImage: "arrow.clockwise").fixedSize() }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: metrics.isShort ? 12 : 20) {
+                    Text("Add your first game")
+                        .font(.display(metrics.isCompact || metrics.isShort ? headingSize : headingSize * 1.25))
+                        .accessibilityAddTraits(.isHeader)
+                    if !hub.localArchives.isEmpty {
+                        ReadyToImportList(archives: hub.localArchives)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HubButton(target: .addGame, kind: .primary) {
+                            Label("Import a file", systemImage: "archivebox.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                        }
+                        Text("Choose a ZIP, RAR, 7z, ISO, or GOG installer.")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HubButton(target: .addLibraryFolder) {
+                            Label("Add library folder", systemImage: "folder.badge.plus")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                        }
+                        Text("Choose a folder with each game in its own subfolder.")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    Button { nav.select(.manualHelp) } label: {
+                        Label("Copy games manually", systemImage: nav.showingManualHelp ? "chevron.down" : "chevron.right")
+                            .font(.subheadline.bold())
+                            .frame(minHeight: 44)
+                            .underline(nav.isFocused(.manualHelp))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(nav.showingManualHelp ? "Expanded" : "Collapsed")
+                    .id(Navigator.Target.manualHelp)
+                    if nav.showingManualHelp {
+                        Text(FileBrowser.instructions).font(.body)
+                        HubButton(target: .openFolder) { Label(FileBrowser.openTitle, systemImage: "folder.fill") }
+                        HubButton(target: .rescan) { Label("Rescan", systemImage: "arrow.clockwise") }
                             .disabled(nav.rescanning)
                     }
                 }
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(.system(size: 13, weight: .heavy).width(.expanded))
-                                .frame(width: 26, height: 26)
-                                .background(Theme.accent.opacity(0.9), in: .circle)
-                            Text(step).font(.system(size: 16)).foregroundStyle(.white.opacity(0.9))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                .frame(maxWidth: isPortrait ? 420 : min(440, max(320, metrics.size.width * 0.54)), alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: isPortrait ? .center : .leading)
+                .padding(.horizontal, metrics.padding)
+                .background {
+                    if isPortrait {
+                        LinearGradient(colors: [.clear, Theme.background.opacity(0.64)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 120)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .offset(y: -96)
+                        Theme.background.opacity(0.64).padding(.top, 24).padding(.bottom, -100)
                     }
                 }
-                .padding(.top, 6)
-                Text("Add game unpacks a zip, RAR, 7z, or ISO file, or a GOG installer, into the library.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.secondaryText)
+                .padding(.top, topPadding)
+                .padding(.bottom, metrics.isShort ? 16 : 44)
+                .frame(maxWidth: .infinity, minHeight: metrics.size.height, alignment: isPortrait ? .bottom : .center)
             }
-            .frame(maxWidth: isPortrait ? 520 : min(500, metrics.size.width * 0.54), alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: isPortrait ? .center : .leading)
-            .padding(.horizontal, metrics.padding)
-            .padding(.top, topPadding)
-            .padding(.bottom, isPortrait ? 44 : 80)
-            .frame(maxWidth: .infinity, minHeight: metrics.size.height, alignment: isPortrait ? .bottom : .center)
+            .onChange(of: nav.focus) { _, target in
+                guard let target, nav.focusMovedByController else { return }
+                proxy.scrollTo(target, anchor: .center)
+            }
+            .onChange(of: nav.showingManualHelp) { _, expanded in
+                if expanded { proxy.scrollTo(Navigator.Target.manualHelp, anchor: UnitPoint(x: 0.5, y: 0.35)) }
+            }
         }
         .scrollIndicators(.hidden)
         .balancedHorizontalSafeArea(metrics)

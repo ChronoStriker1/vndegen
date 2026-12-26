@@ -31,7 +31,7 @@ struct HubButtonStyle: ButtonStyle {
             .frame(minWidth: kind == .icon ? 44 : nil, minHeight: kind == .primary ? 52 : 44)
             .background {
                 switch kind {
-                case .primary: shape.fill(Theme.accent.gradient)
+                case .primary: shape.fill(Color(red: 0.76, green: 0.04, blue: 0.33))
                 case .destructive: shape.fill(Color.red.opacity(focused ? 1 : 0.8))
                 case .secondary, .icon:
                     if focused { shape.fill(.white) } else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.white.opacity(0.06))) }
