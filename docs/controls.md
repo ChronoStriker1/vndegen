@@ -102,7 +102,7 @@ VNDegen can play a running game on an AirPlay device, such as an Apple TV, a TV 
 
 The iPhone or iPad shows the controls the game's control method asks for: the touch gamepad, a trackpad with its pointer on the TV for Mouse, or a note with the menu button for Controller. The VNDegen menu stays on the device, and the TV keeps the last picture while it is open. A Mac sends the game the same way and keeps showing it.
 
-The page compresses each picture with the device's H.264 encoder as soon as the game has drawn it, and a sender inside the app ([doubletake](https://github.com/omarroth/doubletake), a free AirPlay sender) passes it on. AirPlay shows every picture a set time after it was drawn so that sound and picture stay together. VNDegen asks for 75 milliseconds. The device adds its own decoding time and the TV its own processing, so a TV's game mode helps. Movies a game plays in a video element show on the TV, but their sound doesn't reach it yet.
+The page compresses each picture with the device's H.264 encoder as soon as the game has drawn it, and a sender inside the app ([doubletake](https://github.com/omarroth/doubletake), a free AirPlay sender) passes it on. AirPlay shows every picture a set time after it was drawn so that sound and picture stay together. VNDegen asks for 50 milliseconds, or 120 with Steadier picture and sound on, which helps when the TV or the Wi-Fi stutters. The device adds its own decoding time and the TV its own processing, so a TV's game mode helps. Movies a game plays in a video element show on the TV, but their sound doesn't reach it yet.
 
 ## Cheats
 

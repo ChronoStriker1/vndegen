@@ -44,9 +44,10 @@ struct AirPlayView: View {
                         withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(focus) }
                     }
                 }
-                .frame(maxHeight: max(120, metrics.size.height - 210))
+                .frame(maxHeight: max(120, metrics.size.height - 280))
                 .fixedSize(horizontal: false, vertical: true)
             }
+            steadyRow
             if let failure = airPlay.failure {
                 Text(failure)
                     .font(.system(size: 13))
@@ -76,6 +77,32 @@ struct AirPlayView: View {
 
     private var asksPassword: Bool { airPlay.state == .password }
     private var asks: Bool { airPlay.state == .code || asksPassword }
+
+    private var steadyRow: some View {
+        let focused = showsFocus && menu.airPlayFocus == AirPlayOutput.steadyRow
+        return Button { airPlay.isSteady.toggle() } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Steadier picture and sound").font(.system(size: 14, weight: .semibold))
+                    Text("For a TV that stutters. Adds a little delay the next time you connect.")
+                        .font(.system(size: 12))
+                        .opacity(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: airPlay.isSteady ? "checkmark.circle.fill" : "circle").font(.system(size: 18))
+            }
+            .foregroundStyle(focused ? .black : .white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(focused ? AnyShapeStyle(.white) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(airPlay.isSteady ? .isSelected : [])
+        .onHover { if $0 { menu.airPlayFocus = AirPlayOutput.steadyRow } }
+    }
 
     private func row(_ device: AirPlayDevice) -> some View {
         let focused = showsFocus && menu.airPlayFocus == device.id

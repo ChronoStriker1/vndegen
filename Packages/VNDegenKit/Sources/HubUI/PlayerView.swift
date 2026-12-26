@@ -154,7 +154,7 @@ struct PlayerView: View {
             }
         }
         .onChange(of: airPlay.devices) { _, devices in
-            if !devices.contains(where: { $0.id == menu.airPlayFocus }) { menu.airPlayFocus = devices.first?.id }
+            if menu.airPlayFocus != AirPlayOutput.steadyRow, !devices.contains(where: { $0.id == menu.airPlayFocus }) { menu.airPlayFocus = devices.first?.id }
             #if DEBUG
             if airPlay.state == .off, airPlay.failure == nil, let device = devices.first(where: { $0.name == Self.airPlayTo }) {
                 airPlay.play(session, on: device)
@@ -211,12 +211,13 @@ struct PlayerView: View {
     }
 
     private func navigateAirPlay(_ button: VirtualButton) {
-        let devices = airPlay.devices
-        let index = devices.firstIndex { $0.id == menu.airPlayFocus } ?? 0
+        let rows = airPlay.devices.map(\.id) + [AirPlayOutput.steadyRow]
+        let index = rows.firstIndex { $0 == menu.airPlayFocus } ?? 0
         switch button {
-        case .up where !devices.isEmpty: menu.airPlayFocus = devices[max(0, index - 1)].id
-        case .down where !devices.isEmpty: menu.airPlayFocus = devices[min(devices.count - 1, index + 1)].id
-        case .confirm where !devices.isEmpty: playOnTV(devices[index])
+        case .up: menu.airPlayFocus = rows[max(0, index - 1)]
+        case .down: menu.airPlayFocus = rows[min(rows.count - 1, index + 1)]
+        case .confirm where rows[index] == AirPlayOutput.steadyRow: airPlay.isSteady.toggle()
+        case .confirm: playOnTV(airPlay.devices[index])
         case .cancel, .left: closeAirPlay()
         case .hub, .menu: resume()
         default: break

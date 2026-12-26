@@ -62,6 +62,10 @@ final class AirPlayOutput {
     private(set) var device: AirPlayDevice?
     private(set) var state = State.off
     private(set) var failure: String?
+    static let steadyRow = "steady"
+    var isSteady = UserDefaults.standard.bool(forKey: "airPlaySteady") {
+        didSet { UserDefaults.standard.set(isSteady, forKey: "airPlaySteady") }
+    }
     @ObservationIgnored private var browser: NWBrowser?
     @ObservationIgnored private var sender: AirPlaySender?
     @ObservationIgnored private weak var player: (any TVPlayable)?
@@ -101,7 +105,7 @@ final class AirPlayOutput {
                 return finish(sender, "\(device.name) didn't answer.")
             }
             let pairing = AirPlayPairing.read(device.id)
-            await follow(sender, sender.connect(to: device.name, host: host, port: port, txt: device.txt, pairing: pairing, lead: Self.lead))
+            await follow(sender, sender.connect(to: device.name, host: host, port: port, txt: device.txt, pairing: pairing, lead: lead))
         }
     }
 
@@ -166,12 +170,12 @@ final class AirPlayOutput {
         #endif
     }
 
-    private static var lead: Int {
+    private var lead: Int {
         #if DEBUG
         let lead = UserDefaults.standard.integer(forKey: "airPlayLead")
         if lead > 0 { return lead }
         #endif
-        return 75
+        return isSteady ? 120 : 50
     }
 }
 
