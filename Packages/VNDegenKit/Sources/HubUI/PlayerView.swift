@@ -6,6 +6,7 @@ import Lock
 
 /// Hosts a running engine session full screen, with touch controls and the hub menu over it.
 struct PlayerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let hub: Hub
     let session: any EngineSession
     @Environment(Navigator.self) private var nav
@@ -28,6 +29,7 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             SessionViewHost(session: session, orientation: orientation)
+                .accessibilityHidden(menu.isOpen || isCovered)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { gameFrame = $0 }
                 .modifier(GamePane(height: gamePaneHeight, top: gamePaneTop, clearance: metrics.gameClearance(picture, pictureSize: pictureSize)))
             #if os(iOS)
@@ -90,6 +92,7 @@ struct PlayerView: View {
                                picture: picture, onPicture: { picture = $0 },
                                airPlay: airPlay, onAirPlay: openAirPlay, onAirPlayDevice: playOnTV, onAirPlayBack: closeAirPlay)
                     .besideSideCamera(metrics)
+                    .accessibilityAddTraits(.isModal)
                     .transition(.opacity)
             } else if overlayMode?.hasOverlay != true {
                 // The touch overlays have their own Home button. Without one, this small button is how touch and pointer
@@ -111,7 +114,7 @@ struct PlayerView: View {
         #if os(iOS)
         .defersSystemGestures(on: .all)
         #endif
-        .animation(.easeOut(duration: 0.2), value: menu.isOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: menu.isOpen)
         .animation(.easeOut(duration: 0.2), value: isCovered)
         .animation(.easeOut(duration: 0.25), value: needsRotation)
         .background(.black)
@@ -545,6 +548,7 @@ final class PlayerMenu {
 }
 
 private struct PlayerMenuView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hubMetrics) private var metrics
     let menu: PlayerMenu
     let title: String
@@ -568,6 +572,7 @@ private struct PlayerMenuView: View {
         ZStack {
             Rectangle().fill(.black.opacity(0.55)).ignoresSafeArea()
                 .onTapGesture(perform: onResume)
+                .accessibilityHidden(true)
             Group {
                 switch menu.page {
                 case .main: card
@@ -584,7 +589,7 @@ private struct PlayerMenuView: View {
                         .padding(isNarrow ? 20 : 28)
                 }
             }
-            .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+            .background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.stroke) }
             .padding(12)
             // The cards reach across a side camera's inset, so they keep below the camera.
@@ -618,7 +623,7 @@ private struct PlayerMenuView: View {
             .frame(width: cardSize == .zero ? nil : cardSize.width)
             .frame(maxHeight: cardSize == .zero ? nil : cardSize.height)
             .onChange(of: menu.focus) { _, focus in
-                withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
             }
         }
     }
@@ -640,7 +645,8 @@ private struct PlayerMenuView: View {
             if menu.offersCheats {
                 menuButton("Cheats", systemImage: "wand.and.stars", item: .cheats, action: onCheats)
             }
-            menuButton("Quit to library", systemImage: "xmark", item: .quit, action: onQuit)
+            menuButton("Quit to library", systemImage: "rectangle.portrait.and.arrow.right", item: .quit, action: onQuit)
+                .padding(.top, 8)
         }
     }
 
@@ -726,7 +732,7 @@ private struct PlayerMenuView: View {
             .padding(4)
             .background(Theme.surface, in: shape)
             .overlay { shape.strokeBorder(stroke, lineWidth: lineWidth) }
-            .scaleEffect(focused ? 1.04 : 1)
+            .scaleEffect(reduceMotion ? 1 : focused ? 1.04 : 1)
             .animation(Theme.focusAnimation, value: focused)
             .onHover { if $0 { menu.focus = item } }
             .id(item)
@@ -756,8 +762,9 @@ struct SegmentLabel: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 12)
-            .frame(minHeight: 34)
-            .background { Capsule(style: .circular).fill(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.clear)) }
+            .frame(minHeight: 44)
+            .background { Capsule(style: .circular).fill(selected ? AnyShapeStyle(Theme.actionFill) : AnyShapeStyle(.clear)) }
+            .overlay { if selected { Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1.5) } }
             .contentShape(.capsule)
     }
 }
@@ -776,7 +783,7 @@ private struct CheckboxSegmentStyle: ToggleStyle {
                     .fixedSize()
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 34)
+            .frame(minHeight: 44)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)

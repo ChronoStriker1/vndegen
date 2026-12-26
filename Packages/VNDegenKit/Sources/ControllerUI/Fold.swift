@@ -69,6 +69,7 @@ extension View {
 }
 
 private struct OutOfFold: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let vertical: HorizontalEdge?
     let horizontal: VerticalEdge?
     @State private var insets = EdgeInsets()
@@ -77,7 +78,7 @@ private struct OutOfFold: ViewModifier {
         let vertical = vertical, horizontal = horizontal
         return content
             .padding(insets)
-            .animation(.smooth(duration: 0.3), value: insets)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: insets)
             .onGeometryChange(for: EdgeInsets.self) { proxy in
                 FoldSplit(fold: proxy.fold(), in: proxy.size)?.insets(vertical: vertical, horizontal: horizontal) ?? EdgeInsets()
             } action: { insets = $0 }

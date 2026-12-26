@@ -2,6 +2,7 @@ import ControllerUI
 import SwiftUI
 
 struct AirPlayView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hubMetrics) private var metrics
     let menu: PlayerMenu
     let airPlay: AirPlayOutput
@@ -18,7 +19,7 @@ struct AirPlayView: View {
                     Text("AirPlay").font(.display(17, weight: .heavy))
                 }
                 .foregroundStyle(.white)
-                .frame(minHeight: 34)
+                .frame(minHeight: 44)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -41,7 +42,7 @@ struct AirPlayView: View {
                     }
                     .scrollIndicators(.hidden)
                     .onChange(of: menu.airPlayFocus) { _, focus in
-                        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(focus) }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(focus) }
                     }
                 }
                 .frame(maxHeight: max(120, metrics.size.height - 280))

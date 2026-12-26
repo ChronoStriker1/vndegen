@@ -24,9 +24,9 @@ struct SheetScaffold<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.display(22))
+                    Text(title).font(.title2.weight(.heavy).width(.expanded)).accessibilityAddTraits(.isHeader)
                     if let subtitle {
-                        Text(subtitle).font(.system(size: 14)).foregroundStyle(Theme.secondaryText).lineLimit(2)
+                        Text(subtitle).font(.subheadline).foregroundStyle(Theme.secondaryText).lineLimit(2)
                     }
                 }
                 Spacer()
@@ -58,6 +58,7 @@ struct SheetScaffold<Content: View>: View {
 
 /// Picks one value for a game, such as its engine override or in-game orientation.
 struct ChoiceSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Navigator.self) private var nav
     let sheet: Navigator.Sheet
     let title: String
@@ -80,9 +81,9 @@ struct ChoiceSheet: View {
                                     .foregroundStyle(isSelected || choice.systemImage != nil ? Theme.accent : Theme.tertiaryText)
                                     .frame(width: 26)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(choice.title).font(.system(size: 16, weight: .semibold))
+                                    Text(choice.title).font(.body.weight(.semibold))
                                     if let detail = choice.detail {
-                                        Text(detail).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                                        Text(detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
                                     }
                                 }
                                 Spacer()
@@ -97,12 +98,13 @@ struct ChoiceSheet: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .onHover { if $0 { nav.hover(choice.target) } }
                         .animation(Theme.focusAnimation, value: focused)
                         .id(choice.target)
                     }
                     Text(footnote)
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Theme.tertiaryText)
                         .padding(.top, 6)
                 }
@@ -113,7 +115,7 @@ struct ChoiceSheet: View {
             // A long list runs past the screen, so the controller's focus scrolls into view.
             .onChange(of: nav.focus) { _, focus in
                 guard nav.focusMovedByController, let focus else { return }
-                withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
             }
             }
         }
@@ -200,6 +202,7 @@ final class ArtworkEditor {
 
 /// Steam's "set custom artwork": pick a slot, then a suggested image, a photo, or a file.
 struct ArtworkEditorSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -250,7 +253,7 @@ struct ArtworkEditorSheet: View {
                 }
                 .onChange(of: nav.focus) { _, focus in
                     guard nav.focusMovedByController, case .artworkCandidate? = focus else { return }
-                    withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
                 }
             }
         }
@@ -278,9 +281,9 @@ struct ArtworkEditorSheet: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .foregroundStyle(focused ? .black : .white)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
-                            Capsule(style: .circular).fill(focused ? AnyShapeStyle(.white) : slot == selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.clear))
+                            Capsule(style: .circular).fill(focused ? AnyShapeStyle(.white) : slot == selected ? AnyShapeStyle(Theme.actionFill) : AnyShapeStyle(.clear))
                         }
                         .contentShape(.capsule)
                 }
@@ -499,6 +502,7 @@ final class MetadataSearch {
 }
 
 struct MetadataSearchSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     let game: Game
@@ -541,7 +545,7 @@ struct MetadataSearchSheet: View {
                     }
                     .onChange(of: nav.focus) { _, focus in
                         guard nav.focusMovedByController, case .metadataResult? = focus else { return }
-                        withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                        withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
                     }
                 }
             }

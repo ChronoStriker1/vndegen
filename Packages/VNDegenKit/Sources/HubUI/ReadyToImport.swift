@@ -73,7 +73,7 @@ private struct ArchiveCard: View {
                     .fixedSize()
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
-                    .background(Theme.accent.gradient, in: Capsule(style: .circular))
+                    .background(Theme.actionFill, in: Capsule(style: .circular))
             }
             .padding(12)
             .frame(width: width)
@@ -83,6 +83,7 @@ private struct ArchiveCard: View {
         .onHover { if $0 { nav.hover(target) } }
         .id(target)
         .accessibilityLabel("Import \(archive.fileName)")
+        .accessibilityValue(detail)
     }
 
     private var detail: String {
@@ -92,6 +93,7 @@ private struct ArchiveCard: View {
 }
 
 private struct ArchiveCardStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let focused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -100,7 +102,8 @@ private struct ArchiveCardStyle: ButtonStyle {
             .background(focused ? Color.white.opacity(0.14) : Theme.surface, in: shape)
             .overlay { shape.strokeBorder(focused ? .white : Theme.stroke, lineWidth: focused ? 2.5 : 1) }
             .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.97 : (focused ? 1.03 : 1))
+            .opacity(reduceMotion && configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.97 : (focused ? 1.03 : 1))
             .shadow(color: focused ? Theme.accent.opacity(0.45) : .clear, radius: 16)
             .animation(Theme.focusAnimation, value: focused)
             .animation(Theme.focusAnimation, value: configuration.isPressed)

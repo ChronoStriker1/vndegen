@@ -17,6 +17,7 @@ struct HubButton<Label: View>: View {
 }
 
 struct HubButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Kind { case primary, secondary, icon, destructive }
     let kind: Kind
     let focused: Bool
@@ -31,15 +32,16 @@ struct HubButtonStyle: ButtonStyle {
             .frame(minWidth: kind == .icon ? 44 : nil, minHeight: kind == .primary ? 52 : 44)
             .background {
                 switch kind {
-                case .primary: shape.fill(Color(red: 0.76, green: 0.04, blue: 0.33))
-                case .destructive: shape.fill(Color.red.opacity(focused ? 1 : 0.8))
+                case .primary: shape.fill(Theme.actionFill)
+                case .destructive: shape.fill(Color(red: 0.75, green: 0.12, blue: 0.15))
                 case .secondary, .icon:
                     if focused { shape.fill(.white) } else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.white.opacity(0.06))) }
                 }
             }
             .overlay { shape.stroke(focused ? .white : Theme.stroke, lineWidth: focused ? (kind == .primary || kind == .destructive ? 3 : 0) : 1) }
             .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
+            .opacity(reduceMotion && configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.95 : (focused ? 1.06 : 1))
             .shadow(color: focused ? Theme.accent.opacity(kind == .primary ? 0.7 : 0.35) : .clear, radius: 16)
             .animation(Theme.focusAnimation, value: focused)
             .animation(Theme.focusAnimation, value: configuration.isPressed)
@@ -174,13 +176,15 @@ private struct LockBadge: View {
 }
 
 struct TileButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let focused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
             .overlay { shape.strokeBorder(.white.opacity(focused ? 1 : 0.08), lineWidth: focused ? 3 : 1) }
-            .scaleEffect(configuration.isPressed ? 0.97 : (focused ? 1.07 : 1))
+            .opacity(reduceMotion && configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.97 : (focused ? 1.07 : 1))
             // Only the focused tile casts a glow. A shadow on every tile costs an offscreen pass per tile while scrolling.
             .shadow(color: focused ? Theme.accent.opacity(0.55) : .clear, radius: focused ? 22 : 0)
             .zIndex(focused ? 1 : 0)
@@ -196,11 +200,11 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .foregroundStyle(prominent ? .white : Theme.secondaryText)
-            .background(prominent ? AnyShapeStyle(Theme.accent.opacity(0.85)) : AnyShapeStyle(Theme.surface), in: Capsule(style: .circular))
+            .background(prominent ? AnyShapeStyle(Theme.actionFill) : AnyShapeStyle(Theme.surface), in: Capsule(style: .circular))
             .overlay { Capsule(style: .circular).strokeBorder(Theme.stroke, lineWidth: prominent ? 0 : 1) }
     }
 }

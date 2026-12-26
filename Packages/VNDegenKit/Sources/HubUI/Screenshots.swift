@@ -163,13 +163,14 @@ final class ScreenshotViewer {
     func step(_ offset: Int) {
         let next = min(max(0, index + offset), screenshots.count - 1)
         guard next != index else { return }
-        withAnimation(.smooth(duration: 0.3)) { index = next }
+        index = next
     }
 }
 
 /// Screenshots full screen, one at a time. Swipes, the arrow buttons, a controller's left and right, and the arrow
 /// keys move between them. B, Escape, and the close button leave.
 struct ScreenshotViewerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -197,6 +198,7 @@ struct ScreenshotViewerView: View {
             .scrollTargetBehavior(.paging)
             // Centered, since without an anchor a scroll to the next screenshot stops once it is visible, short of the page.
             .scrollPosition(id: Binding<Int?>(get: { viewer.index }, set: { if let index = $0 { viewer.index = index } }), anchor: .center)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: viewer.index)
             .scrollIndicators(.hidden)
             // A window resized while the viewer shows, such as a Mac window entering full screen, keeps the old offset,
             // which lands between two screenshots at the new page width.
@@ -262,5 +264,6 @@ struct CircleButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .help(label)
     }
 }

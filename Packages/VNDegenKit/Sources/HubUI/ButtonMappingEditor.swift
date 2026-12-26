@@ -417,6 +417,7 @@ final class ButtonMappingEditor: Identifiable {
 
 /// Lists the buttons with what each does, and picks a new action for one.
 struct ButtonMappingSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     let editor: ButtonMappingEditor
     /// Defaults to closing the navigator's sheet.
@@ -457,7 +458,7 @@ struct ButtonMappingSheet: View {
                 }
                 .onChange(of: editor.focus) { _, focus in
                     guard editor.showsFocus, let focus else { return }
-                    withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) }
                 }
                 // The scroll view keeps its offset in a sheet of one size, which would open Edit below its Rename and
                 // Delete, so each step opens at its focus.
@@ -466,7 +467,7 @@ struct ButtonMappingSheet: View {
                 }
                 // The first press reveals the ring without moving focus, and focus can be scrolled away.
                 .onChange(of: editor.showsFocus) { _, shows in
-                    if shows, let focus = editor.focus { withAnimation(Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) } }
+                    if shows, let focus = editor.focus { withAnimation(reduceMotion ? nil : Theme.focusAnimation) { proxy.scrollTo(focus, anchor: .center) } }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width - 44 } action: { editor.width = $0 }
@@ -657,9 +658,9 @@ struct ButtonMappingSheet: View {
                     .background(Theme.surface, in: Capsule(style: .circular))
                     .overlay { Capsule(style: .circular).strokeBorder(Theme.stroke) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(action).font(.system(size: 16, weight: .semibold))
+                    Text(action).font(.body.weight(.semibold))
                     if let suggested {
-                        Text(suggested).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                        Text(suggested).font(.footnote).foregroundStyle(Theme.secondaryText)
                     }
                     if controllersOnly {
                         Text("Controllers only").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
@@ -717,7 +718,7 @@ struct ButtonMappingSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
                     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    shape.fill(focused ? AnyShapeStyle(.white) : selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface))
+                    shape.fill(focused ? AnyShapeStyle(.white) : selected ? AnyShapeStyle(Theme.actionFill) : AnyShapeStyle(Theme.surface))
                 }
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.stroke) }
                 .contentShape(.rect)
