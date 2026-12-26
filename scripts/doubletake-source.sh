@@ -23,6 +23,9 @@ for file in "$work"/internal/airplay/*.go; do
 done
 sed -i '' -e 's/hostname, _ := os.Hostname()/hostname := "VNDegen"/' -e '/^	"os"$/d' "$work/module/airplay/pairing.go"
 grep -q 'hostname := "VNDegen"' "$work/module/airplay/pairing.go"
+sed -i '' 's/^\(	*binary.BigEndian.PutUint64(request\)\[24:32\], clock())/\1[16:24], clock())\
+&/' "$work/module/airplay/mirror.go"
+grep -q 'request\[16:24\], clock()' "$work/module/airplay/mirror.go"
 cp "$ours"/*.go "$work/module/airplay/"
 cp "$ours/go.mod" "$work/module/"
 echo "$stamp" > "$work/module/.stamp"
