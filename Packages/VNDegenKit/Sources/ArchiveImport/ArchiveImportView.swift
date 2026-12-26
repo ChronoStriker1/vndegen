@@ -210,6 +210,7 @@ public struct ImportDestination: Hashable, Sendable {
 /// Present it in a sheet. `onFinish` gets the new folder's name, or nil when nothing was imported, and the presenter
 /// rescans the library and focuses that game.
 public struct ArchiveImportView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let initialSelection: [URL]
     let onFinish: (String?) -> Void
 
@@ -237,7 +238,7 @@ public struct ArchiveImportView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Add game").font(.system(size: 22, weight: .heavy).width(.expanded))
+                    Text("Add game").font(.title2.weight(.heavy).width(.expanded)).accessibilityAddTraits(.isHeader)
                     if let name = importer?.displayFileName {
                         Text(name).font(.system(size: 14)).foregroundStyle(ImportTheme.secondaryText).lineLimit(1)
                     }
@@ -259,7 +260,7 @@ public struct ArchiveImportView: View {
                 // A long list of archives runs below the sheet, so the controller's focus scrolls into view.
                 .onChange(of: model.focusedControl) { _, control in
                     guard let control else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(control, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(control, anchor: .center) }
                 }
             }
         }
@@ -313,10 +314,10 @@ public struct ArchiveDropTarget: View {
             Image(systemName: "archivebox")
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(targeted ? ImportTheme.accent : ImportTheme.secondaryText)
-            Text("Drop an archive, an ISO, or a GOG installer").font(.system(size: 16, weight: .semibold))
-            Text("For a multi-part archive or installer, drop all of its parts.")
-                .font(.system(size: 13))
-                .foregroundStyle(ImportTheme.tertiaryText)
+            Text("Drop an archive, ISO, or GOG installer").font(.headline)
+            Text("Include all parts for multipart files.")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.8))
         }
         .multilineTextAlignment(.center)
         .padding(compact ? 16 : 28)
@@ -334,6 +335,7 @@ public struct ArchiveDropTarget: View {
 private struct StepView: View {
     @Bindable var model: ArchiveImportModel
     @Bindable var importer: ArchiveImporter
+    @State private var showingHelp = false
     @FocusState private var fieldFocus: ArchiveImportModel.Control?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -364,15 +366,15 @@ private struct StepView: View {
         Group {
             if !phone { ArchiveDropTarget(onDrop: model.choose) }
             errorLabel
-            Button { model.select(.chooseArchive) } label: { Label("Choose Archive", systemImage: "folder") }
+            Button { model.select(.chooseArchive) } label: { Label("Choose file", systemImage: "doc.badge.plus").font(.headline).frame(maxWidth: .infinity) }
                 .buttonStyle(HubButtonStyle.sheet(kind: .primary, focused: model.isFocused(.chooseArchive)))
                 .keyboardShortcut(.defaultAction)
                 .id(ArchiveImportModel.Control.chooseArchive)
             if phone { ArchiveDropTarget(compact: true, onDrop: model.choose) }
             if model.showsFocus {
                 Text(model.localArchives.isEmpty
-                     ? "Choose Archive opens the file picker, which needs touch or a mouse. With a controller, copy archives into VNDegen's folder and they show up here."
-                     : "Choose Archive opens the file picker, which needs touch or a mouse. With a controller, pick an archive from VNDegen's folder below.")
+                     ? "Choose file opens the file picker, which needs touch or a mouse. With a controller, copy archives into VNDegen's folder and they show up here."
+                     : "Choose file opens the file picker, which needs touch or a mouse. With a controller, pick an archive from VNDegen's folder below.")
                     .font(.system(size: 13))
                     .foregroundStyle(ImportTheme.secondaryText)
             }
@@ -389,18 +391,29 @@ private struct StepView: View {
                     .id(control)
                 }
             }
-            Text("Games are extracted into a library folder you choose after picking the archive, VNDegen's Games folder unless you add others in Settings. The archive itself is read in place and not copied first, so it can stay in iCloud Drive or on a server connected in Files.")
-                .font(.system(size: 13))
-                .foregroundStyle(ImportTheme.secondaryText)
-            Text("GOG installers work too: choose the .exe with its .bin parts. VNDegen never runs the installer. It unpacks the game's files from it, as from an archive. ISO disc images, and RPG Maker games packed into one .exe, work the same way.")
-                .font(.system(size: 13))
-                .foregroundStyle(ImportTheme.secondaryText)
+            if model.showsFocus {
+                importHelp
+            } else {
+                DisclosureGroup("How importing works", isExpanded: $showingHelp) {
+                    importHelp
+                }
+                .font(.headline)
+                .tint(.white)
+            }
+        }
+    }
+
+    private var importHelp: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose a library folder after selecting the file. VNDegen reads it in place, even on iCloud Drive or a connected server.")
+            Text("For GOG games, select the .exe and all its .bin files together. VNDegen extracts the game without running the installer. It also supports ISO images and RPG Maker games packed into a single .exe.")
             #if os(iOS)
-            Text("If Choose Archive does nothing, copy the archive into On My \(UIDevice.current.localizedModel), then VNDegen, in Files. The library lists it under Ready to import.")
-                .font(.system(size: 13))
-                .foregroundStyle(ImportTheme.secondaryText)
+            Text("If the picker doesn’t open, copy the archive to On My \(UIDevice.current.localizedModel) › VNDegen in Files. Look for Ready to import in your library.")
             #endif
         }
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.top, 8)
     }
 
     private var opening: some View {

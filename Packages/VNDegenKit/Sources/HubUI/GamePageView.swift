@@ -4,6 +4,7 @@ import ControllerUI
 import GameInput
 
 struct GamePageView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -59,7 +60,7 @@ struct GamePageView: View {
             .overlay(alignment: .top) { cameraBand }
             .onChange(of: nav.focus) { _, focus in
                 guard nav.focusMovedByController else { return }
-                withAnimation(Theme.focusAnimation) {
+                withAnimation(reduceMotion ? nil : Theme.focusAnimation) {
                     if let focus, Self.scrollsToCenter(focus) {
                         proxy.scrollTo(focus, anchor: .center)
                     } else {
@@ -251,7 +252,7 @@ struct GamePageView: View {
                 .lineLimit(1)
                 .frame(maxWidth: fills ? .infinity : nil, alignment: .leading)
         } else {
-            Image(systemName: image).accessibilityLabel(title)
+            Image(systemName: image).accessibilityLabel(title).help(title)
         }
     }
 
@@ -262,13 +263,13 @@ struct GamePageView: View {
             SectionLabel(text: "About")
             if let summary = metadata?.summary, !summary.isEmpty {
                 Text(summary)
-                    .font(.system(size: 16))
+                    .font(.body)
                     .lineSpacing(4)
                     .foregroundStyle(.white.opacity(0.86))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("No description yet. Use Find metadata to match this game on VNDB, IGDB, or Steam.")
-                    .font(.system(size: 15))
+                    .font(.callout)
                     .foregroundStyle(Theme.tertiaryText)
             }
             if let genres = metadata?.genres, !genres.isEmpty {
@@ -337,17 +338,20 @@ struct GamePageView: View {
 }
 
 private struct InfoRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let label: String
     let value: String?
 
     var body: some View {
         if let value, !value.isEmpty {
-            HStack(alignment: .firstTextBaseline) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 Text(label).foregroundStyle(Theme.tertiaryText)
-                Spacer(minLength: 16)
-                Text(value).foregroundStyle(.white).multilineTextAlignment(.trailing)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 16) }
+                Text(value).foregroundStyle(.white).multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
             }
-            .font(.system(size: 14))
+            .font(.subheadline)
+            .accessibilityElement(children: .combine)
             .padding(.vertical, 9)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
         }
@@ -355,21 +359,24 @@ private struct InfoRow: View {
 }
 
 private struct SettingRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let detail: String
     let target: Navigator.Target
     var button = "Change"
     var titleColor = Color.white
-    var titleFont = Font.system(size: 17, weight: .bold)
+    var titleFont = Font.body.bold()
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(titleFont).foregroundStyle(titleColor)
-                Text(detail).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                Text(detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
-            Spacer()
-            HubButton(target: target, kind: .secondary) { Text(button) }
+            if !typeSize.isAccessibilitySize { Spacer() }
+            HubButton(target: target, kind: .secondary) { Text(button).font(.callout.bold()) }
+                .accessibilityLabel("\(button) \(title)")
         }
     }
 }
@@ -400,7 +407,7 @@ private struct CheatsSection: View {
                 .font(.system(size: 17, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
             Text("Change them on the Cheats page of the VNDegen menu while the game plays.")
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
         }
     }
@@ -456,23 +463,23 @@ private struct EngineSection: View {
                         .padding(.vertical, 4)
                         .background(.black.opacity(0.35), in: .rect(cornerRadius: 6))
                 }
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
             } else {
                 Text("No engine recognized this folder. Pick one to try it anyway.")
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
             }
             if let note {
                 Text(note)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let variants = nav.variants(game.id) {
                 SettingRow(title: variants.title,
                            detail: variants.options.first { $0.id == variants.selected }?.title ?? "Automatic, \(variants.automatic)",
-                           target: .pageVariant, titleFont: .system(size: 15, weight: .semibold))
+                           target: .pageVariant, titleFont: .callout.weight(.semibold))
                     .padding(.top, 4)
             }
         }

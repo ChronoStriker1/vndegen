@@ -18,19 +18,19 @@ struct RuntimeSection: View {
                 SectionLabel(text: "Needed to play", systemImage: "shippingbox")
                 ForEach(missing) { package in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(package.name).font(.system(size: 17, weight: .bold))
+                        Text(package.name).font(.headline)
                         Text("This game uses files from the \(package.name), which it doesn't include. VNDegen can download the official installer from \(package.download.host ?? "its publisher") (\(Self.size(package.size))) and install it for every game that needs it. You can also pick a folder with the RTP installed on a PC.")
-                            .font(.system(size: 13))
+                            .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                         switch runtimes.phases[package.id] {
                         case let .running(progress)?:
-                            ProgressView(value: Self.fraction(progress, package)) { Text(Self.status(progress)).font(.system(size: 13)) }
+                            ProgressView(value: Self.fraction(progress, package)) { Text(Self.status(progress)).font(.subheadline) }
                                 .tint(Theme.accent)
                                 .frame(maxWidth: 420)
                             HubButton(target: .runtime(package.id, .cancel)) { Text("Cancel") }
                         case let .failed(message)?:
-                            Text(message).font(.system(size: 13)).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
+                            Text(message).font(.subheadline).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
                             buttons(package)
                         case nil:
                             buttons(package)
@@ -49,7 +49,7 @@ struct RuntimeSection: View {
         }
         if nav.hub.input.lastInputKind == .gamepad {
             Text("Import from folder opens the folder picker, which needs touch or a mouse.")
-                .font(.system(size: 13))
+                .font(.subheadline)
                 .foregroundStyle(Theme.tertiaryText)
         }
     }
@@ -91,7 +91,7 @@ struct RuntimeLicenseSheet: View {
                 }
                 .scrollPager(nav.pager)
                 Link("Read it on \(request.package.licensePage.host ?? "the publisher's site")", destination: request.package.licensePage)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                 HStack(spacing: 12) {
                     HubButton(target: .licenseAccept, kind: .primary) { Text("Accept and install") }
                     HubButton(target: .licenseDecline) { Text("Decline") }

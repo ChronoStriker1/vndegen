@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import ControllerUI
 import VNCore
 import SaveSync
@@ -96,6 +97,7 @@ public struct HubRootView: View {
 }
 
 private struct LibraryContainer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Hub.self) private var hub
     @Environment(Navigator.self) private var nav
     @Environment(\.hubMetrics) private var metrics
@@ -121,7 +123,8 @@ private struct LibraryContainer: View {
                 SettingsView().transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
-        .animation(.smooth(duration: 0.35), value: nav.path)
+        .fileImporter(isPresented: $nav.pickingLibraryFolder, allowedContentTypes: [.folder]) { nav.addLibraryFolder($0) }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: nav.path)
         .overlay {
             if let placement = metrics.sideBar {
                 HubSideBar(placement: placement)
@@ -139,7 +142,7 @@ private struct LibraryContainer: View {
                     .transition(.opacity)
             }
         }
-        .animation(.smooth(duration: 0.2), value: nav.checkingSaves)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: nav.checkingSaves)
         .sheet(item: $nav.presentedSheet, onDismiss: { nav.sheetDismissed() }) { sheet in
             sheetContent(sheet)
                 .sheetSideBar()

@@ -227,24 +227,28 @@ private struct DPad: View {
 
     var body: some View {
         let arm = size * 0.34
+        let cross = DPadCross(arm: arm, length: size * 0.94)
+        let fade = LinearGradient(stops: [
+            .init(color: Color(red: 0.95, green: 0.18, blue: 0.47), location: 0.03),
+            .init(color: Color(red: 0.8, green: 0.06, blue: 0.34).opacity(0.9), location: 0.17),
+            .init(color: .clear, location: 0.33)
+        ], startPoint: .top, endPoint: .bottom)
         ZStack {
-            DPadCross(arm: arm, length: size * 0.94).fill(Color.touchKey)
-            // The pressed arms light up, from the center out.
+            cross.fill(Color(red: 0.06, green: 0.07, blue: 0.11).opacity(0.85))
             ForEach(Self.directions, id: \.self) { direction in
-                Rectangle()
-                    .fill(.white.opacity(held.contains(direction) ? 0.4 : 0.04))
-                    .frame(width: arm, height: size * 0.47)
-                    .offset(y: -size * 0.235)
+                cross.fill(fade)
                     .rotationEffect(direction.armAngle)
+                    .opacity(held.contains(direction) ? 1 : 0)
             }
-            .clipShape(DPadCross(arm: arm, length: size * 0.94))
-            DPadCross(arm: arm, length: size * 0.94).stroke(.white.opacity(0.32), lineWidth: 1)
-            Circle().fill(.black.opacity(0.18)).frame(width: arm * 0.5)
+            cross.stroke(.white.opacity(0.6), lineWidth: 1)
+            Circle().fill(.black.opacity(0.25))
+                .overlay { Circle().stroke(.white.opacity(0.25), lineWidth: 1) }
+                .frame(width: arm * 0.5)
             ForEach(Self.directions, id: \.self) { direction in
-                Image(systemName: "arrowtriangle.up.fill")
-                    .font(.system(size: arm * 0.24))
-                    .foregroundStyle(.white.opacity(held.contains(direction) ? 1 : 0.85))
-                    .offset(y: -size * 0.33)
+                Image(systemName: "chevron.up")
+                    .font(.system(size: arm * 0.38, weight: .heavy))
+                    .foregroundStyle(.white.opacity(held.contains(direction) ? 1 : 0.9))
+                    .offset(y: -size * 0.31)
                     .rotationEffect(direction.armAngle)
                     .opacity(mapping.action(for: direction) == .nothing ? 0.35 : 1)
             }

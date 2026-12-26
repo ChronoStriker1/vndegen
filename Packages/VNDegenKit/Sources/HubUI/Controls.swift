@@ -145,13 +145,15 @@ private struct LockBadge: View {
 }
 
 struct TileButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let focused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
             .overlay { shape.strokeBorder(.white.opacity(focused ? 1 : 0.08), lineWidth: focused ? 3 : 1) }
-            .scaleEffect(configuration.isPressed ? 0.97 : (focused ? 1.07 : 1))
+            .opacity(reduceMotion && configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.97 : (focused ? 1.07 : 1))
             // Only the focused tile casts a glow. A shadow on every tile costs an offscreen pass per tile while scrolling.
             .shadow(color: focused ? Theme.accent.opacity(0.55) : .clear, radius: focused ? 22 : 0)
             .zIndex(focused ? 1 : 0)
@@ -167,11 +169,11 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .foregroundStyle(prominent ? .white : Theme.secondaryText)
-            .background(prominent ? AnyShapeStyle(Theme.accent.opacity(0.85)) : AnyShapeStyle(Theme.surface), in: Capsule(style: .circular))
+            .background(prominent ? AnyShapeStyle(Theme.actionFill) : AnyShapeStyle(Theme.surface), in: Capsule(style: .circular))
             .overlay { Capsule(style: .circular).strokeBorder(Theme.stroke, lineWidth: prominent ? 0 : 1) }
     }
 }

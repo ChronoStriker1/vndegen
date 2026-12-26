@@ -216,6 +216,7 @@ let oldServerNote = "Save sync now connects to your Ludusavi share over SMB, the
 /// The Ludusavi share, retention, and automatic sync, shown from the app's Settings screen. It draws a plain grouped form
 /// and takes its colors from the host's color scheme and tint.
 public struct SaveSyncSettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: SaveSyncSettingsModel
 
     public init(model: SaveSyncSettingsModel) { _model = State(initialValue: model) }
@@ -297,7 +298,7 @@ public struct SaveSyncSettingsView: View {
             .formStyle(.grouped)
             .onChange(of: model.focus.target) { _, target in
                 guard model.focus.showsFocus, let target else { return }
-                withAnimation { proxy.scrollTo(target, anchor: .center) }
+                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .center) }
             }
         }
         .onScreenKeyboard(model.keyboard)
@@ -635,6 +636,7 @@ public final class GameSavesModel {
 /// A game's Ludusavi backups, with sync state, restore with a preview of what changes, back up, and undo. Shown from
 /// the game page, styled like `SaveSyncSettingsView`.
 public struct GameSavesView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: GameSavesModel
 
     /// `onSetUp` opens the Ludusavi settings, which the view offers while no share is set up.
@@ -660,7 +662,7 @@ public struct GameSavesView: View {
             ScrollViewReader { proxy in
                 ScrollView { setUpPromptContent.padding(.vertical, 20).frame(maxWidth: .infinity) }
                     .onChange(of: model.isFocused(.setUp), initial: true) { _, focused in
-                        if focused { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.setUpID, anchor: .center) } }
+                        if focused { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.setUpID, anchor: .center) } }
                     }
             }
         }
@@ -686,13 +688,13 @@ public struct GameSavesView: View {
                     .font(.body.weight(.semibold))
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(Capsule(style: .circular).fill(.tint))
+                    .background(Capsule(style: .circular).fill(HubPalette.actionFill))
                     .foregroundStyle(.white)
                     .overlay { if focused { Capsule(style: .circular).strokeBorder(.white, lineWidth: 2.5) } }
             }
             .buttonStyle(.plain)
             .id(Self.setUpID)
-            .scaleEffect(focused ? 1.05 : 1)
+            .scaleEffect(reduceMotion ? 1 : focused ? 1.05 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: focused)
             .padding(.top, 6)
         }
@@ -720,7 +722,7 @@ public struct GameSavesView: View {
             .disabled(model.busy)
             .onChange(of: model.focus.target) { _, target in
                 guard model.focus.showsFocus, let target else { return }
-                withAnimation { proxy.scrollTo(target, anchor: .center) }
+                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .center) }
             }
         }
         .task { await model.open() }
@@ -929,7 +931,8 @@ struct BackupRow: View {
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(.tint, in: Capsule(style: .circular))
+                            .foregroundStyle(.white)
+                            .background(HubPalette.actionFill, in: Capsule(style: .circular))
                     }
                 }
                 Text(detail).font(.caption).foregroundStyle(.secondary)
@@ -949,6 +952,7 @@ struct BackupRow: View {
 }
 
 private struct LudusaviGamePicker: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: GameSavesModel
 
     var body: some View {
@@ -981,7 +985,7 @@ private struct LudusaviGamePicker: View {
                 }
                 .onChange(of: model.focus.target) { _, target in
                     guard model.focus.showsFocus, let target else { return }
-                    withAnimation { proxy.scrollTo(target, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .center) }
                 }
             }
             .onScreenKeyboard(model.keyboard)

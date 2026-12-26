@@ -6,6 +6,7 @@ enum Theme {
     static let surface = HubPalette.surface
     static let stroke = HubPalette.stroke
     static let accent = HubPalette.accent
+    static let actionFill = HubPalette.actionFill
     static let secondaryText = HubPalette.secondaryText
     static let tertiaryText = HubPalette.tertiaryText
     static let focusAnimation = HubPalette.focusAnimation
@@ -238,7 +239,8 @@ struct SectionLabel: View {
             if let systemImage { Image(systemName: systemImage) }
             Text(text.uppercased())
         }
-        .font(.system(size: 12, weight: .bold).width(.expanded))
+        .font(.caption.bold().width(.expanded))
+        .accessibilityAddTraits(.isHeader)
         .tracking(1.6)
         .foregroundStyle(Theme.secondaryText)
     }

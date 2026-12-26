@@ -148,6 +148,7 @@ final class PasscodeEntry {
 /// Title, dots, and the 3 by 4 keypad. Touch presses keys, a hardware keyboard types digits, and the owner forwards
 /// gamepad events to `PasscodeEntry.handle`.
 struct PasscodeKeypad: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: PasscodeEntry
     let title: String
     let expectedLength: Int?
@@ -197,7 +198,7 @@ struct PasscodeKeypad: View {
             }
         }
         .modifier(Shake(phase: CGFloat(entry.failures)))
-        .animation(.linear(duration: 0.4), value: entry.failures)
+        .animation(reduceMotion ? nil : .linear(duration: 0.4), value: entry.failures)
     }
 
     @ViewBuilder
@@ -219,7 +220,7 @@ struct PasscodeKeypad: View {
             }
             .frame(width: keySize, height: keySize)
             .contentShape(Circle())
-            .scaleEffect(focused ? 1.08 : 1)
+            .scaleEffect(reduceMotion ? 1 : focused ? 1.08 : 1)
             .animation(.easeOut(duration: 0.12), value: focused)
         }
         .buttonStyle(KeyPressStyle())
